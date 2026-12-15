@@ -1,0 +1,134 @@
+# Wave 1: needs the provider CRDs from wave 0.
+---
+# Placeholder credentials. The emulator runs with --auth off, but the provider insists on having some.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: aws-emulator-creds
+  namespace: crossplane-system
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+stringData:
+  credentials: |
+    [default]
+    aws_access_key_id = EMULATOR0000000000
+    aws_secret_access_key = emulator
+---
+# Storage ClusterProviderConfigs, one per storage kind. Each cluster's EnvironmentConfig names the
+# one its Bucket MRs use (data.storageProviderConfig, from publish-platform.sh):
+#   default        aws  -> AWS Emulator               (storage s3)
+#   s3-compatible  aws  -> S3-compatible server       (storage s3-compatible)
+#   gcp            gcp  -> placeholder, real GKE only (storage gcs)
+#
+# Points the AWS provider on the hub at AWS Emulator (local/emulators/aws-emulator). The
+# provider-kubernetes ClusterProviderConfigs (one per workload cluster) are created when a cluster
+# is registered, not here. On a real target only this
+# object changes (Pod Identity/IRSA, no endpoint override). The XRD, composition and tenant
+# Bucket XRs stay as they are.
+apiVersion: aws.m.upbound.io/v1beta1
+kind: ClusterProviderConfig
+metadata:
+  name: default
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  credentials:
+    source: Secret
+    secretRef:
+      namespace: crossplane-system
+      name: aws-emulator-creds
+      key: credentials
+  endpoint:
+    # Both are required for the override to apply. Without them the provider quietly calls real AWS.
+    source: Custom
+    # s3control stays listed so that nothing can reach real AWS: any service not listed here
+    # goes to AWS. provider-aws-s3 reads bucket tags through S3 Control; the SDK prefixes the
+    # account ID to the host, which the emulator's headless Service and pod hostname resolve.
+    services: [s3, s3control, sqs, sns, iam, sts, kms, secretsmanager, dynamodb]
+    hostnameImmutable: true
+    url:
+      type: Static
+      static: http://aws-emulator.aws-emulator.svc.cluster.local:4566
+  skip_credentials_validation: true
+  skip_metadata_api_check: true
+  skip_requesting_account_id: true
+  s3_use_path_style: true
+---
+# Credentials for the S3-compatible server on the hub (local/emulators/s3-compatible). The same
+# fixed key is the server's default key (Secret garage-default-key there). LOCAL ONLY: an
+# in-repo, in-memory test key, not a secret.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: s3-compatible-creds
+  namespace: crossplane-system
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+stringData:
+  credentials: |
+    [default]
+    aws_access_key_id = GK5f8a0c31a7e2b4d69c0e1f3a
+    aws_secret_access_key = 5b2d0f4e8c1a7f36d9e0b4c2a8f1d3e5c7b9a0f2e4d6c8b1a3f5e7d9c0b2a4f6
+---
+# provider-aws-s3 pointed at the S3-compatible server (composition bucket-s3-compatible, storage
+# s3-compatible: kind clusters standing in for RKE2). On an RKE2 site this object points at the
+# site's own object store instead; the composition and the XRs stay the same.
+apiVersion: aws.m.upbound.io/v1beta1
+kind: ClusterProviderConfig
+metadata:
+  name: s3-compatible
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  credentials:
+    source: Secret
+    secretRef:
+      namespace: crossplane-system
+      name: s3-compatible-creds
+      key: credentials
+  endpoint:
+    source: Custom
+    # Only S3 and S3 Control. Any service not listed would go to real AWS, so nothing else is
+    # composed against this config. provider-aws-s3 reads bucket tags through S3 Control
+    # (seen live) and may write them with plain S3 Put/DeleteBucketTagging. Garage has neither,
+    # so the proxy in front of it answers both "no tags", accepts and drops writes, and
+    # rewrites a CreateBucket rejected for its Tags to MalformedXML so the provider retries without
+    # them (see local/emulators/s3-compatible). s3control must stay listed: it routes those
+    # reads to the proxy instead of real AWS.
+    services: [s3, s3control]
+    hostnameImmutable: true
+    url:
+      type: Static
+      static: http://s3-compatible.s3-compatible.svc.cluster.local:3900
+  skip_credentials_validation: true
+  skip_metadata_api_check: true
+  skip_requesting_account_id: true
+  s3_use_path_style: true
+---
+# Placeholder GCP credentials for composition bucket-gcs. FOR REAL GKE ONLY: no local cluster
+# has storage gcs, so on the local hub this config is never used and nothing calls GCP. On a real
+# hub, use InjectedIdentity (Workload Identity) and a real project instead of this Secret.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: gcp-creds
+  namespace: crossplane-system
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+stringData:
+  credentials: "{}"
+---
+apiVersion: gcp.m.upbound.io/v1beta1
+kind: ClusterProviderConfig
+metadata:
+  name: gcp
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  projectID: stonekey-placeholder
+  credentials:
+    source: Secret
+    secretRef:
+      namespace: crossplane-system
+      name: gcp-creds
+      key: credentials

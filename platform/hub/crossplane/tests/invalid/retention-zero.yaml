@@ -1,0 +1,10 @@
+apiVersion: platform.stonekey.xyz/v1alpha1
+kind: Bucket
+metadata:
+  name: exports
+  namespace: example-tenant
+  annotations:
+    tests.stonekey.xyz/expect-error: greater than or equal to 1
+spec:
+  lifecycle:
+    retentionDays: 0

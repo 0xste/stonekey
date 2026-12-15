@@ -1,0 +1,32 @@
+suite: "targets > replica guard"
+templates:
+  - templates/deployment.yaml
+set:
+  image.name: my-app
+  image.tag: v1.0.0
+  replicaCount: 1
+tests:
+  - it: eks refuses a single replica
+    values: [../eks.yaml]
+    asserts:
+      - failedTemplate:
+          errorPattern: "replicaCount must be >= 2"
+  - it: gke refuses a single replica
+    values: [../gke.yaml]
+    asserts:
+      - failedTemplate:
+          errorPattern: "replicaCount must be >= 2"
+  - it: rke2 refuses a single replica by default
+    values: [../rke2.yaml]
+    asserts:
+      - failedTemplate:
+          errorPattern: "replicaCount must be >= 2"
+  - it: rke2 allows a single replica on a single-node site with the explicit opt-out
+    values: [../rke2.yaml]
+    set:
+      availability.allowSingleReplica: true
+    asserts:
+      - notFailedTemplate: {}
+      - equal:
+          path: spec.replicas
+          value: 1

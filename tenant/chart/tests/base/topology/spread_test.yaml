@@ -1,0 +1,105 @@
+suite: "deployment > topology spread"
+templates:
+  - templates/deployment.yaml
+values:
+  - ../../../values.yaml
+set:
+  deploymentTarget: eks
+  image.name: my-app
+  image.tag: v1.0.0
+tests:
+  - it: spreads across zones and nodes with ScheduleAnyway and the pod selector
+    asserts:
+      - lengthEqual:
+          path: spec.template.spec.topologySpreadConstraints
+          count: 2
+      - equal:
+          path: spec.template.spec.topologySpreadConstraints[0]
+          value:
+            maxSkew: 1
+            topologyKey: topology.kubernetes.io/zone
+            whenUnsatisfiable: ScheduleAnyway
+            labelSelector:
+              matchLabels:
+                app.kubernetes.io/name: workload
+                app.kubernetes.io/instance: RELEASE-NAME
+            matchLabelKeys:
+              - pod-template-hash
+      - equal:
+          path: spec.template.spec.topologySpreadConstraints[1]
+          value:
+            maxSkew: 1
+            topologyKey: kubernetes.io/hostname
+            whenUnsatisfiable: ScheduleAnyway
+            labelSelector:
+              matchLabels:
+                app.kubernetes.io/name: workload
+                app.kubernetes.io/instance: RELEASE-NAME
+            matchLabelKeys:
+              - pod-template-hash
+
+  - it: selector matches the pod template labels
+    release:
+      name: svc
+    set:
+      nameOverride: my-app
+    asserts:
+      - equal:
+          path: spec.template.spec.topologySpreadConstraints[0].labelSelector.matchLabels
+          value:
+            app.kubernetes.io/name: my-app
+            app.kubernetes.io/instance: svc
+      - isSubset:
+          path: spec.template.metadata.labels
+          content:
+            app.kubernetes.io/name: my-app
+            app.kubernetes.io/instance: svc
+
+  - it: lets a target override constraints and passes extra fields through
+    set:
+      topologySpreadConstraints:
+        - maxSkew: 2
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: DoNotSchedule
+          minDomains: 3
+    asserts:
+      - lengthEqual:
+          path: spec.template.spec.topologySpreadConstraints
+          count: 1
+      - isSubset:
+          path: spec.template.spec.topologySpreadConstraints[0]
+          content:
+            maxSkew: 2
+            whenUnsatisfiable: DoNotSchedule
+            minDomains: 3
+            matchLabelKeys:
+              - pod-template-hash
+      - exists:
+          path: spec.template.spec.topologySpreadConstraints[0].labelSelector.matchLabels
+
+  - it: keeps an explicit labelSelector and matchLabelKeys
+    set:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              custom: "yes"
+          matchLabelKeys: []
+    asserts:
+      - equal:
+          path: spec.template.spec.topologySpreadConstraints[0].labelSelector
+          value:
+            matchLabels:
+              custom: "yes"
+      - equal:
+          path: spec.template.spec.topologySpreadConstraints[0].matchLabelKeys
+          value: []
+
+  - it: renders no constraints when set to an empty list
+    set:
+      topologySpreadConstraints: []
+    asserts:
+      - notExists:
+          path: spec.template.spec.topologySpreadConstraints

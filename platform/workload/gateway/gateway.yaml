@@ -1,0 +1,118 @@
+# The shared Gateway that tenant HTTPRoutes attach to, on every workload cluster.
+# Synced from the hub by ApplicationSet platform-workload (platform/bootstrap/root-apps.yaml). The Envoy
+# Gateway controller and CRDs come from ApplicationSet envoy-gateway (platform/hub/addons), so
+# until those exist these objects fail to apply and Argo CD retries.
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: stonekey-gateway
+  labels:
+    stonekey.xyz/gateway-access: "true"   # its own /healthz route attaches
+  annotations: { argocd.argoproj.io/sync-wave: "1" }
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata:
+  name: stonekey
+  namespace: envoy-gateway-system
+  annotations: { argocd.argoproj.io/sync-wave: "1" }
+spec:
+  provider:
+    type: Kubernetes
+    kubernetes:
+      envoyDeployment:
+        replicas: 1
+        container:
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+        # Proxy pods run on the platform pool (local/kind/workload.yaml), never next to tenants.
+        pod:
+          nodeSelector:
+            stonekey.xyz/node-pool: platform
+          tolerations:
+            - { key: stonekey.xyz/platform, operator: Equal, value: "true", effect: NoSchedule }
+      # Exposed by the fixed NodePort Service below, so the generated one stays ClusterIP.
+      envoyService:
+        type: ClusterIP
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: stonekey
+  annotations: { argocd.argoproj.io/sync-wave: "1" }
+spec:
+  controllerName: gateway.envoyproxy.io/gatewayclass-controller
+  parametersRef:
+    group: gateway.envoyproxy.io
+    kind: EnvoyProxy
+    name: stonekey
+    namespace: envoy-gateway-system
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: stonekey
+  namespace: stonekey-gateway
+  annotations: { argocd.argoproj.io/sync-wave: "1" }
+spec:
+  gatewayClassName: stonekey
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 8080            # >= 1024, so the proxy container listens on 8080 too
+      hostname: "*.stonekey.localhost"
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          # One label, because selector terms are ANDed. stonekey-render.sh puts it on every tenant
+          # Namespace; tenants can't set it themselves (their AppProject allows no cluster-scoped
+          # resources, so they can't create or relabel Namespaces).
+          selector:
+            matchLabels:
+              stonekey.xyz/gateway-access: "true"
+---
+# Fixed entry point for the global edge: every node of the cluster listens on 30080 (kube-proxy),
+# whichever node the proxy pod runs on.
+apiVersion: v1
+kind: Service
+metadata:
+  name: stonekey-gateway-nodeport
+  namespace: envoy-gateway-system
+  annotations: { argocd.argoproj.io/sync-wave: "1" }
+spec:
+  type: NodePort
+  selector:
+    gateway.envoyproxy.io/owning-gateway-name: stonekey
+    gateway.envoyproxy.io/owning-gateway-namespace: stonekey-gateway
+  ports:
+    - { name: http, port: 8080, targetPort: 8080, nodePort: 30080 }
+---
+# Region health for the edge: a platform route that answers without a backend. If it fails,
+# the cluster is treated as down and global traffic fails over.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: HTTPRouteFilter
+metadata:
+  name: healthz
+  namespace: stonekey-gateway
+  annotations: { argocd.argoproj.io/sync-wave: "1" }
+spec:
+  directResponse:
+    contentType: text/plain
+    statusCode: 200
+    body: { type: Inline, inline: "ok\n" }
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: healthz
+  namespace: stonekey-gateway
+  annotations: { argocd.argoproj.io/sync-wave: "1" }
+spec:
+  parentRefs: [{ name: stonekey }]
+  hostnames: ["health.stonekey.localhost"]
+  rules:
+    - matches: [{ path: { type: Exact, value: /healthz } }]
+      filters:
+        - type: ExtensionRef
+          extensionRef: { group: gateway.envoyproxy.io, kind: HTTPRouteFilter, name: healthz }

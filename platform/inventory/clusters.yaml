@@ -1,0 +1,37 @@
+# Cluster inventory: the platform's list of clusters.
+# The renderer (platform/render/stonekey-render.sh) places a service on the first cluster per
+# (provider, env, region) whose tenants include the service's namespace, and renders
+# it with that cluster's target overlay.
+#
+#   provider: eks | gke | rke2 - real clusters. Rendered for review and diff, never synced locally.
+#   provider: kind             - local KIND clusters (a test harness, not a deployment target).
+#                                Rendered with target `local` (platform/targets/local.yaml) and synced by Argo CD on the hub.
+#
+#   region:  LOGICAL region (platform/inventory/regions.yaml maps it to the provider's real region).
+#   storage: how Bucket claims are fulfilled: s3 | gcs | s3-compatible.
+#            Defaults: eks -> s3, gke -> gcs, rke2 -> s3-compatible. kind clusters set it explicitly:
+#            s3 = AWS Emulator on the hub (EKS-like), s3-compatible = S3-compatible server on the hub (RKE2-like).
+#   dnsTarget: the cluster's regional ingress address (Gateway load balancer hostname or IP). The
+#              renderer sets it as dns.target, which exposed services on eks/gke need. Example values
+#              below are placeholders.
+#   role: mgmt - the management cluster (hub): Argo CD, Crossplane, emulators. No env, region or
+#                tenants; nothing is rendered for it. Entries without a role are workload clusters.
+#                Scripts select them with (.role // "workload") == "workload".
+clusters:
+  # --- real (render + diff only) ---------------------------------------------
+  - { provider: eks,  env: development, region: eu-west,    cluster: eks-dev-euw1,   target: eks,  tenants: [example-tenant], dnsTarget: lb-eks-dev-euw1.elb.example.com }
+  - { provider: eks,  env: beta,        region: eu-west,    cluster: eks-beta-euw1,  target: eks,  tenants: [example-tenant], dnsTarget: lb-eks-beta-euw1.elb.example.com }
+  - { provider: eks,  env: beta,        region: us-east,    cluster: eks-beta-use1,  target: eks,  tenants: [example-tenant], dnsTarget: lb-eks-beta-use1.elb.example.com }
+  - { provider: eks,  env: production,  region: us-east,    cluster: eks-prod-use1,  target: eks,  tenants: [example-tenant], dnsTarget: lb-eks-prod-use1.elb.example.com }
+  - { provider: gke,  env: production,  region: eu-central, cluster: gke-prod-euc1,  target: gke,  tenants: [example-tenant], dnsTarget: 203.0.113.10 }
+  - { provider: rke2, env: acceptance,  region: eu-central, cluster: rke2-acc-euc1,  target: rke2, tenants: [example-tenant] }
+  - { provider: rke2, env: production,  region: eu-central, cluster: rke2-prod-euc1, target: rke2, tenants: [example-tenant] }
+
+  # --- kind (local, synced) ------------------------------------------------------
+  # Management cluster: syncs every kind workload cluster below (hub and spoke).
+  - { provider: kind, role: mgmt, cluster: local-mgmt-1 }
+  - { provider: kind, env: development, region: eu-west,    cluster: local-dev-1,        target: local, storage: s3,            tenants: [example-tenant] }
+  - { provider: kind, env: acceptance,  region: eu-central, cluster: local-acceptance-1, target: local, storage: s3-compatible, tenants: [example-tenant] }
+  # Production active/active pair (geo routing, see platform/inventory/regions.yaml). One EKS-like, one RKE2-like.
+  - { provider: kind, env: production,  region: us-east,    cluster: local-prod-us1,     target: local, storage: s3,            tenants: [example-tenant] }
+  - { provider: kind, env: production,  region: eu-central, cluster: local-prod-eu1,     target: local, storage: s3-compatible, tenants: [example-tenant] }

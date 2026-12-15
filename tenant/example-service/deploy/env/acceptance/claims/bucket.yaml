@@ -1,0 +1,8 @@
+# Replaces deploy/base/claims/bucket.yaml in acceptance (same filename): shorter retention.
+apiVersion: platform.stonekey.xyz/v1alpha1
+kind: Bucket
+metadata:
+  name: assets
+spec:
+  lifecycle:
+    retentionDays: 7

@@ -1,0 +1,20 @@
+[tools]
+kind = "0.31.0"
+kubectl = "1.35.0"
+helm = "3.16.4"
+bats = "1.14.0"
+crossplane = "2.5.0"
+yq = "4.52.2"
+"ubi:norwoodj/helm-docs" = "1.14.2"
+
+[tasks.setup]
+description = "Install tools (helm-unittest is a helm plugin: helm plugin install https://github.com/helm-unittest/helm-unittest)"
+run = "mise install"
+
+[tasks.docs]
+description = "Regenerate tenant/chart/README.md via helm-docs"
+run = "helm-docs --chart-search-root tenant/chart --sort-values-order file --output-file README.md"
+
+[tasks.test]
+description = "Every offline test (same as make test-all)"
+run = "make test-all"

@@ -1,0 +1,11 @@
+global:
+  env: production
+  region: us-east
+  regions: [us-east, eu-central]
+  placementMode: global
+  regionalUnlock: ""
+  domain: prod.stonekey.internal
+  geo:
+    continents: [NA, SA]
+    default: true
+    failover: [eu-central, eu-west]

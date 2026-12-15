@@ -1,0 +1,49 @@
+suite: "targets > dns guard"
+templates:
+  - templates/deployment.yaml
+release:
+  name: example-api
+  namespace: example-tenant
+set:
+  image.name: my-app
+  image.tag: v1.0.0
+  httpRoute.enabled: true
+tests:
+  - it: eks fails clearly for an exposed service until dns.target is set
+    values: [../eks.yaml, fixtures/identity-prod-eu-central.yaml]
+    asserts:
+      - failedTemplate:
+          errorPattern: "dns.target is required to render DNS records"
+  - it: eks renders with dns.enabled=false
+    values: [../eks.yaml, fixtures/identity-prod-eu-central.yaml]
+    set:
+      dns.enabled: false
+    asserts:
+      - notFailedTemplate: {}
+  - it: eks unexposed service needs no dns.target
+    values: [../eks.yaml, fixtures/identity-prod-eu-central.yaml]
+    set:
+      httpRoute.enabled: false
+    asserts:
+      - notFailedTemplate: {}
+  - it: eks regional placement without unlock fails
+    values: [../eks.yaml, fixtures/identity-prod-eu-central.yaml]
+    set:
+      dns.target: lb
+      placement.regions: [eu-central]
+    asserts:
+      - failedTemplate:
+          errorPattern: "needs placement.regionalUnlock"
+  - it: rejects an unknown dns.geoProvider
+    values: [../eks.yaml, fixtures/identity-prod-eu-central.yaml]
+    set:
+      dns.target: internal-private.elb.amazonaws.com
+      dns.geoProvider: cloudflare
+    asserts:
+      - failedTemplate:
+          errorPattern: "dns.geoProvider must be aws or none"
+  - it: gke fails clearly for an exposed service until dns.target is set
+    values: [../gke.yaml, fixtures/identity-prod-eu-central.yaml]
+    asserts:
+      - failedTemplate:
+          errorPattern: "dns.target is required to render DNS records"

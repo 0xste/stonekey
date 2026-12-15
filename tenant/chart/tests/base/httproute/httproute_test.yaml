@@ -1,0 +1,62 @@
+suite: "httproute > rendering"
+templates:
+  - templates/httproute.yaml
+values:
+  - ../../../values.yaml
+set:
+  deploymentTarget: eks
+  image.name: my-app
+  image.tag: v1.0.0
+tests:
+  - it: is off by default
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: is skipped when enabled with parentRefs cleared
+    set:
+      httpRoute.enabled: true
+      httpRoute.parentRefs: []
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: sends all traffic to the Service when no rules are given
+    set:
+      httpRoute.enabled: true
+      httpRoute.parentRefs:
+        - name: private
+          sectionName: listener-443
+      httpRoute.hostnames:
+        - my-app.example.com
+    asserts:
+      - isKind:
+          of: HTTPRoute
+      - equal:
+          path: spec.hostnames
+          value:
+            - my-app.example.com
+      - equal:
+          path: spec.rules
+          value:
+            - backendRefs:
+                - name: RELEASE-NAME-workload
+                  port: 8080
+
+  - it: uses explicit rules verbatim
+    set:
+      httpRoute.enabled: true
+      httpRoute.parentRefs:
+        - name: public
+      httpRoute.rules:
+        - matches:
+            - path:
+                type: PathPrefix
+                value: /api
+          backendRefs:
+            - name: other
+              port: 80
+    asserts:
+      - equal:
+          path: spec.rules[0].backendRefs[0].name
+          value: other

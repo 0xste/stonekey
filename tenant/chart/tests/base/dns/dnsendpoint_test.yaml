@@ -1,0 +1,166 @@
+suite: "dns > DNSEndpoint"
+templates:
+  - templates/dnsendpoint.yaml
+values:
+  - ../../../values.yaml
+release:
+  name: api
+  namespace: team-a
+set:
+  deploymentTarget: eks
+  image.name: my-app
+  image.tag: v1.0.0
+  httpRoute.enabled: true
+  httpRoute.parentRefs:
+    - name: private
+  global.env: production
+  global.region: eu-central
+  global.regions: [us-east, eu-central]
+  global.placementMode: global
+  global.domain: prod.stonekey.internal
+  global.geo.continents: [EU, AF]
+  global.geo.default: false
+  dns.target: lb-eu.example.com
+tests:
+  - it: is off by default
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders a regional record and one geolocation record per continent
+    set:
+      dns.enabled: true
+    asserts:
+      - isKind:
+          of: DNSEndpoint
+      - isAPIVersion:
+          of: externaldns.k8s.io/v1alpha1
+      - equal:
+          path: spec.endpoints
+          value:
+            - dnsName: api-workload.team-a.eu-central.prod.stonekey.internal
+              recordType: CNAME
+              recordTTL: 60
+              targets: [lb-eu.example.com]
+            - dnsName: api-workload.team-a.global.prod.stonekey.internal
+              recordType: CNAME
+              recordTTL: 60
+              setIdentifier: eu-central-EU
+              targets: [lb-eu.example.com]
+              providerSpecific:
+                - {name: aws/geolocation-continent-code, value: EU}
+            - dnsName: api-workload.team-a.global.prod.stonekey.internal
+              recordType: CNAME
+              recordTTL: 60
+              setIdentifier: eu-central-AF
+              targets: [lb-eu.example.com]
+              providerSpecific:
+                - {name: aws/geolocation-continent-code, value: AF}
+
+  - it: adds the default ("*") record for the default region
+    set:
+      dns.enabled: true
+      global.region: us-east
+      global.geo.continents: [NA, SA]
+      global.geo.default: true
+    asserts:
+      - lengthEqual:
+          path: spec.endpoints
+          count: 4
+      - equal:
+          path: spec.endpoints[3]
+          value:
+            dnsName: api-workload.team-a.global.prod.stonekey.internal
+            recordType: CNAME
+            recordTTL: 60
+            setIdentifier: us-east-default
+            targets: [lb-eu.example.com]
+            providerSpecific:
+              - {name: aws/geolocation-country-code, value: "*"}
+
+  - it: renders only the regional record for a region that owns no geography
+    set:
+      dns.enabled: true
+      global.region: us-east
+      global.geo.continents: []
+    asserts:
+      - lengthEqual:
+          path: spec.endpoints
+          count: 1
+      - equal:
+          path: spec.endpoints[0].dnsName
+          value: api-workload.team-a.us-east.prod.stonekey.internal
+
+  - it: attaches the health check to the global geolocation records only
+    set:
+      dns.enabled: true
+      dns.healthCheckId: 11111111-2222-3333-4444-555555555555
+    asserts:
+      - notExists:
+          path: spec.endpoints[0].providerSpecific
+      - equal:
+          path: spec.endpoints[1].providerSpecific
+          value:
+            - {name: aws/geolocation-continent-code, value: EU}
+            - {name: aws/health-check-id, value: 11111111-2222-3333-4444-555555555555}
+      - contains:
+          path: spec.endpoints[2].providerSpecific
+          content: {name: aws/health-check-id, value: 11111111-2222-3333-4444-555555555555}
+
+  - it: honours recordType and ttl
+    set:
+      dns.enabled: true
+      dns.recordType: A
+      dns.target: 10.0.0.10
+      dns.ttl: 30
+    asserts:
+      - equal:
+          path: spec.endpoints[0].recordType
+          value: A
+      - equal:
+          path: spec.endpoints[1].recordTTL
+          value: 30
+      - equal:
+          path: spec.endpoints[0].targets
+          value: ["10.0.0.10"]
+
+  - it: is skipped without a domain
+    set:
+      dns.enabled: true
+      global.domain: ""
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: is skipped when the HTTPRoute isn't rendered
+    set:
+      dns.enabled: true
+      httpRoute.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: fails without dns.target
+    set:
+      dns.enabled: true
+      dns.target: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "dns.target is required to render DNS records"
+
+  - it: fails without a region
+    set:
+      dns.enabled: true
+      global.region: ""
+      global.regions: []
+    asserts:
+      - failedTemplate:
+          errorPattern: "global.region is required to render DNS records"
+
+  - it: fails on an invalid continent code
+    set:
+      dns.enabled: true
+      global.geo.continents: [EUROPE]
+    asserts:
+      - failedTemplate:
+          errorPattern: "global.geo.continents: EUROPE is not a Route 53 continent code"

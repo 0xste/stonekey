@@ -1,0 +1,11 @@
+# Typo in a field name. Without unknown-field detection this would silently mean "no expiry".
+apiVersion: platform.stonekey.xyz/v1alpha1
+kind: Bucket
+metadata:
+  name: exports
+  namespace: example-tenant
+  annotations:
+    tests.stonekey.xyz/expect-error: retentionDay
+spec:
+  lifecycle:
+    retentionDay: 7

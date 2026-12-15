@@ -1,0 +1,57 @@
+suite: "hpa > autoscaling"
+templates:
+  - templates/hpa.yaml
+values:
+  - ../../../values.yaml
+set:
+  deploymentTarget: eks
+  image.name: my-app
+  image.tag: v1.0.0
+tests:
+  - it: is off by default
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: targets the Deployment with CPU utilisation
+    set:
+      autoscaling.enabled: true
+    asserts:
+      - isKind:
+          of: HorizontalPodAutoscaler
+      - isAPIVersion:
+          of: autoscaling/v2
+      - equal:
+          path: spec.scaleTargetRef
+          value:
+            apiVersion: apps/v1
+            kind: Deployment
+            name: RELEASE-NAME-workload
+      - equal:
+          path: spec.minReplicas
+          value: 2
+      - equal:
+          path: spec.maxReplicas
+          value: 5
+      - equal:
+          path: spec.metrics
+          value:
+            - type: Resource
+              resource:
+                name: cpu
+                target:
+                  type: Utilization
+                  averageUtilization: 80
+
+  - it: adds a memory metric and can drop CPU
+    set:
+      autoscaling.enabled: true
+      autoscaling.targetCPUUtilizationPercentage: 0
+      autoscaling.targetMemoryUtilizationPercentage: 70
+    asserts:
+      - lengthEqual:
+          path: spec.metrics
+          count: 1
+      - equal:
+          path: spec.metrics[0].resource.name
+          value: memory

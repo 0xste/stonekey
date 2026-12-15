@@ -1,0 +1,57 @@
+suite: "service > rendering"
+templates:
+  - templates/service.yaml
+values:
+  - ../../../values.yaml
+set:
+  deploymentTarget: eks
+  image.name: my-app
+  image.tag: v1.0.0
+tests:
+  - it: renders a ClusterIP Service targeting the http port
+    asserts:
+      - isKind:
+          of: Service
+      - equal:
+          path: spec.type
+          value: ClusterIP
+      - equal:
+          path: spec.ports
+          value:
+            - name: http
+              port: 8080
+              targetPort: http
+              protocol: TCP
+      - equal:
+          path: spec.selector
+          value:
+            app.kubernetes.io/name: workload
+            app.kubernetes.io/instance: RELEASE-NAME
+
+  - it: renders headless as ClusterIP None
+    set:
+      service.type: headless
+    asserts:
+      - equal:
+          path: spec.type
+          value: ClusterIP
+      - equal:
+          path: spec.clusterIP
+          value: None
+
+  - it: adds annotations
+    set:
+      service.annotations:
+        example.com/foo: bar
+    asserts:
+      - equal:
+          path: metadata.annotations
+          value:
+            example.com/foo: bar
+
+  - it: is skipped when disabled
+    set:
+      service.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0

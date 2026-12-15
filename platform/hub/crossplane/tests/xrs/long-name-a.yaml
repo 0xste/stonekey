@@ -1,0 +1,11 @@
+# 63-character namespace (the maximum) and a logical name as long as the longest local cluster
+# allows on the hub (<cluster>--<name> <= 63). The readable prefix is cut to 54 characters, so
+# long-name-a and long-name-b share it; only the hash tells them apart.
+apiVersion: platform.stonekey.xyz/v1alpha1
+kind: Bucket
+metadata:
+  name: bucket-with-a-long-logical-name-xxxxxxx-a
+  namespace: a-very-long-tenant-namespace-name-that-forces-prefix-truncation
+spec:
+  lifecycle:
+    retentionDays: 365

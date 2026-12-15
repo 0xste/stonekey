@@ -1,0 +1,10 @@
+# Kubernetes names may contain dots. S3 allows them too, but they break virtual-hosted TLS,
+# so the convention replaces them with hyphens.
+apiVersion: platform.stonekey.xyz/v1alpha1
+kind: Bucket
+metadata:
+  name: reports.v2
+  namespace: example-tenant
+spec:
+  lifecycle:
+    retentionDays: 30

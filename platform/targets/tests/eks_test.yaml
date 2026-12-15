@@ -1,0 +1,109 @@
+suite: "targets > eks"
+templates:
+  - templates/deployment.yaml
+  - templates/service.yaml
+  - templates/serviceaccount.yaml
+  - templates/pdb.yaml
+  - templates/hpa.yaml
+  - templates/httproute.yaml
+  - templates/dnsendpoint.yaml
+values:
+  - ../eks.yaml
+set:
+  image.name: my-app
+  image.tag: v1.0.0
+tests:
+  - it: renders Deployment, Service, ServiceAccount and PDB
+    asserts:
+      - hasDocuments:
+          count: 1
+        template: templates/deployment.yaml
+      - hasDocuments:
+          count: 1
+        template: templates/service.yaml
+      - hasDocuments:
+          count: 1
+        template: templates/serviceaccount.yaml
+      - hasDocuments:
+          count: 1
+        template: templates/pdb.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/hpa.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/httproute.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/dnsendpoint.yaml
+
+  - it: runs 2 replicas spread across zones and nodes
+    template: templates/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 2
+      - equal:
+          path: metadata.labels["platform.stonekey.xyz/target"]
+          value: eks
+      - lengthEqual:
+          path: spec.template.spec.topologySpreadConstraints
+          count: 2
+      - equal:
+          path: spec.template.spec.topologySpreadConstraints[0].topologyKey
+          value: topology.kubernetes.io/zone
+      - equal:
+          path: spec.template.spec.topologySpreadConstraints[1].topologyKey
+          value: kubernetes.io/hostname
+      - equal:
+          path: spec.template.spec.topologySpreadConstraints[0].labelSelector.matchLabels
+          value: &sel
+            app.kubernetes.io/name: workload
+            app.kubernetes.io/instance: RELEASE-NAME
+      - equal:
+          path: spec.template.spec.topologySpreadConstraints[1].labelSelector.matchLabels
+          value: *sel
+
+  - it: PDB allows one disruption
+    template: templates/pdb.yaml
+    asserts:
+      - equal:
+          path: spec.maxUnavailable
+          value: 1
+      - notExists:
+          path: spec.minAvailable
+
+  - it: injects OTel env vars
+    template: templates/deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OTEL_EXPORTER_OTLP_ENDPOINT
+            value: "http://$(HOST_IP):4317"
+
+  - it: renders an HTTPRoute to the target gateway when enabled
+    template: templates/httproute.yaml
+    set:
+      httpRoute.enabled: true
+    asserts:
+      - equal:
+          path: spec.parentRefs
+          value:
+            - group: gateway.networking.k8s.io
+              kind: Gateway
+              name: stonekey
+              namespace: stonekey-gateway
+              sectionName: https
+
+  - it: keeps the PDB with autoscaling enabled
+    template: templates/pdb.yaml
+    set:
+      autoscaling.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 1
+      - equal:
+          path: spec.maxUnavailable
+          value: 1
+

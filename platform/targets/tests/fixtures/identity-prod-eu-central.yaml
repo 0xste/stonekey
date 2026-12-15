@@ -1,0 +1,12 @@
+# What stonekey/platform/render/stonekey-render.sh passes as the last layer (aws, production, eu-central).
+global:
+  env: production
+  region: eu-central
+  regions: [us-east, eu-central]
+  placementMode: global
+  regionalUnlock: ""
+  domain: prod.stonekey.internal
+  geo:
+    continents: [EU, AF]
+    default: false
+    failover: [eu-west, us-east]

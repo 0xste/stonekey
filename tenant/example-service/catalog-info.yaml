@@ -1,0 +1,12 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: example-api
+  description: Example Stonekey tenant service (workload chart + Bucket claim)
+  annotations:
+    # The namespace this service runs in on every cluster. The platform decides which clusters.
+    stonekey.xyz/namespace: example-tenant
+spec:
+  type: service
+  lifecycle: experimental
+  owner: platform

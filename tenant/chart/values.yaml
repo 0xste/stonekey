@@ -1,0 +1,523 @@
+# ---------------------------------------------------------------------------
+# Deployment target
+# ---------------------------------------------------------------------------
+
+# -- (string) Deployment target. **Required.** Set via target file, not directly.
+# One of: `eks`, `gke`, `rke2`, or `local` (the laptop KIND harness); see platform/targets/<target>.yaml.
+# @section -- Deployment Target
+deploymentTarget: ""
+
+# ---------------------------------------------------------------------------
+# Global
+# ---------------------------------------------------------------------------
+
+global:
+  # -- Container registry prepended to image references. Set per target.
+  # @section -- Global
+  imageRegistry: "registry.example.com"
+  # -- **Platform-set** (last values layer, tenants can't override). Environment name, e.g. `production`.
+  # Sets the `stonekey.xyz/env` label.
+  # @section -- Global
+  env: ""
+  # -- **Platform-set.** Logical region this release is rendered for (`us-east`, `eu-central`,
+  # `eu-west`, ...), the same name on every provider. Sets the `stonekey.xyz/region` label, the
+  # regional hostname and the `x-stonekey-region` header.
+  # @section -- Global
+  region: ""
+  # -- **Platform-set.** The provider's own region behind `region`, e.g. `us-east-1` on EKS or
+  # `europe-west3` on GKE. Informational: sets the `stonekey.xyz/provider-region` label.
+  # @section -- Global
+  providerRegion: ""
+  # -- **Platform-set.** Final regions this service is placed in for the environment.
+  # @section -- Global
+  regions: []
+  # -- **Platform-set.** `global` or `regional`, resolved from `placement`. Sets the `stonekey.xyz/placement` label.
+  # @section -- Global
+  placementMode: ""
+  # -- **Platform-set.** The `placement.regionalUnlock` reason the platform accepted (audit trail).
+  # @section -- Global
+  regionalUnlock: ""
+  # -- **Platform-set.** Environment DNS domain, e.g. `prod.stonekey.internal`. Empty means
+  # no automatic hostnames and no DNS records.
+  # @section -- Global
+  domain: ""
+  geo:
+    # -- **Platform-set.** Route 53 continent codes (`AF AN AS EU NA OC SA`) this region serves on the global hostname.
+    # @section -- Global
+    continents: []
+    # -- **Platform-set.** True for the region that serves every location no region owns (Route 53 default record).
+    # @section -- Global
+    default: false
+    # -- **Platform-set.** Intended failover order when this region is unhealthy. Informational for the chart:
+    # Route 53 geolocation can't express it (see DNS section); the platform implements it.
+    # @section -- Global
+    failover: []
+
+# ---------------------------------------------------------------------------
+# Placement
+# ---------------------------------------------------------------------------
+# The platform renderer resolves placement against its region registry (unknown regions fail the
+# whole render) and renders the chart once per placed cluster. The chart enforces the unlock rule.
+
+placement:
+  # -- Regions to deploy to. `[global]` (the default) means every region of the environment.
+  # Anything else is a regional deployment and needs `regionalUnlock`. Don't mix `global` with regions.
+  # Set in base or env values only.
+  # @section -- Placement
+  regions:
+    - global
+  # -- Reason for opting out of global placement (recorded for audit). Required when `regions` isn't `[global]`.
+  # @section -- Placement
+  regionalUnlock: ""
+
+# ---------------------------------------------------------------------------
+# Workload type
+# ---------------------------------------------------------------------------
+
+# -- Resource to create. Only `deployment` is implemented today; `statefulset`, `job` and
+# `cronjob` are reserved and fail rendering with a clear error until they are implemented.
+# @section -- Workload Type
+workloadType: deployment
+
+# ---------------------------------------------------------------------------
+# Metadata
+# ---------------------------------------------------------------------------
+
+# -- Override the chart name component of resource names.
+# @section -- Metadata
+nameOverride: ""
+# -- Override the full resource name (release + chart).
+# @section -- Metadata
+fullnameOverride: ""
+# -- Override the container name. Defaults to `image.name`.
+# @section -- Metadata
+containerName: ""
+# -- Override the target namespace.
+# @section -- Metadata
+namespaceOverride: ""
+
+# -- Value for `app.kubernetes.io/part-of` label.
+# @section -- Metadata
+partOf: ""
+# -- Value for `app.kubernetes.io/team` label.
+# @section -- Metadata
+team: ""
+
+# ---------------------------------------------------------------------------
+# Container
+# ---------------------------------------------------------------------------
+
+image:
+  # -- Base path within the registry. Combined with `image.name` to form `<repositoryBase>/<name>`.
+  # @section -- Container
+  repositoryBase: "apps"
+  # -- Service image name. **Required.** e.g. `my-service`.
+  # @section -- Container
+  name: ""
+  # -- Image tag. **Required.** Also used for the `app.kubernetes.io/version` label.
+  # @section -- Container
+  tag: ""
+  # -- Image pull policy.
+  # @section -- Container
+  pullPolicy: IfNotPresent
+
+# -- Container command override.
+# @section -- Container
+command: []
+# -- Container args override.
+# @section -- Container
+args: []
+
+# -- Container resource requests and limits. `requests.cpu` and `requests.memory` are
+# **required** (rendering fails without them). Set a memory limit; leave CPU unlimited
+# to avoid CFS throttling.
+# @section -- Container
+resources:
+  requests:
+    cpu: 500m
+    memory: 512Mi
+  limits:
+    memory: 512Mi
+
+# -- Container-level security context. The root filesystem is read-only; use `writablePaths`
+# (or `extraVolumes` + `extraVolumeMounts`) for directories the process must write to.
+# The UID/GID come from `podSecurityContext`.
+# @section -- Container
+securityContext:
+  allowPrivilegeEscalation: false
+  privileged: false
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  capabilities:
+    drop:
+      - ALL
+
+# -- Primary container ports. The port named `http` is the default Service target port.
+# @section -- Container
+ports:
+  - name: http
+    containerPort: 8080
+    protocol: TCP
+
+# -- Mount a writable `emptyDir` at `/tmp`. Most runtimes need it with a read-only root filesystem.
+# @section -- Container
+writableTmp: true
+
+# -- Extra directories to make writable, each backed by its own `emptyDir`
+# (e.g. `["/var/cache/nginx", "/var/run"]`). Added on top of `/tmp`.
+# @section -- Container
+writablePaths: []
+
+# -- Extra pod volumes (raw Kubernetes `volumes` entries).
+# @section -- Container
+extraVolumes: []
+
+# -- Extra container volume mounts (raw Kubernetes `volumeMounts` entries).
+# @section -- Container
+extraVolumeMounts: []
+
+# ---------------------------------------------------------------------------
+# Pod
+# ---------------------------------------------------------------------------
+
+# -- Number of replicas. Must be >= 2 unless `availability.allowSingleReplica` is true.
+# Ignored when `autoscaling.enabled` is true.
+# @section -- Pod
+replicaCount: 2
+
+availability:
+  # -- Allow fewer than 2 replicas (or `autoscaling.minReplicas` < 2). Only for targets that
+  # legitimately run one pod, such as a single-node rke2 site. The PDB is skipped below 2 replicas.
+  # @section -- Pod
+  allowSingleReplica: false
+
+# -- Number of old ReplicaSets kept for rollback.
+# @section -- Pod
+revisionHistoryLimit: 3
+
+# -- Deployment update strategy. `maxUnavailable: 0` keeps full capacity during rollouts.
+# @section -- Pod
+strategy:
+  type: RollingUpdate
+  rollingUpdate:
+    maxUnavailable: 0
+    maxSurge: 25%
+
+# -- Pod-level security context.
+# @section -- Pod
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 2000
+  runAsGroup: 2000
+  fsGroup: 2000
+  seccompProfile:
+    type: RuntimeDefault
+
+serviceAccount:
+  # -- Create a ServiceAccount for the workload.
+  # @section -- Pod
+  create: true
+  # -- ServiceAccount name. Defaults to the fullname when `create` is true, `default` otherwise.
+  # @section -- Pod
+  name: ""
+  # -- ServiceAccount annotations (e.g. `eks.amazonaws.com/role-arn` for IRSA).
+  # @section -- Pod
+  annotations: {}
+  # -- Mount the ServiceAccount API token into pods. Enable only if the app calls the Kubernetes API.
+  # @section -- Pod
+  automountServiceAccountToken: false
+
+# -- Image pull secrets. Set per target.
+# @section -- Pod
+imagePullSecrets:
+  - name: regcred
+
+# -- Termination grace period in seconds. Must be greater than `lifecycle.preStopSleepSeconds`.
+# @section -- Pod
+terminationGracePeriodSeconds: 30
+
+lifecycle:
+  # -- Seconds the container sleeps in a `preStop` hook (native `sleep` action, no shell needed)
+  # so endpoints and load balancers stop routing before SIGTERM. `0` disables it.
+  # @section -- Pod
+  preStopSleepSeconds: 5
+  # -- (object) Full container `lifecycle` override. When set, replaces the generated preStop hook.
+  # @section -- Pod
+  override: {}
+
+# -- Node selector.
+# @section -- Pod
+nodeSelector: {}
+
+# -- Tolerations.
+# @section -- Pod
+tolerations: []
+
+# -- Affinity rules.
+# @section -- Pod
+affinity: {}
+
+# ---------------------------------------------------------------------------
+# Environment
+# ---------------------------------------------------------------------------
+
+# -- Plain environment variables as key-value pairs.
+# @section -- Environment
+env: {}
+
+# -- Environment variables from secrets. Each entry: `{ name, secretName, key }`.
+# @section -- Environment
+secretEnv: []
+
+# -- envFrom sources (configMapRef, secretRef).
+# @section -- Environment
+envFrom: []
+
+# ---------------------------------------------------------------------------
+# Probes
+# ---------------------------------------------------------------------------
+# Each probe is rendered as-is apart from `enabled`. To switch handler type, null the
+# default one, e.g. `probes.liveness.httpGet: null` plus `probes.liveness.tcpSocket: {port: http}`.
+
+probes:
+  startup:
+    # -- Enable startup probe. Liveness and readiness wait until it succeeds, so slow
+    # starters don't need long `initialDelaySeconds`.
+    # @section -- Probes
+    enabled: true
+    # -- (object) Startup probe handler. Empty means "reuse the liveness probe handler".
+    # @section -- Probes
+    httpGet: null
+    # -- Seconds between startup checks.
+    # @section -- Probes
+    periodSeconds: 5
+    # -- Startup checks allowed before the container is restarted (`periodSeconds` x this = max startup time).
+    # @section -- Probes
+    failureThreshold: 30
+    # -- Startup probe timeout.
+    # @section -- Probes
+    timeoutSeconds: 5
+  liveness:
+    # -- Enable liveness probe.
+    # @section -- Probes
+    enabled: true
+    # -- Liveness probe handler.
+    # @section -- Probes
+    httpGet:
+      path: /livez
+      port: http
+    # -- Liveness initial delay. The startup probe already gates liveness.
+    # @section -- Probes
+    initialDelaySeconds: 0
+    # -- Seconds between liveness checks.
+    # @section -- Probes
+    periodSeconds: 10
+    # -- Liveness probe timeout.
+    # @section -- Probes
+    timeoutSeconds: 5
+    # -- Liveness failures before restart.
+    # @section -- Probes
+    failureThreshold: 3
+    # -- Liveness successes to be considered healthy.
+    # @section -- Probes
+    successThreshold: 1
+  readiness:
+    # -- Enable readiness probe.
+    # @section -- Probes
+    enabled: true
+    # -- Readiness probe handler.
+    # @section -- Probes
+    httpGet:
+      path: /readyz
+      port: http
+    # -- Readiness initial delay. The startup probe already gates readiness.
+    # @section -- Probes
+    initialDelaySeconds: 0
+    # -- Seconds between readiness checks.
+    # @section -- Probes
+    periodSeconds: 10
+    # -- Readiness probe timeout.
+    # @section -- Probes
+    timeoutSeconds: 5
+    # -- Readiness failures before the pod is removed from endpoints.
+    # @section -- Probes
+    failureThreshold: 3
+    # -- Readiness successes to be considered ready.
+    # @section -- Probes
+    successThreshold: 1
+
+# ---------------------------------------------------------------------------
+# Service
+# ---------------------------------------------------------------------------
+
+service:
+  # -- Enable Service resource. Auto-disabled for job/cronjob.
+  # @section -- Service
+  enabled: true
+  # -- Service type: ClusterIP, NodePort, LoadBalancer, headless.
+  # @section -- Service
+  type: ClusterIP
+  # -- Service port.
+  # @section -- Service
+  port: 8080
+  # -- Container port (name or number) the Service forwards to.
+  # @section -- Service
+  targetPort: http
+  # -- Service annotations.
+  # @section -- Service
+  annotations: {}
+
+# ---------------------------------------------------------------------------
+# PDB
+# ---------------------------------------------------------------------------
+
+pdb:
+  # -- Enable PodDisruptionBudget. Only rendered when the (minimum) replica count is >= 2.
+  # @section -- PDB
+  enabled: true
+  # -- Maximum unavailable pods during voluntary disruptions. Used unless `minAvailable` is set.
+  # `1` always lets a drain make progress, at any replica count and with an HPA.
+  # @section -- PDB
+  maxUnavailable: 1
+  # -- (string) Minimum available pods (absolute or percentage). Takes precedence over
+  # `maxUnavailable` when set. Beware: percentages round up, so `51%` of 2 pods blocks every eviction.
+  # @section -- PDB
+  minAvailable: ""
+  # -- Let drains evict pods that are not Ready, so a crash-looping pod can't block a node drain.
+  # @section -- PDB
+  unhealthyPodEvictionPolicy: AlwaysAllow
+
+# ---------------------------------------------------------------------------
+# Autoscaling
+# ---------------------------------------------------------------------------
+
+autoscaling:
+  # -- Create a HorizontalPodAutoscaler. When enabled, `replicaCount` is ignored.
+  # @section -- Autoscaling
+  enabled: false
+  # -- Minimum replicas. Must be >= 2 unless `availability.allowSingleReplica` is true.
+  # @section -- Autoscaling
+  minReplicas: 2
+  # -- Maximum replicas.
+  # @section -- Autoscaling
+  maxReplicas: 5
+  # -- Target average CPU utilization (% of request). `0` disables the CPU metric.
+  # @section -- Autoscaling
+  targetCPUUtilizationPercentage: 80
+  # -- Target average memory utilization (% of request). `0` disables the memory metric.
+  # @section -- Autoscaling
+  targetMemoryUtilizationPercentage: 0
+
+# ---------------------------------------------------------------------------
+# Topology
+# ---------------------------------------------------------------------------
+
+# -- Topology spread constraints. Any field of a Kubernetes `topologySpreadConstraint` is accepted.
+# `labelSelector` defaults to the pod selector labels and `matchLabelKeys` to `[pod-template-hash]`
+# (spread only the current rollout). Default spreads across zones and nodes with `ScheduleAnyway`,
+# so single-node and local clusters still schedule. Set per target; `[]` disables.
+# @section -- Topology
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: topology.kubernetes.io/zone
+    whenUnsatisfiable: ScheduleAnyway
+  - maxSkew: 1
+    topologyKey: kubernetes.io/hostname
+    whenUnsatisfiable: ScheduleAnyway
+
+# ---------------------------------------------------------------------------
+# Observability (OTel)
+# ---------------------------------------------------------------------------
+
+otel:
+  # -- Enable OTel environment variable injection.
+  # @section -- Observability
+  enabled: true
+  # -- Inject OTEL_* env vars into the container.
+  # @section -- Observability
+  envVars: true
+  # -- OTel collector endpoint.
+  # @section -- Observability
+  endpoint: "http://$(HOST_IP):4317"
+  # -- OTel exporter protocol.
+  # @section -- Observability
+  protocol: "grpc"
+  # -- Override OTEL_SERVICE_NAME. Defaults to fullname.
+  # @section -- Observability
+  serviceName: ""
+  traces:
+    # -- OTEL_TRACES_EXPORTER.
+    # @section -- Observability
+    exporter: "otlp"
+    # -- Trace sample ratio.
+    # @section -- Observability
+    sampleRatio: "1.0"
+  metrics:
+    # -- OTEL_METRICS_EXPORTER.
+    # @section -- Observability
+    exporter: "otlp"
+  logs:
+    # -- OTEL_LOGS_EXPORTER.
+    # @section -- Observability
+    exporter: "none"
+
+# ---------------------------------------------------------------------------
+# HTTPRoute (Gateway API)
+# ---------------------------------------------------------------------------
+
+httpRoute:
+  # -- Enable HTTPRoute resource. Rendered only when `parentRefs` is non-empty.
+  # @section -- HTTPRoute
+  enabled: false
+  # -- Gateway parentRefs. Default: the platform Gateway every target runs (Envoy Gateway,
+  # `stonekey-gateway/stonekey`, HTTPS listener). The local target overrides the listener.
+  # @section -- HTTPRoute
+  parentRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: stonekey
+      namespace: stonekey-gateway
+      sectionName: https
+  # -- Hostnames matched by the route.
+  # @section -- HTTPRoute
+  hostnames: []
+  # -- HTTPRoute rules (matches, filters, backendRefs). Empty means one rule sending all traffic to the Service.
+  # @section -- HTTPRoute
+  rules: []
+
+# ---------------------------------------------------------------------------
+# DNS (external-dns DNSEndpoint)
+# ---------------------------------------------------------------------------
+# Rendered when dns.enabled, httpRoute is rendered and global.domain is set:
+#   - <regional hostname>  plain record -> dns.target
+#   - <global hostname>    one Route 53 geolocation record per global.geo.continents entry,
+#                          plus a default ("*") record when global.geo.default is true
+# Limitation: Route 53 geolocation alone does not fail over to the *next region*. When a geolocation
+# record's health check fails, Route 53 falls back to the larger enclosing geography and then to the
+# Default record, so EU clients would land on the default region, not on global.geo.failover[0].
+# True per-geography failover needs nested failover records (geolocation -> failover alias) or a
+# Route 53 traffic policy, owned by the platform.
+
+dns:
+  # -- Render an external-dns `DNSEndpoint` for the regional and global hostnames. Set per target.
+  # @section -- DNS
+  enabled: false
+  # -- (string) Record target, e.g. the regional ingress load balancer hostname. Set per target.
+  # Required when DNS records are rendered.
+  # @section -- DNS
+  target: ""
+  # -- Record type for all records (`CNAME` for a hostname target, `A` for an IP).
+  # @section -- DNS
+  recordType: CNAME
+  # -- Which geo routing records the global hostname gets. `aws`: Route 53 geolocation records via
+  # external-dns (`aws/geolocation-*`). `none`: only the regional record; the platform owns the
+  # global hostname (e.g. Cloud DNS routing policies on GKE, a GSLB on self-hosted sites).
+  # @section -- DNS
+  geoProvider: aws
+  # -- Record TTL in seconds. Keep it at 60 or less when using health checks.
+  # @section -- DNS
+  ttl: 60
+  # -- Route 53 health check ID (must already exist; external-dns doesn't create it) attached to this
+  # region's global geolocation records, so Route 53 stops answering with an unhealthy region.
+  # @section -- DNS
+  healthCheckId: ""

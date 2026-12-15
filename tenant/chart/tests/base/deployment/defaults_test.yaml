@@ -1,0 +1,291 @@
+suite: "deployment > hardened defaults"
+templates:
+  - templates/deployment.yaml
+values:
+  - ../../../values.yaml
+set:
+  deploymentTarget: eks
+  image.name: my-app
+  image.tag: v1.0.0
+tests:
+  - it: defaults to 2 replicas, rolling update with zero unavailable and 3 revisions
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 2
+      - equal:
+          path: spec.revisionHistoryLimit
+          value: 3
+      - equal:
+          path: spec.strategy
+          value:
+            type: RollingUpdate
+            rollingUpdate:
+              maxUnavailable: 0
+              maxSurge: 25%
+
+  - it: sets the pod security context with RuntimeDefault seccomp
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext
+          value:
+            runAsNonRoot: true
+            runAsUser: 2000
+            runAsGroup: 2000
+            fsGroup: 2000
+            seccompProfile:
+              type: RuntimeDefault
+
+  - it: hardens the container security context
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].securityContext
+          value:
+            allowPrivilegeEscalation: false
+            privileged: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop:
+                - ALL
+
+  - it: mounts a writable /tmp emptyDir by default
+    asserts:
+      - equal:
+          path: spec.template.spec.volumes
+          value:
+            - name: rw-tmp
+              emptyDir: {}
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts
+          value:
+            - name: rw-tmp
+              mountPath: /tmp
+
+  - it: omits volumes when writableTmp is off and nothing else is configured
+    set:
+      writableTmp: false
+    asserts:
+      - notExists:
+          path: spec.template.spec.volumes
+      - notExists:
+          path: spec.template.spec.containers[0].volumeMounts
+
+  - it: adds an emptyDir per writablePaths entry plus extra volumes
+    set:
+      writablePaths:
+        - /var/cache/nginx
+        - /var/run
+      extraVolumes:
+        - name: config
+          configMap:
+            name: my-config
+      extraVolumeMounts:
+        - name: config
+          mountPath: /etc/my-app
+          readOnly: true
+    asserts:
+      - equal:
+          path: spec.template.spec.volumes
+          value:
+            - name: rw-tmp
+              emptyDir: {}
+            - name: rw-var-cache-nginx
+              emptyDir: {}
+            - name: rw-var-run
+              emptyDir: {}
+            - name: config
+              configMap:
+                name: my-config
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts
+          value:
+            - name: rw-tmp
+              mountPath: /tmp
+            - name: rw-var-cache-nginx
+              mountPath: /var/cache/nginx
+            - name: rw-var-run
+              mountPath: /var/run
+            - name: config
+              mountPath: /etc/my-app
+              readOnly: true
+
+  - it: requests cpu and memory, limits memory only
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            requests:
+              cpu: 500m
+              memory: 512Mi
+            limits:
+              memory: 512Mi
+
+  - it: adds a 5s preStop sleep and keeps the grace period larger
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].lifecycle.preStop.sleep.seconds
+          value: 5
+      - equal:
+          path: spec.template.spec.terminationGracePeriodSeconds
+          value: 30
+
+  - it: disables the preStop hook with preStopSleepSeconds 0
+    set:
+      lifecycle.preStopSleepSeconds: 0
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].lifecycle
+
+  - it: uses lifecycle.override verbatim
+    set:
+      lifecycle.override:
+        preStop:
+          exec:
+            command: ["/bin/drain"]
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].lifecycle
+          value:
+            preStop:
+              exec:
+                command: ["/bin/drain"]
+
+  - it: renders startup, liveness and readiness probes
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe
+          value:
+            httpGet:
+              path: /livez
+              port: http
+            periodSeconds: 5
+            failureThreshold: 30
+            timeoutSeconds: 5
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet.path
+          value: /livez
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet.path
+          value: /readyz
+      - notExists:
+          path: spec.template.spec.containers[0].livenessProbe.enabled
+
+  - it: startup probe follows an overridden liveness handler
+    set:
+      probes.liveness.httpGet: null
+      probes.liveness.tcpSocket.port: 9000
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.tcpSocket.port
+          value: 9000
+      - notExists:
+          path: spec.template.spec.containers[0].startupProbe.httpGet
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.tcpSocket.port
+          value: 9000
+      - notExists:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet
+
+  - it: startup probe keeps its own handler when set
+    set:
+      probes.startup.httpGet.path: /startupz
+      probes.startup.httpGet.port: http
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.httpGet.path
+          value: /startupz
+
+  - it: probes can be disabled individually
+    set:
+      probes.startup.enabled: false
+      probes.readiness.enabled: false
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].startupProbe
+      - notExists:
+          path: spec.template.spec.containers[0].readinessProbe
+      - exists:
+          path: spec.template.spec.containers[0].livenessProbe
+
+  - it: uses its own ServiceAccount and does not mount the token
+    asserts:
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: RELEASE-NAME-workload
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+
+  - it: uses an existing ServiceAccount when create is false
+    set:
+      serviceAccount.create: false
+      serviceAccount.name: shared
+    asserts:
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: shared
+
+  - it: labels pods with version, target and team but not the chart version
+    set:
+      team: platform
+      partOf: stonekey
+    asserts:
+      - equal:
+          path: spec.template.metadata.labels
+          value:
+            app.kubernetes.io/name: workload
+            app.kubernetes.io/instance: RELEASE-NAME
+            app.kubernetes.io/version: v1.0.0
+            platform.stonekey.xyz/target: eks
+            app.kubernetes.io/part-of: stonekey
+            app.kubernetes.io/team: platform
+      - isSubset:
+          path: metadata.labels
+          content:
+            helm.sh/chart: workload-0.2.0
+            app.kubernetes.io/managed-by: Helm
+            app.kubernetes.io/version: v1.0.0
+
+  - it: sanitises the version label
+    set:
+      image.tag: 1.2.3+build.7
+    asserts:
+      - equal:
+          path: metadata.labels["app.kubernetes.io/version"]
+          value: 1.2.3_build.7
+
+  - it: renders nodeSelector, tolerations and affinity
+    set:
+      nodeSelector:
+        kubernetes.io/arch: amd64
+      tolerations:
+        - key: dedicated
+          operator: Exists
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution: []
+    asserts:
+      - equal:
+          path: spec.template.spec.nodeSelector
+          value:
+            kubernetes.io/arch: amd64
+      - equal:
+          path: spec.template.spec.tolerations[0].key
+          value: dedicated
+      - exists:
+          path: spec.template.spec.affinity.nodeAffinity
+
+  - it: omits env when there is nothing to set
+    set:
+      otel.enabled: false
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].env
+
+  - it: omits replicas when autoscaling is enabled
+    set:
+      autoscaling.enabled: true
+    asserts:
+      - notExists:
+          path: spec.replicas

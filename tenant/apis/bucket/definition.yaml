@@ -1,0 +1,91 @@
+# ---------------------------------------------------------------------------
+# XRD: Bucket (SK-4 buckets, docs/platform/spec.md), Crossplane v2 namespaced XR.
+# ---------------------------------------------------------------------------
+# Tenants write `kind: Bucket` in their service repo with a logical name (metadata.name) and,
+# optionally, a retention period. In Crossplane v2 a Namespaced XR is what the tenant writes, so
+# there is no separate Claim kind. That matches the SK-4 example.
+#
+# The XR lives on the hub (management cluster), which holds the XRs of every workload cluster.
+# stonekey-render.sh turns the tenant's claim into the hub XR:
+#   metadata.name      <cluster>--<logical name>
+#   metadata.namespace the tenant namespace (a Namespaced XR composes only in its own namespace)
+#   labels             stonekey.xyz/cluster, /logical-name, /tenant, /provider, /storage (always overwritten)
+#   spec.crossplane.compositionSelector.matchLabels {stonekey.xyz/storage: <cluster storage>}
+# The selector picks one of three Compositions by the cluster's storage (platform/inventory/clusters.yaml):
+# bucket-s3, bucket-s3-compatible, bucket-gcs (platform/hub/crossplane/xrds/bucket/composition-*.yaml;
+# publish-platform.sh ships this XRD next to them). The platform derives the
+# physical bucket name from the logical name (see composition-s3.yaml) and publishes it in
+# status.bucketName and in ConfigMap <logical name>-bucket on the workload cluster.
+#
+# Docs: https://docs.crossplane.io/latest/composition/composite-resource-definitions/
+# ---------------------------------------------------------------------------
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: buckets.platform.stonekey.xyz
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  scope: Namespaced
+  group: platform.stonekey.xyz
+  names:
+    kind: Bucket
+    plural: buckets
+    categories: [stonekey]
+  # Used only for an XR that carries no compositionSelector. stonekey-render.sh always sets one,
+  # so in practice every XR is matched to its cluster's storage by label.
+  defaultCompositionRef:
+    name: bucket-s3
+  versions:
+    - name: v1alpha1
+      served: true
+      referenceable: true
+      additionalPrinterColumns:
+        - name: PHYSICAL-NAME
+          type: string
+          jsonPath: .status.bucketName
+        - name: SYNCED
+          type: string
+          jsonPath: .status.conditions[?(@.type=='Synced')].status
+        - name: READY
+          type: string
+          jsonPath: .status.conditions[?(@.type=='Ready')].status
+        - name: AGE
+          type: date
+          jsonPath: .metadata.creationTimestamp
+      schema:
+        openAPIV3Schema:
+          type: object
+          description: >-
+            A declarative S3 bucket. The platform derives the physical bucket name,
+            provisions it, and publishes its coordinates in ConfigMap <logical name>-bucket.
+          # Crossplane labels every composed resource with crossplane.io/composite=<XR name>, and
+          # label values are capped at 63 characters. Reject longer names up front instead of
+          # failing later in the composition. CRD validation rules can read only metadata.name
+          # (not labels), so the rule stays on the hub name; Kubernetes itself caps the
+          # logical-name label value at 63, and the composition fails if the label is missing.
+          x-kubernetes-validations:
+            - rule: size(self.metadata.name) <= 63
+              message: Bucket names (<cluster>--<logical name> on the hub) must be at most 63 characters.
+          properties:
+            spec:
+              type: object
+              properties:
+                lifecycle:
+                  type: object
+                  description: Object lifecycle. Leave unset for no expiry.
+                  properties:
+                    retentionDays:
+                      type: integer
+                      minimum: 1
+                      maximum: 3650
+                      description: Expire objects this many days after creation.
+            status:
+              type: object
+              properties:
+                bucketName:
+                  type: string
+                  description: Physical S3 bucket name derived by the platform.
+                configMapName:
+                  type: string
+                  description: ConfigMap on the workload cluster, in the same namespace, with BUCKET_NAME, AWS_REGION and AWS_ENDPOINT_URL.

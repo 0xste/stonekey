@@ -1,0 +1,33 @@
+# ---------------------------------------------------------------------------
+# Target: local (laptop KIND harness, provider `kind`; not a deployment target), an overlay for tenant/chart
+# ---------------------------------------------------------------------------
+# Local kind clusters run the chart's real defaults (replicas, PDB, spread, security). This file
+# only changes what a laptop can't provide:
+#   - no DNS (no external-dns; *.stonekey.localhost via the edge)
+#   - plain-HTTP Gateway listener
+#   - no internal registry or pull secret (services set a public image or push to localhost:5050)
+#   - no OTel collector
+# Spread constraints default to ScheduleAnyway, so they still schedule on a single node.
+# ---------------------------------------------------------------------------
+deploymentTarget: local
+
+global:
+  imageRegistry: "docker.io"
+
+imagePullSecrets: []
+
+otel:
+  enabled: false
+
+# Services that set httpRoute.enabled attach to the platform Gateway (platform/workload/gateway).
+httpRoute:
+  parentRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: stonekey
+      namespace: stonekey-gateway
+      sectionName: http
+
+# No external-dns locally. Hostnames resolve via *.stonekey.localhost and the edge (local/edge/edge.sh).
+dns:
+  enabled: false

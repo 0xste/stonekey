@@ -1,0 +1,28 @@
+# Region registry (SK-5, docs/platform/geo.md). Platform-owned; teams can read it, but only the platform writes to it.
+# Versioned with the platform. The renderer validates every placement against it and fails the
+# whole render on an unknown region.
+#
+# Regions are LOGICAL (us-east, eu-central, eu-west): one placement vocabulary across every provider.
+# `providers` maps each logical region to the provider's real region or site. Every provider used
+# by a cluster in a region must have a mapping, or the render fails.
+#
+# placement.regions: [global] (the default) means every region listed for the environment.
+# Any other list needs placement.regionalUnlock: "<reason>".
+version: 2
+
+# Strict-by-geography routing for the global hostname: a client is served by the region that
+# owns its geography. Only if that region is unhealthy does traffic fail over, in the order given.
+# Continent codes follow the Route 53 / Cloud DNS geolocation set. `default` catches everything else.
+regions:
+  us-east:    { continents: [NA, SA], failover: [eu-central, eu-west], providers: { eks: us-east-1,    gke: us-east1,     rke2: us-east-dc1,    kind: us-east-1 } }
+  eu-central: { continents: [EU, AF], failover: [eu-west, us-east],    providers: { eks: eu-central-1, gke: europe-west3, rke2: eu-central-dc1, kind: eu-central-1 } }
+  eu-west:    { continents: [],       failover: [eu-central, us-east], providers: { eks: eu-west-1,    gke: europe-west1, rke2: eu-west-dc1,    kind: eu-west-1 } }
+default: us-east
+
+# domain: hostnames are <service>.<namespace>.<region|global>.<domain>, per provider.
+# The eks/gke/rke2 domains are placeholders.
+environments:
+  development: { regions: [eu-west],             domain: { kind: dev.stonekey.localhost,  eks: dev.eks.stonekey.internal,  gke: dev.gke.stonekey.internal,  rke2: dev.rke2.stonekey.internal } }
+  beta:        { regions: [eu-west, us-east],    domain: { kind: beta.stonekey.localhost, eks: beta.eks.stonekey.internal, gke: beta.gke.stonekey.internal, rke2: beta.rke2.stonekey.internal } }
+  acceptance:  { regions: [eu-central],          domain: { kind: acc.stonekey.localhost,  eks: acc.eks.stonekey.internal,  gke: acc.gke.stonekey.internal,  rke2: acc.rke2.stonekey.internal } }
+  production:  { regions: [us-east, eu-central], domain: { kind: prod.stonekey.localhost, eks: prod.eks.stonekey.internal, gke: prod.gke.stonekey.internal, rke2: prod.rke2.stonekey.internal } }

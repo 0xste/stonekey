@@ -1,0 +1,69 @@
+# Envoy Gateway on every workload cluster, installed from the hub (gitops-bridge "addon" pattern:
+# an ApplicationSet with a cluster generator, selecting the clusters local/scripts/register-cluster.sh
+# labelled stonekey.xyz/role=workload). The chart bundles the Gateway API CRDs.
+# The Gateway, GatewayClass and /healthz route themselves are plain manifests in platform/workload/.
+#
+#   global edge (host, local/edge/edge.sh) --> <any node>:30080 --> Envoy proxy --> HTTPRoute --> service
+---
+# Helm OCI repo for the controller chart.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: envoy-gateway-helm
+  namespace: argocd
+  labels:
+    argocd.argoproj.io/secret-type: repository
+stringData:
+  type: helm
+  name: envoyproxy
+  url: registry-1.docker.io/envoyproxy
+  enableOCI: "true"
+---
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: envoy-gateway
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - clusters:
+        selector:
+          matchLabels: { stonekey.xyz/role: workload }
+  template:
+    metadata:
+      name: '{{ .name }}--envoy-gateway'
+      labels:
+        stonekey.xyz/cluster: '{{ .name }}'
+        stonekey.xyz/component: envoy-gateway
+    spec:
+      project: default
+      source:
+        repoURL: registry-1.docker.io/envoyproxy
+        chart: gateway-helm
+        targetRevision: v1.10.1
+        helm:
+          valuesObject:
+            deployment:
+              envoyGateway:
+                resources:
+                  requests: { cpu: 50m, memory: 128Mi }
+              # Platform pool only (local/kind/workload.yaml).
+              pod:
+                nodeSelector: { stonekey.xyz/node-pool: platform }
+                tolerations:
+                  - { key: stonekey.xyz/platform, operator: Equal, value: "true", effect: NoSchedule }
+            certgen:
+              job:
+                pod:
+                  nodeSelector: { stonekey.xyz/node-pool: platform }
+                  tolerations:
+                    - { key: stonekey.xyz/platform, operator: Equal, value: "true", effect: NoSchedule }
+      destination:
+        server: '{{ .server }}'
+        namespace: envoy-gateway-system
+      syncPolicy:
+        automated: { prune: true, selfHeal: true }
+        syncOptions: [CreateNamespace=true, ServerSideApply=true]
+        retry: { limit: 10, backoff: { duration: 15s, factor: 2, maxDuration: 3m } }

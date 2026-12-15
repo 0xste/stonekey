@@ -1,0 +1,81 @@
+# What runs where
+
+The local parts are built and tested in this repo. Parts marked **not built** describe the intended real-target design.
+
+## Management cluster (hub)
+
+| Component | Namespace | Installed by | Role |
+| --- | --- | --- | --- |
+| Argo CD (chart 10.20.11) | `argocd` | `make bootstrap-hub` (Helm) | One instance syncing every workload cluster. Reconciliation every 60 s; ApplicationSet generators requeue every 30 s. Health check for `platform.stonekey.xyz/Bucket` (Lua, `local/values/argocd-values.yaml`). |
+| Crossplane 2.5.0 | `crossplane-system` | `make bootstrap-hub` (Helm) | Reconciles claims (namespaced XRs) for every workload cluster. |
+| git-server | `stonekey-system` | `make bootstrap-hub` (`local/manifests/git-server.yaml`) | **Local only.** Serves the mounted GitOps repo over HTTP. |
+| Crossplane packages | cluster-scoped | Argo CD (`platform/hub/crossplane/packages`) | All pinned: provider-aws-s3 v2.10.0, provider-gcp-storage v3.1.0, provider-kubernetes v1.4.1, function-environment-configs v0.9.3, function-go-templating v0.13.3, function-auto-ready v0.7.5. Locally the providers poll every minute (DeploymentRuntimeConfig `local-fast-poll`). |
+| Storage ClusterProviderConfigs | cluster-scoped | Argo CD (`platform/hub/crossplane/config`) | One per storage: `default` (provider-aws-s3 to AWS Emulator, `s3`), `s3-compatible` (provider-aws-s3 to Garage), `gcp` (provider-gcp-storage, a placeholder for real GKE). On a real target only these objects change: workload identity (EKS Pod Identity, GKE Workload Identity) or site credentials (RKE2), with no emulator endpoint. |
+| EnvironmentConfig and provider-kubernetes ClusterProviderConfig per workload cluster | cluster-scoped | Argo CD (`platform/hub/environments/<cluster>.yaml`, written by `publish-platform.sh`) | Cluster identity for compositions (`cluster`, `env`, `region` (logical), `provider`, `providerRegion`, `storage`, `storageEndpoint` (kind only), `storageProviderConfig`, `providerConfig`), and the credentials reference used to deliver objects into that cluster. |
+| XRD `Bucket` and Compositions `bucket-s3`, `bucket-s3-compatible`, `bucket-gcs` | cluster-scoped | Argo CD (XRD from `tenant/apis/bucket/`, Compositions from `platform/hub/crossplane/xrds/bucket/`) | Bucket claim schema and one composition per storage, picked by the XR's `stonekey.xyz/storage` selector (SK-4). |
+| Add-on ApplicationSets | `argocd` | Argo CD (`platform/hub/addons`) | Install per-cluster add-ons into every workload cluster by label, starting with Envoy Gateway v1.10.1. |
+| AWS Emulator | `aws-emulator` | Argo CD (`local/emulators/aws-emulator`) | **Local only.** Stands in for S3 (`storage: s3`), exposed on NodePort 30566. |
+| Garage v2.6.0 and an nginx shim | `s3-compatible` | Argo CD (`local/emulators/s3-compatible`) | **Local only.** Stands in for a self-hosted site's S3-compatible store (`storage: s3-compatible`), exposed on NodePort 30900. The shim answers S3 Control tag reads, which Garage lacks. |
+
+## Workload clusters
+
+| Component | Namespace | Node pool | Role |
+| --- | --- | --- | --- |
+| Envoy Gateway controller and proxy | `envoy-gateway-system` | platform | Ingress for tenant HTTPRoutes and the `/healthz` route the edge uses for region health. |
+| Gateway `stonekey` and objects | `stonekey-gateway` | | Listener `http` on 8080 for `*.stonekey.localhost`, NodePort 30080. Only namespaces labelled `stonekey.xyz/gateway-access: "true"` may attach routes. |
+| `aws-emulator` and `s3-compatible` forwarding Services | `aws-emulator`, `s3-compatible` | | **Local only.** Selectorless Services to the hub's NodePorts (30566, 30900), so workloads and the hub use the same storage URL. Written by `register-cluster.sh`. |
+| Tenant workloads | tenant namespaces | tenant | Rendered services. |
+| Kyverno, KEDA, OTel agent | | platform (agent on every node) | **Planned** (SK-6.3). |
+
+Platform components select `stonekey.xyz/node-pool=platform` and tolerate `stonekey.xyz/platform=true:NoSchedule`. Tenant pods don't tolerate the taint, so they land on tenant nodes; `make test` asserts it.
+
+## Bootstrap order
+
+The imperative steps are small:
+1. `make up-hub`: create the hub, run the optional `LOCAL_HOOK` stages, apply git-server, install Argo CD and Crossplane in parallel, apply `platform/bootstrap/root-apps.yaml` (repository Secret, Applications `platform-mgmt` and `hub-tenancy`, ApplicationSets `platform-workload`, `cluster-config`, `services`, `claims`).
+2. `make up CLUSTER=<workload>`: create the workload cluster and run `register-cluster.sh`.
+
+From then on Argo CD on the hub drives everything. Sync waves inside `platform/` order dependencies:
+
+| Wave | Objects |
+| --- | --- |
+| -1 | AWS Emulator; Garage; DeploymentRuntimeConfig `local-fast-poll` |
+| 0 | Crossplane Providers and Functions (their CRDs must exist before configs) |
+| 1 | Provider credentials and ClusterProviderConfigs; Bucket XRD and Compositions; Gateway objects |
+
+Tenant claims carry wave -1, so a service's Bucket exists before its Deployment. Applications use `SkipDryRunOnMissingResource` and retry with backoff, so a CRD or Namespace that arrives late doesn't fail the sync.
+
+## Tenancy and RBAC
+
+The renderer generates both from `catalog-info.yaml` and the inventory, and commits them as the bot:
+- **Workload cluster Namespace:** Pod Security `restricted`, labels `stonekey.xyz/tenant` and `stonekey.xyz/gateway-access: "true"`. Tenants can't create or relabel Namespaces, so they can't grant themselves gateway access.
+- **Hub Namespace and AppProject `<namespace>`:** sources limited to the GitOps repo; destinations limited to that namespace on the hub (for claims) and on each workload cluster hosting the tenant; `clusterResourceWhitelist: []`; ResourceQuota, LimitRange, NetworkPolicy, Role and RoleBinding denied.
+- **Applications:** named `<cluster>--<namespace>--<service>` (and `...--claims`) in project `<namespace>`, so a service folder can only deploy into its own namespace.
+
+## Workload defaults
+
+From `tenant/chart`; the render fails rather than produce an unsafe workload. See SK-1.2 to SK-1.4 in [spec.md](spec.md): at least 2 replicas, PDB `maxUnavailable: 1`, zone and node spread, zero-downtime rollouts, non-root, read-only root filesystem, dropped capabilities, seccomp, startup/liveness/readiness probes, `preStop` sleep, required CPU requests, and `fullnameOverride` set to the catalog name.
+
+## How local maps to real targets
+
+The renderer picks the chart overlay from each cluster's `target` in the inventory, and the bucket composition from its `storage`. The `eks`, `gke` and `rke2` overlays hold only their deltas from the chart defaults; `local` is the overlay for the KIND test harness (provider `kind`) and mimics EKS or RKE2 per cluster through its storage.
+
+| Concern | `local` (KIND test harness) | `eks` | `gke` | `rke2` |
+| --- | --- | --- | --- | --- |
+| Registry | docker.io or `localhost:5050`, no pull secret | `registry.example.com` (placeholder), pull secret `regcred` | Artifact Registry (placeholder), nodes pull with their service account | Private or air-gapped mirror (`registry.example.local`), node-level auth |
+| Ingress | Gateway `stonekey`, listener `http` | Gateway `stonekey`, listener `https` (chart default) | Same as eks | Same as eks; the Gateway address comes from MetalLB or kube-vip |
+| DNS | Off; the edge stands in | external-dns `DNSEndpoint`: regional record plus Route 53 geolocation records; `dns.target` from inventory `dnsTarget` | `DNSEndpoint` with the regional record only (`dns.geoProvider: none`), same `dnsTarget`; global geo records owned outside the chart | Off by default; GSLB (k8gb) or an edge for the global hostname |
+| Availability | Chart defaults; tenant pods on one tenant node | Chart defaults: 2+ replicas, PDB, zone spread | Same | Same; single-node sites opt out per service |
+| Observability | OTel off until the agent lands | OTel collector per node (chart default) | Same | Same |
+| Storage | `s3` (AWS Emulator) or `s3-compatible` (Garage) on the hub, auth off | `s3` via workload identity, **not built** | `gcs`, render and schema only, **not built** | `s3-compatible` against the site's store, **not built** |
+| Cluster registration | `register-cluster.sh` with KIND's admin certs (local only) | Scoped identity for Argo CD and provider-kubernetes, **not built** | **Not built** | **Not built** |
+
+## CI hand-off (`deploy/`, no CI job included)
+
+Locally, rendering is a script that commits to a separate gitignored repo (`build/gitops/`). For real targets, rendered output lives in this monorepo under `deploy/`:
+- A CI job (not included; add one for your CI system) renders a tenant repo with `GITOPS_MODE=monorepo GITOPS_DIR=deploy`, which writes the same `clusters/<provider>/<env>/<region>/<cluster>/...` layout without a nested repo, and commits it as the render bot. Renders are serialised.
+- Only the bot writes `deploy/`. CODEOWNERS gates reviews on it, and a branch ruleset must block direct human pushes outside break-glass. CI, Renovate and pre-commit ignore `deploy/**`.
+- Argo CD on each environment's hub reads this repo with the `deploy/` prefix. A webhook plus `manifest-generate-paths` replaces the local post-commit hook, so code commits don't refresh every Application.
+- Trade-off, accepted: code and rendered output share one history, with a coarser permission boundary than a separate bot-only repo.
+
+`stonekey-render.sh` already renders the example `eks`, `gke` and `rke2` clusters in the inventory into `build/gitops/clusters/<provider>/` locally, so real-target output can be reviewed and diffed today. `PROVIDERS=kind` limits a render to the local clusters.

@@ -1,0 +1,31 @@
+# Full-output snapshots per target. Regenerate after an intended change with:
+#   helm unittest -u -f '../../platform/targets/tests/snapshots_test.yaml' tenant/chart
+suite: "targets > snapshots"
+templates:
+  - templates/deployment.yaml
+  - templates/service.yaml
+  - templates/serviceaccount.yaml
+  - templates/pdb.yaml
+  - templates/hpa.yaml
+  - templates/httproute.yaml
+  - templates/dnsendpoint.yaml
+set:
+  image.name: my-app
+  image.tag: v1.0.0
+tests:
+  - it: eks
+    values: [../eks.yaml]
+    asserts: [{matchSnapshot: {}}]
+  - it: gke
+    values: [../gke.yaml]
+    asserts: [{matchSnapshot: {}}]
+  - it: rke2
+    values: [../rke2.yaml]
+    asserts: [{matchSnapshot: {}}]
+  - it: eks production eu-central exposed service with platform identity
+    release: {name: example-api, namespace: example-tenant}
+    values: [../eks.yaml, fixtures/identity-prod-eu-central.yaml]
+    set:
+      httpRoute.enabled: true
+      dns.target: internal-private-eu.elb.amazonaws.com
+    asserts: [{matchSnapshot: {}}]

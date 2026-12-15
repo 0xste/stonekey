@@ -1,0 +1,3 @@
+# Having this folder at all adds production/us-east. Values here override production.
+env:
+  REGION_ROLE: secondary

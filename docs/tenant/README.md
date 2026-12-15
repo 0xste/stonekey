@@ -1,0 +1,119 @@
+# Tenant guide
+
+This guide is for service teams deploying on Stonekey. You keep a service repo with a few values files and claims. The platform renders them for every cluster your service belongs on, commits the output to a GitOps repo, and reconciles the workload and its infrastructure. You never run `helm install`, pick a cluster, or write to the GitOps repo.
+
+Everything you build against lives under `tenant/` in the Stonekey repo:
+
+| Path | What it is |
+| --- | --- |
+| [`tenant/chart/`](https://github.com/stonekey/stonekey/blob/main/tenant/chart/README.md) | The workload chart and its values reference |
+| [`tenant/apis/bucket/`](https://github.com/stonekey/stonekey/blob/main/tenant/apis/bucket/definition.yaml) | The Bucket claim API |
+| [`tenant/crds/`](https://github.com/stonekey/stonekey/tree/main/tenant/crds) | Draft schemas for claims that aren't built yet |
+| [`tenant/example-service/`](https://github.com/stonekey/stonekey/blob/main/tenant/example-service/README.md) | A complete service repo to copy from |
+
+A change under `tenant/` changes what service teams see. Everything else in the repo is platform-internal and can change without touching your repo.
+
+More on specific topics:
+
+- [Claims](claims.md): buckets, what lands in your namespace, and planned claim types.
+- [Regions and hostnames](placement.md): global by default, regional unlock, hostnames and failover.
+
+## The service repo
+
+```text
+catalog-info.yaml                        name + stonekey.xyz/namespace annotation
+deploy/base/values.yaml                  chart values for every environment
+deploy/base/claims/*.yaml                claims for every environment
+deploy/env/<env>/values.yaml             overrides for one environment
+deploy/env/<env>/claims/*.yaml           a claim with the same filename replaces the base one
+deploy/env/<env>/<region>/values.yaml    overrides for one region of that environment
+deploy/env/<env>/<region>/claims/*.yaml  claims for one region
+scripts/render.sh                        thin wrapper around the platform renderer
+```
+
+Every file under `deploy/` is optional. `catalog-info.yaml` is required:
+
+```yaml
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: example-api                          # service name, used for object names and hostnames
+  annotations:
+    stonekey.xyz/namespace: example-tenant   # the namespace the service runs in on every cluster
+```
+
+Platform namespaces (`argocd`, `kube-*`, `crossplane-system`, `stonekey-system`, names starting with `_`, and a few others) are rejected. The platform has to list your namespace as a tenant on a cluster before anything can be placed there.
+
+Environments are `development`, `beta`, `acceptance` and `production`. Region folders (`deploy/env/<env>/<region>/`) only override; they never add a region. A region folder for a region the service isn't placed in fails the render. Placement itself goes in base or env values, never in a region folder. See [Regions and hostnames](placement.md).
+
+## Values
+
+Values layer in this order, later wins:
+
+```text
+chart defaults < target overlay < base < env < env/region < platform identity
+```
+
+The target overlay (`eks`, `gke`, `rke2`, or `local` on the laptop harness) comes from the cluster, never from your repo. The platform identity layer comes last, so you can't override where the service runs or what its objects are called: `global.env`, `global.region`, `global.regions`, `global.providerRegion`, `global.placementMode`, `global.regionalUnlock`, `global.domain`, `global.geo`, `fullnameOverride` (set to the catalog name) and `dns.target`.
+
+A minimal service:
+
+```yaml
+# deploy/base/values.yaml
+image:
+  name: my-service
+  tag: v1.2.3
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+httpRoute:
+  enabled: true
+```
+
+The target overlay supplies the image registry. The chart fills in hardened defaults and fails the render with a message naming the key to fix when something is unsafe:
+
+- At least 2 replicas, unless `availability.allowSingleReplica` is set. PDB `maxUnavailable: 1`, zone and node spread, rolling updates that never drop capacity, and a `preStop` sleep.
+- CPU and memory requests are required.
+- Non-root (UID/GID 2000), read-only root filesystem with a writable `/tmp`, all capabilities dropped, no privilege escalation, `RuntimeDefault` seccomp. List other directories the process writes to in `writablePaths`.
+- Startup, liveness and readiness probes.
+- Only `workloadType: deployment` is implemented. `statefulset`, `job` and `cronjob` fail the render for now.
+
+The full values reference, with every key and its default, is the [chart README](https://github.com/stonekey/stonekey/blob/main/tenant/chart/README.md).
+
+Your namespace runs with the `restricted` Pod Security Standard, your pods run on tenant nodes only, and your Argo CD project can deploy only into your namespace. You can't create ResourceQuota, LimitRange, NetworkPolicy, Role, RoleBinding or cluster-scoped objects.
+
+## Rendering
+
+`scripts/render.sh` calls `platform/render/stonekey-render.sh` from a Stonekey checkout. A repo outside the Stonekey monorepo sets `STONEKEY_ROOT` to that checkout.
+
+```sh
+make render                        # every env, region and cluster; commits to the GitOps repo as stonekey-bot
+PROVIDERS=kind make render         # only the local harness clusters
+CHART_REF=<git ref> CHART_REPO=<git url> scripts/render.sh   # pin the chart to a git ref
+make diff                          # what the last render changed for this service
+make log                           # render history for this service
+```
+
+The render validates placement and values for every environment before it writes anything, so an error means nothing was committed. Each rendered service folder gets a `RENDER_INFO` file recording the cluster, placement, chart version and the values layers in order. In CI the same renderer runs as the render bot, and there's no separate deploy step: the commit is the deploy.
+
+To check one values file against one target without the renderer:
+
+```sh
+helm template my-service tenant/chart -f platform/targets/eks.yaml -f deploy/base/values.yaml
+```
+
+## Running against the local harness
+
+The harness runs the whole flow on KIND clusters: a hub with Argo CD and Crossplane, and workload clusters that mimic EKS (buckets in AWS Emulator) or RKE2 (buckets in Garage). From the Stonekey repo root:
+
+```sh
+make up-prod                                               # hub + the production pair (us-east, eu-central)
+cd tenant/example-service && PROVIDERS=kind make render && cd -
+make status CLUSTER=local-prod-eu1                         # Argo CD apps and claims on the hub, pods on the cluster
+make edge-up                                               # the global edge on localhost:8088
+curl http://example-api.example-tenant.eu-central.prod.stonekey.localhost:8088/
+curl -H 'x-client-geo: NA' http://example-api.example-tenant.global.prod.stonekey.localhost:8088/
+```
+
+`make up-preprod` brings up development and acceptance instead. The [local platform](../platform/local.md) page covers prerequisites and what the harness can't show, such as IAM.

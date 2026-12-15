@@ -1,0 +1,31 @@
+# ---------------------------------------------------------------------------
+# Target: eks (managed Kubernetes on AWS)
+# ---------------------------------------------------------------------------
+# Multi-AZ EKS clusters run by the platform team.
+#
+# Key characteristics:
+#   - Private registry (placeholder registry.example.com; set global.imageRegistry)
+#   - Pull secret `regcred` by default (set imagePullSecrets to match your cluster)
+#   - OTel collector on every node (DaemonSet), reached at $(HOST_IP):4317
+#   - PDB maxUnavailable: 1, zone- then node-aware topology spread
+#   - Gateway API (HTTPRoute) for ingress
+#   - external-dns DNSEndpoint for regional + geolocation hostnames
+#
+# Usage:
+#   helm template my-release tenant/chart \
+#     -f platform/targets/eks.yaml \
+#     --set image.name=my-app --set image.tag=v1.0.0
+#
+# Only what differs from the chart defaults (values.yaml) lives here: replicas, PDB, topology
+# spread, security context, probes, OTel and the platform Gateway parentRefs are inherited.
+# ---------------------------------------------------------------------------
+
+deploymentTarget: eks
+
+# --- DNS (external-dns DNSEndpoint: regional record + Route 53 geolocation records) ---
+dns:
+  enabled: true
+  # TODO(platform): regional ingress load balancer hostname for this cluster, e.g.
+  # k8s-stonekey-abc123.us-east-1.elb.amazonaws.com. The renderer (or a per-cluster layer) must
+  # provide it; rendering fails until it's set.
+  target: ""

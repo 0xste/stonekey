@@ -1,0 +1,318 @@
+#!/usr/bin/env bats
+# Renderer contract tests (platform/render/stonekey-render.sh): placement (SK-5, docs/platform/geo.md), overlays, claims,
+# tenancy generation, platform identity, and the bot-only GitOps repo.
+# Uses a fixture chart that echoes values, so it tests the renderer and not the chart.
+#   mise exec -- bats platform/render/tests
+
+setup() {
+  INFRA="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
+  T="$BATS_TEST_TMPDIR"
+  export GITOPS_DIR="$T/gitops" CHART_DIR="$BATS_TEST_DIRNAME/fixtures/chart"
+  export TARGETS_DIR="$BATS_TEST_DIRNAME/fixtures/targets"
+  export INVENTORY="$T/clusters.yaml" REGIONS="$T/regions.yaml"
+  cat >"$REGIONS" <<'EOF'
+regions:
+  us-east:    { continents: [NA], failover: [eu-central], providers: { eks: us-east-1,    kind: us-east-1 } }
+  eu-central: { continents: [EU], failover: [us-east],    providers: { eks: eu-central-1, kind: eu-central-1 } }
+  eu-west:    { continents: [],   failover: [eu-central], providers: { eks: eu-west-1,    kind: eu-west-1 } }
+default: us-east
+environments:
+  development: { regions: [eu-west] }
+  production:  { regions: [us-east, eu-central] }
+EOF
+  cat >"$INVENTORY" <<'EOF'
+clusters:
+  - { provider: kind, role: mgmt, cluster: loc-mgmt }
+  - { provider: eks,   env: development, region: eu-west,    cluster: eks-dev,  target: eks,  tenants: [team-a] }
+  - { provider: eks,   env: production,  region: us-east,    cluster: eks-us,   target: eks,  tenants: [team-a] }
+  - { provider: eks,   env: production,  region: eu-central, cluster: eks-eu,   target: eks,  tenants: [team-a] }
+  - { provider: kind, env: development, region: eu-west,    cluster: loc-dev,  target: local, tenants: [team-a], storage: s3 }
+  - { provider: kind, env: production,  region: us-east,    cluster: loc-us,   target: local, tenants: [team-a], storage: s3 }
+  - { provider: kind, env: production,  region: eu-central, cluster: loc-eu,   target: local, tenants: [team-a, team-b], storage: s3-compatible }
+EOF
+  SVC="$T/svc"; mkdir -p "$SVC/deploy/base/claims"
+  cat >"$SVC/catalog-info.yaml" <<'EOF'
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: api
+  annotations: { stonekey.xyz/namespace: team-a }
+EOF
+  printf 'logLevel: info\n' >"$SVC/deploy/base/values.yaml"
+  printf 'apiVersion: platform.stonekey.xyz/v1alpha1\nkind: Bucket\nmetadata: { name: assets }\nspec: { lifecycle: { retentionDays: 30 } }\n' \
+    >"$SVC/deploy/base/claims/bucket.yaml"
+}
+
+render() { run "$INFRA/platform/render/stonekey-render.sh" "$SVC"; }
+out() { echo "$GITOPS_DIR/clusters/$1/team-a/api"; }
+val() { yq ".data.$2" "$(out "$1")/workload.yaml"; }
+envdir() { mkdir -p "$SVC/deploy/env/$1"; printf '%s\n' "$2" >>"$SVC/deploy/env/$1/values.yaml"; }
+
+@test "global is the default: every env region, every provider" {
+  render
+  [ "$status" -eq 0 ]
+  for c in eks/development/eu-west/eks-dev eks/production/us-east/eks-us eks/production/eu-central/eks-eu \
+           kind/development/eu-west/loc-dev kind/production/us-east/loc-us kind/production/eu-central/loc-eu; do
+    [ -f "$(out "$c")/workload.yaml" ]
+  done
+  [ "$(val kind/production/us-east/loc-us placementMode)" = global ]
+  [ "$(val kind/production/us-east/loc-us regions)" = "us-east,eu-central" ]
+}
+
+@test "target overlay comes from the cluster, not the tenant" {
+  render
+  [ "$(val eks/production/us-east/eks-us target)" = eks ]
+  [ "$(val kind/production/us-east/loc-us target)" = local ]
+}
+
+@test "a target with no overlay file fails (kind is a provider, not a target)" {
+  sed -i.bak 's/cluster: loc-us,   target: local,/cluster: loc-us,   target: kind, /' "$INVENTORY"
+  render
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"target 'kind'"*"not found"* ]]
+}
+
+@test "regional placement without an unlock fails and writes nothing" {
+  envdir production 'placement: { regions: [eu-central] }'
+  render
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"needs placement.regionalUnlock"* ]]
+  [ ! -d "$GITOPS_DIR/clusters" ]
+}
+
+@test "regional placement with an unlock deploys only there and records the reason" {
+  envdir production $'placement:\n  regions: [eu-central]\n  regionalUnlock: "EU data residency (JIRA-1)"'
+  render
+  [ "$status" -eq 0 ]
+  [ -f "$(out kind/production/eu-central/loc-eu)/workload.yaml" ]
+  [ ! -d "$(out kind/production/us-east/loc-us)" ]
+  [ "$(val kind/production/eu-central/loc-eu placementMode)" = regional ]
+  [ "$(val kind/production/eu-central/loc-eu regionalUnlock)" = "EU data residency (JIRA-1)" ]
+  grep -q "regional unlock: EU data residency (JIRA-1)" "$(out kind/production/eu-central/loc-eu)/RENDER_INFO"
+  [ -f "$(out kind/development/eu-west/loc-dev)/workload.yaml" ]   # other envs stay global
+}
+
+@test "unknown region fails" {
+  envdir production $'placement:\n  regions: [ap-south-1]\n  regionalUnlock: "x"'
+  render
+  [ "$status" -ne 0 ]; [[ "$output" == *"not in the registry"* ]]
+}
+
+@test "mixing global with explicit regions fails" {
+  envdir production $'placement:\n  regions: [global, us-east]\n  regionalUnlock: "x"'
+  render
+  [ "$status" -ne 0 ]; [[ "$output" == *"mixes 'global'"* ]]
+}
+
+@test "unknown environment folder fails" {
+  envdir staging 'logLevel: debug'
+  render
+  [ "$status" -ne 0 ]; [[ "$output" == *"unknown environment"* ]]
+}
+
+@test "region folder for an unplaced region fails" {
+  envdir production $'placement:\n  regions: [eu-central]\n  regionalUnlock: "x"'
+  mkdir -p "$SVC/deploy/env/production/us-east"; printf 'logLevel: debug\n' >"$SVC/deploy/env/production/us-east/values.yaml"
+  render
+  [ "$status" -ne 0 ]; [[ "$output" == *"isn't placed in"* ]]
+}
+
+@test "placement can't be set in region values" {
+  mkdir -p "$SVC/deploy/env/production/us-east"
+  printf 'placement: { regions: [us-east] }\n' >"$SVC/deploy/env/production/us-east/values.yaml"
+  render
+  [ "$status" -ne 0 ]; [[ "$output" == *"placement can only be set in base or env"* ]]
+}
+
+@test "values precedence: base < env < env/region" {
+  envdir production 'logLevel: warn'
+  mkdir -p "$SVC/deploy/env/production/us-east"; printf 'logLevel: error\n' >"$SVC/deploy/env/production/us-east/values.yaml"
+  render
+  [ "$(val kind/development/eu-west/loc-dev logLevel)" = info ]
+  [ "$(val kind/production/eu-central/loc-eu logLevel)" = warn ]
+  [ "$(val kind/production/us-east/loc-us logLevel)" = error ]
+}
+
+@test "tenants can't spoof platform identity" {
+  printf 'global: { env: production, region: evil-1, regions: [evil-1] }\nfullnameOverride: other-svc\n' >>"$SVC/deploy/base/values.yaml"
+  render
+  [ "$(val kind/development/eu-west/loc-dev env)" = development ]
+  [ "$(val kind/development/eu-west/loc-dev region)" = eu-west ]
+  # Object names (and so hostnames) are pinned to the catalog name.
+  [ "$(val kind/development/eu-west/loc-dev fullname)" = "$(yq .metadata.name "$SVC/catalog-info.yaml")" ]
+}
+
+@test "claims: env replaces base by filename; hub name, namespace, labels and wave are injected" {
+  mkdir -p "$SVC/deploy/env/production/claims"
+  printf 'apiVersion: platform.stonekey.xyz/v1alpha1\nkind: Bucket\nmetadata: { name: assets, namespace: wrong }\nspec: { lifecycle: { retentionDays: 7 } }\n' \
+    >"$SVC/deploy/env/production/claims/bucket.yaml"
+  render
+  [ "$status" -eq 0 ]
+  b="$(out kind/production/us-east/loc-us)/claims/bucket.yaml"
+  [ ! -e "$(out kind/production/us-east/loc-us)/bucket.yaml" ]   # claims never sit next to the workload
+  [ "$(yq .spec.lifecycle.retentionDays "$b")" = 7 ]
+  [ "$(yq .metadata.name "$b")" = loc-us--assets ]
+  [ "$(yq .metadata.namespace "$b")" = team-a ]
+  [ "$(yq '.metadata.labels."stonekey.xyz/logical-name"' "$b")" = assets ]
+  [ "$(yq '.metadata.labels."stonekey.xyz/cluster"' "$b")" = loc-us ]
+  [ "$(yq '.metadata.labels."stonekey.xyz/tenant"' "$b")" = team-a ]
+  [ "$(yq '.metadata.annotations."argocd.argoproj.io/sync-wave"' "$b")" = "-1" ]
+  [ "$(yq .spec.lifecycle.retentionDays "$(out kind/development/eu-west/loc-dev)/claims/bucket.yaml")" = 30 ]
+  # Same logical name on two clusters -> two distinct hub XRs in the same namespace.
+  [ "$(yq .metadata.name "$(out kind/production/eu-central/loc-eu)/claims/bucket.yaml")" = loc-eu--assets ]
+}
+
+@test "claims: tenants can't spoof the cluster, logical-name or tenant labels" {
+  printf 'apiVersion: platform.stonekey.xyz/v1alpha1\nkind: Bucket\nmetadata:\n  name: assets\n  labels:\n    stonekey.xyz/cluster: loc-eu\n    stonekey.xyz/logical-name: someone-elses\n    stonekey.xyz/tenant: team-b\n    app: mine\nspec: {}\n' \
+    >"$SVC/deploy/base/claims/bucket.yaml"
+  render
+  [ "$status" -eq 0 ]
+  b="$(out kind/production/us-east/loc-us)/claims/bucket.yaml"
+  [ "$(yq '.metadata.labels."stonekey.xyz/cluster"' "$b")" = loc-us ]
+  [ "$(yq '.metadata.labels."stonekey.xyz/logical-name"' "$b")" = assets ]
+  [ "$(yq '.metadata.labels."stonekey.xyz/tenant"' "$b")" = team-a ]
+  [ "$(yq '.metadata.labels.app' "$b")" = mine ]   # other labels are kept
+}
+
+@test "claims: a hub name over 63 characters fails before anything is written" {
+  printf 'apiVersion: platform.stonekey.xyz/v1alpha1\nkind: Bucket\nmetadata: { name: %s }\nspec: {}\n' "$(printf 'x%.0s' $(seq 1 60))" \
+    >"$SVC/deploy/base/claims/long.yaml"
+  render
+  [ "$status" -ne 0 ]; [[ "$output" == *"max 63"* ]]
+  [ ! -d "$GITOPS_DIR/clusters" ]
+}
+
+@test "the management cluster never gets tenant output" {
+  yq -i '(.clusters[] | select(.cluster == "loc-mgmt")).tenants = ["team-a"]' "$INVENTORY"
+  render
+  [ "$status" -eq 0 ]
+  [ -z "$(find "$GITOPS_DIR/clusters" -path '*loc-mgmt*' -print -quit)" ]
+}
+
+@test "tenancy: workload cluster gets the Namespace only; the hub gets Namespace + AppProject" {
+  render
+  t="$GITOPS_DIR/clusters/kind/production/us-east/loc-us/_cluster/tenants/team-a.yaml"
+  [ -f "$t" ]
+  [ "$(yq -N '.kind' "$t")" = Namespace ]   # one document, no AppProject (no Argo CD there)
+  [ "$(yq '.metadata.labels."pod-security.kubernetes.io/enforce"' "$t")" = restricted ]
+  # Matches the Gateway listener's allowedRoutes selector (platform/gateway/gateway.yaml).
+  [ "$(yq '.metadata.labels."stonekey.xyz/gateway-access"' "$t")" = true ]
+
+  h="$GITOPS_DIR/clusters/kind/_hub/tenants/team-a.yaml"
+  [ -f "$h" ]
+  [ "$(yq 'select(.kind=="Namespace") | .metadata.labels."pod-security.kubernetes.io/enforce"' "$h")" = restricted ]
+  # One document per file first: yq prints an empty result for the non-matching Namespace doc.
+  ap="$T/appproject.yaml"; yq 'select(.kind=="AppProject")' "$h" >"$ap"
+  [ "$(yq '.metadata.namespace' "$ap")" = argocd ]
+  [ "$(yq '[.spec.destinations[].namespace] | unique | join(",")' "$ap")" = team-a ]
+  [ "$(yq '[.spec.destinations[].server] | sort | join(",")' "$ap")" = \
+    "https://kubernetes.default.svc,https://loc-dev-control-plane:6443,https://loc-eu-control-plane:6443,https://loc-us-control-plane:6443" ]
+  [ "$(yq '.spec.clusterResourceWhitelist | length' "$ap")" = 0 ]
+  [ "$(yq '.spec.namespaceResourceBlacklist | length' "$ap")" = 5 ]
+  # EKS hub: workload clusters by registered name.
+  yq 'select(.kind=="AppProject")' "$GITOPS_DIR/clusters/eks/_hub/tenants/team-a.yaml" >"$ap"
+  [ "$(yq '[.spec.destinations[] | select(has("name")) | .name] | sort | join(",")' "$ap")" = eks-dev,eks-eu,eks-us ]
+}
+
+@test "moving to regional removes old region output and prunes its tenancy" {
+  render
+  [ -f "$GITOPS_DIR/clusters/kind/production/us-east/loc-us/_cluster/tenants/team-a.yaml" ]
+  envdir production $'placement:\n  regions: [eu-central]\n  regionalUnlock: "x"'
+  render
+  [ "$status" -eq 0 ]
+  [ ! -d "$(out kind/production/us-east/loc-us)" ]
+  [ ! -f "$GITOPS_DIR/clusters/kind/production/us-east/loc-us/_cluster/tenants/team-a.yaml" ]
+  [ -f "$GITOPS_DIR/clusters/kind/_hub/tenants/team-a.yaml" ]   # still placed on other kind clusters
+}
+
+@test "no cluster hosts the namespace in a placed region: fails" {
+  yq -i '(.clusters[] | select(.region == "us-east")).tenants = ["someone-else"]' "$INVENTORY"
+  render
+  [ "$status" -ne 0 ]; [[ "$output" == *"no cluster in any provider hosts namespace team-a"* ]]
+}
+
+@test "reserved platform namespaces are rejected" {
+  yq -i '.metadata.annotations."stonekey.xyz/namespace" = "argocd"' "$SVC/catalog-info.yaml"
+  render
+  [ "$status" -ne 0 ]; [[ "$output" == *"reserved for the platform"* ]]
+}
+
+@test "gitops repo: one bot commit per change, none when unchanged, hand commits refused" {
+  render; render
+  [ "$(git -C "$GITOPS_DIR" log --format=%an | sort -u)" = stonekey-bot ]
+  [ "$(git -C "$GITOPS_DIR" rev-list --count HEAD)" -eq 2 ]   # init + one render
+  [[ "$output" == *"no changes"* ]]
+  echo x >"$GITOPS_DIR/hand.txt"; git -C "$GITOPS_DIR" add hand.txt
+  run git -C "$GITOPS_DIR" -c user.name=someone -c user.email=s@x commit -m hand
+  [ "$status" -ne 0 ]; [[ "$output" == *"hand commits are not allowed"* ]]
+}
+
+@test "PROVIDERS=kind: skips an EKS-only env, keeps EKS output, still fails on unhostable regions" {
+  render
+  eks_before="$(cat "$(out eks/production/us-east/eks-us)/workload.yaml")"
+  printf '  beta: { regions: [eu-west] }\n' >>"$REGIONS"
+  printf '  - { provider: eks, env: beta, region: eu-west, cluster: eks-beta, target: eks, tenants: [team-a] }\n' >>"$INVENTORY"
+  envdir development 'logLevel: debug'
+  PROVIDERS=kind run "$INFRA/platform/render/stonekey-render.sh" "$SVC"
+  [ "$status" -eq 0 ]
+  [ "$(val kind/development/eu-west/loc-dev logLevel)" = debug ]
+  [ ! -e "$(out kind/beta/eu-west/eks-beta)" ]
+  [ "$(cat "$(out eks/production/us-east/eks-us)/workload.yaml")" = "$eks_before" ]
+  # A region no provider hosts is still an error, even when that provider isn't rendered.
+  printf '  acceptance: { regions: [eu-central] }\n' >>"$REGIONS"
+  PROVIDERS=kind run "$INFRA/platform/render/stonekey-render.sh" "$SVC"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"acceptance/eu-central: no cluster in any provider hosts namespace team-a"* ]]
+}
+
+@test "GITOPS_MODE=monorepo: writes into a plain directory, no git init, no commit" {
+  export GITOPS_DIR="$T/mono/deploy"; mkdir -p "$T/mono"
+  git -C "$T/mono" init -q
+  GITOPS_MODE=monorepo run "$INFRA/platform/render/stonekey-render.sh" "$SVC"
+  [ "$status" -eq 0 ]
+  [ -f "$GITOPS_DIR/clusters/kind/production/us-east/loc-us/team-a/api/workload.yaml" ]
+  [ ! -e "$GITOPS_DIR/.git" ]
+  [ -z "$(git -C "$T/mono" log --oneline 2>/dev/null)" ]
+}
+
+@test "a region with no mapping for a cluster's provider fails" {
+  yq -i 'del(.regions."eu-central".providers.kind)' "$REGIONS"
+  render
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"region 'eu-central' has no mapping for provider 'kind' (cluster loc-eu)"* ]]
+  [ ! -d "$GITOPS_DIR/clusters" ]
+}
+
+@test "identity carries the provider's region for the logical region" {
+  render
+  [ "$status" -eq 0 ]
+  [ "$(val kind/production/us-east/loc-us region)" = us-east ]
+  [ "$(val kind/production/us-east/loc-us providerRegion)" = us-east-1 ]
+  [ "$(val eks/production/eu-central/eks-eu providerRegion)" = eu-central-1 ]
+}
+
+@test "claims: storage label and compositionSelector come from the inventory and can't be spoofed" {
+  printf 'apiVersion: platform.stonekey.xyz/v1alpha1\nkind: Bucket\nmetadata:\n  name: assets\n  labels:\n    stonekey.xyz/storage: gcs\n    stonekey.xyz/provider: gke\nspec:\n  crossplane:\n    compositionSelector:\n      matchLabels: { stonekey.xyz/storage: gcs, other: x }\n' \
+    >"$SVC/deploy/base/claims/bucket.yaml"
+  render
+  [ "$status" -eq 0 ]
+  sel='.spec.crossplane.compositionSelector.matchLabels'
+  b="$(out kind/production/us-east/loc-us)/claims/bucket.yaml"
+  [ "$(yq '.metadata.labels."stonekey.xyz/storage"' "$b")" = s3 ]
+  [ "$(yq '.metadata.labels."stonekey.xyz/provider"' "$b")" = kind ]
+  [ "$(yq "$sel | to_entries | map(.key + \"=\" + .value) | join(\",\")" "$b")" = stonekey.xyz/storage=s3 ]
+  b="$(out kind/production/eu-central/loc-eu)/claims/bucket.yaml"
+  [ "$(yq '.metadata.labels."stonekey.xyz/storage"' "$b")" = s3-compatible ]
+  [ "$(yq "$sel.\"stonekey.xyz/storage\"" "$b")" = s3-compatible ]
+  # eks without an explicit storage defaults to s3.
+  b="$(out eks/production/us-east/eks-us)/claims/bucket.yaml"
+  [ "$(yq '.metadata.labels."stonekey.xyz/storage"' "$b")" = s3 ]
+  [ "$(yq '.metadata.labels."stonekey.xyz/provider"' "$b")" = eks ]
+}
+
+@test "dnsTarget from the inventory lands in the platform identity (dns.target)" {
+  yq -i '(.clusters[] | select(.cluster == "eks-us")).dnsTarget = "lb.example.com"' "$INVENTORY"
+  render
+  [ "$status" -eq 0 ]
+  [ "$(val eks/production/us-east/eks-us dnsTarget)" = lb.example.com ]
+}

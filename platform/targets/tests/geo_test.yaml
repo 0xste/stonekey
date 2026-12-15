@@ -1,0 +1,119 @@
+suite: "targets > geo placement and DNS (platform identity layer)"
+templates:
+  - templates/dnsendpoint.yaml
+  - templates/httproute.yaml
+release:
+  name: example-api
+  namespace: example-tenant
+set:
+  image.name: my-app
+  image.tag: v1.0.0
+  httpRoute.enabled: true
+  dns.target: internal-private.elb.amazonaws.com
+tests:
+  - it: eks eu-central owns EU and AF on the global hostname
+    template: templates/dnsendpoint.yaml
+    values: [../eks.yaml, fixtures/identity-prod-eu-central.yaml]
+    asserts:
+      - equal:
+          path: spec.endpoints[1].setIdentifier
+          value: eu-central-EU
+      - lengthEqual:
+          path: spec.endpoints
+          count: 3
+      - equal:
+          path: spec.endpoints[2].setIdentifier
+          value: eu-central-AF
+  - it: eks us-east owns NA, SA and the default record
+    template: templates/dnsendpoint.yaml
+    values: [../eks.yaml, fixtures/identity-prod-us-east.yaml]
+    asserts:
+      - lengthEqual:
+          path: spec.endpoints
+          count: 4
+      - equal:
+          path: spec.endpoints[3].providerSpecific
+          value:
+            - {name: aws/geolocation-country-code, value: "*"}
+  - it: gke renders only the regional record (global geo records are the platform's)
+    template: templates/dnsendpoint.yaml
+    values: [../gke.yaml, fixtures/identity-prod-eu-central.yaml]
+    set:
+      dns.target: 203.0.113.10
+    asserts:
+      - lengthEqual:
+          path: spec.endpoints
+          count: 1
+      - equal:
+          path: spec.endpoints[0]
+          value:
+            dnsName: example-api-workload.example-tenant.eu-central.prod.stonekey.internal
+            recordType: A
+            recordTTL: 60
+            targets: ["203.0.113.10"]
+  - it: gke HTTPRoute carries both hostnames, so the platform's global records can point at it
+    template: templates/httproute.yaml
+    values: [../gke.yaml, fixtures/identity-prod-eu-central.yaml]
+    asserts:
+      - lengthEqual:
+          path: spec.hostnames
+          count: 2
+  - it: eks HTTPRoute carries both hostnames and the region header
+    template: templates/httproute.yaml
+    values: [../eks.yaml, fixtures/identity-prod-eu-central.yaml]
+    asserts:
+      - equal:
+          path: spec.hostnames
+          value:
+            - example-api-workload.example-tenant.eu-central.prod.stonekey.internal
+            - example-api-workload.example-tenant.global.prod.stonekey.internal
+      - equal:
+          path: spec.rules[0].filters[0].responseHeaderModifier.set[0]
+          value: {name: x-stonekey-region, value: eu-central}
+  - it: rke2 renders the HTTPRoute (Envoy Gateway) but no DNS by default
+    values: [../rke2.yaml, fixtures/identity-prod-eu-central.yaml]
+    asserts:
+      - hasDocuments:
+          count: 1
+        template: templates/httproute.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/dnsendpoint.yaml
+  - it: the provider region is a label, the logical region drives hostnames
+    template: templates/httproute.yaml
+    values: [../eks.yaml, fixtures/identity-prod-eu-central.yaml]
+    set:
+      global.providerRegion: eu-central-1
+    asserts:
+      - equal:
+          path: metadata.labels["stonekey.xyz/provider-region"]
+          value: eu-central-1
+      - equal:
+          path: metadata.labels["stonekey.xyz/region"]
+          value: eu-central
+  - it: local overlay attaches to stonekey-gateway/stonekey and renders no DNS
+    template: templates/httproute.yaml
+    values: [../local.yaml, fixtures/identity-local-dev.yaml]
+    asserts:
+      - equal:
+          path: spec.parentRefs
+          value:
+            - group: gateway.networking.k8s.io
+              kind: Gateway
+              name: stonekey
+              namespace: stonekey-gateway
+              sectionName: http
+      - equal:
+          path: spec.hostnames
+          value:
+            - example-api-workload.example-tenant.eu-west.dev.stonekey.localhost
+            - example-api-workload.example-tenant.global.dev.stonekey.localhost
+      - equal:
+          path: spec.rules[0].filters[0].responseHeaderModifier.set[0].value
+          value: eu-west
+  - it: local overlay renders no DNSEndpoint
+    template: templates/dnsendpoint.yaml
+    values: [../local.yaml, fixtures/identity-local-dev.yaml]
+    asserts:
+      - hasDocuments:
+          count: 0

@@ -1,0 +1,62 @@
+suite: "targets > gke"
+templates:
+  - templates/deployment.yaml
+  - templates/serviceaccount.yaml
+  - templates/pdb.yaml
+  - templates/httproute.yaml
+values:
+  - ../gke.yaml
+set:
+  image.name: my-app
+  image.tag: v1.0.0
+tests:
+  - it: renders a PDB and two replicas
+    asserts:
+      - hasDocuments:
+          count: 1
+        template: templates/pdb.yaml
+      - equal:
+          path: spec.replicas
+          value: 2
+        template: templates/deployment.yaml
+  - it: uses the registry with no pull secret (nodes pull with their service account)
+    template: templates/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.example.com/apps/my-app:v1.0.0
+      - notExists:
+          path: spec.template.spec.imagePullSecrets
+  - it: sets no Workload Identity annotation itself
+    template: templates/serviceaccount.yaml
+    asserts:
+      - notExists:
+          path: metadata.annotations
+  - it: passes a Workload Identity annotation through when the service sets one
+    template: templates/serviceaccount.yaml
+    set:
+      serviceAccount.annotations:
+        iam.gke.io/gcp-service-account: my-app@my-project.iam.gserviceaccount.com
+    asserts:
+      - equal:
+          path: metadata.annotations["iam.gke.io/gcp-service-account"]
+          value: my-app@my-project.iam.gserviceaccount.com
+  - it: attaches HTTPRoutes to the Envoy Gateway
+    template: templates/httproute.yaml
+    set:
+      httpRoute.enabled: true
+    asserts:
+      - equal:
+          path: spec.parentRefs[0].name
+          value: stonekey
+      - equal:
+          path: spec.parentRefs[0].namespace
+          value: stonekey-gateway
+  - it: injects OTel env vars
+    template: templates/deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OTEL_EXPORTER_OTLP_ENDPOINT
+            value: http://$(HOST_IP):4317

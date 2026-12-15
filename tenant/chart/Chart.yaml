@@ -1,0 +1,13 @@
+apiVersion: v2
+name: workload
+version: 0.2.0
+description: Generic chart for Kubernetes workloads (Deployment, StatefulSet, Job, CronJob)
+type: application
+# Placeholder until the project has a public home.
+home: https://github.com/stonekey/stonekey
+sources:
+  - https://github.com/stonekey/stonekey
+maintainers:
+  - name: Stonekey maintainers
+    url: https://github.com/stonekey/stonekey
+keywords: [platform, workload, gitops, hardened-defaults]

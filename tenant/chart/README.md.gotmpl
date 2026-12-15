@@ -1,0 +1,94 @@
+# workload
+
+Stonekey's workload chart: one hardened Helm chart for every service, on every target. A service
+provides a small `values.yaml`; platform-owned target overlays in
+[`platform/targets/`](../../platform/targets/) carry the per-platform differences.
+
+Teams don't run `helm install`. The platform renderer (`platform/render/stonekey-render.sh`) layers the
+target overlay, the service's base/env/region values and the platform identity, runs `helm template`,
+and commits the output to the GitOps tree that Argo CD syncs. See
+[`docs/platform/`](../../docs/platform/) for the full process.
+
+## Quick start
+
+```yaml
+# deploy/base/values.yaml in a service repo (see tenant/example-service)
+image:
+  name: my-service
+  tag: v1.2.3
+httpRoute:
+  enabled: true
+```
+
+Render it locally against a target:
+
+```bash
+helm template my-service tenant/chart \
+  -f platform/targets/eks.yaml \
+  -f deploy/base/values.yaml
+```
+
+## Deployment targets
+
+| Target | Environment | Registry | Identity | Replicas / PDB | Topology | Ingress | DNS |
+|---|---|---|---|---|---|---|---|
+| `eks` | Managed Kubernetes on AWS | `registry.example.com` (placeholder, e.g. ECR) | Pod Identity / IRSA (`serviceAccount.annotations`) | 2 / `maxUnavailable: 1` | Zone + node spread | Gateway API (HTTPRoute) | Regional + Route 53 geolocation records (`dns.geoProvider: aws`) |
+| `gke` | Managed Kubernetes on Google Cloud | `registry.example.com` (placeholder, e.g. Artifact Registry) | Workload Identity (`iam.gke.io/gcp-service-account` annotation) | 2 / `maxUnavailable: 1` | Zone + node spread | Gateway API on Envoy Gateway | Regional record only (`dns.geoProvider: none`); the platform owns global geo records |
+| `rke2` | Self-hosted (e.g. RKE2), possibly air-gapped | `registry.example.local` (placeholder) | None (Secrets) | 2 / `maxUnavailable: 1` (single-node sites opt out per service) | Node spread (zones if labelled) | Gateway API on Envoy Gateway, MetalLB/kube-vip for the address | Off; global hostnames need a GSLB (e.g. k8gb) or an edge proxy |
+
+The `local` target ([`platform/targets/local.yaml`](../../platform/targets/local.yaml)) is the laptop KIND harness (provider `kind`): no DNS, a plain-HTTP Gateway listener, public images and no OTel. It's a test harness, not a deployment target. Target overlays are tested in [`platform/targets/tests/`](../../platform/targets/tests/) (`make test-chart` runs them with the chart's own suites).
+
+## Platform defaults
+
+The chart renders a Deployment, Service, ServiceAccount and PodDisruptionBudget, plus an optional HorizontalPodAutoscaler and HTTPRoute. Rendering fails, with an error naming the key to fix, when:
+
+- `replicaCount` (or `autoscaling.minReplicas`) is below 2. Single-node targets opt out with `availability.allowSingleReplica: true`.
+- `resources.requests.cpu` or `resources.requests.memory` is missing.
+- `workloadType` is not `deployment`. StatefulSet, Job and CronJob are not implemented yet.
+- The PDB could never allow an eviction, or `lifecycle.preStopSleepSeconds` is not shorter than `terminationGracePeriodSeconds`.
+
+Containers run as non-root (UID/GID 2000) with a read-only root filesystem, no privilege escalation, all capabilities dropped and the `RuntimeDefault` seccomp profile. `/tmp` is a writable `emptyDir`. List any other directories the process writes to in `writablePaths`. For example, nginx needs:
+
+```yaml
+writablePaths:
+  - /var/cache/nginx
+  - /var/run
+```
+
+Rollouts never drop below the desired replica count (`maxUnavailable: 0`, `maxSurge: 25%`). A startup probe gates liveness and readiness, and reuses the liveness handler unless you set one. A 5s `preStop` sleep gives load balancers time to stop routing to a pod before it receives SIGTERM.
+
+## Placement and traffic
+
+Services are **global** by default: the platform renderer (`platform/render/stonekey-render.sh` at the repo root) renders the chart once for every region of the environment. Opting out takes an explicit unlock:
+
+```yaml
+placement:
+  regions: [eu-central]
+  regionalUnlock: "EU data residency (TICKET-123)"
+```
+
+The renderer checks regions against its region registry. The chart enforces the unlock rule: rendering fails if `regions` isn't `[global]` and `regionalUnlock` is empty, or if `global` is mixed with explicit regions. Regions are **logical** names (`us-east`, `eu-central`, `eu-west`), the same on every provider; the renderer maps them to each provider's own region and passes that as `global.providerRegion` (label `stonekey.xyz/provider-region`). The renderer sets `global.env`, `global.region`, `global.providerRegion`, `global.regions`, `global.placementMode`, `global.regionalUnlock`, `global.domain` and `global.geo.*` as the last values layer, so tenants can't override them. These keys label every workload and pod with `stonekey.xyz/{env,region,placement}`.
+
+When `httpRoute.enabled` is set and the platform provides `global.domain`, the HTTPRoute gets two hostnames, plus any `httpRoute.hostnames` you add:
+
+- `<fullname>.<namespace>.<region>.<domain>`: this region only.
+- `<fullname>.<namespace>.global.<domain>`: served by the region that owns the client's continent.
+
+Every rule sets the response header `x-stonekey-region: <region>`, so clients and tests can see which region answered.
+
+With `dns.enabled` (on in the eks and gke targets), the chart renders an external-dns `DNSEndpoint`. It contains a plain record for the regional hostname and, for the global hostname, one Route 53 geolocation record per continent the region owns (`aws/geolocation-continent-code`, `setIdentifier: <region>-<continent>`). The default region also gets a default record (`aws/geolocation-country-code: "*"`). `dns.healthCheckId` is attached to the global records. The health check must already exist, because external-dns doesn't create health checks. With `dns.geoProvider: none` (the gke target) only the regional record is rendered: Cloud DNS geolocation routing policies can't be expressed through a `DNSEndpoint`, so the platform owns the global hostname's records there.
+
+> **Limitation:** Route 53 geolocation alone doesn't fail over to the *next region*. When a geolocation record's health check fails, Route 53 tries the larger enclosing geography and then the Default record ([AWS docs](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resource-record-sets-values-geo.html#rrsets-values-geo-associate-with-health-check)). Unhealthy EU traffic therefore goes to the default region, not to `global.geo.failover[0]`. True per-geography failover needs nested records (a geolocation alias pointing at a failover pair) or a Route 53 traffic policy, which the platform owns.
+
+## Infrastructure claims (CRDs)
+
+Claims are platform-owned Kubernetes APIs for infrastructure. Teams declare what they need in their
+namespace; the platform provisions it per target.
+
+| Claim | Status | Spec |
+|---|---|---|
+| Bucket | Implemented (Crossplane v2) | [`tenant/apis/bucket/definition.yaml`](../apis/bucket/definition.yaml) |
+| KafkaTopicsClaim | Proposed | [`tenant/crds/kafka-topic/spec.yaml`](../crds/kafka-topic/spec.yaml) |
+| SecretClaim | Proposed | [`tenant/crds/secret/spec.yaml`](../crds/secret/spec.yaml) |
+
+{{ template "chart.valuesSection" . }}

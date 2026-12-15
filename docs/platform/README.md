@@ -1,0 +1,106 @@
+# How Stonekey works
+
+Stonekey turns a small declaration in a service repo into running workloads and cloud resources on every cluster the service belongs on. Teams write values and claims against the contract in `tenant/`. The platform owns everything from rendering onward, from `platform/`. The laptop rig in `local/` runs the same flow on KIND for both sides. The team-facing view is the [tenant guide](../tenant/README.md). The requirements are in [spec.md](spec.md); geography has its own page, [geo.md](geo.md).
+
+## The process end to end
+
+```mermaid
+flowchart LR
+  subgraph svc["Service repo (team-owned)"]
+    cat[catalog-info.yaml]
+    vals["deploy/base, deploy/env/&lt;env&gt;, deploy/env/&lt;env&gt;/&lt;region&gt;"]
+    claims["deploy/**/claims/*.yaml"]
+  end
+  subgraph contract["tenant/ (the contract)"]
+    chart["tenant/chart"]
+    apis["tenant/apis (Bucket XRD)"]
+  end
+  subgraph platform["platform/ (platform-operated)"]
+    inv["platform/inventory/clusters.yaml + regions.yaml"]
+    targets["platform/targets"]
+    render["platform/render/stonekey-render.sh"]
+    layer["platform/hub, platform/workload"]
+  end
+  gitops[("GitOps repo<br/>bot commits only")]
+  subgraph hub["Management cluster (hub)"]
+    argo["Argo CD<br/>ApplicationSets by cluster label"]
+    xr["Bucket XRs"]
+    xp["Crossplane + provider-kubernetes"]
+  end
+  subgraph wl["Workload cluster"]
+    work["Deployment, Service, PDB,<br/>HTTPRoute, ..."]
+    cm["ConfigMap &lt;name&gt;-bucket"]
+  end
+  cloud[("Object storage: S3, GCS or S3-compatible<br/>(AWS Emulator or Garage locally)")]
+
+  cat --> render
+  vals --> render
+  claims --> render
+  inv --> render
+  chart --> render
+  targets --> render
+  render -->|commit as stonekey-bot| gitops
+  layer -->|publish| gitops
+  apis -->|publish| gitops
+  gitops --> argo
+  argo -->|services| work
+  argo -->|claims| xr
+  xr --> xp -->|Bucket, lifecycle| cloud
+  xp -->|Object| cm
+  cm -->|envFrom| work
+```
+
+1. **Declare.** The service repo holds `catalog-info.yaml` (service name and `stonekey.xyz/namespace` annotation) and Helm values and claims under `deploy/`. `tenant/example-service` is a complete tenant; the [tenant guide](../tenant/README.md) describes the contract.
+2. **Place.** The renderer reads `placement.regions` from the base and env values, expands the default `[global]` to the environment's regions, and picks a cluster per provider and logical region from the inventory. Any error fails the whole render before anything is written ([geo.md](geo.md)).
+3. **Render.** Per cluster, `helm template` runs against `tenant/chart` with layers target overlay from `platform/targets/` (`eks`, `gke`, `rke2`, or `local` for the KIND harness), base, env, env/region, then a platform identity layer that tenants can't override (SK-2.3). The identity carries the logical region, the provider's real region and the cluster's ingress address from the inventory.
+4. **Copy claims.** Claims go to `<namespace>/<service>/claims/`, renamed `<cluster>--<logical>`, labelled with cluster, logical name, tenant, provider and storage, and given a composition selector for the cluster's storage. Claims for the same bucket name from different clusters never collide on the hub.
+5. **Write tenancy.** Each workload cluster gets a restricted-PSS Namespace per tenant (`_cluster/tenants/`). The hub gets the Namespace plus an AppProject listing every cluster that hosts the tenant (`clusters/<provider>/_hub/tenants/`).
+6. **Commit.** Output replaces the service's previous output, orphaned tenancy is pruned, and the result is committed as `stonekey-bot`. Each service folder gets a `RENDER_INFO`. Locally the target is the separate `build/gitops/` repo; for real targets CI writes the same layout into this repo's `deploy/` (`GITOPS_MODE=monorepo`).
+7. **Reconcile.** Argo CD on the hub runs four ApplicationSets that select workload clusters by label: platform components, per-cluster config, services (sent to the workload cluster) and claims (kept on the hub). Every Application syncs automatically with prune, self-heal and server-side apply. A commit triggers an immediate refresh.
+8. **Provision.** Crossplane on the hub composes each Bucket XR with the composition for its storage (`bucket-s3`, `bucket-s3-compatible` or `bucket-gcs`) into a bucket, an optional lifecycle configuration, and a provider-kubernetes `Object` that writes ConfigMap `<logical>-bucket` into the tenant namespace on the workload cluster. The workload reads it with `envFrom`.
+
+## The two kinds of cluster
+
+| | Management cluster (hub) | Workload cluster |
+| --- | --- | --- |
+| Runs | Argo CD, Crossplane and providers, git-server (local), AWS Emulator and Garage (local) | Envoy Gateway and its proxy on platform nodes; tenant workloads on tenant nodes |
+| Nodes | One (locally) | Control plane, a platform node (tainted `stonekey.xyz/platform=true:NoSchedule`), a tenant node |
+| If it goes down | No deploys, no reconciliation, no new cloud resources. Running workloads keep serving. | Its region's traffic fails over (global hostname) or fails (regional hostname). |
+| Planned additions | Cluster API for cluster lifecycle | Kyverno, KEDA, OTel agent on platform nodes |
+
+Clusters join the hub gitops-bridge style: `local/scripts/register-cluster.sh` writes an Argo CD cluster Secret labelled `stonekey.xyz/{role,env,region,provider,cluster}` plus a kubeconfig Secret for provider-kubernetes. Everything else a cluster gets comes from ApplicationSets matching those labels.
+
+## Who owns what
+
+| Part | Owner | Holds |
+| --- | --- | --- |
+| Service repo (e.g. `tenant/example-service`) | Team | `catalog-info.yaml`, `deploy/` values and claims, a thin `scripts/render.sh` |
+| `tenant/` in this repo | Platform, reviewed as a tenant-facing API | The `workload` chart, the Bucket claim API, draft claim schemas, the example service repo |
+| `platform/` in this repo | Platform | Inventory and region registry, target overlays, renderer, hub and workload platform layers, bootstrap Applications |
+| `local/` in this repo | Platform, used by both sides | KIND configs, local Helm values, emulators, the local edge, images and scripts for the laptop rig |
+| GitOps output (`build/gitops/` locally, `deploy/` in this repo for real targets) | Platform; the bot writes, humans only via break-glass | Rendered output and the published platform layer |
+
+Teams never write to the GitOps repo or name a cluster or provider. The platform can move, split or rebalance clusters by editing `platform/inventory/clusters.yaml` and re-rendering; service repos don't change.
+
+## What lives where in the GitOps repo
+
+`make publish-platform` writes `platform/`; the renderer writes `clusters/`.
+
+`<p>` is the provider (`eks`, `gke`, `rke2`, `kind`) and `<region>` the logical region.
+
+| Path | Argo CD object (on the hub) | Destination |
+| --- | --- | --- |
+| `platform/hub/` | Application `platform-mgmt` | Hub: Crossplane packages, provider configs, compositions and the XRDs from `tenant/apis/`, an EnvironmentConfig and ClusterProviderConfig per workload cluster, AWS Emulator and Garage from `local/emulators/` (local), the add-on ApplicationSets |
+| `platform/workload/` | ApplicationSet `platform-workload` | Every workload cluster: Gateway objects |
+| `clusters/<p>/_hub/` | Application `hub-tenancy` | Hub: tenant Namespaces and AppProjects |
+| `clusters/<p>/<env>/<region>/<cluster>/_cluster/` | ApplicationSet `cluster-config` | That workload cluster: tenant Namespaces |
+| `clusters/<p>/<env>/<region>/<cluster>/<ns>/<svc>/` | ApplicationSet `services` | That workload cluster: rendered workload |
+| `clusters/<p>/<env>/<region>/<cluster>/<ns>/<svc>/claims/` | ApplicationSet `claims` | Hub: Bucket XRs |
+
+## Further reading
+
+- [spec.md](spec.md): the numbered requirements and their status.
+- [geo.md](geo.md): placement, hostnames, routing and failover.
+- [local.md](local.md): the local reference platform and its test layers.
+- [in-cluster.md](in-cluster.md): components, bootstrap order, tenancy, and how local maps to real targets.
+- [disaster-recovery.md](disaster-recovery.md): failure modes and recovery.

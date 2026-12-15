@@ -1,0 +1,135 @@
+#!/usr/bin/env bash
+# End-to-end check for one local workload cluster, managed from the hub:
+#   hub      1. this cluster's Argo CD Applications (on the hub) are Synced/Healthy
+#            2. every Bucket XR from this cluster's claims Applications is Ready
+#            3. its physical bucket exists in the cluster's storage (real AWS CLI, from inside the hub):
+#               storage s3 -> AWS Emulator, s3-compatible -> the S3-compatible server (with its key)
+#   workload 4. every Deployment in a tenant namespace is rolled out, on tenant nodes only
+#            5. the <name>-bucket ConfigMap was delivered into the workload cluster (STORAGE_PROVIDER
+#               = the cluster's storage) and the pod sees BUCKET_NAME
+#            6. GitOps: self-heal of drift, and a bot commit applied / its revert pruned
+#
+#   e2e.sh <workload-context> <hub-context>
+set -euo pipefail
+ctx="${1:?usage: e2e.sh <workload-context> <hub-context>}"
+hub="${2:?usage: e2e.sh <workload-context> <hub-context>}"
+cluster="${ctx#kind-}"
+k() { kubectl --context "$ctx" "$@"; }   # workload cluster
+h() { kubectl --context "$hub" "$@"; }   # hub
+AWSCLI_IMAGE="docker.io/amazon/aws-cli:2.43.7"
+fail=0
+ok()  { echo "  ok    $*"; }
+bad() { echo "  FAIL  $*"; fail=1; }
+apps() { h -n argocd get applications -l "stonekey.xyz/cluster=$cluster${1:+,$1}" -o name; }
+
+echo "== hub: Argo CD applications for $cluster"
+all="$(h -n argocd get applications -l "stonekey.xyz/cluster=$cluster" \
+  -o jsonpath='{range .items[*]}{.metadata.name}={.status.sync.status}/{.status.health.status}{"\n"}{end}')"
+[ -n "$all" ] || bad "no Applications on the hub for $cluster (registered? make up CLUSTER=$cluster)"
+for a in $all; do
+  case "$a" in *=Synced/Healthy) ok "${a%%=*}" ;; *) bad "$a" ;; esac
+done
+
+# The cluster's identity on the hub (publish-platform.sh): storage, its endpoint and real region.
+envcfg() { h get environmentconfigs.apiextensions.crossplane.io "$cluster" -o jsonpath="{.data.$1}" 2>/dev/null || true; }
+storage="$(envcfg storage)"; endpoint="$(envcfg storageEndpoint)"; preg="$(envcfg providerRegion)"
+case "$storage" in
+  s3)            s3ns=aws-emulator;  s3what="AWS Emulator"
+                 s3key=e2e; s3secret=e2e ;;   # the emulator runs with --auth off
+  s3-compatible) s3ns=s3-compatible; s3what="the S3-compatible server"
+                 s3key="$(h -n s3-compatible get secret garage-default-key -o jsonpath='{.data.GARAGE_DEFAULT_ACCESS_KEY}' | base64 -d)"
+                 s3secret="$(h -n s3-compatible get secret garage-default-key -o jsonpath='{.data.GARAGE_DEFAULT_SECRET_KEY}' | base64 -d)" ;;
+  *)             bad "EnvironmentConfig $cluster: storage '$storage' can't be checked locally (want s3 or s3-compatible)"; s3ns="" ;;
+esac
+[ -z "$storage" ] || [ -n "$endpoint" ] || bad "EnvironmentConfig $cluster has no storageEndpoint"
+
+echo "== hub: buckets ($storage${endpoint:+ at $endpoint})"
+buckets=""
+for app in $(apps stonekey.xyz/component=claims); do
+  buckets+="$(h -n argocd get "$app" -o jsonpath='{range .status.resources[?(@.kind=="Bucket")]}{.namespace}/{.name}{"\n"}{end}')"$'\n'
+done
+buckets="$(echo "$buckets" | sed '/^$/d' | sort -u)"
+[ -n "$buckets" ] || echo "  (none)"
+for b in $buckets; do
+  ns="${b%/*}" name="${b#*/}"
+  if ! h -n "$ns" wait "buckets.platform.stonekey.xyz/$name" --for=condition=Ready --timeout=5m >/dev/null; then
+    bad "$b not Ready: $(h -n "$ns" get "buckets.platform.stonekey.xyz/$name" -o jsonpath='{.status.conditions[?(@.type=="Ready")].message}')"
+    continue
+  fi
+  physical="$(h -n "$ns" get "buckets.platform.stonekey.xyz/$name" -o jsonpath='{.status.bucketName}')"
+  [ -n "$s3ns" ] && [ -n "$endpoint" ] || continue
+  # Signed for the bucket's real region: the S3-compatible server rejects any other.
+  if h -n "$s3ns" run "e2e-head-bucket-$RANDOM" --rm -i --quiet --restart=Never --image="$AWSCLI_IMAGE" \
+       --env AWS_ACCESS_KEY_ID="$s3key" --env AWS_SECRET_ACCESS_KEY="$s3secret" --env AWS_DEFAULT_REGION="${preg:-us-east-1}" \
+       -- s3api head-bucket --bucket "$physical" --endpoint-url "$endpoint" >/dev/null 2>&1; then
+    ok "$b -> s3://$physical exists in $s3what"
+  else
+    bad "$b -> s3://$physical not found in $s3what"
+  fi
+done
+
+echo "== workload: tenant workloads on $cluster"
+namespaces="$(h -n argocd get applications -l "stonekey.xyz/cluster=$cluster,stonekey.xyz/component=service" \
+  -o jsonpath='{range .items[*]}{.metadata.labels.stonekey\.xyz/namespace}{"\n"}{end}' | sort -u)"
+[ -n "$namespaces" ] || echo "  (no tenant applications)"
+for ns in $namespaces; do
+  for d in $(k -n "$ns" get deploy -o name); do
+    if k -n "$ns" rollout status "$d" --timeout=5m >/dev/null; then ok "$ns/${d#*/} rolled out"; else bad "$ns/${d#*/} not rolled out"; fi
+    # Tenants never share a node with the platform (local/kind/workload.yaml node pools).
+    sel="$(k -n "$ns" get "$d" -o go-template='{{range $k, $v := .spec.selector.matchLabels}}{{$k}}={{$v}},{{end}}' | sed 's/,$//')"
+    pools="$(for n in $(k -n "$ns" get pods -l "$sel" -o jsonpath='{range .items[*]}{.spec.nodeName}{"\n"}{end}' | sort -u); do
+               k get node "$n" -o jsonpath='{.metadata.labels.stonekey\.xyz/node-pool}{"\n"}'; done | sort -u | tr '\n' ' ')"
+    [ "$pools" = "tenant " ] && ok "$ns/${d#*/} pods only on tenant nodes" || bad "$ns/${d#*/} pods on node pools: '${pools}'"
+    cms="$(k -n "$ns" get "$d" -o jsonpath='{range .spec.template.spec.containers[*].envFrom[*]}{.configMapRef.name}{"\n"}{end}' | grep -- '-bucket$' || true)"
+    for cm in $cms; do
+      want="$(k -n "$ns" get cm "$cm" -o jsonpath='{.data.BUCKET_NAME}' 2>/dev/null || true)"
+      [ -n "$want" ] || { bad "$ns/$cm not delivered to $cluster (provider-kubernetes from the hub)"; continue; }
+      sp="$(k -n "$ns" get cm "$cm" -o jsonpath='{.data.STORAGE_PROVIDER}')"
+      [ "$sp" = "$storage" ] && ok "$ns/$cm STORAGE_PROVIDER=$sp" || bad "$ns/$cm STORAGE_PROVIDER='$sp', want '$storage'"
+      got="$(k -n "$ns" exec "$d" -- printenv BUCKET_NAME 2>/dev/null || true)"
+      if [ "$got" = "$want" ]; then ok "$ns/${d#*/} has BUCKET_NAME=$got (from $cm, delivered by the hub)"; else bad "$ns/${d#*/} BUCKET_NAME='$got', want '$want' (from $cm)"; fi
+    done
+  done
+done
+
+echo "== gitops reconcile (hub Argo CD -> $cluster)"
+infra="$(cd "$(dirname "$0")/../.." && pwd)"
+GITOPS_DIR="${GITOPS_DIR:-$infra/build/gitops}"
+svcdir=""
+for d in "$GITOPS_DIR"/clusters/kind/*/*/"$cluster"/*/*/; do
+  case "$d" in */_cluster/*) continue ;; esac
+  [ -d "$d" ] && { svcdir="$d"; break; }
+done
+wait_for() {  # wait_for <seconds> <cmd...>; prints elapsed seconds
+  local t0; t0=$(date +%s)
+  until "${@:2}" >/dev/null 2>&1; do [ $(( $(date +%s) - t0 )) -lt "$1" ] || return 1; sleep 2; done
+  echo $(( $(date +%s) - t0 ))
+}
+if [ -z "$svcdir" ]; then
+  echo "  (no service on $cluster, skipped)"
+else
+  ns="$(basename "$(dirname "$svcdir")")"
+  deploy="$(k -n "$ns" get deploy -o name | head -1)"
+  # 1. Self-heal: drift in the workload cluster is reverted by Argo CD on the hub.
+  if [ -n "$deploy" ]; then
+    want="$(k -n "$ns" get "$deploy" -o jsonpath='{.spec.replicas}')"
+    k -n "$ns" scale "$deploy" --replicas=$((want + 3)) >/dev/null
+    if s="$(wait_for 180 sh -c "[ \"\$(kubectl --context $ctx -n $ns get $deploy -o jsonpath='{.spec.replicas}')\" = $want ]")"; then
+      ok "self-heal: manual scale of ${deploy#*/} reverted to $want in ${s}s"
+    else bad "self-heal: ${deploy#*/} not reverted to $want within 180s"; fi
+  fi
+  # 2. Repo -> cluster: a bot commit shows up, and its revert is pruned.
+  # shellcheck source=gitops-init.sh
+  . "$infra/local/scripts/gitops-init.sh"
+  probe="e2e-probe-$RANDOM"
+  printf 'apiVersion: v1\nkind: ConfigMap\nmetadata: { name: %s, namespace: %s }\ndata: { probe: "true" }\n' "$probe" "$ns" >"$svcdir/zz-$probe.yaml"
+  commit_as_bot "$GITOPS_DIR" "e2e: add $probe" >/dev/null
+  if s="$(wait_for 180 kubectl --context "$ctx" -n "$ns" get cm "$probe")"; then ok "commit -> cluster: $probe applied in ${s}s"
+  else bad "commit -> cluster: $probe not applied within 180s"; fi
+  rm -f "$svcdir/zz-$probe.yaml"
+  commit_as_bot "$GITOPS_DIR" "e2e: remove $probe" >/dev/null
+  if s="$(wait_for 180 sh -c "! kubectl --context $ctx -n $ns get cm $probe")"; then ok "revert -> cluster: $probe pruned in ${s}s"
+  else bad "revert -> cluster: $probe not pruned within 180s"; fi
+fi
+
+[ "$fail" = 0 ] && echo "PASS ($ctx, via $hub)" || { echo "FAILED ($ctx, via $hub)"; exit 1; }

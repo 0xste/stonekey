@@ -1,0 +1,228 @@
+suite: "validation > failure modes"
+templates:
+  - templates/deployment.yaml
+values:
+  - ../../../values.yaml
+set:
+  deploymentTarget: eks
+  image.name: my-app
+  image.tag: v1.0.0
+tests:
+  - it: renders with defaults
+    asserts:
+      - notFailedTemplate: {}
+      - isKind:
+          of: Deployment
+
+  # --- replicas ---
+  - it: fails when replicaCount < 2 without opt-out
+    set:
+      replicaCount: 1
+    asserts:
+      - failedTemplate:
+          errorPattern: "replicaCount must be >= 2 for high availability \\(got 1\\)"
+  - it: allows replicaCount 1 with availability.allowSingleReplica
+    set:
+      replicaCount: 1
+      availability.allowSingleReplica: true
+    asserts:
+      - notFailedTemplate: {}
+      - equal:
+          path: spec.replicas
+          value: 1
+  - it: fails on replicaCount 0 even with opt-out
+    set:
+      replicaCount: 0
+      availability.allowSingleReplica: true
+    asserts:
+      - failedTemplate:
+          errorPattern: "replica count must be >= 1"
+  - it: fails when autoscaling.minReplicas < 2 without opt-out
+    set:
+      autoscaling.enabled: true
+      autoscaling.minReplicas: 1
+    asserts:
+      - failedTemplate:
+          errorPattern: "autoscaling.minReplicas must be >= 2"
+  - it: ignores replicaCount when autoscaling is enabled
+    set:
+      replicaCount: 1
+      autoscaling.enabled: true
+      autoscaling.minReplicas: 2
+    asserts:
+      - notFailedTemplate: {}
+  - it: fails when autoscaling.maxReplicas < minReplicas
+    set:
+      autoscaling.enabled: true
+      autoscaling.minReplicas: 4
+      autoscaling.maxReplicas: 3
+    asserts:
+      - failedTemplate:
+          errorPattern: "autoscaling.maxReplicas \\(3\\) must be >= autoscaling.minReplicas \\(4\\)"
+  - it: fails when autoscaling has no metric
+    set:
+      autoscaling.enabled: true
+      autoscaling.targetCPUUtilizationPercentage: 0
+      autoscaling.targetMemoryUtilizationPercentage: 0
+    asserts:
+      - failedTemplate:
+          errorPattern: "autoscaling needs targetCPUUtilizationPercentage or targetMemoryUtilizationPercentage"
+
+  # --- resources ---
+  - it: fails when resources.requests.cpu is missing
+    set:
+      resources.requests.cpu: null
+    asserts:
+      - failedTemplate:
+          errorPattern: "resources.requests.cpu is required"
+  - it: fails when resources.requests.memory is empty
+    set:
+      resources.requests.memory: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "resources.requests.memory is required"
+  - it: fails when resources.requests is removed entirely
+    set:
+      resources.requests: null
+    asserts:
+      - failedTemplate:
+          errorPattern: "resources.requests.cpu is required"
+
+  # --- workloadType ---
+  - it: fails on an unknown workloadType
+    set:
+      workloadType: daemonset
+    asserts:
+      - failedTemplate:
+          errorPattern: "workloadType must be one of: deployment, statefulset, job, cronjob. Got: daemonset"
+  - it: fails clearly for statefulset (not implemented)
+    set:
+      workloadType: statefulset
+    asserts:
+      - failedTemplate:
+          errorPattern: "workloadType \"statefulset\" is not implemented yet"
+  - it: fails clearly for job (not implemented)
+    set:
+      workloadType: job
+    asserts:
+      - failedTemplate:
+          errorPattern: "workloadType \"job\" is not implemented yet"
+  - it: fails clearly for cronjob (not implemented)
+    set:
+      workloadType: cronjob
+    asserts:
+      - failedTemplate:
+          errorPattern: "workloadType \"cronjob\" is not implemented yet"
+
+  # --- required image fields ---
+  - it: fails without image.name
+    set:
+      image.name: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "image.name is required"
+  - it: fails without image.tag
+    set:
+      image.tag: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "image.tag is required"
+
+  # --- removed key ---
+  - it: fails on the removed serviceAccountName key
+    set:
+      serviceAccountName: legacy
+    asserts:
+      - failedTemplate:
+          errorPattern: "serviceAccountName was replaced by serviceAccount.name"
+
+  # --- PDB ---
+  - it: fails when pdb.minAvailable equals the replica count
+    set:
+      pdb.minAvailable: 2
+    asserts:
+      - failedTemplate:
+          errorPattern: "pdb.minAvailable \\(2\\) must be lower than the minimum replica count \\(2\\)"
+  - it: fails when pdb.minAvailable is 100%
+    set:
+      pdb.minAvailable: "100%"
+    asserts:
+      - failedTemplate:
+          errorPattern: "pdb.minAvailable 100% blocks every voluntary eviction"
+  - it: fails when pdb.maxUnavailable is 0
+    set:
+      pdb.maxUnavailable: 0
+    asserts:
+      - failedTemplate:
+          errorPattern: "pdb.maxUnavailable must be >= 1"
+  - it: does not validate PDB values when the PDB is skipped (single replica)
+    set:
+      replicaCount: 1
+      availability.allowSingleReplica: true
+      pdb.maxUnavailable: 0
+    asserts:
+      - notFailedTemplate: {}
+
+  # --- graceful shutdown ---
+  - it: fails when preStop sleep >= terminationGracePeriodSeconds
+    set:
+      lifecycle.preStopSleepSeconds: 30
+      terminationGracePeriodSeconds: 30
+    asserts:
+      - failedTemplate:
+          errorPattern: "terminationGracePeriodSeconds \\(30\\) must be greater than lifecycle.preStopSleepSeconds \\(30\\)"
+
+  # --- probes ---
+  - it: fails when a probe has two handlers
+    set:
+      probes.liveness.tcpSocket.port: http
+    asserts:
+      - failedTemplate:
+          errorPattern: "probes.liveness has more than one handler"
+  - it: fails when an enabled probe has no handler
+    set:
+      probes.readiness.httpGet: null
+    asserts:
+      - failedTemplate:
+          errorPattern: "probes.readiness is enabled but has no handler"
+  - it: fails when startup has no handler and liveness is disabled
+    set:
+      probes.liveness.enabled: false
+    asserts:
+      - failedTemplate:
+          errorPattern: "probes.startup has no handler and probes.liveness is disabled"
+
+  # --- writable paths / volumes ---
+  - it: fails on a relative writable path
+    set:
+      writablePaths:
+        - var/cache
+    asserts:
+      - failedTemplate:
+          errorPattern: "writablePaths entries must be absolute paths. Got: var/cache"
+  - it: fails when /tmp is listed twice
+    set:
+      writablePaths:
+        - /tmp
+    asserts:
+      - failedTemplate:
+          errorPattern: "duplicate mount paths"
+  - it: fails when an extraVolumeMount reuses a writable path
+    set:
+      extraVolumes:
+        - name: cache
+          emptyDir: {}
+      extraVolumeMounts:
+        - name: cache
+          mountPath: /tmp/
+    asserts:
+      - failedTemplate:
+          errorPattern: "duplicate mount paths"
+  - it: fails when extraVolumes collides with a generated volume name
+    set:
+      extraVolumes:
+        - name: rw-tmp
+          emptyDir: {}
+    asserts:
+      - failedTemplate:
+          errorPattern: "duplicate volume names"

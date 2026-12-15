@@ -1,0 +1,119 @@
+suite: "placement > validation and labels"
+templates:
+  - templates/deployment.yaml
+values:
+  - ../../../values.yaml
+set:
+  deploymentTarget: eks
+  image.name: my-app
+  image.tag: v1.0.0
+tests:
+  - it: defaults to global placement
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: fails on explicit regions without regionalUnlock
+    set:
+      placement.regions: [eu-west]
+    asserts:
+      - failedTemplate:
+          errorPattern: "placement.regions=\\[eu-west\\] opts out of global placement and needs placement.regionalUnlock"
+
+  - it: fails on an empty-string regionalUnlock
+    set:
+      placement.regions: [eu-west, us-east]
+      placement.regionalUnlock: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "needs placement.regionalUnlock"
+
+  - it: allows explicit regions with a reason
+    set:
+      placement.regions: [eu-west]
+      placement.regionalUnlock: "data residency: EU only"
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: fails when global is mixed with regions, even with a reason
+    set:
+      placement.regions: [global, eu-west]
+      placement.regionalUnlock: "because"
+    asserts:
+      - failedTemplate:
+          errorPattern: "placement.regions mixes \"global\" with explicit regions \\(global, eu-west\\)"
+
+  - it: fails on an empty regions list
+    set:
+      placement.regions: []
+    asserts:
+      - failedTemplate:
+          errorPattern: "placement.regions must not be empty"
+
+  - it: fails on an unknown platform placementMode
+    set:
+      global.placementMode: everywhere
+    asserts:
+      - failedTemplate:
+          errorPattern: "global.placementMode must be global or regional. Got: everywhere"
+
+  - it: fails when the platform region isn't among the placed regions
+    set:
+      global.region: ap-south
+      global.regions: [us-east, eu-central]
+    asserts:
+      - failedTemplate:
+          errorPattern: "global.region ap-south is not in global.regions \\[us-east, eu-central\\]"
+
+  - it: sets no stonekey labels when the platform values are empty
+    asserts:
+      - notExists:
+          path: metadata.labels["stonekey.xyz/region"]
+      - notExists:
+          path: metadata.labels["stonekey.xyz/placement"]
+      - notExists:
+          path: metadata.labels["stonekey.xyz/env"]
+      - notExists:
+          path: spec.template.metadata.labels["stonekey.xyz/region"]
+
+  - it: labels the workload and pod template with region, placement and env
+    set:
+      global.env: production
+      global.region: eu-central
+      global.regions: [us-east, eu-central]
+      global.placementMode: global
+    asserts:
+      - isSubset:
+          path: metadata.labels
+          content: &labels
+            stonekey.xyz/env: production
+            stonekey.xyz/region: eu-central
+            stonekey.xyz/placement: global
+      - isSubset:
+          path: spec.template.metadata.labels
+          content: *labels
+
+  - it: sets only the labels that have values
+    set:
+      global.region: eu-west
+      global.placementMode: regional
+      placement.regions: [eu-west]
+      placement.regionalUnlock: pilot
+    asserts:
+      - equal:
+          path: spec.template.metadata.labels["stonekey.xyz/placement"]
+          value: regional
+      - equal:
+          path: spec.template.metadata.labels["stonekey.xyz/region"]
+          value: eu-west
+      - notExists:
+          path: spec.template.metadata.labels["stonekey.xyz/env"]
+
+  - it: does not change the Deployment selector
+    set:
+      global.region: eu-west
+    asserts:
+      - equal:
+          path: spec.selector.matchLabels
+          value:
+            app.kubernetes.io/name: workload
+            app.kubernetes.io/instance: RELEASE-NAME

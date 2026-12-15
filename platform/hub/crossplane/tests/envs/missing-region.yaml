@@ -1,0 +1,16 @@
+# A broken cluster identity on the hub (no region). Rendering against it must fail loudly instead of
+# composing a bucket in the provider's default region.
+apiVersion: apiextensions.crossplane.io/v1beta1
+kind: EnvironmentConfig
+metadata:
+  name: broken-1
+  labels:
+    stonekey.xyz/cluster: broken-1
+data:
+  cluster: broken-1
+  env: development
+  provider: eks
+  providerRegion: eu-west-1
+  storage: s3
+  storageProviderConfig: default
+  providerConfig: broken-1

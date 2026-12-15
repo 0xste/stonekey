@@ -1,0 +1,69 @@
+# KafkaTopicsClaim - Proposed CRD Spec
+# Status: proposed (claims pattern; see docs/tenant/claims.md)
+# Replaces hard-coded broker endpoints and hand-managed topics, ACLs and
+# credentials with one namespaced declaration.
+
+# ---
+# Usage: standalone
+# ---
+# Apply directly as a K8s resource. No workload chart required.
+# A service team declares which topics it publishes to and consumes from.
+# The platform controller reconciles topic creation, Kafka client
+# provisioning, permissions, and credential publication.
+#
+#   kubectl apply -f kafka-topics-claim.yaml
+#
+apiVersion: platform.stonekey.xyz/v1alpha1
+kind: KafkaTopicsClaim
+metadata:
+  name: my-service
+  namespace: my-tenant
+spec:
+  # Topics this service publishes to.
+  # Each topic has exactly one owning service.
+  publishes:
+    - name: my-service.events
+      retention: 7d              # Go-style duration. Platform default when omitted.
+      cleanupPolicy: delete      # delete or compact. Platform default is delete.
+
+    - name: my-service.commands
+      retention: 24h
+
+  # Topics this service consumes from.
+  # The referenced topic must be declared by another service.
+  consumes:
+    - other-service.events
+    - shared.notifications
+
+# Platform provisions:
+# 1. Kafka topic for each published entry (with retention, cleanup, partitions)
+# 2. One Kafka client identity per service (metadata.name)
+# 3. Write ACL for published topics
+# 4. Read ACL for consumed topics
+# 5. Credentials published to the target's secret store (e.g. AWS Secrets Manager)
+#    under the service namespace
+# 6. Ownership validation: service must resolve against catalog-info.yaml
+# 7. Soft-delete on removal (topic marked inactive, not destroyed)
+#
+# Platform defaults (applied when not overridden):
+#   retention:      7d
+#   cleanupPolicy:  delete
+#   partitions:     6
+#   replicas:       3
+
+# ---
+# Usage: chart-wired
+# ---
+# When declared in the workload chart's values.yaml, the chart renders
+# the claim AND wires the resulting credentials into the container env
+# automatically. This is the convenience path for services already on
+# the chart.
+#
+#   # values.yaml
+#   kafka:
+#     publishes:
+#       - name: my-service.events
+#         retention: 7d
+#     consumes:
+#       - other-service.events
+#     # chart renders the KafkaTopicsClaim + injects broker/credential env vars

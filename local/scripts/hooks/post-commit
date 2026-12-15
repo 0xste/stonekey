@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Installed into build/gitops/.git/hooks by local/scripts/gitops-init.sh (re-installed on every `make gitops`).
+# Tells Argo CD on the hub to look at the repo now, so it doesn't wait for the poll. Argo CD runs only
+# on the hub (inventory role: mgmt); it syncs every workload cluster from there.
+# The context is explicit (kind-<hub>), never the current context.
+set -uo pipefail
+infra="$(cd "$(dirname "$0")/../../../.." && pwd)"   # build/gitops/.git/hooks -> stonekey
+export KIND_EXPERIMENTAL_PROVIDER="${KIND_EXPERIMENTAL_PROVIDER:-podman}"
+hub="$(yq '.clusters[] | select(.provider == "kind" and .role == "mgmt") | .cluster' "$infra/platform/inventory/clusters.yaml" 2>/dev/null)"
+[ -n "$hub" ] && kind get clusters 2>/dev/null | grep -qx "$hub" || exit 0
+kubectl --context "kind-$hub" -n argocd annotate applications.argoproj.io --all \
+  argocd.argoproj.io/refresh=normal --overwrite >/dev/null 2>&1 \
+  && kubectl --context "kind-$hub" -n argocd annotate applicationsets.argoproj.io --all \
+       argocd.argoproj.io/application-set-refresh=true --overwrite >/dev/null 2>&1 \
+  && echo "gitops: refresh requested on $hub" || true
+exit 0

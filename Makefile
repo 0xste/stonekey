@@ -1,0 +1,284 @@
+# Stonekey local platform: KIND (Podman) clusters, hub and spoke.
+#
+#   hub (local-mgmt-1, inventory role: mgmt)   git-server, Argo CD, Crossplane, AWS Emulator. No tenants.
+#   workload clusters (the other local entries) platform node pool (Envoy Gateway, ...) + tenant node pool.
+#                                               Nothing is bootstrapped on them: local/scripts/register-cluster.sh
+#                                               registers each with the hub, and Argo CD there syncs it.
+#
+# Argo CD reconciles straight from the GitOps repo (build/gitops/, a git repo only scripts commit to), which is
+# mounted into the hub node and served there by git-server. `make help` lists the targets.
+# Workload targets act on CLUSTER (default local-dev-1). Memory: hub ~3 GiB, each workload cluster
+# ~1.2 GiB (measured), so the 14 GiB Podman VM runs the hub plus one group (up-prod or up-preprod) comfortably.
+
+SHELL := /usr/bin/env bash
+.SHELLFLAGS := -euo pipefail -c
+
+export KIND_EXPERIMENTAL_PROVIDER ?= podman
+
+# --- Site-specific extension points ---------------------------------------------
+# Everything environment-specific (proxies, private mirrors, extra trust, ...) lives in an optional,
+# gitignored .local/local.mk (machine-only scripts and values go in .local/ too). The repo itself assumes a plain network.
+#   LOCAL_HOOK               script called as: <hook> podman-ready
+#                                              <hook> cluster-created <cluster>   (after kind create, every node)
+#                                              <hook> pre-bootstrap <cluster>     (hub, before the Helm installs)
+#   ARGOCD_EXTRA_VALUES      extra values files for the Argo CD chart (space-separated)
+#   CROSSPLANE_EXTRA_VALUES  extra values files for the Crossplane chart
+#   IMAGE_BUILD_ARGS         extra flags for `<runtime> build` (local/scripts/build-image.sh, emulator-image.sh)
+LOCAL_HOOK              ?=
+ARGOCD_EXTRA_VALUES     ?=
+CROSSPLANE_EXTRA_VALUES ?=
+IMAGE_BUILD_ARGS        ?=
+-include .local/local.mk
+export IMAGE_BUILD_ARGS
+hook = $(if $(LOCAL_HOOK),$(LOCAL_HOOK) $(1),true)
+CLUSTER        ?= local-dev-1
+PODMAN_MACHINE ?= podman-machine-default
+PODMAN_CPUS    ?= 8
+PODMAN_MEMORY  ?= 14336
+REG_PORT       ?= 5050
+export REGISTRY := localhost:$(REG_PORT)
+GITOPS_DIR     := $(CURDIR)/build/gitops
+
+ARGOCD_CHART_VERSION     := 10.20.11
+CROSSPLANE_CHART_VERSION := 2.5.0
+
+INVENTORY := platform/inventory/clusters.yaml
+HUB               := $(shell yq '.clusters[] | select(.provider == "kind" and .role == "mgmt") | .cluster' $(INVENTORY))
+WORKLOAD_CLUSTERS := $(shell yq '.clusters[] | select(.provider == "kind" and (.role // "workload") == "workload") | .cluster' $(INVENTORY))
+LOCAL_CLUSTERS    := $(HUB) $(WORKLOAD_CLUSTERS)
+# Run one group at a time next to the hub: prod (the active/active pair, for geo tests) or preprod.
+PROD_CLUSTERS    := $(shell yq '.clusters[] | select(.provider == "kind" and (.role // "workload") == "workload" and .env == "production") | .cluster' $(INVENTORY))
+PREPROD_CLUSTERS := $(filter-out $(PROD_CLUSTERS),$(WORKLOAD_CLUSTERS))
+inv = $(shell C=$(CLUSTER) yq '.clusters[] | select(.provider == "kind" and (.role // "workload") == "workload" and .cluster == strenv(C)) | .$(1)' $(INVENTORY))
+ENV            := $(call inv,env)
+REGION         := $(call inv,region)
+
+# Every kubectl/helm call names its context. The kubeconfig also holds production clusters.
+KUBECTX  := kind-$(CLUSTER)
+KUBECTL  := kubectl --context $(KUBECTX)
+HUBCTX   := kind-$(HUB)
+HKUBECTL := kubectl --context $(HUBCTX)
+HHELM    := helm --kube-context $(HUBCTX)
+UI_PORT ?= 8080
+# Tools are pinned in .mise.toml. Run them through mise when they aren't on PATH.
+MISE := $(if $(shell command -v bats),,mise exec --)
+running = kind get clusters 2>/dev/null | grep -qx $(1)
+
+.PHONY: help check-cluster up up-hub ensure-hub up-all up-prod up-preprod down down-hub down-all down-prod down-preprod \
+        reset podman-up podman-resize gitops hub-cluster cluster register registry images emulator-image \
+        publish-platform bootstrap-hub sync wait wait-hub status ui kubeconfig \
+        edge-up edge-down test test-render test-crossplane test-chart test-edge test-geo test-all clean
+
+help: ## Show targets
+	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
+	@echo; echo "  hub: $(HUB)   workload clusters: $(WORKLOAD_CLUSTERS)   (CLUSTER=$(CLUSTER))"
+	@echo "  memory: hub ~3 GiB + ~1.2 GiB per workload cluster (14 GiB VM: hub + up-prod or up-preprod)"
+
+check-cluster:
+	@[ -n "$(ENV)" ] || { echo "error: CLUSTER=$(CLUSTER) is not a local workload cluster in $(INVENTORY) ($(WORKLOAD_CLUSTERS))"; exit 1; }
+
+# --- Lifecycle --------------------------------------------------------------
+
+up-hub: podman-up gitops images publish-platform hub-cluster bootstrap-hub wait-hub ## Create the hub (Argo CD, Crossplane, AWS Emulator) and wait until it's Healthy
+	@echo; echo "hub $(HUB) is up.  make up CLUSTER=<workload cluster> | make ui"
+
+ensure-hub: ## Bring the hub up unless it's already running
+	@if $(call running,$(HUB)); then echo "hub $(HUB) is running"; else $(MAKE) --no-print-directory up-hub; fi
+
+up: check-cluster podman-up gitops images publish-platform ensure-hub cluster register wait ## Create workload CLUSTER, register it with the hub, wait until its apps are Healthy
+	@echo; echo "$(CLUSTER) ($(ENV)/$(REGION)) is up.  make test CLUSTER=$(CLUSTER) | make status CLUSTER=$(CLUSTER)"
+
+up-all: ## Hub + every workload cluster (hub ~3 GiB + 4 x ~1.2 GiB, untested; see up-prod / up-preprod)
+	@for c in $(WORKLOAD_CLUSTERS); do $(MAKE) --no-print-directory up CLUSTER=$$c || exit 1; done
+
+up-prod: down-preprod ## Delete the preprod clusters, then hub + the prod pair (local-prod-us1 + local-prod-eu1)
+	@for c in $(PROD_CLUSTERS); do $(MAKE) --no-print-directory up CLUSTER=$$c || exit 1; done
+
+up-preprod: down-prod ## Delete the prod pair, then hub + the preprod clusters (dev + acceptance)
+	@for c in $(PREPROD_CLUSTERS); do $(MAKE) --no-print-directory up CLUSTER=$$c || exit 1; done
+
+down-prod: ## Deregister and delete the prod pair (the hub stays)
+	@for c in $(PROD_CLUSTERS); do $(MAKE) --no-print-directory down CLUSTER=$$c || exit 1; done
+
+down-preprod: ## Deregister and delete the preprod clusters (the hub stays)
+	@for c in $(PREPROD_CLUSTERS); do $(MAKE) --no-print-directory down CLUSTER=$$c || exit 1; done
+
+down: check-cluster ## Deregister CLUSTER from the hub and delete it (hub, registry, images and the GitOps repo stay)
+	@if $(call running,$(HUB)); then local/scripts/register-cluster.sh --remove $(CLUSTER); fi
+	kind delete cluster --name $(CLUSTER) || true
+	rm -rf build/$(CLUSTER)
+
+down-hub: ## Delete the hub. Workload clusters keep running their workloads, unmanaged, until it's back
+	kind delete cluster --name $(HUB) || true
+	rm -rf build/$(HUB)
+
+down-all: ## Delete every local cluster (hub included) and the registry container (PURGE=1 also drops stored images)
+	@for c in $(LOCAL_CLUSTERS); do kind delete cluster --name $$c || true; done
+	local/scripts/registry.sh down
+	rm -rf build
+
+reset: down up ## Rebuild workload CLUSTER from scratch (the hub keeps its state)
+
+# --- Podman -----------------------------------------------------------------
+
+podman-up: ## Start the Podman machine (refuses if it has less than PODMAN_MEMORY)
+	@podman machine inspect $(PODMAN_MACHINE) >/dev/null 2>&1 \
+	  || podman machine init --rootful --cpus $(PODMAN_CPUS) --memory $(PODMAN_MEMORY) --disk-size 80 $(PODMAN_MACHINE)
+	@mem=$$(podman machine inspect $(PODMAN_MACHINE) --format '{{.Resources.Memory}}'); \
+	 if [ "$$mem" -lt "$(PODMAN_MEMORY)" ]; then \
+	   echo "Podman machine has $${mem}MiB, which is less than the $(PODMAN_MEMORY)MiB needed. Run 'make podman-resize' (it stops the machine)."; exit 1; \
+	 fi
+	@[ "$$(podman machine inspect $(PODMAN_MACHINE) --format '{{.State}}')" = running ] || podman machine start $(PODMAN_MACHINE)
+	@$(call hook,podman-ready)
+
+podman-resize: ## Stop the Podman machine and set CPUs/memory (affects everything else using this Podman machine)
+	podman machine stop $(PODMAN_MACHINE) || true
+	podman machine set --cpus $(PODMAN_CPUS) --memory $(PODMAN_MEMORY) $(PODMAN_MACHINE)
+	podman machine start $(PODMAN_MACHINE)
+
+# --- GitOps repo + clusters ---------------------------------------------------
+
+gitops: ## Create the local GitOps repo (bot-only commits, post-commit hook refreshes Argo CD on the hub)
+	@GITOPS_DIR=$(GITOPS_DIR) local/scripts/gitops-init.sh
+
+hub-cluster: ## Create the hub KIND cluster (GitOps repo mounted) and wire the registry
+	@if ! $(call running,$(HUB)); then \
+	   mkdir -p build/$(HUB); \
+	   sed 's#$${GITOPS_DIR}#$(GITOPS_DIR)#' local/kind/mgmt.yaml >build/$(HUB)/kind.yaml; \
+	   kind create cluster --name $(HUB) --config build/$(HUB)/kind.yaml --wait 120s; \
+	 fi
+	@$(call hook,cluster-created $(HUB))
+	@local/scripts/registry.sh up
+	@CLUSTER_NAME=$(HUB) KUBECTX=$(HUBCTX) local/scripts/registry.sh wire >/dev/null
+
+cluster: check-cluster ## Create workload CLUSTER (control plane + platform node + tenant node) and wire the registry
+	@if ! $(call running,$(CLUSTER)); then \
+	   mkdir -p build/$(CLUSTER); cp local/kind/workload.yaml build/$(CLUSTER)/kind.yaml; \
+	   kind create cluster --name $(CLUSTER) --config build/$(CLUSTER)/kind.yaml --wait 120s; \
+	 fi
+	@$(call hook,cluster-created $(CLUSTER))
+	@$(MAKE) --no-print-directory registry CLUSTER=$(CLUSTER)
+
+register: check-cluster ## Register workload CLUSTER with the hub (Argo CD cluster Secret, provider-kubernetes kubeconfig)
+	@local/scripts/register-cluster.sh $(CLUSTER)
+
+registry: check-cluster ## Start the shared registry and wire it into every node of CLUSTER
+	@local/scripts/registry.sh up
+	@CLUSTER_NAME=$(CLUSTER) KUBECTX=$(KUBECTX) local/scripts/registry.sh wire >/dev/null
+
+images: emulator-image ## Build/push the platform images (content-addressed tags)
+	@local/scripts/build-image.sh git-server >build/git-server.image && cat build/git-server.image
+
+emulator-image: ## Build/push the AWS Emulator image pinned in local/images/aws-emulator/VERSION.lock (REFRESH=1 to update)
+	@local/scripts/registry.sh up >/dev/null
+	@local/scripts/emulator-image.sh
+
+publish-platform: gitops ## Assemble the hub tree (platform/hub + tenant/apis + local/emulators + EnvironmentConfigs) and platform/workload into the GitOps repo
+	@GITOPS_DIR=$(GITOPS_DIR) platform/render/publish-platform.sh
+
+# --- Bootstrap (the only imperative step, hub only) ----------------------------
+
+bootstrap-hub: ## git-server, Argo CD + Crossplane (in parallel) and the root Applications, on the hub
+	@$(call hook,pre-bootstrap $(HUB))
+	@[ -s build/git-server.image ] || $(MAKE) --no-print-directory images
+	@sed "s#\$${GIT_SERVER_IMAGE}#$$(cat build/git-server.image)#" local/manifests/git-server.yaml | $(HKUBECTL) apply -f - >/dev/null
+	@helm repo add argo https://argoproj.github.io/argo-helm >/dev/null
+	@helm repo add crossplane-stable https://charts.crossplane.io/stable >/dev/null
+	@helm repo update argo crossplane-stable >/dev/null
+	@mkdir -p build/$(HUB)
+	@$(HHELM) upgrade --install argocd argo/argo-cd --version $(ARGOCD_CHART_VERSION) \
+	   -n argocd --create-namespace -f local/values/argocd-values.yaml $(addprefix -f ,$(ARGOCD_EXTRA_VALUES)) --wait --timeout 10m >build/$(HUB)/argocd.log 2>&1 & a=$$!; \
+	 $(HHELM) upgrade --install crossplane crossplane-stable/crossplane --version $(CROSSPLANE_CHART_VERSION) \
+	   -n crossplane-system --create-namespace -f local/values/crossplane-values.yaml $(addprefix -f ,$(CROSSPLANE_EXTRA_VALUES)) --wait --timeout 10m >build/$(HUB)/crossplane.log 2>&1 & c=$$!; \
+	 rc=0; wait $$a || { echo "argocd install failed:"; cat build/$(HUB)/argocd.log; rc=1; }; \
+	 wait $$c || { echo "crossplane install failed:"; cat build/$(HUB)/crossplane.log; rc=1; }; \
+	 [ $$rc = 0 ] && echo "argocd $(ARGOCD_CHART_VERSION) + crossplane $(CROSSPLANE_CHART_VERSION) installed on $(HUB)"; exit $$rc
+	@$(HKUBECTL) -n stonekey-system rollout status deploy/git-server --timeout=2m >/dev/null
+	@$(HKUBECTL) apply -f platform/bootstrap/root-apps.yaml
+
+# --- Operate (Argo CD lives on the hub) -------------------------------------------
+
+sync: ## Hard-refresh every Argo Application on the hub (commits already trigger a refresh)
+	@for app in $$($(HKUBECTL) -n argocd get applications -o name); do \
+	  $(HKUBECTL) -n argocd annotate $$app argocd.argoproj.io/refresh=hard --overwrite >/dev/null; done
+	@echo "$(HUB): refresh requested"
+
+# wait_apps <label selector>,<min count>,<what>: block until those hub Applications are Synced + Healthy.
+define wait_apps
+	@deadline=$$(( $$(date +%s) + $${WAIT_TIMEOUT:-900} )); start=$$(date +%s); \
+	 while :; do \
+	   bad=$$($(HKUBECTL) -n argocd get applications -l '$(1)' -o jsonpath='{range .items[*]}{.metadata.name}={.status.sync.status}/{.status.health.status}{"\n"}{end}' | grep -v '=Synced/Healthy$$' || true); \
+	   n=$$($(HKUBECTL) -n argocd get applications -l '$(1)' --no-headers 2>/dev/null | wc -l | tr -d ' '); \
+	   if [ -z "$$bad" ] && [ "$$n" -ge $(2) ]; then echo "$(3): $$n applications Synced/Healthy after $$(( $$(date +%s) - start ))s"; break; fi; \
+	   if [ $$(date +%s) -gt $$deadline ]; then echo "timed out waiting for $(3) ($$n applications):"; echo "$$bad"; exit 1; fi; \
+	   echo "waiting: $$(echo $$bad | tr '\n' ' ')"; sleep 15; \
+	 done
+endef
+
+wait-hub: ## Block until the hub's own Applications (platform-mgmt, hub-tenancy) are Synced + Healthy
+	$(call wait_apps,stonekey.xyz/cluster=$(HUB),2,$(HUB))
+
+wait: check-cluster ## Block until CLUSTER's Applications on the hub are Synced + Healthy (WAIT_TIMEOUT seconds, default 900)
+	$(call wait_apps,stonekey.xyz/cluster=$(CLUSTER),3,$(CLUSTER))
+
+status: check-cluster ## CLUSTER's Argo apps and Crossplane objects (hub), nodes and tenant pods (CLUSTER)
+	@$(HKUBECTL) -n argocd get applications -l stonekey.xyz/cluster=$(CLUSTER)
+	@echo; $(HKUBECTL) get providers.pkg.crossplane.io,functions.pkg.crossplane.io
+	@echo; $(HKUBECTL) get buckets.platform.stonekey.xyz -A 2>/dev/null || true
+	@echo; $(HKUBECTL) get managed -A 2>/dev/null || true
+	@echo; $(KUBECTL) get nodes -L stonekey.xyz/node-pool
+	@echo; $(KUBECTL) get pods -A -o wide --field-selector=metadata.namespace!=kube-system
+
+ui: ## Port-forward Argo CD on the hub to http://localhost:UI_PORT and print the admin password
+	@echo "user: admin  password: $$($(HKUBECTL) -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d)"
+	$(HKUBECTL) -n argocd port-forward svc/argocd-server $(UI_PORT):80
+
+LOCAL_KUBECONFIG := $(CURDIR)/build/kubeconfig
+
+kubeconfig: ## Write a kubeconfig with only the running local clusters, hub included (no prod contexts), to build/kubeconfig
+	@mkdir -p build && rm -f $(LOCAL_KUBECONFIG)
+	@running="$$(kind get clusters 2>/dev/null)"; n=0; \
+	for c in $(LOCAL_CLUSTERS); do \
+	  echo "$$running" | grep -qx "$$c" || { echo "  skip $$c (not running)"; continue; }; \
+	  kind export kubeconfig --name $$c --kubeconfig $(LOCAL_KUBECONFIG) >/dev/null 2>&1 && echo "  + kind-$$c" && n=$$((n+1)); \
+	done; \
+	[ $$n -gt 0 ] || { echo "error: no local clusters running"; exit 1; }; \
+	chmod 600 $(LOCAL_KUBECONFIG); \
+	echo; echo "  KUBECONFIG=$(LOCAL_KUBECONFIG) k9s      (:ctx switches between local clusters only)"
+
+# --- Global edge (geo routing) ---------------------------------------------------
+
+edge-up: ## Run the global edge on http://localhost:8088 (regional + global hostnames, geo failover)
+	@local/edge/edge.sh up
+
+edge-down: ## Remove the global edge
+	@local/edge/edge.sh down
+
+# --- Tests (fast to slow) ------------------------------------------------------
+
+test-render: ## Renderer contract: placement, overlays, claims, tenancy, bot-only repo (no cluster)
+	@$(MISE) bats platform/render/tests
+
+test-crossplane: ## crossplane render + validate for every XRD/composition and real claim (no cluster)
+	@DOCKER_HOST=$${DOCKER_HOST:-unix:///var/run/docker.sock} $(MISE) platform/hub/crossplane/tests/crossplane-check.sh
+
+test-chart: ## Workload chart: helm-unittest (chart + target suites) + lint every target (no cluster)
+	@# -f globs resolve relative to the chart dir, so the target suites are reached via ../../platform.
+	@helm unittest -f 'tests/**/*_test.yaml' -f '../../platform/targets/tests/*_test.yaml' tenant/chart \
+	  && for t in platform/targets/*.yaml; do helm lint tenant/chart -f $$t --set image.name=x --set image.tag=y >/dev/null || exit 1; done \
+	  && echo "chart lint OK (all targets)"
+
+test: check-cluster ## End to end on CLUSTER via the hub: buckets, delivered ConfigMaps, node pools, GitOps reconcile + self-heal
+	@local/scripts/e2e.sh $(KUBECTX) $(HUBCTX)
+
+test-edge: ## Validate the generated edge config with envoy (no cluster)
+	@local/edge/edge.sh check | tail -1
+
+test-geo: ## Geo e2e through the edge: regional, global by geography, failover + recovery (prod pair up)
+	@local/scripts/geo-e2e.sh
+
+test-all: test-render test-crossplane test-chart test-edge ## Every offline test
+	@echo "all offline tests passed"
+
+clean: ## Remove build output
+	rm -rf build

@@ -1,0 +1,55 @@
+{{- include "workload.validate" . }}
+{{- if include "workload.dnsEnabled" . }}
+{{- /*
+external-dns DNSEndpoint (externaldns.k8s.io/v1alpha1), rendered once per region/cluster.
+providerSpecific names are the AWS provider's (external-dns provider/aws/aws.go):
+  aws/geolocation-continent-code, aws/geolocation-country-code ("*" = Route 53 default location),
+  aws/health-check-id. Endpoint fields per docs/crd-api.md (dnsName, recordType, targets,
+  recordTTL, setIdentifier, providerSpecific[name,value]).
+Limitation: Route 53 geolocation does not fail over to the next region. When a geolocation
+record's health check fails, Route 53 tries the larger enclosing geography and then the Default
+record, not global.geo.failover. Per-geography failover needs nested failover records or a
+Route 53 traffic policy on the platform side.
+*/}}
+{{- $v := .Values }}
+{{- $regional := include "workload.regionalHostname" . }}
+{{- $global := include "workload.globalHostname" . }}
+{{- $geo := list }}
+{{- if eq ($v.dns.geoProvider | default "aws") "aws" }}
+{{- range ($v.global.geo.continents | default list) }}
+{{- $geo = append $geo (dict "id" (printf "%s-%s" $v.global.region .) "name" "aws/geolocation-continent-code" "value" .) }}
+{{- end }}
+{{- if $v.global.geo.default }}
+{{- $geo = append $geo (dict "id" (printf "%s-default" $v.global.region) "name" "aws/geolocation-country-code" "value" "*") }}
+{{- end }}
+{{- end }}
+apiVersion: externaldns.k8s.io/v1alpha1
+kind: DNSEndpoint
+metadata:
+  name: {{ include "workload.fullname" . }}
+  namespace: {{ include "workload.namespace" . }}
+  labels:
+    {{- include "workload.labels" . | nindent 4 }}
+spec:
+  endpoints:
+    - dnsName: {{ $regional }}
+      recordType: {{ $v.dns.recordType }}
+      recordTTL: {{ int $v.dns.ttl }}
+      targets:
+        - {{ $v.dns.target | quote }}
+    {{- range $geo }}
+    - dnsName: {{ $global }}
+      recordType: {{ $v.dns.recordType }}
+      recordTTL: {{ int $v.dns.ttl }}
+      setIdentifier: {{ .id }}
+      targets:
+        - {{ $v.dns.target | quote }}
+      providerSpecific:
+        - name: {{ .name }}
+          value: {{ .value | quote }}
+        {{- with $v.dns.healthCheckId }}
+        - name: aws/health-check-id
+          value: {{ . | quote }}
+        {{- end }}
+    {{- end }}
+{{- end }}

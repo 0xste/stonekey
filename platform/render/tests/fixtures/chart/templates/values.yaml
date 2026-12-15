@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-values
+  namespace: {{ .Release.Namespace }}
+data:
+  target: {{ .Values.deploymentTarget | default "none" | quote }}
+  replicaCount: {{ .Values.replicaCount | default 0 | quote }}
+  env: {{ .Values.global.env | quote }}
+  providerRegion: {{ .Values.global.providerRegion | quote }}
+  dnsTarget: {{ (.Values.dns).target | default "" | quote }}
+  region: {{ .Values.global.region | quote }}
+  regions: {{ join "," .Values.global.regions | quote }}
+  placementMode: {{ .Values.global.placementMode | quote }}
+  regionalUnlock: {{ .Values.global.regionalUnlock | quote }}
+  logLevel: {{ .Values.logLevel | default "" | quote }}
+  fullname: {{ .Values.fullnameOverride | default "" | quote }}

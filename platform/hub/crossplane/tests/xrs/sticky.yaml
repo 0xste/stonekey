@@ -1,0 +1,11 @@
+# An XR whose S3 Bucket already exists under another name (observed/sticky-bucket.yaml). The
+# composition must keep that external name rather than rename, and so replace, the bucket.
+apiVersion: platform.stonekey.xyz/v1alpha1
+kind: Bucket
+metadata:
+  name: assets
+  namespace: legacy-tenant
+  annotations:
+    tests.stonekey.xyz/observed-resources: sticky-bucket.yaml
+    tests.stonekey.xyz/expect-bucket-name: legacy-tenant-assets-development
+spec: {}

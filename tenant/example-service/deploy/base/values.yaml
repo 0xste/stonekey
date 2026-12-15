@@ -1,0 +1,47 @@
+# Base values for every environment. Precedence (later wins):
+#   chart defaults < platform target overlay < this file < env/<env> < env/<env>/<region>
+team: platform
+partOf: example-service
+
+image:
+  # Public image so it runs anywhere. A real service would set only name and tag,
+  # and the target overlay would supply the registry.
+  repositoryBase: nginxinc
+  name: nginx-unprivileged
+  tag: "1.31-alpine"
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    memory: 128Mi
+
+probes:
+  liveness:
+    httpGet:
+      path: /
+      port: http
+  readiness:
+    httpGet:
+      path: /
+      port: http
+
+# The chart runs a read-only root filesystem (/tmp is writable by default). nginx also writes here.
+writablePaths:
+  - /var/cache/nginx
+  - /var/run
+
+# Expose through the platform Gateway. Hostnames are derived by the platform:
+#   example-api.example-tenant.<region>.<env domain>   (one region)
+#   example-api.example-tenant.global.<env domain>     (client's region by geography, with failover)
+httpRoute:
+  enabled: true
+
+env:
+  LOG_LEVEL: info
+
+# Connection details published by the platform for claims/bucket.yaml (ConfigMap <claim>-bucket).
+envFrom:
+  - configMapRef:
+      name: assets-bucket

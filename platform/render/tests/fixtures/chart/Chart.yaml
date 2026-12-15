@@ -1,0 +1,4 @@
+apiVersion: v2
+name: workload
+version: 0.0.0-test
+description: Fixture chart for renderer tests. It echoes the values that matter.

@@ -1,0 +1,17 @@
+---
+# Conventional Commits: https://www.conventionalcommits.org
+extends: '@commitlint/config-conventional'
+rules:
+  subject-case:
+    - 2
+    - never
+    - - camel-case
+      - kebab-case
+      - pascal-case
+      - snake-case
+      - upper-case
+  # Renovate PR titles can run long, so an over-length header is a warning, not an error.
+  header-max-length:
+    - 1
+    - always
+    - 72

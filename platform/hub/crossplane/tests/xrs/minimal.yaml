@@ -1,0 +1,7 @@
+# SK-4 minimal example: no lifecycle, so no BucketLifecycleConfiguration.
+apiVersion: platform.stonekey.xyz/v1alpha1
+kind: Bucket
+metadata:
+  name: exports
+  namespace: transaction-tracing
+spec: {}

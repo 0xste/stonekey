@@ -1,0 +1,29 @@
+# KIND config for the local management cluster (hub), inventory role: mgmt (local-mgmt-1).
+# Runs git-server, Argo CD (syncing itself and every workload cluster), Crossplane, AWS Emulator and
+# the S3-compatible server (Garage).
+# No tenant workloads run here. Single node: nothing on the hub is in a tenant's request path, so
+# losing it pauses deploys and reconciliation but not running services.
+#
+# Reachable from the workload clusters over the `kind` network by container name
+# (Podman DNS: local-mgmt-1-control-plane.dns.podman):
+#   NodePort 30566 -> AWS Emulator (local/emulators/aws-emulator), wired into each workload cluster as
+#                     Service aws-emulator.aws-emulator by local/scripts/register-cluster.sh
+#   NodePort 30900 -> S3-compatible server (local/emulators/s3-compatible), wired in as
+#                     Service s3-compatible.s3-compatible by local/scripts/register-cluster.sh
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+    # Default node image for kind v0.31.0. Matches kubectl 1.35.
+    image: kindest/node:v1.35.0@sha256:452d707d4862f52530247495d180205e029056831160e22870e37e3f6c1ac31f
+    # The developer's GitOps repo, read-only. git-server serves it to Argo CD, so a commit is
+    # visible at once with no push. ${GITOPS_DIR} is filled in by `make up-hub`.
+    extraMounts:
+      - hostPath: ${GITOPS_DIR}
+        containerPath: /gitops
+        readOnly: true
+# Lets containerd read /etc/containerd/certs.d/<host>/hosts.toml (written by local/scripts/registry.sh).
+containerdConfigPatches:
+  - |-
+    [plugins."io.containerd.grpc.v1.cri".registry]
+      config_path = "/etc/containerd/certs.d"

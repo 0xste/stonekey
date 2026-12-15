@@ -1,0 +1,48 @@
+# Read-only git server for the local GitOps repo (local/images/git-server), on the hub only.
+# The hub node has the developer's build/gitops/ working copy mounted at /gitops (local/kind/mgmt.yaml).
+# Argo CD reads http://git-server.stonekey-system.svc.cluster.local/gitops
+# ${GIT_SERVER_IMAGE} is substituted by `make bootstrap-hub`.
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: stonekey-system
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: git-server
+  namespace: stonekey-system
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: git-server }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: git-server }
+    spec:
+      containers:
+        - name: git-server
+          image: ${GIT_SERVER_IMAGE}
+          ports:
+            - { name: http, containerPort: 8080 }
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+          volumeMounts:
+            - { name: gitops, mountPath: /srv/git/gitops, readOnly: true }
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { memory: 128Mi }
+      volumes:
+        - name: gitops
+          hostPath: { path: /gitops, type: Directory }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: git-server
+  namespace: stonekey-system
+spec:
+  selector: { app.kubernetes.io/name: git-server }
+  ports:
+    - { name: http, port: 80, targetPort: http }

@@ -1,0 +1,173 @@
+# ---------------------------------------------------------------------------
+# Composition bucket-gcs: Bucket (hub XR) -> Google Cloud Storage (provider-gcp-storage)
+#                         + ConfigMap on the workload cluster
+# ---------------------------------------------------------------------------
+# For clusters with storage gcs (GKE). Rendered and validated offline only: the local hub has no
+# GCS emulator, and its gcp ClusterProviderConfig is a placeholder (platform/hub/crossplane/config).
+# Pipeline, EnvironmentConfig contract, physical name and ConfigMap delivery are the same as
+# bucket-s3: see composition-s3.yaml. The name convention already avoids the GCS-only rules
+# ("goog" prefix, "google" anywhere).
+#
+# Composes, in the XR's namespace on the hub:
+#   - storage Bucket  <xr>         external name = physical name, location = providerRegion
+#                                  (e.g. europe-west3), uniform bucket-level access, public access
+#                                  prevention enforced. Retention is a lifecycle rule ON the bucket
+#                                  (Delete at age N days); GCS has no separate lifecycle resource.
+#   - kubernetes Object <xr>-bucket delivering ConfigMap <logical>-bucket:
+#       BUCKET_NAME, STORAGE_PROVIDER=gcs, BUCKET_REGION (providerRegion).
+# Labels replace S3 tags. GCS label keys and values allow only [a-z0-9_-] (max 63), so the keys
+# are stonekey-<name> and values have other characters replaced with "_".
+# ---------------------------------------------------------------------------
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: bucket-gcs
+  labels:
+    stonekey.xyz/storage: gcs
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  compositeTypeRef:
+    apiVersion: platform.stonekey.xyz/v1alpha1
+    kind: Bucket
+  mode: Pipeline
+  pipeline:
+    - step: environment
+      functionRef:
+        name: function-environment-configs
+      input:
+        apiVersion: environmentconfigs.fn.crossplane.io/v1beta1
+        kind: Input
+        spec:
+          environmentConfigs:
+            - type: Selector
+              selector:
+                mode: Single
+                minMatch: 1
+                matchLabels:
+                  - key: stonekey.xyz/cluster
+                    type: FromCompositeFieldPath
+                    valueFromFieldPath: metadata.labels[stonekey.xyz/cluster]
+    - step: render
+      functionRef:
+        name: function-go-templating
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- $storageKind := "gcs" }}
+            {{- $xr := .observed.composite.resource }}
+            {{- $ns := $xr.metadata.namespace }}
+            {{- $xrName := $xr.metadata.name }}
+            {{- $labels := $xr.metadata.labels | default dict }}
+            {{- $name := index $labels "stonekey.xyz/logical-name" | default "" }}
+            {{- if not $name }}
+            {{- fail "Bucket XR must carry the stonekey.xyz/logical-name label (set by stonekey-render.sh)" }}
+            {{- end }}
+
+            {{- /* Cluster identity from the EnvironmentConfig selected by the cluster label. */}}
+            {{- $cfg := index .context "apiextensions.crossplane.io/environment" | default dict }}
+            {{- $cluster := dig "cluster" "" $cfg }}
+            {{- $env := dig "env" "" $cfg }}
+            {{- $region := dig "region" "" $cfg }}
+            {{- $providerRegion := dig "providerRegion" "" $cfg }}
+            {{- $storage := dig "storage" "" $cfg }}
+            {{- $storagePC := dig "storageProviderConfig" "" $cfg }}
+            {{- $providerConfig := dig "providerConfig" "" $cfg }}
+            {{- if or (not $env) (not $region) (not $providerRegion) (not $storage) (not $storagePC) (not $providerConfig) }}
+            {{- fail "the cluster's EnvironmentConfig must set data.env, data.region, data.providerRegion, data.storage, data.storageProviderConfig and data.providerConfig" }}
+            {{- end }}
+            {{- if ne $storage $storageKind }}
+            {{- fail (printf "cluster %s uses storage %s, but this XR selected composition bucket-%s (its stonekey.xyz/storage label must match the cluster's)" $cluster $storage $storageKind) }}
+            {{- end }}
+
+            {{- /* Physical name, see the header for the convention. */}}
+            {{- $prefix := printf "%s-%s" $ns $name | lower }}
+            {{- $prefix = regexReplaceAll "[^a-z0-9-]+" $prefix "-" }}
+            {{- $prefix = regexReplaceAll "-{2,}" $prefix "-" }}
+            {{- $prefix = replace "google" "ggl" $prefix }}
+            {{- if regexMatch "^(xn--|sthree|amzn-s3-demo-|goog)" $prefix }}
+            {{- $prefix = printf "sk-%s" $prefix }}
+            {{- end }}
+            {{- $prefix = regexReplaceAll "-+$" (trunc 54 $prefix) "" }}
+            {{- $hash := printf "%s/%s/%s/%s" $env $region $ns $name | sha256sum | trunc 8 }}
+            {{- $physical := printf "%s-%s" $prefix $hash }}
+
+            {{- /* Keep the name an existing bucket already has. */}}
+            {{- with index (.observed.resources | default dict) "bucket" }}
+            {{- with dig "resource" "metadata" "annotations" "crossplane.io/external-name" "" . }}
+            {{- $physical = . }}
+            {{- end }}
+            {{- end }}
+            ---
+            {{- $labelValue := dict
+                  "env" (regexReplaceAll "[^a-z0-9_-]" (lower $env) "_" | trunc 63)
+                  "ns" (regexReplaceAll "[^a-z0-9_-]" (lower $ns) "_" | trunc 63)
+                  "name" (regexReplaceAll "[^a-z0-9_-]" (lower $name) "_" | trunc 63) }}
+            apiVersion: storage.gcp.m.upbound.io/v1beta2
+            kind: Bucket
+            metadata:
+              name: {{ $xrName }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: bucket
+                crossplane.io/external-name: {{ $physical }}
+            spec:
+              forProvider:
+                # GCS reports locations in upper case; sending it that way avoids a perpetual diff.
+                location: {{ $providerRegion | upper }}
+                # Let Crossplane empty a bucket on delete everywhere except production.
+                forceDestroy: {{ ne $env "production" }}
+                uniformBucketLevelAccess: true
+                publicAccessPrevention: enforced
+                labels:
+                  stonekey-environment: {{ $labelValue.env | quote }}
+                  stonekey-namespace: {{ $labelValue.ns | quote }}
+                  stonekey-logical-name: {{ $labelValue.name | quote }}
+                  stonekey-managed-by: crossplane
+                {{- with dig "spec" "lifecycle" "retentionDays" 0 $xr }}
+                lifecycleRule:
+                  - action:
+                      type: Delete
+                    condition:
+                      age: {{ . }}
+                {{- end }}
+              providerConfigRef:
+                kind: ClusterProviderConfig
+                name: {{ $storagePC }}
+            ---
+            # Contract with the workload chart (envFrom), delivered to the workload cluster.
+            apiVersion: kubernetes.m.crossplane.io/v1alpha1
+            kind: Object
+            metadata:
+              name: {{ $xrName }}-bucket
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: connection
+            spec:
+              forProvider:
+                manifest:
+                  apiVersion: v1
+                  kind: ConfigMap
+                  metadata:
+                    name: {{ $name }}-bucket
+                    namespace: {{ $ns }}
+                    labels:
+                      stonekey.xyz/logical-name: {{ $name | quote }}
+                      stonekey.xyz/managed-by: crossplane
+                  data:
+                    BUCKET_NAME: {{ $physical | quote }}
+                    STORAGE_PROVIDER: {{ $storageKind | quote }}
+                    BUCKET_REGION: {{ $providerRegion | quote }}
+              providerConfigRef:
+                kind: ClusterProviderConfig
+                name: {{ $providerConfig }}
+            ---
+            apiVersion: platform.stonekey.xyz/v1alpha1
+            kind: Bucket
+            status:
+              bucketName: {{ $physical }}
+              configMapName: {{ $name }}-bucket
+    - step: ready
+      functionRef:
+        name: function-auto-ready

@@ -1,0 +1,19 @@
+# Observed state for xrs/sticky.yaml on s3 and s3-compatible clusters: the S3 bucket MR as it
+# exists on the hub (gcs clusters use observed/gcs/sticky-bucket.yaml).
+apiVersion: s3.aws.m.upbound.io/v1beta1
+kind: Bucket
+metadata:
+  name: assets
+  namespace: legacy-tenant
+  annotations:
+    crossplane.io/composition-resource-name: bucket
+    crossplane.io/external-name: legacy-tenant-assets-development
+spec:
+  forProvider:
+    region: eu-west-1
+status:
+  conditions:
+    - type: Ready
+      status: "True"
+      reason: Available
+      lastTransitionTime: "2026-01-01T00:00:00Z"

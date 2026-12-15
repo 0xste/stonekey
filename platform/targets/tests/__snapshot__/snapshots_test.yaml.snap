@@ -1,0 +1,880 @@
+eks:
+  1: |
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      labels:
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: workload
+        app.kubernetes.io/version: v1.0.0
+        helm.sh/chart: workload-0.2.0
+        platform.stonekey.xyz/target: eks
+      name: RELEASE-NAME-workload
+      namespace: NAMESPACE
+    spec:
+      replicas: 2
+      revisionHistoryLimit: 3
+      selector:
+        matchLabels:
+          app.kubernetes.io/instance: RELEASE-NAME
+          app.kubernetes.io/name: workload
+      strategy:
+        rollingUpdate:
+          maxSurge: 25%
+          maxUnavailable: 0
+        type: RollingUpdate
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/instance: RELEASE-NAME
+            app.kubernetes.io/name: workload
+            app.kubernetes.io/version: v1.0.0
+            platform.stonekey.xyz/target: eks
+        spec:
+          automountServiceAccountToken: false
+          containers:
+            - env:
+                - name: HOST_IP
+                  valueFrom:
+                    fieldRef:
+                      fieldPath: status.hostIP
+                - name: OTEL_SERVICE_NAME
+                  value: RELEASE-NAME-workload
+                - name: OTEL_EXPORTER_OTLP_ENDPOINT
+                  value: http://$(HOST_IP):4317
+                - name: OTEL_EXPORTER_OTLP_PROTOCOL
+                  value: grpc
+                - name: OTEL_RESOURCE_ATTRIBUTES
+                  value: service.name=RELEASE-NAME-workload,service.namespace=NAMESPACE,service.version=v1.0.0
+                - name: OTEL_TRACES_EXPORTER
+                  value: otlp
+                - name: OTEL_METRICS_EXPORTER
+                  value: otlp
+                - name: OTEL_LOGS_EXPORTER
+                  value: none
+              image: registry.example.com/apps/my-app:v1.0.0
+              imagePullPolicy: IfNotPresent
+              lifecycle:
+                preStop:
+                  sleep:
+                    seconds: 5
+              livenessProbe:
+                failureThreshold: 3
+                httpGet:
+                  path: /livez
+                  port: http
+                initialDelaySeconds: 0
+                periodSeconds: 10
+                successThreshold: 1
+                timeoutSeconds: 5
+              name: my-app
+              ports:
+                - containerPort: 8080
+                  name: http
+                  protocol: TCP
+              readinessProbe:
+                failureThreshold: 3
+                httpGet:
+                  path: /readyz
+                  port: http
+                initialDelaySeconds: 0
+                periodSeconds: 10
+                successThreshold: 1
+                timeoutSeconds: 5
+              resources:
+                limits:
+                  memory: 512Mi
+                requests:
+                  cpu: 500m
+                  memory: 512Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop:
+                    - ALL
+                privileged: false
+                readOnlyRootFilesystem: true
+                runAsNonRoot: true
+              startupProbe:
+                failureThreshold: 30
+                httpGet:
+                  path: /livez
+                  port: http
+                periodSeconds: 5
+                timeoutSeconds: 5
+              volumeMounts:
+                - mountPath: /tmp
+                  name: rw-tmp
+          imagePullSecrets:
+            - name: regcred
+          securityContext:
+            fsGroup: 2000
+            runAsGroup: 2000
+            runAsNonRoot: true
+            runAsUser: 2000
+            seccompProfile:
+              type: RuntimeDefault
+          serviceAccountName: RELEASE-NAME-workload
+          terminationGracePeriodSeconds: 30
+          topologySpreadConstraints:
+            - labelSelector:
+                matchLabels:
+                  app.kubernetes.io/instance: RELEASE-NAME
+                  app.kubernetes.io/name: workload
+              matchLabelKeys:
+                - pod-template-hash
+              maxSkew: 1
+              topologyKey: topology.kubernetes.io/zone
+              whenUnsatisfiable: ScheduleAnyway
+            - labelSelector:
+                matchLabels:
+                  app.kubernetes.io/instance: RELEASE-NAME
+                  app.kubernetes.io/name: workload
+              matchLabelKeys:
+                - pod-template-hash
+              maxSkew: 1
+              topologyKey: kubernetes.io/hostname
+              whenUnsatisfiable: ScheduleAnyway
+          volumes:
+            - emptyDir: {}
+              name: rw-tmp
+  2: |
+    apiVersion: policy/v1
+    kind: PodDisruptionBudget
+    metadata:
+      labels:
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: workload
+        app.kubernetes.io/version: v1.0.0
+        helm.sh/chart: workload-0.2.0
+        platform.stonekey.xyz/target: eks
+      name: RELEASE-NAME-workload
+      namespace: NAMESPACE
+    spec:
+      maxUnavailable: 1
+      selector:
+        matchLabels:
+          app.kubernetes.io/instance: RELEASE-NAME
+          app.kubernetes.io/name: workload
+      unhealthyPodEvictionPolicy: AlwaysAllow
+  3: |
+    apiVersion: v1
+    kind: Service
+    metadata:
+      labels:
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: workload
+        app.kubernetes.io/version: v1.0.0
+        helm.sh/chart: workload-0.2.0
+        platform.stonekey.xyz/target: eks
+      name: RELEASE-NAME-workload
+      namespace: NAMESPACE
+    spec:
+      ports:
+        - name: http
+          port: 8080
+          protocol: TCP
+          targetPort: http
+      selector:
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/name: workload
+      type: ClusterIP
+  4: |
+    apiVersion: v1
+    automountServiceAccountToken: false
+    kind: ServiceAccount
+    metadata:
+      labels:
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: workload
+        app.kubernetes.io/version: v1.0.0
+        helm.sh/chart: workload-0.2.0
+        platform.stonekey.xyz/target: eks
+      name: RELEASE-NAME-workload
+      namespace: NAMESPACE
+eks production eu-central exposed service with platform identity:
+  1: |
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      labels:
+        app.kubernetes.io/instance: example-api
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: workload
+        app.kubernetes.io/version: v1.0.0
+        helm.sh/chart: workload-0.2.0
+        platform.stonekey.xyz/target: eks
+        stonekey.xyz/env: production
+        stonekey.xyz/placement: global
+        stonekey.xyz/region: eu-central
+      name: example-api-workload
+      namespace: example-tenant
+    spec:
+      replicas: 2
+      revisionHistoryLimit: 3
+      selector:
+        matchLabels:
+          app.kubernetes.io/instance: example-api
+          app.kubernetes.io/name: workload
+      strategy:
+        rollingUpdate:
+          maxSurge: 25%
+          maxUnavailable: 0
+        type: RollingUpdate
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/instance: example-api
+            app.kubernetes.io/name: workload
+            app.kubernetes.io/version: v1.0.0
+            platform.stonekey.xyz/target: eks
+            stonekey.xyz/env: production
+            stonekey.xyz/placement: global
+            stonekey.xyz/region: eu-central
+        spec:
+          automountServiceAccountToken: false
+          containers:
+            - env:
+                - name: HOST_IP
+                  valueFrom:
+                    fieldRef:
+                      fieldPath: status.hostIP
+                - name: OTEL_SERVICE_NAME
+                  value: example-api-workload
+                - name: OTEL_EXPORTER_OTLP_ENDPOINT
+                  value: http://$(HOST_IP):4317
+                - name: OTEL_EXPORTER_OTLP_PROTOCOL
+                  value: grpc
+                - name: OTEL_RESOURCE_ATTRIBUTES
+                  value: service.name=example-api-workload,service.namespace=example-tenant,service.version=v1.0.0
+                - name: OTEL_TRACES_EXPORTER
+                  value: otlp
+                - name: OTEL_METRICS_EXPORTER
+                  value: otlp
+                - name: OTEL_LOGS_EXPORTER
+                  value: none
+              image: registry.example.com/apps/my-app:v1.0.0
+              imagePullPolicy: IfNotPresent
+              lifecycle:
+                preStop:
+                  sleep:
+                    seconds: 5
+              livenessProbe:
+                failureThreshold: 3
+                httpGet:
+                  path: /livez
+                  port: http
+                initialDelaySeconds: 0
+                periodSeconds: 10
+                successThreshold: 1
+                timeoutSeconds: 5
+              name: my-app
+              ports:
+                - containerPort: 8080
+                  name: http
+                  protocol: TCP
+              readinessProbe:
+                failureThreshold: 3
+                httpGet:
+                  path: /readyz
+                  port: http
+                initialDelaySeconds: 0
+                periodSeconds: 10
+                successThreshold: 1
+                timeoutSeconds: 5
+              resources:
+                limits:
+                  memory: 512Mi
+                requests:
+                  cpu: 500m
+                  memory: 512Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop:
+                    - ALL
+                privileged: false
+                readOnlyRootFilesystem: true
+                runAsNonRoot: true
+              startupProbe:
+                failureThreshold: 30
+                httpGet:
+                  path: /livez
+                  port: http
+                periodSeconds: 5
+                timeoutSeconds: 5
+              volumeMounts:
+                - mountPath: /tmp
+                  name: rw-tmp
+          imagePullSecrets:
+            - name: regcred
+          securityContext:
+            fsGroup: 2000
+            runAsGroup: 2000
+            runAsNonRoot: true
+            runAsUser: 2000
+            seccompProfile:
+              type: RuntimeDefault
+          serviceAccountName: example-api-workload
+          terminationGracePeriodSeconds: 30
+          topologySpreadConstraints:
+            - labelSelector:
+                matchLabels:
+                  app.kubernetes.io/instance: example-api
+                  app.kubernetes.io/name: workload
+              matchLabelKeys:
+                - pod-template-hash
+              maxSkew: 1
+              topologyKey: topology.kubernetes.io/zone
+              whenUnsatisfiable: ScheduleAnyway
+            - labelSelector:
+                matchLabels:
+                  app.kubernetes.io/instance: example-api
+                  app.kubernetes.io/name: workload
+              matchLabelKeys:
+                - pod-template-hash
+              maxSkew: 1
+              topologyKey: kubernetes.io/hostname
+              whenUnsatisfiable: ScheduleAnyway
+          volumes:
+            - emptyDir: {}
+              name: rw-tmp
+  2: |
+    apiVersion: externaldns.k8s.io/v1alpha1
+    kind: DNSEndpoint
+    metadata:
+      labels:
+        app.kubernetes.io/instance: example-api
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: workload
+        app.kubernetes.io/version: v1.0.0
+        helm.sh/chart: workload-0.2.0
+        platform.stonekey.xyz/target: eks
+        stonekey.xyz/env: production
+        stonekey.xyz/placement: global
+        stonekey.xyz/region: eu-central
+      name: example-api-workload
+      namespace: example-tenant
+    spec:
+      endpoints:
+        - dnsName: example-api-workload.example-tenant.eu-central.prod.stonekey.internal
+          recordTTL: 60
+          recordType: CNAME
+          targets:
+            - internal-private-eu.elb.amazonaws.com
+        - dnsName: example-api-workload.example-tenant.global.prod.stonekey.internal
+          providerSpecific:
+            - name: aws/geolocation-continent-code
+              value: EU
+          recordTTL: 60
+          recordType: CNAME
+          setIdentifier: eu-central-EU
+          targets:
+            - internal-private-eu.elb.amazonaws.com
+        - dnsName: example-api-workload.example-tenant.global.prod.stonekey.internal
+          providerSpecific:
+            - name: aws/geolocation-continent-code
+              value: AF
+          recordTTL: 60
+          recordType: CNAME
+          setIdentifier: eu-central-AF
+          targets:
+            - internal-private-eu.elb.amazonaws.com
+  3: |
+    apiVersion: gateway.networking.k8s.io/v1
+    kind: HTTPRoute
+    metadata:
+      labels:
+        app.kubernetes.io/instance: example-api
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: workload
+        app.kubernetes.io/version: v1.0.0
+        helm.sh/chart: workload-0.2.0
+        platform.stonekey.xyz/target: eks
+        stonekey.xyz/env: production
+        stonekey.xyz/placement: global
+        stonekey.xyz/region: eu-central
+      name: example-api-workload
+      namespace: example-tenant
+    spec:
+      hostnames:
+        - example-api-workload.example-tenant.eu-central.prod.stonekey.internal
+        - example-api-workload.example-tenant.global.prod.stonekey.internal
+      parentRefs:
+        - group: gateway.networking.k8s.io
+          kind: Gateway
+          name: stonekey
+          namespace: stonekey-gateway
+          sectionName: https
+      rules:
+        - backendRefs:
+            - name: example-api-workload
+              port: 8080
+          filters:
+            - responseHeaderModifier:
+                set:
+                  - name: x-stonekey-region
+                    value: eu-central
+              type: ResponseHeaderModifier
+  4: |
+    apiVersion: policy/v1
+    kind: PodDisruptionBudget
+    metadata:
+      labels:
+        app.kubernetes.io/instance: example-api
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: workload
+        app.kubernetes.io/version: v1.0.0
+        helm.sh/chart: workload-0.2.0
+        platform.stonekey.xyz/target: eks
+        stonekey.xyz/env: production
+        stonekey.xyz/placement: global
+        stonekey.xyz/region: eu-central
+      name: example-api-workload
+      namespace: example-tenant
+    spec:
+      maxUnavailable: 1
+      selector:
+        matchLabels:
+          app.kubernetes.io/instance: example-api
+          app.kubernetes.io/name: workload
+      unhealthyPodEvictionPolicy: AlwaysAllow
+  5: |
+    apiVersion: v1
+    kind: Service
+    metadata:
+      labels:
+        app.kubernetes.io/instance: example-api
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: workload
+        app.kubernetes.io/version: v1.0.0
+        helm.sh/chart: workload-0.2.0
+        platform.stonekey.xyz/target: eks
+        stonekey.xyz/env: production
+        stonekey.xyz/placement: global
+        stonekey.xyz/region: eu-central
+      name: example-api-workload
+      namespace: example-tenant
+    spec:
+      ports:
+        - name: http
+          port: 8080
+          protocol: TCP
+          targetPort: http
+      selector:
+        app.kubernetes.io/instance: example-api
+        app.kubernetes.io/name: workload
+      type: ClusterIP
+  6: |
+    apiVersion: v1
+    automountServiceAccountToken: false
+    kind: ServiceAccount
+    metadata:
+      labels:
+        app.kubernetes.io/instance: example-api
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: workload
+        app.kubernetes.io/version: v1.0.0
+        helm.sh/chart: workload-0.2.0
+        platform.stonekey.xyz/target: eks
+        stonekey.xyz/env: production
+        stonekey.xyz/placement: global
+        stonekey.xyz/region: eu-central
+      name: example-api-workload
+      namespace: example-tenant
+gke:
+  1: |
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      labels:
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: workload
+        app.kubernetes.io/version: v1.0.0
+        helm.sh/chart: workload-0.2.0
+        platform.stonekey.xyz/target: gke
+      name: RELEASE-NAME-workload
+      namespace: NAMESPACE
+    spec:
+      replicas: 2
+      revisionHistoryLimit: 3
+      selector:
+        matchLabels:
+          app.kubernetes.io/instance: RELEASE-NAME
+          app.kubernetes.io/name: workload
+      strategy:
+        rollingUpdate:
+          maxSurge: 25%
+          maxUnavailable: 0
+        type: RollingUpdate
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/instance: RELEASE-NAME
+            app.kubernetes.io/name: workload
+            app.kubernetes.io/version: v1.0.0
+            platform.stonekey.xyz/target: gke
+        spec:
+          automountServiceAccountToken: false
+          containers:
+            - env:
+                - name: HOST_IP
+                  valueFrom:
+                    fieldRef:
+                      fieldPath: status.hostIP
+                - name: OTEL_SERVICE_NAME
+                  value: RELEASE-NAME-workload
+                - name: OTEL_EXPORTER_OTLP_ENDPOINT
+                  value: http://$(HOST_IP):4317
+                - name: OTEL_EXPORTER_OTLP_PROTOCOL
+                  value: grpc
+                - name: OTEL_RESOURCE_ATTRIBUTES
+                  value: service.name=RELEASE-NAME-workload,service.namespace=NAMESPACE,service.version=v1.0.0
+                - name: OTEL_TRACES_EXPORTER
+                  value: otlp
+                - name: OTEL_METRICS_EXPORTER
+                  value: otlp
+                - name: OTEL_LOGS_EXPORTER
+                  value: none
+              image: registry.example.com/apps/my-app:v1.0.0
+              imagePullPolicy: IfNotPresent
+              lifecycle:
+                preStop:
+                  sleep:
+                    seconds: 5
+              livenessProbe:
+                failureThreshold: 3
+                httpGet:
+                  path: /livez
+                  port: http
+                initialDelaySeconds: 0
+                periodSeconds: 10
+                successThreshold: 1
+                timeoutSeconds: 5
+              name: my-app
+              ports:
+                - containerPort: 8080
+                  name: http
+                  protocol: TCP
+              readinessProbe:
+                failureThreshold: 3
+                httpGet:
+                  path: /readyz
+                  port: http
+                initialDelaySeconds: 0
+                periodSeconds: 10
+                successThreshold: 1
+                timeoutSeconds: 5
+              resources:
+                limits:
+                  memory: 512Mi
+                requests:
+                  cpu: 500m
+                  memory: 512Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop:
+                    - ALL
+                privileged: false
+                readOnlyRootFilesystem: true
+                runAsNonRoot: true
+              startupProbe:
+                failureThreshold: 30
+                httpGet:
+                  path: /livez
+                  port: http
+                periodSeconds: 5
+                timeoutSeconds: 5
+              volumeMounts:
+                - mountPath: /tmp
+                  name: rw-tmp
+          securityContext:
+            fsGroup: 2000
+            runAsGroup: 2000
+            runAsNonRoot: true
+            runAsUser: 2000
+            seccompProfile:
+              type: RuntimeDefault
+          serviceAccountName: RELEASE-NAME-workload
+          terminationGracePeriodSeconds: 30
+          topologySpreadConstraints:
+            - labelSelector:
+                matchLabels:
+                  app.kubernetes.io/instance: RELEASE-NAME
+                  app.kubernetes.io/name: workload
+              matchLabelKeys:
+                - pod-template-hash
+              maxSkew: 1
+              topologyKey: topology.kubernetes.io/zone
+              whenUnsatisfiable: ScheduleAnyway
+            - labelSelector:
+                matchLabels:
+                  app.kubernetes.io/instance: RELEASE-NAME
+                  app.kubernetes.io/name: workload
+              matchLabelKeys:
+                - pod-template-hash
+              maxSkew: 1
+              topologyKey: kubernetes.io/hostname
+              whenUnsatisfiable: ScheduleAnyway
+          volumes:
+            - emptyDir: {}
+              name: rw-tmp
+  2: |
+    apiVersion: policy/v1
+    kind: PodDisruptionBudget
+    metadata:
+      labels:
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: workload
+        app.kubernetes.io/version: v1.0.0
+        helm.sh/chart: workload-0.2.0
+        platform.stonekey.xyz/target: gke
+      name: RELEASE-NAME-workload
+      namespace: NAMESPACE
+    spec:
+      maxUnavailable: 1
+      selector:
+        matchLabels:
+          app.kubernetes.io/instance: RELEASE-NAME
+          app.kubernetes.io/name: workload
+      unhealthyPodEvictionPolicy: AlwaysAllow
+  3: |
+    apiVersion: v1
+    kind: Service
+    metadata:
+      labels:
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: workload
+        app.kubernetes.io/version: v1.0.0
+        helm.sh/chart: workload-0.2.0
+        platform.stonekey.xyz/target: gke
+      name: RELEASE-NAME-workload
+      namespace: NAMESPACE
+    spec:
+      ports:
+        - name: http
+          port: 8080
+          protocol: TCP
+          targetPort: http
+      selector:
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/name: workload
+      type: ClusterIP
+  4: |
+    apiVersion: v1
+    automountServiceAccountToken: false
+    kind: ServiceAccount
+    metadata:
+      labels:
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: workload
+        app.kubernetes.io/version: v1.0.0
+        helm.sh/chart: workload-0.2.0
+        platform.stonekey.xyz/target: gke
+      name: RELEASE-NAME-workload
+      namespace: NAMESPACE
+rke2:
+  1: |
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      labels:
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: workload
+        app.kubernetes.io/version: v1.0.0
+        helm.sh/chart: workload-0.2.0
+        platform.stonekey.xyz/target: rke2
+      name: RELEASE-NAME-workload
+      namespace: NAMESPACE
+    spec:
+      replicas: 2
+      revisionHistoryLimit: 3
+      selector:
+        matchLabels:
+          app.kubernetes.io/instance: RELEASE-NAME
+          app.kubernetes.io/name: workload
+      strategy:
+        rollingUpdate:
+          maxSurge: 25%
+          maxUnavailable: 0
+        type: RollingUpdate
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/instance: RELEASE-NAME
+            app.kubernetes.io/name: workload
+            app.kubernetes.io/version: v1.0.0
+            platform.stonekey.xyz/target: rke2
+        spec:
+          automountServiceAccountToken: false
+          containers:
+            - env:
+                - name: HOST_IP
+                  valueFrom:
+                    fieldRef:
+                      fieldPath: status.hostIP
+                - name: OTEL_SERVICE_NAME
+                  value: RELEASE-NAME-workload
+                - name: OTEL_EXPORTER_OTLP_ENDPOINT
+                  value: http://$(HOST_IP):4317
+                - name: OTEL_EXPORTER_OTLP_PROTOCOL
+                  value: grpc
+                - name: OTEL_RESOURCE_ATTRIBUTES
+                  value: service.name=RELEASE-NAME-workload,service.namespace=NAMESPACE,service.version=v1.0.0
+                - name: OTEL_TRACES_EXPORTER
+                  value: otlp
+                - name: OTEL_METRICS_EXPORTER
+                  value: otlp
+                - name: OTEL_LOGS_EXPORTER
+                  value: none
+              image: registry.example.local/apps/my-app:v1.0.0
+              imagePullPolicy: IfNotPresent
+              lifecycle:
+                preStop:
+                  sleep:
+                    seconds: 5
+              livenessProbe:
+                failureThreshold: 3
+                httpGet:
+                  path: /livez
+                  port: http
+                initialDelaySeconds: 0
+                periodSeconds: 10
+                successThreshold: 1
+                timeoutSeconds: 5
+              name: my-app
+              ports:
+                - containerPort: 8080
+                  name: http
+                  protocol: TCP
+              readinessProbe:
+                failureThreshold: 3
+                httpGet:
+                  path: /readyz
+                  port: http
+                initialDelaySeconds: 0
+                periodSeconds: 10
+                successThreshold: 1
+                timeoutSeconds: 5
+              resources:
+                limits:
+                  memory: 512Mi
+                requests:
+                  cpu: 500m
+                  memory: 512Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop:
+                    - ALL
+                privileged: false
+                readOnlyRootFilesystem: true
+                runAsNonRoot: true
+              startupProbe:
+                failureThreshold: 30
+                httpGet:
+                  path: /livez
+                  port: http
+                periodSeconds: 5
+                timeoutSeconds: 5
+              volumeMounts:
+                - mountPath: /tmp
+                  name: rw-tmp
+          securityContext:
+            fsGroup: 2000
+            runAsGroup: 2000
+            runAsNonRoot: true
+            runAsUser: 2000
+            seccompProfile:
+              type: RuntimeDefault
+          serviceAccountName: RELEASE-NAME-workload
+          terminationGracePeriodSeconds: 30
+          topologySpreadConstraints:
+            - labelSelector:
+                matchLabels:
+                  app.kubernetes.io/instance: RELEASE-NAME
+                  app.kubernetes.io/name: workload
+              matchLabelKeys:
+                - pod-template-hash
+              maxSkew: 1
+              topologyKey: topology.kubernetes.io/zone
+              whenUnsatisfiable: ScheduleAnyway
+            - labelSelector:
+                matchLabels:
+                  app.kubernetes.io/instance: RELEASE-NAME
+                  app.kubernetes.io/name: workload
+              matchLabelKeys:
+                - pod-template-hash
+              maxSkew: 1
+              topologyKey: kubernetes.io/hostname
+              whenUnsatisfiable: ScheduleAnyway
+          volumes:
+            - emptyDir: {}
+              name: rw-tmp
+  2: |
+    apiVersion: policy/v1
+    kind: PodDisruptionBudget
+    metadata:
+      labels:
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: workload
+        app.kubernetes.io/version: v1.0.0
+        helm.sh/chart: workload-0.2.0
+        platform.stonekey.xyz/target: rke2
+      name: RELEASE-NAME-workload
+      namespace: NAMESPACE
+    spec:
+      maxUnavailable: 1
+      selector:
+        matchLabels:
+          app.kubernetes.io/instance: RELEASE-NAME
+          app.kubernetes.io/name: workload
+      unhealthyPodEvictionPolicy: AlwaysAllow
+  3: |
+    apiVersion: v1
+    kind: Service
+    metadata:
+      labels:
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: workload
+        app.kubernetes.io/version: v1.0.0
+        helm.sh/chart: workload-0.2.0
+        platform.stonekey.xyz/target: rke2
+      name: RELEASE-NAME-workload
+      namespace: NAMESPACE
+    spec:
+      ports:
+        - name: http
+          port: 8080
+          protocol: TCP
+          targetPort: http
+      selector:
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/name: workload
+      type: ClusterIP
+  4: |
+    apiVersion: v1
+    automountServiceAccountToken: false
+    kind: ServiceAccount
+    metadata:
+      labels:
+        app.kubernetes.io/instance: RELEASE-NAME
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: workload
+        app.kubernetes.io/version: v1.0.0
+        helm.sh/chart: workload-0.2.0
+        platform.stonekey.xyz/target: rke2
+      name: RELEASE-NAME-workload
+      namespace: NAMESPACE

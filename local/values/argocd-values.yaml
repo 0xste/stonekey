@@ -1,0 +1,29 @@
+# Argo CD chart 10.20.11 (app v3.6.6), on the hub only. It syncs the hub itself and every registered
+# workload cluster (local/scripts/register-cluster.sh). Kept small for a laptop.
+dex:
+  enabled: false
+notifications:
+  enabled: false
+applicationSet:
+  replicas: 1
+configs:
+  params:
+    server.insecure: true
+  cm:
+    # Poll every minute. Commits trigger a refresh at once (post-commit hook); `make sync` forces one.
+    timeout.reconciliation: 60s
+    # Argo CD already has health checks for *.crossplane.io and *.upbound.io.
+    # Our platform XRs need their own, so a workload waits until its infra is Ready.
+    resource.customizations.health.platform.stonekey.xyz_Bucket: |
+      hs = { status = "Progressing", message = "Waiting for Crossplane to reconcile" }
+      if obj.status ~= nil and obj.status.conditions ~= nil then
+        for _, c in ipairs(obj.status.conditions) do
+          if c.type == "Synced" and c.status == "False" then
+            hs.status = "Degraded"; hs.message = c.message; return hs
+          end
+          if c.type == "Ready" and c.status == "True" then
+            hs.status = "Healthy"; hs.message = "Bucket ready"; return hs
+          end
+        end
+      end
+      return hs

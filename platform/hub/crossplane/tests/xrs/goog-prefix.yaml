@@ -1,0 +1,9 @@
+# A prefix starting with "goog" (GCS-reserved) gets "sk-" in front, like the S3-reserved prefixes.
+apiVersion: platform.stonekey.xyz/v1alpha1
+kind: Bucket
+metadata:
+  name: les
+  namespace: goog
+spec:
+  lifecycle:
+    retentionDays: 7

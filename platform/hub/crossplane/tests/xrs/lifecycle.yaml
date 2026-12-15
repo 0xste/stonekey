@@ -1,0 +1,9 @@
+# SK-4 full example: retention requested, so a lifecycle rule is composed.
+apiVersion: platform.stonekey.xyz/v1alpha1
+kind: Bucket
+metadata:
+  name: backfill-output
+  namespace: transaction-tracing
+spec:
+  lifecycle:
+    retentionDays: 2

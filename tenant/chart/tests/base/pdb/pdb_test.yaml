@@ -1,0 +1,97 @@
+suite: "pdb > availability"
+templates:
+  - templates/pdb.yaml
+values:
+  - ../../../values.yaml
+set:
+  deploymentTarget: eks
+  image.name: my-app
+  image.tag: v1.0.0
+tests:
+  - it: renders a PDB with maxUnavailable 1 by default
+    asserts:
+      - isKind:
+          of: PodDisruptionBudget
+      - equal:
+          path: spec.maxUnavailable
+          value: 1
+      - notExists:
+          path: spec.minAvailable
+      - equal:
+          path: spec.unhealthyPodEvictionPolicy
+          value: AlwaysAllow
+
+  - it: selects the same pods as the Deployment
+    asserts:
+      - equal:
+          path: spec.selector.matchLabels
+          value:
+            app.kubernetes.io/name: workload
+            app.kubernetes.io/instance: RELEASE-NAME
+
+  - it: uses minAvailable instead when set
+    set:
+      replicaCount: 3
+      pdb.minAvailable: 2
+    asserts:
+      - equal:
+          path: spec.minAvailable
+          value: 2
+      - notExists:
+          path: spec.maxUnavailable
+
+  - it: accepts a percentage minAvailable
+    set:
+      pdb.minAvailable: "50%"
+    asserts:
+      - equal:
+          path: spec.minAvailable
+          value: 50%
+
+  - it: is skipped below 2 replicas
+    set:
+      replicaCount: 1
+      availability.allowSingleReplica: true
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: is skipped when disabled
+    set:
+      pdb.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  # --- PDB / HPA interaction ---
+  - it: stays maxUnavailable 1 with an HPA (valid at every scale)
+    set:
+      autoscaling.enabled: true
+      autoscaling.minReplicas: 2
+      autoscaling.maxReplicas: 10
+    asserts:
+      - hasDocuments:
+          count: 1
+      - equal:
+          path: spec.maxUnavailable
+          value: 1
+
+  - it: follows autoscaling.minReplicas, not replicaCount, with an HPA
+    set:
+      replicaCount: 5
+      availability.allowSingleReplica: true
+      autoscaling.enabled: true
+      autoscaling.minReplicas: 1
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: rejects minAvailable that would block evictions at the HPA floor
+    set:
+      replicaCount: 5
+      autoscaling.enabled: true
+      autoscaling.minReplicas: 3
+      pdb.minAvailable: 3
+    asserts:
+      - failedTemplate:
+          errorPattern: "pdb.minAvailable \\(3\\) must be lower than the minimum replica count \\(3\\)"

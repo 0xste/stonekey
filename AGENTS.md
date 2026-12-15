@@ -1,0 +1,65 @@
+# AGENTS.md
+
+Rules and context for coding agents working in this repository.
+
+## What this repo is
+
+Stonekey is a platform pattern for declarative services, in one monorepo split by audience:
+
+- **`tenant/`** is the contract service teams build against. A change here is a tenant-facing API change: keep it backwards compatible or call out the break.
+- **`platform/`** is what the platform team operates. Changes here must never require a service repo change.
+- **`local/`** is the laptop rig (KIND, emulators, edge) both sides use. Nothing in it ships to a real target.
+
+| Path | What it is |
+|---|---|
+| `tenant/chart/` | The hardened workload Helm chart: the only chart tenants use. |
+| `tenant/apis/bucket/` | The Bucket claim API (Crossplane v2 namespaced XRD). |
+| `tenant/crds/` | Proposed claim schemas not yet implemented (Kafka topics, secrets). |
+| `tenant/example-service/` | A tenant repo, used by the tests. |
+| `platform/inventory/` | `clusters.yaml` (which cluster hosts which tenants; `role: mgmt` marks the hub), `regions.yaml` (regions, domains, geo routing). |
+| `platform/targets/` | Chart overlays per target: `eks`, `gke`, `rke2`, and `local` for the KIND harness (provider `kind`). Tests in `platform/targets/tests/`. |
+| `platform/render/` | `stonekey-render.sh` (tenant repo to rendered manifests + claims in the GitOps repo), `publish-platform.sh`, and the renderer bats tests in `tests/`. |
+| `platform/bootstrap/` | Root Applications and ApplicationSets applied to the hub. |
+| `platform/hub/` | What the hub (management cluster) runs: Crossplane packages, provider configs, compositions and their tests (`crossplane/tests/`), add-on ApplicationSets. |
+| `platform/workload/` | What every workload cluster runs (gateway; later Kyverno, KEDA, OTel agent), on the tainted platform node pool. |
+| `local/kind/` | KIND configs: `mgmt.yaml` (hub), `workload.yaml` (control plane + platform node + tenant node). |
+| `local/values/`, `local/manifests/` | Argo CD and Crossplane values, and the git-server manifest, for the local hub. |
+| `local/emulators/` | AWS Emulator and Garage, the local stand-ins for S3 and an S3-compatible store. |
+| `local/images/`, `local/edge/`, `local/scripts/` | Local images, the geo edge, and scripts (register-cluster, registry, gitops-init, e2e, geo-e2e, image builds). |
+| `docs/` | `docs/tenant/` (guide for service teams) and `docs/platform/` (architecture, spec, geo, local, in-cluster, DR). |
+| `deploy/` | Rendered output for real targets, written only by the render bot. Never edit by hand. |
+
+`build/gitops/` (the local GitOps repo, its own git repo) and `build/` are generated and gitignored.
+
+## Hard rules
+
+- **Always pass an explicit context:** `kubectl --context kind-<cluster>` and `helm --kube-context kind-<cluster>`. Never run `kubectl config use-context`, and never touch a context that isn't one of this repo's `kind-*` clusters: developer kubeconfigs often hold production clusters.
+- **The GitOps repo is bot-only.** Change it by rendering (`platform/render/stonekey-render.sh`, `make publish-platform`), never by hand-committing. Its pre-commit hook rejects other authors.
+- **Site-specific setup goes in `.local/local.mk`** (gitignored, included by the Makefile if present), never in tracked files. Corporate proxies, extra CA bundles and machine sizing belong there.
+- **Pin versions exactly** (charts, packages, images). Renovate tracks them; see `.github/renovate.json`.
+- Never edit `tenant/chart/README.md` by hand; it's generated (below).
+
+## Make targets
+
+```sh
+make help                 # every target
+make test-all             # offline: renderer, chart, Crossplane render + validate, edge config
+make up-prod              # hub + the prod pair (local-prod-us1, local-prod-eu1)
+make test CLUSTER=<c>     # end to end on one workload cluster, via the hub
+make edge-up && make test-geo   # geo routing and failover through the local edge
+make kubeconfig           # build/kubeconfig with only the local clusters
+make down-all             # delete every local cluster
+```
+
+## Chart
+
+- `values.yaml` is the reference; every parameter has a helm-docs `@section` annotation, and sections are separated by `# ---` comment blocks.
+- Templates start with `{{- include "workload.validate" . }}`; validation lives in `_helpers.tpl`.
+- Image: `<global.imageRegistry>/<image.repositoryBase>/<image.name>:<image.tag>`. Target overlays (`platform/targets/`) set the registry; `registry.example.com` is a placeholder.
+- Tests: `tenant/chart/tests/base/<area>/` per template, `platform/targets/tests/` per overlay. Run `make test-chart`.
+- Regenerate the chart README: `mise run docs` (writes `tenant/chart/README.md` from `README.md.gotmpl`).
+
+## Style
+
+- Shell: `set -euo pipefail`, bash 3.2 compatible (macOS), no reliance on zsh word splitting.
+- Commits follow Conventional Commits (`.commitlintrc.yaml`).

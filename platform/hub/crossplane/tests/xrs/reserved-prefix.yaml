@@ -1,0 +1,7 @@
+# S3 rejects names starting with "sthree", so the convention puts "sk-" in front.
+apiVersion: platform.stonekey.xyz/v1alpha1
+kind: Bucket
+metadata:
+  name: cache
+  namespace: sthree-data
+spec: {}

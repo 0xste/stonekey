@@ -1,0 +1,19 @@
+# Generated: local render/test output and the local GitOps stand-in (its own git repo)
+build/
+
+# Helm
+tenant/chart/charts/
+
+# OS
+.DS_Store
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# Temporary
+/tmp/
+
+# Site-specific setup (see the Makefile extension points)
+.local/

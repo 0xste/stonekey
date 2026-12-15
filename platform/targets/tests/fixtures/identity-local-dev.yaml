@@ -1,0 +1,11 @@
+global:
+  env: development
+  region: eu-west
+  regions: [eu-west]
+  placementMode: global
+  regionalUnlock: ""
+  domain: dev.stonekey.localhost
+  geo:
+    continents: []
+    default: false
+    failover: [eu-central, us-east]

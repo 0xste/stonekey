@@ -1,0 +1,69 @@
+# Claims
+
+A claim declares infrastructure your service needs. You write the claim in your service repo under `deploy/**/claims/`. The platform provisions it on the right provider for each cluster and delivers the connection details into your namespace. You never see the provider, the IAM or the cloud account.
+
+## Bucket
+
+```yaml
+# deploy/base/claims/bucket.yaml
+apiVersion: platform.stonekey.xyz/v1alpha1
+kind: Bucket
+metadata:
+  name: assets              # logical name
+spec:
+  lifecycle:
+    retentionDays: 30       # optional, 1 to 3650; leave out for no expiry
+```
+
+| Field | Meaning |
+| --- | --- |
+| `metadata.name` | Logical name. Keep it short: on the hub the claim becomes `<cluster>--<name>`, which must fit in 63 characters. |
+| `spec.lifecycle.retentionDays` | Expire objects this many days after creation. Optional. |
+
+Unknown fields are rejected. A service can have as many buckets as it needs, one file each. Don't set a namespace, labels or sync annotations: the renderer sets them and overwrites anything you write. A claim under `deploy/env/<env>/claims/` with the same filename as a base claim replaces it in that environment, for example a shorter retention in acceptance.
+
+The schema is [`tenant/apis/bucket/definition.yaml`](https://github.com/stonekey/stonekey/blob/main/tenant/apis/bucket/definition.yaml).
+
+### What appears in your namespace
+
+For each bucket, the platform writes ConfigMap `<logical name>-bucket` into your namespace on every cluster the service runs on:
+
+| Key | Value |
+| --- | --- |
+| `BUCKET_NAME` | The physical bucket name |
+| `STORAGE_PROVIDER` | `s3`, `s3-compatible` or `gcs` |
+| `BUCKET_REGION` | The provider's real region for this cluster (for example `eu-central-1`) |
+| `AWS_REGION` | Same as `BUCKET_REGION`; `s3` and `s3-compatible` only |
+| `AWS_ENDPOINT_URL` | The storage endpoint, when the storage has a custom one; `s3` and `s3-compatible` only |
+
+Read it with `envFrom`:
+
+```yaml
+# deploy/base/values.yaml
+envFrom:
+  - configMapRef:
+      name: assets-bucket
+```
+
+The claim is ordered before the Deployment, so the ConfigMap normally exists when your pods start.
+
+### What backs it
+
+The storage depends on the cluster, never on your repo. The same claim gives S3 on EKS clusters, GCS on GKE clusters and the site's S3-compatible store (Garage, MinIO, Ceph RGW) on RKE2 clusters. On the local harness it's AWS Emulator or Garage. Code that reads `STORAGE_PROVIDER` and the AWS variables works everywhere.
+
+The physical name is `<namespace>-<logical name>` plus a short hash of the environment, logical region, namespace and logical name. It's the same on every provider, unique per environment and region, and never changes once the bucket exists. Each region gets its own bucket, and nothing replicates between them, so a request that fails over to another region sees that region's data.
+
+### Current gaps
+
+- Access binding (granting your workload identity read and write on the bucket) is planned, not built.
+- Removing a claim outside production deletes the bucket. Whether that should ever happen is an open decision (SK-4.9 in the [spec](../platform/spec.md)).
+- There's no versioning, replication or backup.
+
+## Planned claims
+
+Draft schemas, not implemented:
+
+| Claim | Draft |
+| --- | --- |
+| `KafkaTopicsClaim`: topics a service publishes and consumes, with clients, ACLs and credentials handled by the platform | [`tenant/crds/kafka-topic/spec.yaml`](https://github.com/stonekey/stonekey/blob/main/tenant/crds/kafka-topic/spec.yaml) |
+| `SecretClaim`: a secret in the target's secret store, synced into the namespace | [`tenant/crds/secret/spec.yaml`](https://github.com/stonekey/stonekey/blob/main/tenant/crds/secret/spec.yaml) |

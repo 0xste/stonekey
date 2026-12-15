@@ -1,0 +1,10 @@
+# A 64-character hub name: one more than a label value (crossplane.io/composite) can hold.
+# stonekey-render.sh refuses these before they reach the hub; the XRD rejects them too.
+apiVersion: platform.stonekey.xyz/v1alpha1
+kind: Bucket
+metadata:
+  name: bucket-with-a-deliberately-long-logical-name-to-truncate-xxxxxxx
+  namespace: example-tenant
+  annotations:
+    tests.stonekey.xyz/expect-error: on the hub) must be at most 63 characters
+spec: {}

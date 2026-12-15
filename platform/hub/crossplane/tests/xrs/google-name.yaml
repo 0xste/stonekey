@@ -1,0 +1,8 @@
+# GCS rejects bucket names containing "google" (and starting with "goog"). The shared convention
+# rewrites "google" to "ggl", so this name is valid on every storage.
+apiVersion: platform.stonekey.xyz/v1alpha1
+kind: Bucket
+metadata:
+  name: google-exports
+  namespace: ads
+spec: {}

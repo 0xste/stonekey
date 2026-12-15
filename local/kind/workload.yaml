@@ -1,0 +1,44 @@
+# KIND config for every local workload cluster (platform/inventory/clusters.yaml entries without a role).
+# Upstream kubeadm, Podman provider. Three nodes, so platform components and tenants never share one:
+#
+#   <cluster>-control-plane   control plane only (KIND keeps its NoSchedule taint when workers exist)
+#   <cluster>-worker          platform pool: label  stonekey.xyz/node-pool=platform
+#                                            taint  stonekey.xyz/platform=true:NoSchedule
+#                             Envoy Gateway (and later Kyverno, KEDA) select this pool and tolerate the
+#                             taint. Tenant pods have no toleration, so they can't land here.
+#   <cluster>-worker2         tenant pool:   label  stonekey.xyz/node-pool=tenant
+#
+# Nothing is bootstrapped here: the hub (local/kind/mgmt.yaml) registers the cluster and Argo CD on the
+# hub syncs it. There's no GitOps mount either; git-server runs on the hub.
+#
+# A local OCI registry (local/scripts/registry.sh) stands in for Artifactory/ECR:
+#   host (push):              localhost:5050
+#   nodes (containerd pull):  localhost:5050  -> mirrored to http://stonekey-registry:5000
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+# Cluster name comes from `kind create --name <cluster>`.
+nodes:
+  - role: control-plane
+    # Default node image for kind v0.31.0. Matches kubectl 1.35.
+    image: kindest/node:v1.35.0@sha256:452d707d4862f52530247495d180205e029056831160e22870e37e3f6c1ac31f
+  - role: worker
+    image: kindest/node:v1.35.0@sha256:452d707d4862f52530247495d180205e029056831160e22870e37e3f6c1ac31f
+    labels:
+      stonekey.xyz/node-pool: platform
+    kubeadmConfigPatches:
+      - |
+        kind: JoinConfiguration
+        nodeRegistration:
+          taints:
+            - key: stonekey.xyz/platform
+              value: "true"
+              effect: NoSchedule
+  - role: worker
+    image: kindest/node:v1.35.0@sha256:452d707d4862f52530247495d180205e029056831160e22870e37e3f6c1ac31f
+    labels:
+      stonekey.xyz/node-pool: tenant
+# Lets containerd read /etc/containerd/certs.d/<host>/hosts.toml (written by local/scripts/registry.sh).
+containerdConfigPatches:
+  - |-
+    [plugins."io.containerd.grpc.v1.cri".registry]
+      config_path = "/etc/containerd/certs.d"

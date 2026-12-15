@@ -1,0 +1,3 @@
+# Crossplane chart 2.5.0, on the hub only. Defaults are fine for a laptop.
+# Site-specific additions go in CROSSPLANE_EXTRA_VALUES (see .local/local.mk in the Makefile).
+{}

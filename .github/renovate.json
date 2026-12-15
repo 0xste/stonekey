@@ -1,0 +1,123 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    ":semanticCommits"
+  ],
+  "labels": [
+    "dependencies"
+  ],
+  "packageRules": [
+    {
+      "description": "Platform components move together per cluster bring-up; review them one by one.",
+      "matchFileNames": [
+        "platform/**",
+        "local/**",
+        "Makefile"
+      ],
+      "addLabels": [
+        "platform"
+      ]
+    },
+    {
+      "description": "kind node images must match the kind release in .mise.toml; bump both by hand.",
+      "matchPackageNames": [
+        "kindest/node"
+      ],
+      "enabled": false
+    }
+  ],
+  "customManagers": [
+    {
+      "description": "Argo CD Helm Applications: repoURL + chart + targetRevision (OCI or HTTP Helm repos).",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^platform/.+\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "repoURL:\\s*(?<registryUrl>\\S+)\\s+chart:\\s*(?<depName>\\S+)\\s+targetRevision:\\s*(?<currentValue>\\S+)"
+      ],
+      "datasourceTemplate": "helm",
+      "registryUrlTemplate": "{{#if (containsString registryUrl '://')}}{{{registryUrl}}}{{else}}oci://{{{registryUrl}}}{{/if}}"
+    },
+    {
+      "description": "Crossplane packages (providers and functions) pinned in packages.yaml.",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^platform/hub/crossplane/packages/.+\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "package:\\s*(?<depName>xpkg\\.crossplane\\.io/[^:\\s]+):(?<currentValue>\\S+)"
+      ],
+      "datasourceTemplate": "docker"
+    },
+    {
+      "description": "Container images referenced as image: in platform and local/ manifests (templated images are skipped).",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^platform/.+\\.ya?ml$/",
+        "/^local/.+\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "image:\\s*(?<depName>[a-z0-9.\\-/]+):(?<currentValue>[A-Za-z0-9._\\-]+)\\s"
+      ],
+      "datasourceTemplate": "docker"
+    },
+    {
+      "description": "Container images pinned as shell variables in scripts (VAR=\"repo:tag\").",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^local/scripts/.+\\.sh$/"
+      ],
+      "matchStrings": [
+        "[A-Z_]*IMAGE=\"(?<depName>[a-z0-9.\\-/]+):(?<currentValue>[A-Za-z0-9._\\-]+)\""
+      ],
+      "datasourceTemplate": "docker"
+    },
+    {
+      "description": "Argo CD and Crossplane Helm chart versions installed by make bootstrap-hub.",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^Makefile$/"
+      ],
+      "matchStrings": [
+        "ARGOCD_CHART_VERSION\\s*:=\\s*(?<currentValue>\\S+)",
+        "CROSSPLANE_CHART_VERSION\\s*:=\\s*(?<currentValue>\\S+)"
+      ],
+      "depNameTemplate": "{{#if (containsString matchString 'ARGOCD')}}argo-cd{{else}}crossplane{{/if}}",
+      "registryUrlTemplate": "{{#if (containsString matchString 'ARGOCD')}}https://argoproj.github.io/argo-helm{{else}}https://charts.crossplane.io/stable{{/if}}",
+      "datasourceTemplate": "helm"
+    },
+    {
+      "description": "Argo CD Helm chart version installed by make bootstrap-hub.",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^Makefile$/"
+      ],
+      "matchStrings": [
+        "ARGOCD_CHART_VERSION\\s*:=\\s*(?<currentValue>\\S+)"
+      ],
+      "depNameTemplate": "argo-cd",
+      "registryUrlTemplate": "https://argoproj.github.io/argo-helm",
+      "datasourceTemplate": "helm"
+    },
+    {
+      "description": "Crossplane Helm chart version installed by make bootstrap-hub (also drives crossplane render).",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^Makefile$/"
+      ],
+      "matchStrings": [
+        "CROSSPLANE_CHART_VERSION\\s*:=\\s*(?<currentValue>\\S+)"
+      ],
+      "depNameTemplate": "crossplane",
+      "registryUrlTemplate": "https://charts.crossplane.io/stable",
+      "datasourceTemplate": "helm"
+    }
+  ],
+  "$comment": ".mise.toml tools are covered by Renovate's built-in mise manager (config:recommended).",
+  "ignorePaths": [
+    "**/node_modules/**",
+    "deploy/**"
+  ]
+}

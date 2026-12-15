@@ -1,0 +1,62 @@
+suite: "targets > rke2"
+templates:
+  - templates/deployment.yaml
+  - templates/service.yaml
+  - templates/serviceaccount.yaml
+  - templates/pdb.yaml
+  - templates/httproute.yaml
+  - templates/dnsendpoint.yaml
+values:
+  - ../rke2.yaml
+set:
+  image.name: my-app
+  image.tag: v1.0.0
+tests:
+  - it: keeps the cloud availability defaults (2 replicas, PDB)
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 2
+        template: templates/deployment.yaml
+      - hasDocuments:
+          count: 1
+        template: templates/pdb.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/dnsendpoint.yaml
+  - it: uses the private registry with no pull secret
+    template: templates/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.example.local/apps/my-app:v1.0.0
+      - notExists:
+          path: spec.template.spec.imagePullSecrets
+  - it: spreads across nodes (and zones, where nodes are labelled)
+    template: templates/deployment.yaml
+    asserts:
+      - lengthEqual:
+          path: spec.template.spec.topologySpreadConstraints
+          count: 2
+  - it: attaches HTTPRoutes to the Envoy Gateway
+    template: templates/httproute.yaml
+    set:
+      httpRoute.enabled: true
+    asserts:
+      - equal:
+          path: spec.parentRefs[0].name
+          value: stonekey
+  - it: keeps the security defaults
+    template: templates/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+  - it: drops the PDB on a single-node site that opts out
+    template: templates/pdb.yaml
+    set:
+      replicaCount: 1
+      availability.allowSingleReplica: true
+    asserts:
+      - hasDocuments:
+          count: 0

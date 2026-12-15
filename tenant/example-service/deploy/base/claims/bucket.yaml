@@ -1,0 +1,10 @@
+# SK-4 Bucket claim. Give a logical name and the platform derives the physical name per
+# environment, provisions the bucket and publishes ConfigMap `assets-bucket`.
+# The platform sets the namespace and the sync ordering, so there's no need to here.
+apiVersion: platform.stonekey.xyz/v1alpha1
+kind: Bucket
+metadata:
+  name: assets
+spec:
+  lifecycle:
+    retentionDays: 30

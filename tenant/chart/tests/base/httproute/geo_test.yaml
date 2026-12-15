@@ -1,0 +1,157 @@
+suite: "httproute > regional and global hostnames"
+templates:
+  - templates/httproute.yaml
+values:
+  - ../../../values.yaml
+release:
+  name: api
+  namespace: team-a
+set:
+  deploymentTarget: eks
+  image.name: my-app
+  image.tag: v1.0.0
+  httpRoute.enabled: true
+  httpRoute.parentRefs:
+    - name: private
+  global.env: production
+  global.region: eu-central
+  global.regions: [us-east, eu-central]
+  global.placementMode: global
+  global.domain: prod.stonekey.internal
+tests:
+  - it: adds the regional and global hostnames
+    asserts:
+      - equal:
+          path: spec.hostnames
+          value:
+            - api-workload.team-a.eu-central.prod.stonekey.internal
+            - api-workload.team-a.global.prod.stonekey.internal
+
+  - it: keeps user hostnames as extras without duplicates
+    set:
+      httpRoute.hostnames:
+        - api.example.com
+        - api-workload.team-a.global.prod.stonekey.internal
+        - api.example.com
+    asserts:
+      - equal:
+          path: spec.hostnames
+          value:
+            - api-workload.team-a.eu-central.prod.stonekey.internal
+            - api-workload.team-a.global.prod.stonekey.internal
+            - api.example.com
+
+  - it: adds no automatic hostnames without a domain
+    set:
+      global.domain: ""
+    asserts:
+      - notExists:
+          path: spec.hostnames
+
+  - it: keeps only user hostnames without a domain
+    set:
+      global.domain: ""
+      httpRoute.hostnames: [api.example.com]
+    asserts:
+      - equal:
+          path: spec.hostnames
+          value: [api.example.com]
+
+  - it: uses fullnameOverride and namespaceOverride in hostnames
+    set:
+      fullnameOverride: example-api
+      namespaceOverride: example-tenant
+    asserts:
+      - equal:
+          path: spec.hostnames[0]
+          value: example-api.example-tenant.eu-central.prod.stonekey.internal
+
+  - it: sets x-stonekey-region on the generated default rule
+    asserts:
+      - equal:
+          path: spec.rules
+          value:
+            - backendRefs:
+                - name: api-workload
+                  port: 8080
+              filters:
+                - type: ResponseHeaderModifier
+                  responseHeaderModifier:
+                    set:
+                      - name: x-stonekey-region
+                        value: eu-central
+
+  - it: sets x-stonekey-region on every user rule and keeps their filters
+    set:
+      httpRoute.rules:
+        - matches:
+            - path: {type: PathPrefix, value: /api}
+          filters:
+            - type: RequestHeaderModifier
+              requestHeaderModifier:
+                add: [{name: x-from, value: gw}]
+          backendRefs: [{name: api-workload, port: 8080}]
+        - backendRefs: [{name: other, port: 80}]
+    asserts:
+      - equal:
+          path: spec.rules[0].filters
+          value:
+            - type: RequestHeaderModifier
+              requestHeaderModifier:
+                add: [{name: x-from, value: gw}]
+            - type: ResponseHeaderModifier
+              responseHeaderModifier:
+                set: [{name: x-stonekey-region, value: eu-central}]
+      - equal:
+          path: spec.rules[1].filters
+          value:
+            - type: ResponseHeaderModifier
+              responseHeaderModifier:
+                set: [{name: x-stonekey-region, value: eu-central}]
+      - equal:
+          path: spec.rules[0].matches[0].path.value
+          value: /api
+
+  - it: merges into an existing ResponseHeaderModifier (one per rule) and overrides a spoofed value
+    set:
+      httpRoute.rules:
+        - backendRefs: [{name: api-workload, port: 8080}]
+          filters:
+            - type: ResponseHeaderModifier
+              responseHeaderModifier:
+                set:
+                  - {name: cache-control, value: no-store}
+                  - {name: X-Stonekey-Region, value: spoofed}
+                remove: [server]
+    asserts:
+      - lengthEqual:
+          path: spec.rules[0].filters
+          count: 1
+      - equal:
+          path: spec.rules[0].filters[0].responseHeaderModifier
+          value:
+            set:
+              - {name: cache-control, value: no-store}
+              - {name: x-stonekey-region, value: eu-central}
+            remove: [server]
+
+  - it: adds no header without a region
+    set:
+      global.region: ""
+      global.regions: []
+    asserts:
+      - notExists:
+          path: spec.rules[0].filters
+      - equal:
+          path: spec.hostnames
+          value:
+            - api-workload.team-a.global.prod.stonekey.internal
+
+  - it: labels the HTTPRoute with region, placement and env
+    asserts:
+      - isSubset:
+          path: metadata.labels
+          content:
+            stonekey.xyz/env: production
+            stonekey.xyz/region: eu-central
+            stonekey.xyz/placement: global

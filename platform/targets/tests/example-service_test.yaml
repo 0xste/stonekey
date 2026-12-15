@@ -1,0 +1,53 @@
+# Mirrors example-service (nginx-unprivileged on 8080, probes on /, envFrom a ConfigMap)
+# on eks, including the writable paths nginx needs with a read-only root filesystem.
+suite: "targets > example nginx service on eks"
+templates:
+  - templates/deployment.yaml
+values:
+  - ../eks.yaml
+set:
+  team: platform
+  partOf: example-service
+  global.imageRegistry: docker.io
+  image.repositoryBase: nginxinc
+  image.name: nginx-unprivileged
+  image.tag: 1.31-alpine
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {memory: 128Mi}
+  probes.liveness.httpGet: {path: /, port: http}
+  probes.readiness.httpGet: {path: /, port: http}
+  env.LOG_LEVEL: info
+  envFrom:
+    - configMapRef: {name: assets-bucket}
+  writablePaths: [/var/cache/nginx, /var/run]
+tests:
+  - it: renders the expected image, uid, probes and writable paths
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: docker.io/nginxinc/nginx-unprivileged:1.31-alpine
+      - equal:
+          path: spec.template.spec.securityContext.runAsUser
+          value: 2000
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.httpGet.path
+          value: /
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet.path
+          value: /
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts
+          value:
+            - {name: rw-tmp, mountPath: /tmp}
+            - {name: rw-var-cache-nginx, mountPath: /var/cache/nginx}
+            - {name: rw-var-run, mountPath: /var/run}
+      - equal:
+          path: spec.template.spec.containers[0].envFrom
+          value:
+            - configMapRef: {name: assets-bucket}
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 128Mi}

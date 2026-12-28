@@ -1,0 +1,98 @@
+#!/usr/bin/env bats
+# platform/render/deliver.sh with the real chart, inventory and example service, against a scratch
+# copy of this repo and its own "origin".
+
+setup() {
+  INFRA="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
+  T="$BATS_TEST_TMPDIR"; R="$T/repo"; PATCH="$T/patch"
+  export REPOSITORY="Org/Repo" REPOSITORY_ID=42 SOURCE_SHA=abc123
+  mkdir -p "$R/deploy/clusters" "$INFRA/build/.kubeconform-cache"
+  cp -R "$INFRA/platform" "$INFRA/tenant" "$INFRA/local" "$INFRA/.gitleaks.toml" "$INFRA/.gitignore" "$R/"
+  touch "$R/deploy/clusters/.gitkeep"
+  git init -q --bare -b main "$T/origin"
+  git -C "$R" init -q -b main
+  git -C "$R" config user.name t; git -C "$R" config user.email t@example.com
+  git -C "$R" remote add origin "$T/origin"
+  # Already running in production: a delivery must leave it alone.
+  prod=deploy/clusters/eks/production/us-east/eks-prod-use1/org/repo/example-api
+  add "$prod/workload.yaml"
+  git -C "$R" push -q origin main
+  before="$(on_main rev-parse main)"
+  mkdir "$R/build"; ln -s "$INFRA/build/.kubeconform-cache" "$R/build/"   # downloaded schemas
+}
+
+on_main() { git -C "$T/origin" "$@"; }
+add() { mkdir -p "$R/$(dirname "$1")"; echo old >"$R/$1"; git -C "$R" add -A; git -C "$R" commit -q -m "add $1"; }
+deliver() { run "$R/platform/render/deliver.sh" "$@"; echo "$output"; }
+# A patch that adds one file, then back to a clean main.
+patch_adding() {
+  add "$1"; git -C "$R" diff --binary HEAD~1 >"$PATCH"; git -C "$R" reset -q --hard HEAD~1
+}
+refused() {
+  deliver copy "$PATCH"
+  [ "$status" -ne 0 ] && [[ "$output" == *"not allowed"* ]] && [ "$(on_main rev-parse main)" = "$before" ]
+}
+
+@test "delivers every environment but production, and records where it came from" {
+  deliver render "$R/tenant/example-service" "$PATCH"; [ "$status" -eq 0 ]
+  git -C "$R" reset -q --hard   # the copy job has its own checkout
+  deliver copy "$PATCH"; [ "$status" -eq 0 ]
+  files="$(on_main ls-tree -r --name-only main deploy)"; echo "$files"
+  for c in eks/development/eu-west/eks-dev-euw1 eks/beta/us-east/eks-beta-use1 rke2/acceptance/eu-central/rke2-acc-euc1; do
+    grep -qx "deploy/clusters/$c/org/repo/example-api/workload.yaml" <<<"$files"
+    grep -qx "deploy/clusters/$c/_cluster/tenants/org--repo.yaml" <<<"$files"
+  done
+  # Production is exactly as it was. gke only has production, and kind is not a real target.
+  [ "$(grep /production/ <<<"$files")" = "$prod/workload.yaml" ]
+  [ "$(on_main show "main:$prod/workload.yaml")" = old ]
+  [ -z "$(grep -E 'clusters/(gke|kind)/' <<<"$files")" ]
+  [ "$(on_main log -1 --format=%an main)" = stonekey-bot ]
+  message="$(on_main log -1 --format=%B main)"
+  grep -qx "Source: org/repo@abc123" <<<"$message"
+  grep -qx "Checks: passed" <<<"$message"
+}
+
+@test "a failed check, also in production, leaves nothing to copy" {
+  # Only validate.sh catches this one, the renderer doesn't.
+  yq -i '.affinity.nodeAfinity = {}' "$R/tenant/example-service/deploy/env/production/values.yaml"
+  deliver render "$R/tenant/example-service" "$PATCH"
+  [ "$status" -ne 0 ]
+  grep -q nodeAfinity <<<"$output"
+  [ ! -e "$PATCH" ]
+}
+
+@test "copy: refuses anything but the tenant's own files" {
+  c=deploy/clusters/eks/development/eu-west/eks-dev-euw1
+  for f in "$c/other/repo/api/workload.yaml" "$c/_cluster/tenants/other--repo.yaml" "$c/org/repo/LOCK" \
+           "$c/org/repo/api/LOCK" "$prod/RENDER_INFO" deploy/clusters/eks/_hub/tenants/other--repo.yaml platform/x.yaml; do
+    echo "$f"; patch_adding "$f"; refused
+    git -C "$R" checkout -q -f main
+  done
+  # The right place, but a symlink.
+  mkdir -p "$R/$c/org/repo/api"; ln -s /etc/hosts "$R/$c/org/repo/api/workload.yaml"
+  git -C "$R" add -A deploy; git -C "$R" diff --cached --binary >"$PATCH"; git -C "$R" reset -q --hard
+  refused
+}
+
+@test "copy: when main moves before the push, tries again on top of it" {
+  patch_adding deploy/clusters/eks/development/eu-west/eks-dev-euw1/org/repo/api/workload.yaml
+  # Someone else pushes while we make our first commit.
+  git clone -q "$T/origin" "$T/other"
+  git -C "$T/other" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m other
+  cat >"$R/.git/hooks/pre-commit" <<EOF
+#!/bin/sh
+rm "\$0"
+unset \$(git rev-parse --local-env-vars)
+git -C "$T/other" push -q origin main
+EOF
+  chmod +x "$R/.git/hooks/pre-commit"
+  deliver copy "$PATCH"; [ "$status" -eq 0 ]
+  [ "$(on_main log --format=%s main | sed -n 2p)" = other ]
+  [ "$(on_main rev-list --count main)" -eq 3 ]
+}
+
+@test "copy: nothing to do without changes" {
+  : >"$PATCH"
+  deliver copy "$PATCH"; [ "$status" -eq 0 ]
+  [ "$(on_main rev-parse main)" = "$before" ]
+}

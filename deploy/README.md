@@ -2,10 +2,13 @@
 
 Rendered GitOps output for real targets. Argo CD on each environment's hub syncs from here.
 
-- **Written only by a render bot** (a CI job you add; none ships in this repo), which runs
-  `platform/render/stonekey-render.sh` with `GITOPS_MODE=monorepo GITOPS_DIR=deploy` and commits the result.
+- **Written only by the bot**, `stonekey-bot`, in the [`deliver` workflow](../.github/workflows/deliver.yml). When
+  the values or claims of `tenant/example-service` change on `main`, it checks and renders the service, then commits
+  the result here. The commit names the source commit and the run. Production isn't delivered yet
+  ([design](../docs/platform/tenant-delivery.md)).
+- **To deliver again**, for example after a chart change: run the workflow by hand. It always uses the newest `main`.
 - **Human edits are break-glass only.** CODEOWNERS gates reviews on this path. A branch ruleset
-  should also block direct pushes here from anyone but the render bot.
+  should also block direct pushes here from anyone but the bot.
 - **Layout** is the same as the local GitOps stand-in (`build/gitops/`, a separate gitignored repo):
 
 ```text

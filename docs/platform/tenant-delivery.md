@@ -1,6 +1,6 @@
 # Design: how tenant repos get deployed
 
-Status: **proposed**, not built.
+Status: step 1 of [Building it](#building-it) is built: the example service, outside production.
 
 ## Aim
 A tenant keeps values and claims in their own repository. The platform renders and validates them, and
@@ -145,7 +145,8 @@ them: non-production first, then production.
 ## Building it
 Each step is its own PR and is useful by itself:
 1. **The example service, non-production.** A change to it on `main` is checked and committed to `deploy/`. The workflow's
-   own token is enough, and its commits don't start other workflows.
+   own token is enough, and its commits don't start other workflows. **Built:** [`deliver.yml`](../../.github/workflows/deliver.yml)
+   and `platform/render/deliver.sh`. Images are not required to have a digest yet: the example service has none.
 2. **Signed images, then production.** Health comes from Argo CD, so this needs a hub that reads `deploy/`.
 3. **Tenants in other repositories,** private ones included. This needs a GitHub App, which the owner creates.
 

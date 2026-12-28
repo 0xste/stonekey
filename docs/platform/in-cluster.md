@@ -72,10 +72,10 @@ The renderer picks the chart overlay from each cluster's `target` in the invento
 | Storage | `s3` (AWS Emulator) or `s3-compatible` (Garage) on the hub, auth off | `s3` via workload identity, **not built** | `gcs`, render and schema only, **not built** | `s3-compatible` against the site's store, **not built** |
 | Cluster registration | `register-cluster.sh` with KIND's admin certs (local only) | Scoped identity for Argo CD and provider-kubernetes, **not built** | **Not built** | **Not built** |
 
-## CI hand-off (`deploy/`, no CI job included)
+## CI hand-off (`deploy/`)
 
 Locally, rendering is a script that commits to a separate gitignored repo (`build/gitops/`). For real targets, rendered output lives in this monorepo under `deploy/`:
-- A CI job (not included; add one for your CI system) renders a tenant repo with `GITOPS_MODE=monorepo GITOPS_DIR=deploy`, which writes the same `clusters/<provider>/<env>/<region>/<cluster>/...` layout without a nested repo, and commits it as the render bot. Renders are serialised.
+- The [`deliver` workflow](../../.github/workflows/deliver.yml) (the example service, not production yet) renders a tenant repo with `GITOPS_MODE=monorepo GITOPS_DIR=deploy`, which writes the same `clusters/<provider>/<env>/<region>/<cluster>/...` layout without a nested repo, and commits it as `stonekey-bot`. Renders are serialised.
 - Only the bot writes `deploy/`. CODEOWNERS gates reviews on it, and a branch ruleset must block direct human pushes outside break-glass. CI and pre-commit ignore `deploy/**`.
 - Argo CD on each environment's hub reads this repo with the `deploy/` prefix. A webhook plus `manifest-generate-paths` replaces the local post-commit hook, so code commits don't refresh every Application.
 - Trade-off, accepted: code and rendered output share one history, with a coarser permission boundary than a separate bot-only repo.

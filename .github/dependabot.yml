@@ -1,0 +1,22 @@
+# Actions, hooks and image bases. Renovate (renovate.json) covers the pins Dependabot can't read:
+# .mise.toml, the Makefile, Crossplane packages and images in manifests.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+    commit-message: { prefix: chore }
+    groups: { all: { patterns: ["*"] } }
+  - package-ecosystem: pre-commit
+    directory: /
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+    commit-message: { prefix: chore }
+    groups: { all: { patterns: ["*"] } }
+  - package-ecosystem: docker
+    directories: [/local/images/git-server, /local/images/aws-emulator]
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+    commit-message: { prefix: chore }
+    groups: { all: { patterns: ["*"] } }

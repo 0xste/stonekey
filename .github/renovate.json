@@ -9,6 +9,11 @@
   ],
   "packageRules": [
     {
+      "description": "Dependabot updates these (.github/dependabot.yml).",
+      "matchManagers": ["github-actions", "dockerfile"],
+      "enabled": false
+    },
+    {
       "description": "Platform components move together per cluster bring-up; review them one by one.",
       "matchFileNames": [
         "platform/**",

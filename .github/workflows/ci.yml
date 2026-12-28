@@ -20,8 +20,10 @@ jobs:
         with:
           persist-credentials: false
       - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+        with:
+          version: 2026.12.21
       - name: helm-unittest plugin
-        run: helm plugin install https://github.com/helm-unittest/helm-unittest --version v1.0.3
+        run: helm plugin install https://github.com/helm-unittest/helm-unittest --version 6f82a998e0b5461762ca959f87f5dd344af5e4eb # v1.0.3
       - name: Lint (every hook in .pre-commit-config.yaml)
         run: pipx run --spec "$PRE_COMMIT" pre-commit run --all-files --show-diff-on-failure
       - name: PR title is a semantic commit

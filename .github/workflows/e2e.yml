@@ -50,17 +50,6 @@ jobs:
         working-directory: tenant/example-service
         run: PROVIDERS=kind make render
 
-      - name: Wait for it to sync
-        # ApplicationSets create the service's apps a little after the commit, so `make wait` alone
-        # returns at once on the platform's apps. Without these two, the test would have nothing to check.
-        run: |
-          for component in service claims; do
-            timeout 300 bash -c 'until kubectl --context kind-local-mgmt-1 -n argocd get applications \
-              -l "stonekey.xyz/cluster=$CLUSTER,stonekey.xyz/component=$0" -o name | grep -q .; do
-              make sync >/dev/null; sleep 10; done' "$component"
-          done
-          make wait
-
       - name: End to end
         run: make test
 
@@ -97,17 +86,6 @@ jobs:
       - name: Render the example service
         working-directory: tenant/example-service
         run: PROVIDERS=kind make render
-
-      - name: Wait for it to sync
-        run: |
-          for cluster in local-prod-us1 local-prod-eu1; do
-            for component in service claims; do
-              timeout 300 bash -c 'until kubectl --context kind-local-mgmt-1 -n argocd get applications \
-                -l "stonekey.xyz/cluster=$0,stonekey.xyz/component=$1" -o name | grep -q .; do
-                make sync >/dev/null; sleep 10; done' "$cluster" "$component"
-            done
-            make wait CLUSTER=$cluster
-          done
 
       - name: End to end on both clusters
         run: |

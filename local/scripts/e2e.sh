@@ -22,6 +22,18 @@ ok()  { echo "  ok    $*"; }
 bad() { echo "  FAIL  $*"; fail=1; }
 apps() { h -n argocd get applications -l "stonekey.xyz/cluster=$cluster${1:+,$1}" -o name; }
 
+# Argo CD creates a service's applications a little after the commit. Without them there is nothing to test.
+infra="$(cd "$(dirname "$0")/../.." && pwd)"
+for component in service claims; do
+  t0=$(date +%s)
+  until [ -n "$(apps "stonekey.xyz/component=$component")" ]; do
+    [ $(( $(date +%s) - t0 )) -lt "${E2E_WAIT:-300}" ] ||
+      { echo "FAILED: no $component application on $cluster; run 'make render' in tenant/example-service first"; exit 1; }
+    make --no-print-directory -C "$infra" sync; sleep 10
+  done
+done
+make --no-print-directory -C "$infra" wait CLUSTER="$cluster"
+
 echo "== hub: Argo CD applications for $cluster"
 all="$(h -n argocd get applications -l "stonekey.xyz/cluster=$cluster" \
   -o jsonpath='{range .items[*]}{.metadata.name}={.status.sync.status}/{.status.health.status}{"\n"}{end}')"
@@ -49,7 +61,7 @@ for app in $(apps stonekey.xyz/component=claims); do
   buckets+="$(h -n argocd get "$app" -o jsonpath='{range .status.resources[?(@.kind=="Bucket")]}{.namespace}/{.name}{"\n"}{end}')"$'\n'
 done
 buckets="$(echo "$buckets" | sed '/^$/d' | sort -u)"
-[ -n "$buckets" ] || echo "  (none)"
+[ -n "$buckets" ] || bad "no buckets"
 for b in $buckets; do
   ns="${b%/*}" name="${b#*/}"
   if ! h -n "$ns" wait "buckets.platform.stonekey.xyz/$name" --for=condition=Ready --timeout=5m >/dev/null; then
@@ -71,7 +83,7 @@ done
 echo "== workload: tenant workloads on $cluster"
 namespaces="$(h -n argocd get applications -l "stonekey.xyz/cluster=$cluster,stonekey.xyz/component=service" \
   -o jsonpath='{range .items[*]}{.metadata.labels.stonekey\.xyz/namespace}{"\n"}{end}' | sort -u)"
-[ -n "$namespaces" ] || echo "  (no tenant applications)"
+[ -n "$namespaces" ] || bad "no tenant applications"
 for ns in $namespaces; do
   for d in $(k -n "$ns" get deploy -o name); do
     if k -n "$ns" rollout status "$d" --timeout=5m >/dev/null; then ok "$ns/${d#*/} rolled out"; else bad "$ns/${d#*/} not rolled out"; fi
@@ -93,7 +105,6 @@ for ns in $namespaces; do
 done
 
 echo "== gitops reconcile (hub Argo CD -> $cluster)"
-infra="$(cd "$(dirname "$0")/../.." && pwd)"
 GITOPS_DIR="${GITOPS_DIR:-$infra/build/gitops}"
 svcdir=""
 for d in "$GITOPS_DIR"/clusters/kind/*/*/"$cluster"/*/*/*/; do
@@ -106,7 +117,7 @@ wait_for() {  # wait_for <seconds> <cmd...>; prints elapsed seconds
   echo $(( $(date +%s) - t0 ))
 }
 if [ -z "$svcdir" ]; then
-  echo "  (no service on $cluster, skipped)"
+  bad "no service folder for $cluster in $GITOPS_DIR"
 else
   repo="$(dirname "$svcdir")"; ns="$(basename "$(dirname "$repo")")--$(basename "$repo")"
   deploy="$(k -n "$ns" get deploy -o name | head -1)"

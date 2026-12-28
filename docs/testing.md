@@ -29,6 +29,8 @@ Test at the lowest layer that can catch the failure.
 | Composition or claim API | a claim in `platform/hub/crossplane/tests/` |
 | Scripts, bootstrap, versions | the end-to-end run is the test |
 
+A change to only Markdown files runs just the static checks.
+
 A bug fix starts with a test that fails.
 
 ## Not covered

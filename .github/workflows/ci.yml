@@ -27,6 +27,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2 # the change and what it is based on
       - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
           version: 2026.12.21
@@ -38,7 +39,11 @@ jobs:
             build/.kubeconform-cache
           key: downloads-${{ hashFiles('.pre-commit-config.yaml', 'Makefile', 'platform/render/validate.sh') }}
           restore-keys: downloads-
+      # A failing diff counts as code, so the tests run.
+      - id: change
+        run: if git diff --quiet HEAD^1 HEAD -- . ':!*.md'; then echo docs_only=true >> "$GITHUB_OUTPUT"; fi
       - name: helm-unittest plugin
+        if: steps.change.outputs.docs_only != 'true'
         run: helm plugin install https://github.com/helm-unittest/helm-unittest --version 6f82a998e0b5461762ca959f87f5dd344af5e4eb # v1.0.3
       - name: Lint (every hook in .pre-commit-config.yaml)
         run: pipx run --spec "$PRE_COMMIT" pre-commit run --all-files --show-diff-on-failure
@@ -50,4 +55,5 @@ jobs:
           printf '%s\n' "$TITLE" > "$RUNNER_TEMP/title"
           pipx run --spec "$PRE_COMMIT" pre-commit run --hook-stage commit-msg --commit-msg-filename "$RUNNER_TEMP/title"
       - name: Offline tests (renderer, Crossplane, chart, edge config)
+        if: steps.change.outputs.docs_only != 'true'
         run: make test-all

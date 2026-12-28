@@ -1,0 +1,59 @@
+# Roadmap
+
+What comes next, in order. A phase starts when the one before it is done.
+
+## How each item gets built
+1. **Spec:** a draft PR with the goal, a proposal and the open questions, each with a suggested answer.
+2. **Questions:** the owner answers them, and the spec is updated until nothing is left to guess.
+3. **Approval:** the owner approves and the spec is merged.
+4. **Code:** only then, in small PRs that link to the spec, tests first.
+
+## Phases
+
+| Phase | Item | Spec | Needs |
+| --- | --- | --- | --- |
+| **0. Finish** | Tests: tenant isolation, removing a tenant | none, tests only | |
+| | Move code the platform scripts share out of `local/` | none, no change in behaviour | |
+| **1. First real tenant** | Automatic delivery from tenant repositories | spec | |
+| | Trusted images: signing, and our own copies of others' | spec | #51, for refusing the rest |
+| | Lock files in the GitOps repo | spec | |
+| | Network isolation between tenants | spec | |
+| | One sign-in for Argo CD, Grafana and OpenBao | spec | |
+| | Secrets, with OpenBao | spec | |
+| | Bucket access and safety | spec | |
+| | Never deleting data by accident | [design](data-deletion.md) | |
+| **2. Safe and visible** | Kyverno policies | spec | |
+| | Metrics, logs and traces: OpenTelemetry and Grafana | spec | |
+| **3. Day 2** | Finish the GitOps bridge, and create real clusters: GKE first, with Crossplane | spec | A Google Cloud project, for the last step |
+| | Audit trail | spec | #50, for searching |
+| | Recovery drills | spec | |
+| | Platform upgrades and alerts | spec | #50, for alerts |
+| **4. More for tenants** | Several workloads in one service, config files | spec | |
+| | Scheduled and one-off jobs | spec | |
+| | Kafka topics, then databases, as claims | spec | |
+| | KEDA | spec | #50, to scale on metrics |
+
+## Later
+- **Encrypted traffic between services,** with Cilium or Istio ambient, after network isolation.
+- **Runtime security,** with Tetragon, at the same time.
+- **Tenant quotas**, before there are many tenants.
+- **Custom hostnames**, `statefulset`, and building RKE2 clusters on bare metal.
+- **Making this repository public.**
+
+## Not planned
+- **eBPF instrumentation** (closed): no service needs it, and it can see every process on a node.
+
+## Working in parallel
+After phase 0, up to three agents, each in its own Git worktree and with its own folders:
+
+| Agent | Works in |
+| --- | --- |
+| **Delivery** | `platform/render/`, `tenant/` |
+| **Add-ons** | `platform/hub/`, `platform/workload/` |
+| **Tests and recovery** | `local/`, test suites, recovery docs |
+
+- An agent starts only on an approved spec, and has one PR open at a time (a stack counts as one).
+- The inventory, bootstrap files, `Makefile`, CI and `spec.md` are shared. Change them in a small PR of their own
+  and merge it before work that depends on it.
+- PRs merge one at a time, each up to date with `main` and green.
+- One agent at a time uses the local clusters. The others rely on CI.

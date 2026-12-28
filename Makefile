@@ -67,7 +67,7 @@ running = kind get clusters 2>/dev/null | grep -qx $(1)
 .PHONY: help check-cluster up up-hub ensure-hub up-all up-prod up-preprod down down-hub down-all down-prod down-preprod \
         reset podman-up podman-resize gitops hub-cluster cluster register registry images emulator-image \
         publish-platform bootstrap-hub sync wait wait-hub status ui kubeconfig \
-        edge-up edge-down test test-render test-crossplane test-chart test-edge test-geo test-all clean
+        edge-up edge-down test test-render test-crossplane test-chart test-manifests test-edge test-geo test-all clean
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
@@ -273,13 +273,20 @@ test-chart: ## Workload chart: helm-unittest (chart + target suites) + lint ever
 test: check-cluster ## End to end on CLUSTER via the hub: buckets, delivered ConfigMaps, node pools, GitOps reconcile + self-heal
 	@local/scripts/e2e.sh $(KUBECTX) $(HUBCTX)
 
+test-manifests: ## Schema-check every target's rendered manifests and the plain workload manifests (kubeconform)
+	@# -ignore-missing-schemas: custom resources (DNSEndpoint, ...) have no schema here; -summary counts them.
+	@for t in platform/targets/*.yaml; do echo "$$t"; \
+	  helm template example tenant/chart -f $$t --set image.name=x --set image.tag=y \
+	    | $(MISE) kubeconform -strict -summary -ignore-missing-schemas -kubernetes-version 1.35.0 || exit 1; done
+	@$(MISE) kubeconform -strict -summary -ignore-missing-schemas -kubernetes-version 1.35.0 platform/workload
+
 test-edge: ## Validate the generated edge config with envoy (no cluster)
 	@local/edge/edge.sh check | tail -1
 
 test-geo: ## Geo e2e through the edge: regional, global by geography, failover + recovery (prod pair up)
 	@local/scripts/geo-e2e.sh
 
-test-all: test-render test-crossplane test-chart test-edge ## Every offline test
+test-all: test-render test-crossplane test-chart test-manifests test-edge ## Every offline test
 	@echo "all offline tests passed"
 
 clean: ## Remove build output

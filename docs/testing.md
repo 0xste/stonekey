@@ -1,0 +1,42 @@
+# Testing
+
+Follows the [agent playbook](https://github.com/0xste/agent-playbook): a test pyramid, `helm-unittest`
+for charts, kubeconform for manifests, throwaway `kind` clusters for end to end, pinned versions, and
+one list of checks in pre-commit that CI runs.
+
+## Layers
+Test at the lowest layer that can catch the failure.
+
+| Layer | Command | Catches | Runs |
+| --- | --- | --- | --- |
+| Static | `pre-commit run --all-files` | formatting, secrets, shell mistakes, broken links, stale chart README | every PR and `main` |
+| Unit: renderer | `make test-render` | placement, overlays, tenancy, pruning | every PR and `main` |
+| Unit: chart | `make test-chart` | chart logic per target, snapshots | every PR and `main` |
+| Unit: claims | `make test-crossplane` | compositions, bucket naming, invalid claims | every PR and `main` |
+| Schema | `make test-manifests` | rendered objects the API server would reject | every PR and `main` |
+| Config | `make test-edge` | invalid edge proxy config | every PR and `main` |
+| End to end | `make up`, render, `make test` | hub sync, bucket delivery, node pools, self-heal | every PR and `main` |
+| Geo | `make up-prod`, `make test-geo` | regional routing, failover and recovery | Mondays, or on demand |
+
+`make test-all` runs everything that needs no cluster.
+
+## Which change needs what
+| You changed | Add or update |
+| --- | --- |
+| Chart or target overlay | helm-unittest case; snapshot if output changed |
+| Renderer | bats case in `platform/render/tests/` |
+| Composition or claim API | a claim in `platform/hub/crossplane/tests/` |
+| Scripts, bootstrap, versions | the end-to-end run is the test |
+
+A bug fix starts with a test that fails.
+
+## Not covered
+- **Cloud behaviour:** IAM, DNS providers, workload identity, real GCS ([local.md](platform/local.md#what-local-cant-tell-you)).
+- **Podman:** CI runs `kind` on Docker.
+- **Upgrades:** clusters are built fresh, so upgrading a running platform is untested.
+- **Custom resources** without a published schema are skipped by the schema check.
+- **The emulator** is the newest build, not a pinned one.
+
+## Differences from the playbook
+- End-to-end checks are a shell script, not [Chainsaw](https://github.com/kyverno/chainsaw). Move them when they next grow.
+- The two images in `local/images/` use tags, not digests.

@@ -5,6 +5,8 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  schedule:
+    - cron: "17 6 * * 1" # Mondays, 06:17 UTC: the production pair and geo failover
 
 permissions:
   contents: read
@@ -63,3 +65,53 @@ jobs:
           make status || true
           kubectl --context kind-local-mgmt-1 -n argocd get applications -o yaml | grep -E '^    name:|message:' || true
           kubectl --context kind-local-mgmt-1 get pods -A || true
+
+  # The active/active production pair and the edge in front of it (docs/platform/geo.md).
+  geo:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    env:
+      KIND_EXPERIMENTAL_PROVIDER: docker
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+
+      - run: sudo sysctl -w fs.inotify.max_user_instances=1280 fs.inotify.max_user_watches=524288
+
+      - name: Create the hub and the production pair
+        env:
+          REFRESH: "1" # shortcut: see the e2e job
+        run: make up-prod
+
+      - name: Render the example service
+        working-directory: tenant/example-service
+        run: PROVIDERS=kind make render
+
+      - name: Wait for it to sync
+        run: |
+          for cluster in local-prod-us1 local-prod-eu1; do
+            for component in service claims; do
+              timeout 300 bash -c 'until kubectl --context kind-local-mgmt-1 -n argocd get applications \
+                -l "stonekey.xyz/cluster=$0,stonekey.xyz/component=$1" -o name | grep -q .; do
+                make sync >/dev/null; sleep 10; done' "$cluster" "$component"
+            done
+            make wait CLUSTER=$cluster
+          done
+
+      - name: End to end on both clusters
+        run: |
+          make test CLUSTER=local-prod-us1
+          make test CLUSTER=local-prod-eu1
+
+      - name: Geo routing and failover
+        run: make edge-up && make test-geo
+
+      - name: State on failure
+        if: failure()
+        run: |
+          make status CLUSTER=local-prod-us1 || true
+          make status CLUSTER=local-prod-eu1 || true

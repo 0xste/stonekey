@@ -5,6 +5,7 @@ helm = "3.16.4"
 bats = "1.14.0"
 crossplane = "2.5.0"
 yq = "4.52.2"
+kubeconform = "0.8.0"
 "github:norwoodj/helm-docs" = "1.14.2"
 
 [tasks.setup]

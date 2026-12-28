@@ -31,7 +31,7 @@ curl -H 'x-client-geo: NA' http://example-api.example-tenant.global.prod.stoneke
 
 Every `kubectl` and `helm` call names an explicit `--context kind-<cluster>`, so nothing else in your kubeconfig is touched.
 
-Anything specific to your machine or network (a proxy, a registry mirror, extra trust, extra chart values) goes in an optional, gitignored `.local/local.mk`. See [local.md](docs/platform/local.md#site-specific-setup-localmk).
+Anything specific to your machine or network (a proxy, a registry mirror, extra trust, extra chart values) goes in an optional, gitignored `.local/local.mk`. See [local.md](docs/platform/local.md#site-specific-setup-locallocalmk).
 
 ## Targets
 

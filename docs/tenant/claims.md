@@ -22,7 +22,7 @@ spec:
 
 Unknown fields are rejected. A service can have as many buckets as it needs, one file each. Don't set a namespace, labels or sync annotations: the renderer sets them and overwrites anything you write. A claim under `deploy/env/<env>/claims/` with the same filename as a base claim replaces it in that environment, for example a shorter retention in acceptance.
 
-The schema is [`tenant/apis/bucket/definition.yaml`](https://github.com/stonekey/stonekey/blob/main/tenant/apis/bucket/definition.yaml).
+The schema is [`tenant/apis/bucket/definition.yaml`](../../tenant/apis/bucket/definition.yaml).
 
 ### What appears in your namespace
 
@@ -65,5 +65,5 @@ Draft schemas, not implemented:
 
 | Claim | Draft |
 | --- | --- |
-| `KafkaTopicsClaim`: topics a service publishes and consumes, with clients, ACLs and credentials handled by the platform | [`tenant/crds/kafka-topic/spec.yaml`](https://github.com/stonekey/stonekey/blob/main/tenant/crds/kafka-topic/spec.yaml) |
-| `SecretClaim`: a secret in the target's secret store, synced into the namespace | [`tenant/crds/secret/spec.yaml`](https://github.com/stonekey/stonekey/blob/main/tenant/crds/secret/spec.yaml) |
+| `KafkaTopicsClaim`: topics a service publishes and consumes, with clients, ACLs and credentials handled by the platform | [`tenant/crds/kafka-topic/spec.yaml`](../../tenant/crds/kafka-topic/spec.yaml) |
+| `SecretClaim`: a secret in the target's secret store, synced into the namespace | [`tenant/crds/secret/spec.yaml`](../../tenant/crds/secret/spec.yaml) |

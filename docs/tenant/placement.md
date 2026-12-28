@@ -10,7 +10,7 @@ placement:
   regions: [global]   # the default
 ```
 
-`global` means every region the environment has in the platform's region registry ([`platform/inventory/regions.yaml`](https://github.com/stonekey/stonekey/blob/main/platform/inventory/regions.yaml)):
+`global` means every region the environment has in the platform's region registry ([`platform/inventory/regions.yaml`](../../platform/inventory/regions.yaml)):
 
 | Environment | Regions |
 | --- | --- |

@@ -6,10 +6,10 @@ Everything you build against lives under `tenant/` in the Stonekey repo:
 
 | Path | What it is |
 | --- | --- |
-| [`tenant/chart/`](https://github.com/stonekey/stonekey/blob/main/tenant/chart/README.md) | The workload chart and its values reference |
-| [`tenant/apis/bucket/`](https://github.com/stonekey/stonekey/blob/main/tenant/apis/bucket/definition.yaml) | The Bucket claim API |
-| [`tenant/crds/`](https://github.com/stonekey/stonekey/tree/main/tenant/crds) | Draft schemas for claims that aren't built yet |
-| [`tenant/example-service/`](https://github.com/stonekey/stonekey/blob/main/tenant/example-service/README.md) | A complete service repo to copy from |
+| [`tenant/chart/`](../../tenant/chart/README.md) | The workload chart and its values reference |
+| [`tenant/apis/bucket/`](../../tenant/apis/bucket/definition.yaml) | The Bucket claim API |
+| [`tenant/crds/`](../../tenant/crds/) | Draft schemas for claims that aren't built yet |
+| [`tenant/example-service/`](../../tenant/example-service/README.md) | A complete service repo to copy from |
 
 A change under `tenant/` changes what service teams see. Everything else in the repo is platform-internal and can change without touching your repo.
 
@@ -79,7 +79,7 @@ The target overlay supplies the image registry. The chart fills in hardened defa
 - Startup, liveness and readiness probes.
 - Only `workloadType: deployment` is implemented. `statefulset`, `job` and `cronjob` fail the render for now.
 
-The full values reference, with every key and its default, is the [chart README](https://github.com/stonekey/stonekey/blob/main/tenant/chart/README.md).
+The full values reference, with every key and its default, is the [chart README](../../tenant/chart/README.md).
 
 Your namespace runs with the `restricted` Pod Security Standard, your pods run on tenant nodes only, and your Argo CD project can deploy only into your namespace. You can't create ResourceQuota, LimitRange, NetworkPolicy, Role, RoleBinding or cluster-scoped objects.
 

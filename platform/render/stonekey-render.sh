@@ -79,7 +79,7 @@ case "$ns" in _*|argocd|kube-*|crossplane-system|stonekey-system|aws-emulator) d
 
 # --- Chart (one source of truth) ------------------------------------------------
 if [ -n "${CHART_REF:-}" ]; then
-  repo="${CHART_REPO:-https://github.com/stonekey/stonekey.git}"
+  repo="${CHART_REPO:-https://github.com/0xste/stonekey.git}"
   git -c advice.detachedHead=false clone -q --depth 1 --branch "$CHART_REF" "$repo" "$work/charts"
   chart="$work/charts/tenant/chart"; chart_src="$repo@$CHART_REF"
 else

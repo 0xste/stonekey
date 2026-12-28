@@ -20,7 +20,7 @@ For service teams:
 
 - [Tenant guide](tenant/README.md): the service repo, values, rendering and the local harness.
 - [Claims](tenant/claims.md) and [regions and hostnames](tenant/placement.md).
-- [Workload chart values reference](https://github.com/stonekey/stonekey/blob/main/tenant/chart/README.md)
+- [Workload chart values reference](../tenant/chart/README.md)
 
 For the platform:
 

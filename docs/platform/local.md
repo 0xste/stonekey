@@ -57,7 +57,7 @@ Without `.local/local.mk`, none of these run.
 
 - **Where:** `build/gitops/` is a plain git repo on branch `main`, created by `make gitops` and gitignored by this repo.
 - **How Argo CD reads it:** it's mounted read-only into the hub at `/gitops`, and a small `git-server` (nginx with `git-http-backend`, no push) serves it at `http://git-server.stonekey-system.svc.cluster.local/gitops`. A commit is visible at once, with no push.
-- **Real targets:** in CI the same renderer writes into this repo's `deploy/` instead (`GITOPS_MODE=monorepo`), see [in-cluster.md](in-cluster.md#ci-hand-off-deploy-workflow-written-not-yet-run). Local clusters never read `deploy/`.
+- **Real targets:** in CI the same renderer writes into this repo's `deploy/` instead (`GITOPS_MODE=monorepo`), see [in-cluster.md](in-cluster.md#ci-hand-off-deploy-no-ci-job-included). Local clusters never read `deploy/`.
 - **Who commits:** only `stonekey-bot`, enforced by a pre-commit hook. Commits come from a tenant repo's own `scripts/render.sh` (`tenant/example-service/scripts/render.sh` here, which runs `platform/render/stonekey-render.sh`) and from `make publish-platform` (`platform/render/publish-platform.sh`), which assembles the platform layer into `platform/` there and writes each workload cluster's EnvironmentConfig and ClusterProviderConfig under `platform/hub/environments/`. The hub part combines `platform/hub/` (without its tests), the XRDs from `tenant/apis/` next to their compositions, and the local emulators from `local/emulators/`; `platform/workload/` is copied as is. Only `*.yaml` manifests are published.
 - **Refresh on commit:** a post-commit hook annotates Applications and ApplicationSets on the hub, so reconciliation starts at once.
 
@@ -125,7 +125,7 @@ From fastest to slowest:
 | Target | Needs | Checks |
 | --- | --- | --- |
 | `make test-render` | Nothing | Renderer contract (bats) with a fixture chart: placement and regional unlock, overlay precedence, identity can't be spoofed (including `fullnameOverride` and claim labels), hub claim names and tenancy, pruning, `PROVIDERS` filtering, region-to-provider mapping, storage labels and composition selector, `dnsTarget`, monorepo mode, bot-only repo |
-| `make test-crossplane` | A Docker-API runtime | `crossplane render` and `crossplane resource validate` for every XRD, all three bucket compositions (`s3`, `s3-compatible`, `gcs`) and real tenant claims for every provider; naming and collision checks; invalid claims rejected; missing environment data fails ([platform/hub/crossplane/tests/README.md](https://github.com/stonekey/stonekey/blob/main/platform/hub/crossplane/tests/README.md)) |
+| `make test-crossplane` | A Docker-API runtime | `crossplane render` and `crossplane resource validate` for every XRD, all three bucket compositions (`s3`, `s3-compatible`, `gcs`) and real tenant claims for every provider; naming and collision checks; invalid claims rejected; missing environment data fails ([platform/hub/crossplane/tests/README.md](../../platform/hub/crossplane/tests/README.md)) |
 | `make test-chart` | helm-unittest plugin | Chart unit tests and `helm lint` for every target |
 | `make test-edge` | A Docker-API runtime | `envoy --mode validate` on the generated edge config |
 | `make test-all` | | All four above |

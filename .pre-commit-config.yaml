@@ -40,3 +40,11 @@ repos:
     hooks:
       - id: conventional-pre-commit
         stages: [commit-msg]
+
+  - repo: local
+    hooks:
+      - id: markdown-links
+        name: relative Markdown links resolve
+        entry: scripts/check-links.py
+        language: script
+        pass_filenames: false

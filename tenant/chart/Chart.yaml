@@ -4,10 +4,10 @@ version: 0.2.0
 description: Generic chart for Kubernetes workloads (Deployment, StatefulSet, Job, CronJob)
 type: application
 # Placeholder until the project has a public home.
-home: https://github.com/stonekey/stonekey
+home: https://github.com/0xste/stonekey
 sources:
-  - https://github.com/stonekey/stonekey
+  - https://github.com/0xste/stonekey
 maintainers:
   - name: Stonekey maintainers
-    url: https://github.com/stonekey/stonekey
+    url: https://github.com/0xste/stonekey
 keywords: [platform, workload, gitops, hardened-defaults]

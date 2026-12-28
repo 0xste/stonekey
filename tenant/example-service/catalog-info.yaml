@@ -5,7 +5,7 @@ metadata:
   description: Example Stonekey tenant service (workload chart + Bucket claim)
   annotations:
     # The repository. It gives the namespace on every cluster: example-org--example-service.
-    github.com/project-slug: example-org/example-service
+    stonekey.xyz/repository: example-org/example-service
 spec:
   type: service
   lifecycle: experimental

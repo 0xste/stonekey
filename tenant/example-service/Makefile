@@ -7,7 +7,7 @@ export STONEKEY_ROOT
 # Same default as the renderer; GITOPS_DIR overrides both.
 GITOPS := $(or $(GITOPS_DIR),$(STONEKEY_ROOT)/gitops)
 NAME := $(shell yq 'select(.kind == "Component") | .metadata.name' catalog-info.yaml)
-REPO := $(shell yq 'select(.kind == "Component") | .metadata.annotations."github.com/project-slug" | downcase' catalog-info.yaml)
+REPO := $(shell yq 'select(.kind == "Component") | .metadata.annotations."stonekey.xyz/repository" | downcase' catalog-info.yaml)
 
 .PHONY: help validate render deploy diff log
 

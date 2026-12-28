@@ -39,10 +39,10 @@ kind: Component
 metadata:
   name: example-api                          # service name, used for object names and hostnames
   annotations:
-    github.com/project-slug: example-org/example-service   # your repository, <org>/<repo>
+    stonekey.xyz/repository: example-org/example-service   # your repository, <org>/<repo>
 ```
 
-The repository decides your namespace, `<org>--<repo>`, on every cluster. GitHub doesn't allow `--` in an organisation name, so no other repository can end up in it. Repository names may use letters, digits and single dashes only (`--` is rejected), and `<org>/<repo>` at most 62 characters. All services in one repository share its namespace. The platform can reserve a cluster for some repositories.
+The repository decides your namespace, `<org>--<repo>`, on every cluster. Neither name may contain `--`, so no other repository can end up in it. Repository names may use letters, digits and single dashes only (`--` is rejected), and `<org>/<repo>` at most 62 characters. All services in one repository share its namespace. If you rename the repository, it keeps the namespace and hostnames it started with. The platform can reserve a cluster for some repositories.
 
 Environments are `development`, `beta`, `acceptance` and `production`. Region folders (`deploy/env/<env>/<region>/`) only override; they never add a region. A region folder for a region the service isn't placed in fails the render. Placement itself goes in base or env values, never in a region folder. See [Regions and hostnames](placement.md).
 

@@ -36,7 +36,7 @@ apiVersion: backstage.io/v1alpha1
 kind: Component
 metadata:
   name: api
-  annotations: { github.com/project-slug: Team/a }
+  annotations: { stonekey.xyz/repository: Team/a }
 EOF
   printf 'logLevel: info\n' >"$SVC/deploy/base/values.yaml"
   printf 'apiVersion: platform.stonekey.xyz/v1alpha1\nkind: Bucket\nmetadata: { name: assets }\nspec: { lifecycle: { retentionDays: 30 } }\n' \
@@ -327,6 +327,33 @@ EOF
     [[ "$output" == *"repository '$r'"* ]] || { echo "$output"; return 1; }
     [ ! -d "$GITOPS_DIR/clusters" ]
   done
+}
+
+@test "repository ID: a renamed repository keeps its folder and namespace" {
+  REPOSITORY=team/old REPOSITORY_ID=42 render; [ "$status" -eq 0 ]
+  REPOSITORY=newteam/new REPOSITORY_ID=42 render; [ "$status" -eq 0 ]
+  [[ "$output" == *"newteam/new was deployed as team/old"* ]]
+  [ -f "$GITOPS_DIR/clusters/kind/production/us-east/loc-us/team/old/api/workload.yaml" ]
+  [ ! -e "$GITOPS_DIR/clusters/kind/production/us-east/loc-us/newteam" ]
+}
+
+@test "repository ID: a different repository can't take over a name" {
+  REPOSITORY=team/a REPOSITORY_ID=42 render; [ "$status" -eq 0 ]
+  before="$(git -C "$GITOPS_DIR" rev-parse HEAD)"
+  for id in 4 421 ""; do
+    REPOSITORY=team/a REPOSITORY_ID=$id render
+    [ "$status" -ne 0 ]; [[ "$output" == *"team/a belongs to repository ID 42"* ]]
+  done
+  REPOSITORY=team/a REPOSITORY_ID=x render; [ "$status" -ne 0 ]
+  [ "$(git -C "$GITOPS_DIR" rev-parse HEAD)" = "$before" ]
+}
+
+@test "repository ID: the name stays reserved after the last service is gone" {
+  REPOSITORY=team/gone REPOSITORY_ID=42 render; [ "$status" -eq 0 ]
+  rm -rf "$GITOPS_DIR"/clusters/*/*/*/*/team/gone
+  REPOSITORY=team/other REPOSITORY_ID=7 render; [ "$status" -eq 0 ]
+  REPOSITORY=team/gone REPOSITORY_ID=8 render
+  [ "$status" -ne 0 ]; [[ "$output" == *"belongs to repository ID 42"* ]]
 }
 
 @test "gitops repo: one bot commit per change, none when unchanged, hand commits refused" {

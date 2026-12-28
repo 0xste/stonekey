@@ -6,7 +6,7 @@
 #   stonekey-render.sh <service-dir>
 #
 # Reads from <service-dir>:
-#   catalog-info.yaml                         service name + repository (github.com/project-slug: <org>/<repo>)
+#   catalog-info.yaml                         service name + repository (stonekey.xyz/repository: <org>/<repo>)
 #   deploy/base/values.yaml                   optional
 #   deploy/base/claims/*.yaml                 optional infra claims (Bucket, ...)
 #   deploy/env/<env>/values.yaml              optional
@@ -42,6 +42,8 @@
 #
 # Env:
 #   REPOSITORY  <org>/<repo> that was really fetched; beats catalog-info.yaml, which a tenant can edit
+#   REPOSITORY_ID  the host's ID of that repository. Recorded on first render: a renamed repository keeps
+#               its folder, and another repository can't take over a name. The delivery workflow must set it
 #   CHART_DIR   workload chart (default: tenant/chart in this monorepo, the only source of truth)
 #   CHART_REF   if set, clone CHART_REPO at this git ref and use its tenant/chart instead
 #   GITOPS_DIR  GitOps repo (default: stonekey/gitops)
@@ -74,13 +76,27 @@ rel() { local p="$1"; echo "${p#"$root/"}"; }
 catalog="$svc/catalog-info.yaml"
 [ -f "$catalog" ] || die "$catalog not found"
 name="$(yq 'select(.kind == "Component") | .metadata.name // ""' "$catalog")"
-repository="${REPOSITORY:-$(yq 'select(.kind == "Component") | .metadata.annotations."github.com/project-slug" // ""' "$catalog")}"
-[ -n "$name" ] && [ -n "$repository" ] || die "$catalog needs metadata.name and the github.com/project-slug annotation (<org>/<repo>)"
-# Namespace <org>--<repo>. A GitHub organisation can't contain "--", so two repositories never share one,
-# and no platform namespace looks like it. Refusing it in <repo> too means the name always splits back.
-repository="$(tr '[:upper:]' '[:lower:]' <<<"$repository")"; ns="${repository/\//--}"
+repository="${REPOSITORY:-$(yq 'select(.kind == "Component") | .metadata.annotations."stonekey.xyz/repository" // ""' "$catalog")}"
+[ -n "$name" ] && [ -n "$repository" ] || die "$catalog needs metadata.name and the stonekey.xyz/repository annotation (<org>/<repo>)"
+# Namespace <org>--<repo>. Neither part may contain "--", so two repositories never share one,
+# and no platform namespace looks like it.
+repository="$(tr '[:upper:]' '[:lower:]' <<<"$repository")"
+id="${REPOSITORY_ID:-}"; [[ "$id" =~ ^[0-9]*$ ]] || die "REPOSITORY_ID '$id' must be a number"
+if [ -n "$id" ]; then
+  for t in "$GITOPS_DIR"/clusters/*/_hub/tenants/*.yaml; do
+    grep -qxF "    stonekey.xyz/repository-id: \"$id\"" "$t" || continue
+    first="$(basename "$t" .yaml)"; first="${first/--//}"
+    [ "$first" = "$repository" ] || echo "note: $repository was deployed as $first and keeps that name (repository ID $id)" >&2
+    repository="$first"; break
+  done
+fi
+ns="${repository/\//--}"
 [[ "$repository" =~ ^[a-z0-9]+(-[a-z0-9]+)*/[a-z0-9]+(-[a-z0-9]+)*$ ]] && [ "${#ns}" -le 63 ] \
   || die "repository '$repository' must be <org>/<repo>, only letters, digits and single dashes, at most 62 characters"
+for t in "$GITOPS_DIR"/clusters/*/_hub/tenants/"$ns".yaml; do
+  owner="$(sed -n 's/^    stonekey.xyz\/repository-id: "\(.*\)"$/\1/p' "$t")"
+  [ -z "$owner" ] || [ "$owner" = "$id" ] || die "$repository belongs to repository ID $owner, not '$id'"
+done
 
 # --- Chart (one source of truth) ------------------------------------------------
 if [ -n "${CHART_REF:-}" ]; then
@@ -301,6 +317,7 @@ metadata:
   name: $ns
   labels:
     stonekey.xyz/tenant: "$ns"
+    stonekey.xyz/repository-id: "$id"
     pod-security.kubernetes.io/enforce: restricted
     pod-security.kubernetes.io/warn: restricted
 ---
@@ -360,11 +377,12 @@ for t in "$GITOPS_DIR"/clusters/*/*/*/*/_cluster/tenants/*.yaml; do
   cdir="$(dirname "$(dirname "$(dirname "$t")")")"; tns="$(basename "$t" .yaml)"
   [ -n "$(ls -A "$cdir/${tns/--//}" 2>/dev/null)" ] || rm -f "$t"
 done
-# Drop hub tenancy for namespaces with no service left on any cluster of that provider.
+# Drop hub tenancy for namespaces with no service left on any cluster of that provider. One with a
+# repository ID stays, so nobody else can take the name and whatever data is left under it.
 for t in "$GITOPS_DIR"/clusters/*/_hub/tenants/*.yaml; do
   pdir="$(dirname "$(dirname "$(dirname "$t")")")"; tns="$(basename "$t" .yaml)"
   left=("$pdir"/*/*/*/"${tns/--//}"/*)
-  [ "${#left[@]}" -gt 0 ] || rm -f "$t"
+  [ "${#left[@]}" -gt 0 ] || grep -q '^    stonekey.xyz/repository-id: "[0-9]' "$t" || rm -f "$t"
 done
 find "$GITOPS_DIR/clusters" -type d -empty -delete 2>/dev/null || true
 

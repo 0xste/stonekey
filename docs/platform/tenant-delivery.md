@@ -120,9 +120,13 @@ until the tenant repository matches.
   repository name with `--` is rejected. The Argo CD project has the same name as the namespace.
 - There is no tenant list: onboarding is the App installation. The workflow passes the repository it
   fetched (`REPOSITORY`), and `catalog-info.yaml` can't override it.
-- To build: record GitHub's repository ID with the output and refuse a different one. Otherwise whoever
-  registers an abandoned organisation name would inherit its namespace and data.
-- A renamed repository is a new tenant. Moving its data is a request to the platform.
+- The workflow also passes GitHub's repository ID, which a rename doesn't change. The first render records
+  it on the tenant's Namespace in `clusters/<provider>/_hub/tenants/`:
+  - **Renamed repository:** keeps its first folder, namespace and hostnames, so nothing moves.
+  - **Another repository with a name already in use:** refused, so whoever registers an abandoned
+    organisation name can't inherit its namespace and data.
+  - **Last service removed:** the record stays and the name stays reserved. The platform frees it by
+    deleting the file, after dealing with the data.
 
 ## Environments
 Each environment is defined separately (`deploy/env/<env>/`). A change to `deploy/base/` affects all of

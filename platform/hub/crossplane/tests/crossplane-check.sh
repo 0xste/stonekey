@@ -54,11 +54,13 @@ if command -v sha256sum >/dev/null 2>&1; then sha256() { sha256sum | cut -c1-64;
 # Render and validate with the same Crossplane version the cluster runs (platform/hub/addons/crossplane.yaml).
 XP_VERSION="v$(yq '.spec.sources[0].targetRevision' "$infra/platform/hub/addons/crossplane.yaml")"
 [ "$XP_VERSION" != "vnull" ] || { echo "error: no Crossplane version in platform/hub/addons/crossplane.yaml" >&2; exit 2; }
-export CROSSPLANE_RENDER_IMAGE="xpkg.crossplane.io/crossplane/crossplane:$XP_VERSION"
+# The same images as xpkg.crossplane.io, whose downloads often time out. The hub does this with the ImageConfig in packages.yaml.
+export CROSSPLANE_RENDER_IMAGE="ghcr.io/crossplane/crossplane:$XP_VERSION"
+packages() { sed 's#xpkg\.crossplane\.io/#ghcr.io/#' "$platform/packages/packages.yaml"; }
 engine="${RENDER_ENGINE:-$(command -v podman >/dev/null 2>&1 && echo podman || echo docker)}"
 case "$engine" in
   podman) engine_flags=(--crossplane-binary="$tests/bin/podman-render-engine.sh") ;;
-  docker) engine_flags=(--crossplane-version="$XP_VERSION") ;;
+  docker) engine_flags=(--crossplane-image="$CROSSPLANE_RENDER_IMAGE") ;;
   *) echo "error: RENDER_ENGINE must be podman or docker" >&2; exit 2 ;;
 esac
 validate_flags=(--cache-dir="$cache" --crossplane-image="$CROSSPLANE_RENDER_IMAGE" --error-on-missing-schemas --skip-success-results)
@@ -81,17 +83,17 @@ finish_case() { # <label> [detail file to show on failure]
 eq() { [ "$2" = "$3" ] || err "$1: got '$2', want '$3'"; }
 
 # --- inputs derived from the repo ---------------------------------------------------------------
-yq 'select(.kind == "Function")' "$platform/packages/packages.yaml" >"$out/functions.yaml"
+packages | yq 'select(.kind == "Function")' >"$out/functions.yaml"
 # Schemas: the pinned Providers (plus their family providers, which own ClusterProviderConfig),
 # the Functions (their Input schemas) and the XRDs.
 {
-  yq 'select(.kind == "Provider" or .kind == "Function")' "$platform/packages/packages.yaml"
+  packages | yq 'select(.kind == "Provider" or .kind == "Function")'
   for fam in aws gcp; do
     echo "---"
-    F="$fam" yq 'select(.kind == "Provider" and (.spec.package | test("/provider-" + strenv(F) + "-")))
+    packages | F="$fam" yq 'select(.kind == "Provider" and (.spec.package | test("/provider-" + strenv(F) + "-")))
         | .metadata.name = "provider-family-" + strenv(F)
-        | .spec.package |= sub("/provider-[a-z]+-[a-z0-9]+:", "/provider-family-" + strenv(F) + ":")' \
-      "$platform/packages/packages.yaml" | yq 'select(di == 0)'
+        | .spec.package |= sub("/provider-[a-z]+-[a-z0-9]+:", "/provider-family-" + strenv(F) + ":")' |
+      yq 'select(di == 0)'
   done
   for d in "$infra"/tenant/apis/*/definition.yaml; do echo "---"; cat "$d"; done
 } >"$out/extensions.yaml"

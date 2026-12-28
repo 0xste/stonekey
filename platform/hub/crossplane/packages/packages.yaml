@@ -3,6 +3,20 @@
 # Every package is pinned to an exact tag with a fully qualified registry (Crossplane v2 has no
 # default registry). platform/hub/crossplane/tests/crossplane-check.sh renders and validates with these pins too.
 ---
+# Download from GitHub's registry: the same packages, but xpkg.crossplane.io often times out. A rewrite, because it
+# also covers the family providers, which Crossplane adds by itself.
+apiVersion: pkg.crossplane.io/v1beta1
+kind: ImageConfig
+metadata:
+  name: download-from-github
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  matchImages:
+    - prefix: xpkg.crossplane.io/
+  rewriteImage:
+    prefix: ghcr.io/
+---
 # AWS S3 family provider (provider-upjet-aws v2). Gives namespaced MRs at s3.aws.m.upbound.io, for
 # compositions bucket-s3 (AWS / AWS Emulator) and bucket-s3-compatible (an S3-compatible server).
 # v2.10.0 (2026-11-20).

@@ -117,6 +117,9 @@ image:
   # -- Image tag. **Required.** Also used for the `app.kubernetes.io/version` label.
   # @section -- Container
   tag: ""
+  # -- Image digest, `sha256:...`. When set, it decides which image runs, whatever the tag points to.
+  # @section -- Container
+  digest: ""
   # -- Image pull policy.
   # @section -- Container
   pullPolicy: IfNotPresent

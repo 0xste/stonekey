@@ -146,6 +146,7 @@ namespace; the platform provisions it per target.
 | image.repositoryBase | string | `"apps"` | Base path within the registry. Combined with `image.name` to form `<repositoryBase>/<name>`. |
 | image.name | string | `""` | Service image name. **Required.** e.g. `my-service`. |
 | image.tag | string | `""` | Image tag. **Required.** Also used for the `app.kubernetes.io/version` label. |
+| image.digest | string | `""` | Image digest, `sha256:...`. When set, it decides which image runs, whatever the tag points to. |
 | image.pullPolicy | string | `"IfNotPresent"` | Image pull policy. |
 | command | list | `[]` | Container command override. |
 | args | list | `[]` | Container args override. |
@@ -285,7 +286,7 @@ namespace; the platform provisions it per target.
 |-----|------|---------|-------------|
 | global | object | `{"domain":"","env":"","geo":{"continents":[],"default":false,"failover":[]},"imageRegistry":"registry.example.com","placementMode":"","providerRegion":"","region":"","regionalUnlock":"","regions":[]}` | ------------------------------------------------------------------------- |
 | placement | object | `{"regionalUnlock":"","regions":["global"]}` | ------------------------------------------------------------------------- The platform renderer resolves placement against its region registry (unknown regions fail the whole render) and renders the chart once per placed cluster. The chart enforces the unlock rule. |
-| image | object | `{"name":"","pullPolicy":"IfNotPresent","repositoryBase":"apps","tag":""}` | ------------------------------------------------------------------------- |
+| image | object | `{"digest":"","name":"","pullPolicy":"IfNotPresent","repositoryBase":"apps","tag":""}` | ------------------------------------------------------------------------- |
 | probes | object | `{"liveness":{"enabled":true,"failureThreshold":3,"httpGet":{"path":"/livez","port":"http"},"initialDelaySeconds":0,"periodSeconds":10,"successThreshold":1,"timeoutSeconds":5},"readiness":{"enabled":true,"failureThreshold":3,"httpGet":{"path":"/readyz","port":"http"},"initialDelaySeconds":0,"periodSeconds":10,"successThreshold":1,"timeoutSeconds":5},"startup":{"enabled":true,"failureThreshold":30,"httpGet":null,"periodSeconds":5,"timeoutSeconds":5}}` | ------------------------------------------------------------------------- Each probe is rendered as-is apart from `enabled`. To switch handler type, null the default one, e.g. `probes.liveness.httpGet: null` plus `probes.liveness.tcpSocket: {port: http}`. |
 | service | object | `{"annotations":{},"enabled":true,"port":8080,"targetPort":"http","type":"ClusterIP"}` | ------------------------------------------------------------------------- |
 | pdb | object | `{"enabled":true,"maxUnavailable":1,"minAvailable":"","unhealthyPodEvictionPolicy":"AlwaysAllow"}` | ------------------------------------------------------------------------- |

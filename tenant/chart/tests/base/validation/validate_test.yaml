@@ -127,6 +127,19 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "image.tag is required"
+  - it: pins the image by digest and keeps the tag readable
+    set:
+      image.digest: sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.example.com/apps/my-app:v1.0.0@sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+  - it: fails on an image digest that isn't a full sha256
+    set:
+      image.digest: sha256:e3b0c442
+    asserts:
+      - failedTemplate:
+          errorPattern: "image.digest"
 
   # --- removed key ---
   - it: fails on the removed serviceAccountName key

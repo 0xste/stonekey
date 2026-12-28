@@ -79,7 +79,7 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 
 {{/*
 Fully-qualified image reference.
-Builds: <registry>/<repositoryBase>/<name>:<tag>
+Builds: <registry>/<repositoryBase>/<name>:<tag>[@<digest>]
 */}}
 {{- define "workload.image" -}}
 {{- $repo := .Values.image.name }}
@@ -87,10 +87,10 @@ Builds: <registry>/<repositoryBase>/<name>:<tag>
 {{- $repo = printf "%s/%s" .Values.image.repositoryBase .Values.image.name }}
 {{- end }}
 {{- if .Values.global.imageRegistry }}
-{{- printf "%s/%s:%s" .Values.global.imageRegistry $repo .Values.image.tag }}
-{{- else }}
-{{- printf "%s:%s" $repo .Values.image.tag }}
+{{- $repo = printf "%s/%s" .Values.global.imageRegistry $repo }}
 {{- end }}
+{{- printf "%s:%s" $repo .Values.image.tag }}
+{{- with .Values.image.digest }}@{{ . }}{{ end }}
 {{- end }}
 
 {{/*

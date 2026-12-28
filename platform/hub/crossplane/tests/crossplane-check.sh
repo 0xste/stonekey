@@ -115,17 +115,10 @@ done
 all_envs="$out/all-envs.yaml"
 for e in "$out"/envs/*.yaml; do echo "---"; cat "$e"; done >"$all_envs"
 
-# A tenant claim as stonekey-render.sh puts it on the hub (name, labels, composition selector;
-# tenant labels overwritten). <storage> defaults to the cluster's.
+# A tenant claim as the renderer puts it on the hub. <storage> defaults to the cluster's.
 hubify() { # <claim file> <cluster> <out file> [storage]
-  C="$2" P="$(envdata "$2" provider)" S="${4:-$(envdata "$2" storage)}" yq '
-    .metadata.labels."stonekey.xyz/logical-name" = .metadata.name
-    | .metadata.labels."stonekey.xyz/cluster" = strenv(C)
-    | .metadata.labels."stonekey.xyz/tenant" = .metadata.namespace
-    | .metadata.labels."stonekey.xyz/provider" = strenv(P)
-    | .metadata.labels."stonekey.xyz/storage" = strenv(S)
-    | .spec.crossplane.compositionSelector.matchLabels = {"stonekey.xyz/storage": strenv(S)}
-    | .metadata.name = strenv(C) + "--" + .metadata.name' "$1" >"$3"
+  NS="$(yq '.metadata.namespace' "$1")" C="$2" PR="$(envdata "$2" provider)" ST="${4:-$(envdata "$2" storage)}" \
+    yq --from-file "$infra/platform/render/hub-claim.yq" "$1" >"$3"
 }
 
 # What Crossplane does with spec.crossplane.compositionSelector: the Composition whose labels
@@ -210,8 +203,8 @@ grep -rq 'AWS_EMULATOR_IMAGE' "$pub/platform" 2>/dev/null && err "AWS Emulator i
 finish_case "published hub tree: XRD + compositions + emulators, manifests only" "$out/publish.log"
 
 # --- 2. render + assert + validate --------------------------------------------------------------
-render_case() { # <label> <hub xr file> <cluster>  (renders against every EnvironmentConfig)
-  local label="$1" xr="$2" cluster="$3" envf="$out/envs/$3.yaml" id res comp
+render_case() { # <label> <hub xr file> <cluster> [fixture, for its test annotations]  (renders against every EnvironmentConfig)
+  local label="$1" xr="$2" cluster="$3" fixture="${4:-$2}" envf="$out/envs/$3.yaml" id res comp
   id="$(echo "$label" | tr '/ ' '__')"; res="$out/renders/$id.yaml"
 
   # Inputs
@@ -221,7 +214,7 @@ render_case() { # <label> <hub xr file> <cluster>  (renders against every Enviro
   env="$(envdata "$cluster" env)"; region="$(envdata "$cluster" region)"; preg="$(envdata "$cluster" providerRegion)"
   storage="$(envdata "$cluster" storage)"; endpoint="$(envdata "$cluster" storageEndpoint)"; spc="$(envdata "$cluster" storageProviderConfig)"
   retention="$(yq '.spec.lifecycle.retentionDays // ""' "$xr")"
-  want="$(yq ".metadata.annotations.\"$T/expect-bucket-name\" // \"\"" "$xr")"
+  want="$(yq ".metadata.annotations.\"$T/expect-bucket-name\" // \"\"" "$fixture")"
 
   if ! comp="$(select_composition "$xr" 2>"$res.err")"; then
     err "composition selection failed"; finish_case "$label" "$res.err"; return
@@ -229,7 +222,7 @@ render_case() { # <label> <hub xr file> <cluster>  (renders against every Enviro
   eq "selected composition" "$(yq '.metadata.name' "$comp")" "bucket-$storage"
 
   local observed=() o
-  o="$(yq ".metadata.annotations.\"$T/observed-resources\" // \"\"" "$xr")"
+  o="$(yq ".metadata.annotations.\"$T/observed-resources\" // \"\"" "$fixture")"
   if [ -n "$o" ]; then # observed MRs as they'd exist on the hub: named after this hub XR
     local of="$tests/observed/$o"; [ -f "$tests/observed/$storage/$o" ] && of="$tests/observed/$storage/$o"
     X="$xrname" yq '.metadata.name = strenv(X)' "$of" >"$res.observed.yaml"
@@ -354,7 +347,7 @@ for c in "${clusters[@]}"; do
   if [[ " ${fixture_clusters[*]} " == *" $c "* ]]; then
     for xr in "$tests"/xrs/*.yaml; do
       hub="$out/renders/hub-$c-$(basename "$xr")"; hubify "$xr" "$c" "$hub"
-      render_case "$c/fixture/$(basename "$xr" .yaml)" "$hub" "$c"
+      render_case "$c/fixture/$(basename "$xr" .yaml)" "$hub" "$c" "$xr"
     done
   fi
   for f in "$scratch"/clusters/*/*/*/"$c"/*/*/*/claims/*.yaml; do

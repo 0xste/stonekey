@@ -37,7 +37,7 @@ Stonekey is a platform pattern for declarative services, in one monorepo split b
 - **Always pass an explicit context:** `kubectl --context kind-<cluster>` and `helm --kube-context kind-<cluster>`. Never run `kubectl config use-context`, and never touch a context that isn't one of this repo's `kind-*` clusters: developer kubeconfigs often hold production clusters.
 - **The GitOps repo is bot-only.** Change it by rendering (`platform/render/stonekey-render.sh`, `make publish-platform`), never by hand-committing. Its pre-commit hook rejects other authors.
 - **Site-specific setup goes in `.local/local.mk`** (gitignored, included by the Makefile if present), never in tracked files. Corporate proxies, extra CA bundles and machine sizing belong there.
-- **Pin versions exactly** (charts, packages, images). Renovate tracks them; see `.github/renovate.json`.
+- **Pin versions exactly** (charts, packages, images). Dependabot bumps what it can read; `.github/dependabot.yml` lists the rest.
 - Never edit `tenant/chart/README.md` by hand; it's generated (below).
 
 ## Make targets

@@ -76,7 +76,7 @@ The renderer picks the chart overlay from each cluster's `target` in the invento
 
 Locally, rendering is a script that commits to a separate gitignored repo (`build/gitops/`). For real targets, rendered output lives in this monorepo under `deploy/`:
 - A CI job (not included; add one for your CI system) renders a tenant repo with `GITOPS_MODE=monorepo GITOPS_DIR=deploy`, which writes the same `clusters/<provider>/<env>/<region>/<cluster>/...` layout without a nested repo, and commits it as the render bot. Renders are serialised.
-- Only the bot writes `deploy/`. CODEOWNERS gates reviews on it, and a branch ruleset must block direct human pushes outside break-glass. CI, Renovate and pre-commit ignore `deploy/**`.
+- Only the bot writes `deploy/`. CODEOWNERS gates reviews on it, and a branch ruleset must block direct human pushes outside break-glass. CI and pre-commit ignore `deploy/**`.
 - Argo CD on each environment's hub reads this repo with the `deploy/` prefix. A webhook plus `manifest-generate-paths` replaces the local post-commit hook, so code commits don't refresh every Application.
 - Trade-off, accepted: code and rendered output share one history, with a coarser permission boundary than a separate bot-only repo.
 

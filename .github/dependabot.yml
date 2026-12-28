@@ -1,5 +1,5 @@
-# Actions, hooks and image bases. Renovate (renovate.json) covers the pins Dependabot can't read:
-# .mise.toml, the Makefile, Crossplane packages and images in manifests.
+# Dependabot can't read these pins, so bump them by hand: .mise.toml, Helm chart versions in
+# platform/hub/addons, Crossplane packages, images in shell scripts, and kind node images (match .mise.toml).
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -15,7 +15,7 @@ updates:
     commit-message: { prefix: chore }
     groups: { all: { patterns: ["*"] } }
   - package-ecosystem: docker
-    directories: [/local/images/git-server, /local/images/aws-emulator]
+    directories: [/local/images/*, /local/emulators/*]
     schedule: { interval: monthly }
     cooldown: { default-days: 7 }
     commit-message: { prefix: chore }

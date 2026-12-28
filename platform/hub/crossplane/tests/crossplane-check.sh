@@ -330,6 +330,15 @@ dups="$(sort -u "$out/names.tsv" | cut -f1 | sort | uniq -d | paste -sd, -)"
 [ -z "$dups" ] || err "physical names shared by different (env, region, namespace, name): $dups"
 finish_case "$(sort -u "$out/names.tsv" | wc -l | tr -d ' ') distinct (env, region, namespace, name) -> distinct physical names"
 
+# The two S3 templates are copies: apart from the storage name and tags, a fix to one belongs in both.
+s3_template() {
+  yq '.spec.pipeline[] | select(.step == "render") | .input.inline.template' "$infra/platform/hub/crossplane/xrds/bucket/$1.yaml" |
+    sed -e '/storageKind := /d' -e '/^ *tags:$/,/managed-by/d' -e '/# No tags of our own/d'
+}
+[ -n "$(s3_template composition-s3)" ] || err "no template in composition-s3.yaml"
+diffs="$(diff <(s3_template composition-s3) <(s3_template composition-s3-compatible))" || err "composition-s3 and composition-s3-compatible differ: $diffs"
+finish_case "the S3 and S3-compatible templates match"
+
 # One hub holds every cluster's XRs and composed objects: kind + namespace/name must be unique.
 dups="$(cut -f1,2 "$out/hub-objects.tsv" | sort | uniq -d | tr '\t' ' ' | paste -sd, -)"
 [ -z "$dups" ] || err "hub objects that would collide: $dups"

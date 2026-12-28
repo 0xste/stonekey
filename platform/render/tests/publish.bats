@@ -1,0 +1,87 @@
+#!/usr/bin/env bats
+# platform/render/publish-platform.sh, run on a copy of this repo's own files. Argo CD applies and prunes
+# from its output, so a bad input must stop it before the GitOps repo changes.
+
+setup() {
+  INFRA="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
+  R="$BATS_TEST_TMPDIR/repo"; mkdir -p "$R/platform" "$R/tenant" "$R/local/images/aws-emulator"
+  cp -R "$INFRA"/platform/{render,hub,workload,inventory} "$R/platform/"
+  cp -R "$INFRA/tenant/apis" "$R/tenant/"
+  cp -R "$INFRA"/local/{emulators,scripts,values} "$R/local/"
+  cp "$INFRA/local/images/aws-emulator/VERSION.lock" "$R/local/images/aws-emulator/"
+  export GITOPS_DIR="$BATS_TEST_TMPDIR/gitops"
+  unset INVENTORY REGIONS REGISTRY NO_COMMIT ARGOCD_EXTRA_VALUES CROSSPLANE_EXTRA_VALUES
+  xrds="$R/platform/hub/crossplane/xrds"
+}
+
+publish() { run "$R/platform/render/publish-platform.sh"; }
+
+# Fails with this message, and leaves the GitOps repo as it was.
+refuses() {
+  mkdir -p "$GITOPS_DIR/platform"; echo keep >"$GITOPS_DIR/platform/before"
+  NO_COMMIT=1 publish
+  [ "$status" -ne 0 ] || { echo "published"; return 1; }
+  [[ "$output" == *"$1"* ]] || { echo "$output"; return 1; }
+  [ "$(find "$GITOPS_DIR" -type f)" = "$GITOPS_DIR/platform/before" ]
+}
+
+@test "publish: one bot commit per change, and files removed here are removed there" {
+  echo '{ apiVersion: v1, kind: ConfigMap, metadata: { name: old } }' >"$R/platform/workload/old.yaml"
+  publish; echo "$output"; [ "$status" -eq 0 ]
+  [ -f "$GITOPS_DIR/platform/workload/old.yaml" ]
+  [ "$(git -C "$GITOPS_DIR" log -1 --format=%an)" = stonekey-bot ]
+  n="$(git -C "$GITOPS_DIR" rev-list --count HEAD)"
+  publish; [ "$status" -eq 0 ]
+  [ "$(git -C "$GITOPS_DIR" rev-list --count HEAD)" = "$n" ]
+  rm "$R/platform/workload/old.yaml"
+  publish; [ "$status" -eq 0 ]
+  [ ! -e "$GITOPS_DIR/platform/workload/old.yaml" ]
+  [ "$(git -C "$GITOPS_DIR" rev-list --count HEAD)" = $((n + 1)) ]
+}
+
+@test "publish: only local clusters get an identity on the local hub" {
+  NO_COMMIT=1 publish; [ "$status" -eq 0 ]
+  want="$(yq '.clusters[] | select(.provider == "kind" and .role != "mgmt") | .cluster + ".yaml"' "$R/platform/inventory/clusters.yaml" | sort)"
+  [ "$(ls "$GITOPS_DIR/platform/hub/environments")" = "$want" ]
+}
+
+@test "publish: site values win over the defaults" {
+  echo 'server: { replicas: 1, extra: a }' >"$BATS_TEST_TMPDIR/a.yaml"
+  echo 'server: { replicas: 2 }' >"$BATS_TEST_TMPDIR/b.yaml"
+  ARGOCD_EXTRA_VALUES="$BATS_TEST_TMPDIR/a.yaml $BATS_TEST_TMPDIR/b.yaml" NO_COMMIT=1 publish; [ "$status" -eq 0 ]
+  [ "$(yq -o=json -I=0 "$GITOPS_DIR/platform/values/argocd-site.yaml")" = '{"server":{"replicas":2,"extra":"a"}}' ]
+}
+
+@test "refuses: files Argo CD would read but publish would not copy" {
+  touch "$R/platform/workload/extra.yml"; refuses "platform/workload/extra.yml: use .yaml"
+}
+
+@test "refuses: files that are not cluster objects" {
+  f="$R/platform/workload/bad.yaml"
+  echo 'just: values' >"$f"; refuses "bad.yaml: document 0 has no apiVersion/kind"
+  echo '{ apiVersion: meta.pkg.crossplane.io/v1, kind: Configuration }' >"$f"; refuses "bad.yaml: package metadata"
+  echo 'a: [' >"$f"; refuses "bad.yaml: not valid YAML"
+}
+
+@test "refuses: a placeholder nobody filled in" {
+  echo '{ apiVersion: v1, kind: ConfigMap, data: { url: "http://${SOME_HOST}/" } }' >"$R/platform/workload/bad.yaml"
+  refuses 'unsubstituted placeholder: http://${SOME_HOST}/'
+}
+
+@test "refuses: a claim API without compositions, and compositions without an API" {
+  mkdir "$R/tenant/apis/queue"; refuses "tenant/apis/queue has no compositions"
+  rmdir "$R/tenant/apis/queue"
+  mkdir "$xrds/queue"; refuses "compositions but no XRD in tenant/apis/queue/"
+}
+
+@test "refuses: a cluster its storage or region can't serve" {
+  i="$R/platform/inventory/clusters.yaml"; cp "$i" "$i.ok"
+  yq -i '(.clusters[] | select(.cluster == "local-dev-1")).storage = "nfs"' "$i"; refuses "local-dev-1: unknown storage 'nfs'"
+  yq -i '(.clusters[] | select(.cluster == "local-dev-1")).storage = "gcs"' "$i"; refuses "kind clusters support storage s3 or s3-compatible"
+  yq -i '(.clusters[] | select(.cluster == "local-dev-1")).storage = "s3-compatible"' "$i"; refuses "S3-compatible server's region"
+  cp "$i.ok" "$i"; yq -i '(.clusters[] | select(.cluster == "local-dev-1")).region = "mars"' "$i"; refuses "no kind mapping for region 'mars'"
+}
+
+@test "refuses: no pinned emulator image" {
+  rm "$R/local/images/aws-emulator/VERSION.lock"; refuses "VERSION.lock missing"
+}

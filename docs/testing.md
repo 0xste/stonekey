@@ -11,6 +11,7 @@ Test at the lowest layer that can catch the failure.
 | --- | --- | --- | --- |
 | Static | `pre-commit run --all-files` | formatting, secrets, shell mistakes, broken links, stale chart README | every PR and `main` |
 | Unit: renderer | `make test-render` | placement, overlays, tenancy, pruning, and what `validate.sh` rejects | every PR and `main` |
+| Unit: publish | `make test-render` | what `publish-platform.sh` copies, and the inputs it refuses | every PR and `main` |
 | Unit: chart | `make test-chart` | chart logic per target, snapshots | every PR and `main` |
 | Unit: claims | `make test-crossplane` | compositions, bucket naming, invalid claims | every PR and `main` |
 | Schema | `make test-manifests` | rendered objects the API server would reject | every PR and `main` |
@@ -24,7 +25,7 @@ Test at the lowest layer that can catch the failure.
 | You changed | Add or update |
 | --- | --- |
 | Chart or target overlay | helm-unittest case; snapshot if output changed |
-| Renderer | bats case in `platform/render/tests/` |
+| Renderer or `publish-platform.sh` | bats case in `platform/render/tests/` |
 | Composition or claim API | a claim in `platform/hub/crossplane/tests/` |
 | Scripts, bootstrap, versions | the end-to-end run is the test |
 

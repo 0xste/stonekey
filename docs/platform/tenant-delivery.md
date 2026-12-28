@@ -29,7 +29,7 @@ but the validated output. Each commit records the tenant repository, the SHA and
 | Values match a schema | typos and unknown keys | done, `tenant/chart/values.schema.json` |
 | Chart rules, placement, platform identity | unsafe or spoofed settings | done, in the chart and renderer |
 | Claims are an allowed kind | arbitrary objects on the hub | done, in the renderer and the AppProject |
-| **Images are pinned by digest, built from the tenant's repository by the platform's build workflow** | images built elsewhere, or by altered build steps | to build |
+| **Images are pinned by digest, built from the tenant's repository by the platform's build workflow** | images built elsewhere, or by altered build steps | digests and the build workflow done; signing untested until this repository is public; verifying to build |
 | No secrets in values or claims | credentials kept in git for good | done, `validate.sh` |
 | Within the tenant's quota | one tenant using up a cluster or the budget | to build |
 | Rendered objects match Kubernetes schemas | manifests the API server rejects | done, `validate.sh`; custom resources without a schema are skipped |
@@ -47,6 +47,7 @@ Tenants build with a **reusable workflow the platform owns**, called from their 
 ```yaml
 jobs:
   build:
+    permissions: { contents: read, packages: write, id-token: write, attestations: write }
     uses: 0xste/stonekey/.github/workflows/build.yml@<commit SHA>
 ```
 
@@ -67,7 +68,8 @@ This proves where and how an image was built, not that its source is safe. An at
 the tenant's default branch still gets a valid image; onboarding can check that branch is protected.
 
 The workflow must live in a **public** repository: a private one cannot be called from another
-organisation. It holds no secrets, so this repository fits once it is public.
+organisation. It holds no secrets, so this repository fits once it is public. A **private tenant** repository can only
+sign on [GitHub Enterprise Cloud](https://github.com/actions/attest#readme); a public one can on any current plan.
 
 ### New rules
 A new rule warns first and has a date when it starts to block. Security rules can be **mandatory** and
@@ -131,5 +133,4 @@ sets read the namespace from one folder level. Both change.
 - Does a promotion pull request merge itself once its checks pass, or does someone press the button?
   Proposed: a person, until the image and policy checks exist.
 - Polling for new commits instead of running by hand.
-- Which GitHub plans can sign images from **private** tenant repositories? Check before building.
 - Tenants in other organisations need a sign-in for Argo CD and Grafana. Which identity provider?

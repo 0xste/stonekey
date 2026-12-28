@@ -103,4 +103,5 @@ Teams never write to the GitOps repo or name a cluster or provider. The platform
 - [geo.md](geo.md): placement, hostnames, routing and failover.
 - [local.md](local.md): the local reference platform and its test layers.
 - [in-cluster.md](in-cluster.md): components, bootstrap order, tenancy, and how local maps to real targets.
+- [locks.md](locks.md): freezing part of the GitOps repo (proposed).
 - [disaster-recovery.md](disaster-recovery.md): failure modes and recovery.

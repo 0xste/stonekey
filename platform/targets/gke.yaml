@@ -16,7 +16,7 @@ imagePullSecrets: []
 dns:
   enabled: true
   geoProvider: none
-  # TODO(platform): regional ingress address for this cluster (the Gateway's load balancer IP).
-  # The renderer (or a per-cluster layer) must provide it; rendering fails until it's set.
+  # Regional ingress address (the Gateway's load balancer IP). The renderer sets it from the
+  # inventory's dnsTarget; rendering fails without it.
   target: ""
   recordType: A

@@ -6,7 +6,7 @@ The principles in [spec.md](spec.md) make the platform responsible for recoverin
 
 ## The principle: clusters are disposable, git is the source of truth
 
-Every cluster's desired state is in the GitOps repo: the platform layer under `platform/`, per-cluster state under `_cluster/`, hub tenancy under `_hub/`, and tenant services and claims under `<namespace>/<service>/`. Nothing applied by hand survives a rebuild, and nothing needs to. Self-heal reverts drift (`make test` checks it). Bucket names are derived, not stored, so a rebuilt platform re-attaches to existing cloud resources.
+Every cluster's desired state is in the GitOps repo: the platform layer under `platform/`, per-cluster state under `_cluster/`, hub tenancy under `_hub/`, and tenant services and claims under `<org>/<repo>/<service>/`. Nothing applied by hand survives a rebuild, and nothing needs to. Self-heal reverts drift (`make test` checks it). Bucket names are derived, not stored, so a rebuilt platform re-attaches to existing cloud resources.
 
 ## Failure modes
 

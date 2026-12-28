@@ -7,8 +7,8 @@
 #   clusters/kind/_hub/**                               -> Application    hub-tenancy       (hub)
 #   platform/workload/**                                 -> ApplicationSet platform-workload (each workload cluster)
 #   clusters/kind/<env>/<region>/<cluster>/_cluster/**  -> ApplicationSet cluster-config    (that cluster)
-#   clusters/kind/<env>/<region>/<cluster>/<ns>/<svc>/  -> ApplicationSet services          (that cluster)
-#   clusters/kind/<env>/<region>/<cluster>/<ns>/<svc>/claims/ -> ApplicationSet claims      (hub: Crossplane)
+#   clusters/kind/<env>/<region>/<cluster>/<org>/<repo>/<svc>/  -> ApplicationSet services          (that cluster)
+#   clusters/kind/<env>/<region>/<cluster>/<org>/<repo>/<svc>/claims/ -> ApplicationSet claims      (hub: Crossplane)
 #
 # Workload clusters are Argo CD cluster Secrets written by local/scripts/register-cluster.sh, labelled
 # stonekey.xyz/{role=workload,env,region,provider,cluster}. The ApplicationSets select

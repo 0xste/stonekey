@@ -94,8 +94,8 @@ Teams never write to the GitOps repo or name a cluster or provider. The platform
 | `platform/workload/` | ApplicationSet `platform-workload` | Every workload cluster: Gateway objects |
 | `clusters/<p>/_hub/` | Application `hub-tenancy` | Hub: tenant Namespaces and AppProjects |
 | `clusters/<p>/<env>/<region>/<cluster>/_cluster/` | ApplicationSet `cluster-config` | That workload cluster: tenant Namespaces |
-| `clusters/<p>/<env>/<region>/<cluster>/<ns>/<svc>/` | ApplicationSet `services` | That workload cluster: rendered workload |
-| `clusters/<p>/<env>/<region>/<cluster>/<ns>/<svc>/claims/` | ApplicationSet `claims` | Hub: Bucket XRs |
+| `clusters/<p>/<env>/<region>/<cluster>/<org>/<repo>/<svc>/` | ApplicationSet `services` | That workload cluster: rendered workload |
+| `clusters/<p>/<env>/<region>/<cluster>/<org>/<repo>/<svc>/claims/` | ApplicationSet `claims` | Hub: Bucket XRs |
 
 ## Further reading
 

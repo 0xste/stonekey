@@ -9,8 +9,8 @@ Rendered GitOps output for real targets. Argo CD on each environment's hub syncs
 - **Layout** is the same as the local GitOps stand-in (`build/gitops/`, a separate gitignored repo):
 
 ```text
-deploy/clusters/<provider>/<env>/<region>/<cluster>/<namespace>/<service>/   workload + RENDER_INFO
-deploy/clusters/<provider>/<env>/<region>/<cluster>/<namespace>/<service>/claims/   hub claims
+deploy/clusters/<provider>/<env>/<region>/<cluster>/<org>/<repo>/<service>/   workload + RENDER_INFO
+deploy/clusters/<provider>/<env>/<region>/<cluster>/<org>/<repo>/<service>/claims/   hub claims
 deploy/clusters/<provider>/<env>/<region>/<cluster>/_cluster/                  per-cluster config
 deploy/clusters/<provider>/_hub/                                               hub tenancy
 ```

@@ -7,8 +7,7 @@
 #
 # Argo CD reconciles straight from the GitOps repo (build/gitops/, a git repo only scripts commit to), which is
 # mounted into the hub node and served there by git-server. `make help` lists the targets.
-# Workload targets act on CLUSTER (default local-dev-1). Memory: hub ~3 GiB, each workload cluster
-# ~1.2 GiB (measured), so the 14 GiB Podman VM runs the hub plus one group (up-prod or up-preprod) comfortably.
+# Workload targets act on CLUSTER (default local-dev-1). Memory needs: docs/platform/local.md.
 
 SHELL := /usr/bin/env bash
 .SHELLFLAGS := -euo pipefail -c
@@ -69,7 +68,6 @@ running = grep -qx $(1) <<<"$$(kind get clusters 2>/dev/null)"
 help: ## Show targets
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
 	@echo; echo "  hub: $(HUB)   workload clusters: $(WORKLOAD_CLUSTERS)   (CLUSTER=$(CLUSTER))"
-	@echo "  memory: hub ~3 GiB + ~1.2 GiB per workload cluster (14 GiB VM: hub + up-prod or up-preprod)"
 
 check-cluster:
 	@[ -n "$(ENV)" ] || { echo "error: CLUSTER=$(CLUSTER) is not a local workload cluster in $(INVENTORY) ($(WORKLOAD_CLUSTERS))"; exit 1; }
@@ -85,7 +83,7 @@ ensure-hub: ## Bring the hub up unless it's already running
 up: check-cluster podman-up gitops images publish-platform ensure-hub cluster register wait ## Create workload CLUSTER, register it with the hub, wait until its apps are Healthy
 	@echo; echo "$(CLUSTER) ($(ENV)/$(REGION)) is up.  make test CLUSTER=$(CLUSTER) | make status CLUSTER=$(CLUSTER)"
 
-up-all: ## Hub + every workload cluster (hub ~3 GiB + 4 x ~1.2 GiB, untested; see up-prod / up-preprod)
+up-all: ## Hub + every workload cluster (untested; see up-prod / up-preprod)
 	@for c in $(WORKLOAD_CLUSTERS); do $(MAKE) --no-print-directory up CLUSTER=$$c || exit 1; done
 
 up-prod: down-preprod ## Delete the preprod clusters, then hub + the prod pair (local-prod-us1 + local-prod-eu1)

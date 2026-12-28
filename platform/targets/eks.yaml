@@ -6,7 +6,6 @@ deploymentTarget: eks
 # --- DNS (external-dns DNSEndpoint: regional record + Route 53 geolocation records) ---
 dns:
   enabled: true
-  # TODO(platform): regional ingress load balancer hostname for this cluster, e.g.
-  # k8s-stonekey-abc123.us-east-1.elb.amazonaws.com. The renderer (or a per-cluster layer) must
-  # provide it; rendering fails until it's set.
+  # Regional ingress load balancer hostname. The renderer sets it from the inventory's dnsTarget;
+  # rendering fails without it.
   target: ""

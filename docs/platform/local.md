@@ -23,7 +23,7 @@ One management cluster and four workload clusters, all KIND, from `platform/inve
 
 ## Memory and cluster groups
 
-The hub needs about 3 GiB and each workload cluster about 1.2 GiB. With the default 14 GiB VM, run one group at a time:
+The hub needs 4 to 5 GiB and each workload cluster about 1.5 GiB. With the default 14 GiB VM, run one group at a time:
 
 ```sh
 make up-prod      # hub + prod pair; deletes the preprod clusters first

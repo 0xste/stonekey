@@ -122,20 +122,19 @@ target_file() { echo "$TARGETS_DIR/$1.yaml"; }
 claim_apis="$(yq -N '.spec.group as $g | .spec.names.kind as $k | .spec.versions[] | select(.served) | $g + "/" + .name + " " + $k' "$infra"/tenant/apis/*/definition.yaml)"
 [ -n "$claim_apis" ] || die "no claim APIs in tenant/apis/"
 
-# --- Regions: every workload cluster's logical region must exist and map to its provider ---------
-while read -r c p r; do
+# --- Inventory checks: every workload cluster has a storage, and a region that maps to its provider ---
+while read -r c p r s; do
+  [[ "$s" =~ ^(s3|gcs|s3-compatible)$ ]] || die "inventory: cluster $c needs storage: s3, gcs or s3-compatible"
   [ "$(R="$r" yq '.regions | has(strenv(R))' "$REGIONS")" = true ] \
     || die "inventory: cluster $c is in unknown region '$r' (registry: $(yq '.regions | keys | join(" ")' "$REGIONS"))"
   [ -n "$(R="$r" P="$p" yq '.regions[strenv(R)].providers[strenv(P)] // ""' "$REGIONS")" ] \
     || die "inventory: region '$r' has no mapping for provider '$p' (cluster $c); add regions.$r.providers.$p"
-done < <(yq '.clusters[] | select((.role // "workload") == "workload") | .cluster + " " + .provider + " " + .region' "$INVENTORY")
+done < <(yq '.clusters[] | select((.role // "workload") == "workload") | .cluster + " " + .provider + " " + .region + " " + (.storage // "none")' "$INVENTORY")
 
 # --- Inventory: "<provider> <env> <region> <cluster> <target> <storage>" per cluster that takes this service ---
 # Every cluster takes every repository, unless it has a tenants list.
-# storage defaults by provider: eks -> s3, gke -> gcs, rke2 -> s3-compatible (kind sets it explicitly).
 RP="$repository" yq '.clusters[] | select((.role // "workload") == "workload" and ((has("tenants") | not) or (.tenants | any_c(. == strenv(RP)))))
-  | .provider + " " + .env + " " + .region + " " + .cluster + " " + .target + " "
-    + (.storage // ({"eks": "s3", "gke": "gcs", "rke2": "s3-compatible"}[.provider]) // "s3")' "$INVENTORY" >"$work/inventory"
+  | .provider + " " + .env + " " + .region + " " + .cluster + " " + .target + " " + .storage' "$INVENTORY" >"$work/inventory"
 providers="${PROVIDERS:-$(yq '.clusters[].provider' "$INVENTORY" | sort -u | tr '\n' ' ')}"
 envs="$(yq '.environments | keys | .[]' "$REGIONS")"
 

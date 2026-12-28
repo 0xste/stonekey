@@ -8,8 +8,7 @@
 #
 #   region:  LOGICAL region (platform/inventory/regions.yaml maps it to the provider's real region).
 #   storage: how Bucket claims are fulfilled: s3 | gcs | s3-compatible.
-#            Defaults: eks -> s3, gke -> gcs, rke2 -> s3-compatible. kind clusters set it explicitly:
-#            s3 = AWS Emulator on the hub (EKS-like), s3-compatible = S3-compatible server on the hub (RKE2-like).
+#            On kind: s3 = AWS Emulator on the hub (EKS-like), s3-compatible = S3-compatible server on the hub (RKE2-like).
 #   tenants: optional. Only these repositories (<org>/<repo>) go on this cluster. Without it, any can.
 #   dnsTarget: the cluster's regional ingress address (Gateway load balancer hostname or IP). The
 #              renderer sets it as dns.target, which exposed services on eks/gke need. Example values
@@ -19,13 +18,13 @@
 #                Scripts select them with (.role // "workload") == "workload".
 clusters:
   # --- real (render + diff only) ---------------------------------------------
-  - { provider: eks,  env: development, region: eu-west,    cluster: eks-dev-euw1,   target: eks, dnsTarget: lb-eks-dev-euw1.elb.example.com }
-  - { provider: eks,  env: beta,        region: eu-west,    cluster: eks-beta-euw1,  target: eks, dnsTarget: lb-eks-beta-euw1.elb.example.com }
-  - { provider: eks,  env: beta,        region: us-east,    cluster: eks-beta-use1,  target: eks, dnsTarget: lb-eks-beta-use1.elb.example.com }
-  - { provider: eks,  env: production,  region: us-east,    cluster: eks-prod-use1,  target: eks, dnsTarget: lb-eks-prod-use1.elb.example.com }
-  - { provider: gke,  env: production,  region: eu-central, cluster: gke-prod-euc1,  target: gke, dnsTarget: 203.0.113.10 }
-  - { provider: rke2, env: acceptance,  region: eu-central, cluster: rke2-acc-euc1,  target: rke2 }
-  - { provider: rke2, env: production,  region: eu-central, cluster: rke2-prod-euc1, target: rke2 }
+  - { provider: eks,  env: development, region: eu-west,    cluster: eks-dev-euw1,   target: eks, storage: s3, dnsTarget: lb-eks-dev-euw1.elb.example.com }
+  - { provider: eks,  env: beta,        region: eu-west,    cluster: eks-beta-euw1,  target: eks, storage: s3, dnsTarget: lb-eks-beta-euw1.elb.example.com }
+  - { provider: eks,  env: beta,        region: us-east,    cluster: eks-beta-use1,  target: eks, storage: s3, dnsTarget: lb-eks-beta-use1.elb.example.com }
+  - { provider: eks,  env: production,  region: us-east,    cluster: eks-prod-use1,  target: eks, storage: s3, dnsTarget: lb-eks-prod-use1.elb.example.com }
+  - { provider: gke,  env: production,  region: eu-central, cluster: gke-prod-euc1,  target: gke, storage: gcs, dnsTarget: 203.0.113.10 }
+  - { provider: rke2, env: acceptance,  region: eu-central, cluster: rke2-acc-euc1,  target: rke2, storage: s3-compatible }
+  - { provider: rke2, env: production,  region: eu-central, cluster: rke2-prod-euc1, target: rke2, storage: s3-compatible }
 
   # --- kind (local, synced) ------------------------------------------------------
   # Management cluster: syncs every kind workload cluster below (hub and spoke).

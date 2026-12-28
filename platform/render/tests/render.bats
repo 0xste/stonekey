@@ -23,9 +23,9 @@ EOF
   cat >"$INVENTORY" <<'EOF'
 clusters:
   - { provider: kind, role: mgmt, cluster: loc-mgmt }
-  - { provider: eks,   env: development, region: eu-west,    cluster: eks-dev,  target: eks }
-  - { provider: eks,   env: production,  region: us-east,    cluster: eks-us,   target: eks }
-  - { provider: eks,   env: production,  region: eu-central, cluster: eks-eu,   target: eks }
+  - { provider: eks,   env: development, region: eu-west,    cluster: eks-dev,  target: eks, storage: s3 }
+  - { provider: eks,   env: production,  region: us-east,    cluster: eks-us,   target: eks, storage: s3 }
+  - { provider: eks,   env: production,  region: eu-central, cluster: eks-eu,   target: eks, storage: s3 }
   - { provider: kind, env: development, region: eu-west,    cluster: loc-dev,  target: local, storage: s3 }
   - { provider: kind, env: production,  region: us-east,    cluster: loc-us,   target: local, storage: s3 }
   - { provider: kind, env: production,  region: eu-central, cluster: loc-eu,   target: local, storage: s3-compatible }
@@ -409,7 +409,7 @@ EOF
   render
   eks_before="$(cat "$(out eks/production/us-east/eks-us)/workload.yaml")"
   printf '  beta: { regions: [eu-west] }\n' >>"$REGIONS"
-  printf '  - { provider: eks, env: beta, region: eu-west, cluster: eks-beta, target: eks }\n' >>"$INVENTORY"
+  printf '  - { provider: eks, env: beta, region: eu-west, cluster: eks-beta, target: eks, storage: s3 }\n' >>"$INVENTORY"
   envdir development 'logLevel: debug'
   PROVIDERS=kind run "$INFRA/platform/render/stonekey-render.sh" "$SVC"
   [ "$status" -eq 0 ]
@@ -431,6 +431,15 @@ EOF
   [ -f "$GITOPS_DIR/clusters/kind/production/us-east/loc-us/team/a/api/workload.yaml" ]
   [ ! -e "$GITOPS_DIR/.git" ]
   [ -z "$(git -C "$T/mono" log --oneline 2>/dev/null)" ]
+}
+
+@test "a cluster without a valid storage fails" {
+  for v in null '"nfs"'; do
+    V="$v" yq -i '(.clusters[] | select(.cluster == "loc-dev")).storage = env(V)' "$INVENTORY"
+    render
+    [ "$status" -ne 0 ]; [[ "$output" == *"cluster loc-dev needs storage: s3, gcs or s3-compatible"* ]] || { echo "$output"; return 1; }
+    [ ! -d "$GITOPS_DIR/clusters" ]
+  done
 }
 
 @test "a region with no mapping for a cluster's provider fails" {
@@ -462,7 +471,6 @@ EOF
   b="$(out kind/production/eu-central/loc-eu)/claims/bucket.yaml"
   [ "$(yq '.metadata.labels."stonekey.xyz/storage"' "$b")" = s3-compatible ]
   [ "$(yq "$sel.\"stonekey.xyz/storage\"" "$b")" = s3-compatible ]
-  # eks without an explicit storage defaults to s3.
   b="$(out eks/production/us-east/eks-us)/claims/bucket.yaml"
   [ "$(yq '.metadata.labels."stonekey.xyz/storage"' "$b")" = s3 ]
   [ "$(yq '.metadata.labels."stonekey.xyz/provider"' "$b")" = eks ]

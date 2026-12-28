@@ -28,7 +28,7 @@ These shape every item below.
 | SK-1.6 | Workload types `statefulset`, `job` and `cronjob`. | Planned | They fail the render with "not implemented yet" |
 | SK-1.7 | Telemetry: the chart injects OTel settings pointing at a node-local collector. | Partial | Chart injects `OTEL_*`; the `local` target turns it off until the OTel agent lands (SK-6.3) |
 | SK-1.8 | Invalid declarations fail at render time with an actionable message, before anything is committed. | Implemented | `tenant/chart/templates/_helpers.tpl`, `tenant/chart/tests/` |
-| SK-1.9 | Provider differences stay in the platform. Each inventory cluster names its `provider` (`eks`, `gke`, `rke2`, `kind`), `target` and `storage` (`s3`, `gcs`, `s3-compatible`; defaulted per provider). The same tenant values and claims render for every provider with no tenant change, and per-cluster facts such as the ingress address (`dnsTarget`) come from the inventory. | Implemented | `platform/inventory/clusters.yaml`, `platform/render/stonekey-render.sh`, `platform/render/tests/render.bats` |
+| SK-1.9 | Provider differences stay in the platform. Each inventory cluster names its `provider` (`eks`, `gke`, `rke2`, `kind`), `target` and `storage` (`s3`, `gcs`, `s3-compatible`). The same tenant values and claims render for every provider with no tenant change, and per-cluster facts such as the ingress address (`dnsTarget`) come from the inventory. | Implemented | `platform/inventory/clusters.yaml`, `platform/render/stonekey-render.sh`, `platform/render/tests/render.bats` |
 
 ## SK-2 Rendered manifests and GitOps
 

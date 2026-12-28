@@ -25,7 +25,7 @@
 #
 # EnvironmentConfig data (the contract with platform/hub/crossplane/xrds/bucket/composition-*.yaml):
 #   cluster, env, region (logical), provider, providerRegion (platform/inventory/regions.yaml),
-#   storage                s3 | gcs | s3-compatible (inventory; default by provider)
+#   storage                s3 | gcs | s3-compatible (inventory)
 #   storageEndpoint        what WORKLOAD pods use to reach storage; kind only:
 #                            s3            AWS Emulator on the hub
 #                            s3-compatible the S3-compatible server on the hub
@@ -47,11 +47,10 @@ S3_COMPATIBLE_MANIFEST="$infra/local/emulators/s3-compatible/s3-compatible.yaml"
 
 die() { echo "error: $*" >&2; exit 1; }
 
-# <cluster> -> "<provider> <env> <region> <storage>" (storage defaulted by provider, as the renderer does)
+# <cluster> -> "<provider> <env> <region> <storage>"
 cluster_row() {
   C="$1" yq -o=tsv '.clusters[] | select(.cluster == strenv(C) and (.role // "workload") == "workload")
-    | [.provider, .env, .region,
-       (.storage // ({"eks": "s3", "gke": "gcs", "rke2": "s3-compatible"}[.provider]) // "s3")]' "$INVENTORY"
+    | [.provider, .env, .region, .storage]' "$INVENTORY"
 }
 
 # The S3-compatible server serves exactly one region (s3_region in its config).

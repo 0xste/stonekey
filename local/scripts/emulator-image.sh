@@ -57,7 +57,7 @@ $RUNTIME build -q ${IMAGE_BUILD_ARGS:-} -t "$local_tag" "$ctx" >/dev/null
 vout="$($RUNTIME run --rm --entrypoint aws-emulator "$local_tag" --version 2>&1)"
 vfield() { echo "$vout" | awk -v k="$1" -F': *' '$1 == k { print $2; exit }'; }
 tag="$(vfield Version)"; released="$(vfield 'Release date')"; commit="$(vfield Commit)"
-echo "$tag" | grep -qE '^[0-9]+(\.[0-9]+)+$' || { echo "error: could not read the emulator version from: $vout" >&2; exit 1; }
+grep -qE '^[0-9]+(\.[0-9]+)+$' <<<"$tag" || { echo "error: could not read the emulator version from: $vout" >&2; exit 1; }
 
 # Rewrite the lock when the sha or the version changed (or it is missing/incomplete).
 # Other arches' hashes are kept only while they belong to the same version.
@@ -65,7 +65,7 @@ if [ "$(lock_get "sha256-$arch")" != "$sha" ] || [ "$(lock_get tag)" != "$tag" ]
   others=""
   if [ "$(lock_get tag)" = "$tag" ]; then
     others="$(grep -E '^sha256-' "$lock" 2>/dev/null | grep -v "^sha256-$arch:" || true)"
-  elif [ -f "$lock" ] && grep -E '^sha256-' "$lock" | grep -qv "^sha256-$arch:"; then
+  elif [ -f "$lock" ] && grep -qv "^sha256-$arch:" < <(grep -E '^sha256-' "$lock"); then
     echo "note: version changed, so dropping the other arches' hashes from VERSION.lock (rerun there with REFRESH=1)" >&2
   fi
   {

@@ -45,8 +45,8 @@ eventually() {  # eventually <want> <desc> <served_by args...>  (up to $WAIT s)
 # freshly started edge would send everything to the failover region. Wait for all hosts healthy.
 edge_healthy() {  # admin reachable, every host checked at least once, none failing
   local c; c="$(curl -sf localhost:9901/clusters)" || return 1
-  echo "$c" | grep -q 'health_flags::' || return 1
-  ! echo "$c" | grep -qE 'health_flags::.*(failed_active_hc|pending_active_hc|pending_dynamic_removal)'
+  grep -q 'health_flags::' <<<"$c" || return 1
+  ! grep -qE 'health_flags::.*(failed_active_hc|pending_active_hc|pending_dynamic_removal)' <<<"$c"
 }
 # A cluster that just restarted can flap, and Envoy spills a share of traffic to the failover
 # priority while any host is down, so require 10s of continuous health, not a single sample.

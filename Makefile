@@ -59,7 +59,7 @@ HHELM    := helm --kube-context $(HUBCTX)
 UI_PORT ?= 8080
 # Tools are pinned in .mise.toml. Run them through mise when they aren't on PATH.
 MISE := $(if $(shell command -v bats),,mise exec --)
-running = kind get clusters 2>/dev/null | grep -qx $(1)
+running = grep -qx $(1) <<<"$$(kind get clusters 2>/dev/null)"
 
 .PHONY: help check-cluster up up-hub ensure-hub up-all up-prod up-preprod down down-hub down-all down-prod down-preprod \
         reset podman-up podman-resize gitops hub-cluster cluster register registry images emulator-image \
@@ -231,7 +231,7 @@ kubeconfig: ## Write a kubeconfig with only the running local clusters, hub incl
 	@mkdir -p build && rm -f $(LOCAL_KUBECONFIG)
 	@running="$$(kind get clusters 2>/dev/null)"; n=0; \
 	for c in $(LOCAL_CLUSTERS); do \
-	  echo "$$running" | grep -qx "$$c" || { echo "  skip $$c (not running)"; continue; }; \
+	  grep -qx "$$c" <<<"$$running" || { echo "  skip $$c (not running)"; continue; }; \
 	  kind export kubeconfig --name $$c --kubeconfig $(LOCAL_KUBECONFIG) >/dev/null 2>&1 && echo "  + kind-$$c" && n=$$((n+1)); \
 	done; \
 	[ $$n -gt 0 ] || { echo "error: no local clusters running"; exit 1; }; \

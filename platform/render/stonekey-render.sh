@@ -88,7 +88,7 @@ fi
 [ -f "$chart/Chart.yaml" ] || die "no chart at $chart"
 chart_version="$(yq '.version' "$chart/Chart.yaml")"
 chart_commit="$(git -C "$chart" rev-parse --short HEAD 2>/dev/null || echo unknown)"
-chart_dirty="$(git -C "$chart" status --porcelain -- . 2>/dev/null | grep -q . && echo "+dirty" || true)"
+chart_dirty="$([ -z "$(git -C "$chart" status --porcelain -- . 2>/dev/null)" ] || echo "+dirty")"
 
 # Target overlays are platform-owned (platform/targets/<target>.yaml), not part of the chart.
 target_file() { echo "$TARGETS_DIR/$1.yaml"; }
@@ -117,7 +117,7 @@ envs="$(yq '.environments | keys | .[]' "$REGIONS")"
 # --- Plan (fails before writing anything) -------------------------------------
 for dir in "$svc"/deploy/env/*/; do
   env="$(basename "$dir")"
-  echo "$envs" | grep -qx "$env" || die "deploy/env/$env: unknown environment (registry: $(echo $envs))"
+  grep -qx "$env" <<<"$envs" || die "deploy/env/$env: unknown environment (registry: $(echo $envs))"
 done
 
 merged_values() {  # base + env values, merged (yq deep merge; lists replace)
@@ -138,17 +138,17 @@ for env in $envs; do
   if [ "$requested" = "global" ]; then
     placed="$env_regions"; mode=global
   else
-    echo "$requested" | grep -qx global && die "$env: placement.regions mixes 'global' with explicit regions"
+    grep -qx global <<<"$requested" && die "$env: placement.regions mixes 'global' with explicit regions"
     [ -n "$unlock" ] || die "$env: placement.regions=[$(echo $requested | tr ' ' ',')] needs placement.regionalUnlock: \"<reason>\" (global is the default)"
     for r in $requested; do
-      echo "$env_regions" | grep -qx "$r" || die "$env: region '$r' is not in the registry for $env ($(echo $env_regions))"
+      grep -qx "$r" <<<"$env_regions" || die "$env: region '$r' is not in the registry for $env ($(echo $env_regions))"
     done
     placed="$requested"; mode="regional"
   fi
   for f in "$svc"/deploy/env/"$env"/*/values.yaml "$svc"/deploy/env/"$env"/*/claims; do
     r="$(basename "$(dirname "$f")")"; [ "$(basename "$f")" = claims ] && r="$(basename "$(dirname "$f")")"
     [ "$r" = "$env" ] && continue
-    echo "$placed" | grep -qx "$r" || die "deploy/env/$env/$r: overrides for a region this service isn't placed in ($(echo $placed))"
+    grep -qx "$r" <<<"$placed" || die "deploy/env/$env/$r: overrides for a region this service isn't placed in ($(echo $placed))"
   done
   for f in "$svc"/deploy/env/"$env"/*/values.yaml; do
     [ "$(yq '.placement // "none"' "$f")" = none ] || die "$(rel "$f"): placement can only be set in base or env values"

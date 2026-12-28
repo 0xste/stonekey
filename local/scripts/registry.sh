@@ -24,7 +24,7 @@ up() {
   fi
   # kind creates its network with the first cluster; until then there is nothing to join (images come first).
   if $RUNTIME network inspect kind >/dev/null 2>&1 &&
-     ! $RUNTIME inspect -f '{{json .NetworkSettings.Networks}}' "$REG_NAME" | grep -q '"kind"'; then
+     ! grep -q '"kind"' <<<"$($RUNTIME inspect -f '{{json .NetworkSettings.Networks}}' "$REG_NAME")"; then
     $RUNTIME network connect kind "$REG_NAME"
   fi
   echo "registry: localhost:${REG_PORT}"

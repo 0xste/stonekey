@@ -49,7 +49,7 @@ rm -rf "$out" && mkdir -p "$out/renders" "$out/envs"
 # --- tooling -----------------------------------------------------------------------------------
 export DOCKER_HOST="${DOCKER_HOST:-unix:///var/run/docker.sock}"
 if command -v crossplane >/dev/null 2>&1; then XP="$(command -v crossplane)"; else XP="$(mise -C "$infra" which crossplane)"; fi
-yq --version 2>/dev/null | grep -q 'version v4' || { echo "error: yq v4 required" >&2; exit 2; }
+grep -q 'version v4' <<<"$(yq --version 2>/dev/null)" || { echo "error: yq v4 required" >&2; exit 2; }
 if command -v sha256sum >/dev/null 2>&1; then sha256() { sha256sum | cut -c1-64; }; else sha256() { shasum -a 256 | cut -c1-64; }; fi
 
 # Render and validate with the same Crossplane version the cluster runs (platform/hub/addons/crossplane.yaml).

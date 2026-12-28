@@ -223,7 +223,7 @@ EOF
   [ -z "$(find "$GITOPS_DIR/clusters" -path '*loc-mgmt*' -print -quit)" ]
 }
 
-@test "tenancy: workload cluster gets the Namespace only; the hub gets Namespace + AppProject" {
+@test "tenancy: workload cluster gets the Namespace only; the hub gets Namespace + AppProjects" {
   render
   t="$GITOPS_DIR/clusters/kind/production/us-east/loc-us/_cluster/tenants/team-a.yaml"
   [ -f "$t" ]
@@ -236,15 +236,21 @@ EOF
   [ -f "$h" ]
   [ "$(yq 'select(.kind=="Namespace") | .metadata.labels."pod-security.kubernetes.io/enforce"' "$h")" = restricted ]
   # One document per file first: yq prints an empty result for the non-matching Namespace doc.
-  ap="$T/appproject.yaml"; yq 'select(.kind=="AppProject")' "$h" >"$ap"
+  ap="$T/appproject.yaml"; yq 'select(.kind=="AppProject" and .metadata.name=="team-a")' "$h" >"$ap"
   [ "$(yq '.metadata.namespace' "$ap")" = argocd ]
   [ "$(yq '[.spec.destinations[].namespace] | unique | join(",")' "$ap")" = team-a ]
   [ "$(yq '[.spec.destinations[].server] | sort | join(",")' "$ap")" = \
-    "https://kubernetes.default.svc,https://loc-dev-control-plane:6443,https://loc-eu-control-plane:6443,https://loc-us-control-plane:6443" ]
+    "https://loc-dev-control-plane:6443,https://loc-eu-control-plane:6443,https://loc-us-control-plane:6443" ]
   [ "$(yq '.spec.clusterResourceWhitelist | length' "$ap")" = 0 ]
   [ "$(yq '.spec.namespaceResourceBlacklist | length' "$ap")" = 5 ]
+  # Claims: the only project that reaches the hub, and only for the platform's claim APIs. The dot
+  # keeps it apart from every tenant's own project: a namespace can't contain one.
+  yq 'select(.kind=="AppProject" and .metadata.name=="team-a.claims")' "$h" >"$ap"
+  [ "$(yq -o=json -I=0 '.spec.destinations' "$ap")" = '[{"server":"https://kubernetes.default.svc","namespace":"team-a"}]' ]
+  [ "$(yq -o=json -I=0 '.spec.namespaceResourceWhitelist' "$ap")" = '[{"group":"platform.stonekey.xyz","kind":"Bucket"}]' ]
+  [ "$(yq '.spec.clusterResourceWhitelist | length' "$ap")" = 0 ]
   # EKS hub: workload clusters by registered name.
-  yq 'select(.kind=="AppProject")' "$GITOPS_DIR/clusters/eks/_hub/tenants/team-a.yaml" >"$ap"
+  yq 'select(.kind=="AppProject" and .metadata.name=="team-a")' "$GITOPS_DIR/clusters/eks/_hub/tenants/team-a.yaml" >"$ap"
   [ "$(yq '[.spec.destinations[] | select(has("name")) | .name] | sort | join(",")' "$ap")" = eks-dev,eks-eu,eks-us ]
 }
 

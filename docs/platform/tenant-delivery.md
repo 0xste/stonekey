@@ -28,7 +28,7 @@ but the validated output. Each commit records the tenant repository, the SHA and
 | Only regular files of expected types, within a size limit | symlinks that read the runner's files | claims done; values to build |
 | Values match a schema | typos and unknown keys, silently ignored today | to build |
 | Chart rules, placement, platform identity | unsafe or spoofed settings | done, in the chart and renderer |
-| Claims are an allowed kind | arbitrary objects on the hub | done in the renderer; AppProject to build |
+| Claims are an allowed kind | arbitrary objects on the hub | done, in the renderer and the AppProject |
 | **Images are pinned by digest, built from the tenant's repository by the platform's build workflow** | images built elsewhere, or by altered build steps | to build |
 | No secrets in values or claims | credentials kept in git for good | to build |
 | Within the tenant's quota | one tenant using up a cluster or the budget | to build |

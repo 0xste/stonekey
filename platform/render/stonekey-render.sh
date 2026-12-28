@@ -36,8 +36,8 @@
 #   clusters/<provider>/<env>/<region>/<cluster>/_cluster/tenants/<namespace>.yaml
 #       -> the workload cluster: Namespace (restricted Pod Security, tenant + gateway-access labels)
 #   clusters/<provider>/_hub/tenants/<namespace>.yaml
-#       -> the hub: Namespace for the tenant's XRs + AppProject scoped to that namespace on the hub
-#          and on every workload cluster of the provider that hosts it
+#       -> the hub: Namespace for the tenant's XRs, AppProject <namespace> for every workload cluster of
+#          the provider that hosts it, and AppProject <namespace>.claims for claims on the hub
 # All of this service's previous output is replaced, so removed regions disappear.
 #
 # Env:
@@ -270,9 +270,11 @@ EOF
   echo "rendered $provider/$env/$region/$cluster/$ns/$name ($target, $mode)"
 done <"$work/plan"
 
-# --- Hub tenancy, per rendered provider: Namespace for the tenant's XRs + its AppProject ---------
-# Destinations: the tenant namespace on the hub (claims) and on every workload cluster of this
-# provider that hosts it (inventory), so a later placement change needs no AppProject edit.
+# --- Hub tenancy, per rendered provider: Namespace for the tenant's XRs + its AppProjects --------
+# <namespace>         workloads: the tenant namespace on every workload cluster of this provider that hosts
+#                     it (inventory), so a later placement change needs no edit. Never the hub.
+# <namespace>.claims  the tenant namespace on the hub, and only the platform's claim APIs. A namespace
+#                     can't contain a dot, so this can't clash with another tenant's project.
 dest() { # <provider> <cluster>  -> AppProject destination for a workload cluster
   case "$1" in
     kind)  echo "    - { server: https://$2-control-plane:6443, namespace: $ns }" ;;
@@ -304,7 +306,6 @@ spec:
   description: Stonekey tenant $ns (generated; only its own namespace, no cluster-scoped resources)
   sourceRepos: [$GIT_URL]
   destinations:
-    - { server: https://kubernetes.default.svc, namespace: $ns }
 EOF
     awk -v p="$p" '$1 == p {print $4}' "$work/inventory" | sort -u | while read -r c; do dest "$p" "$c"; done
     cat <<EOF
@@ -316,6 +317,22 @@ EOF
     - { group: networking.k8s.io, kind: NetworkPolicy }
     - { group: rbac.authorization.k8s.io, kind: Role }
     - { group: rbac.authorization.k8s.io, kind: RoleBinding }
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: $ns.claims
+  namespace: argocd
+  labels:
+    stonekey.xyz/tenant: "$ns"
+spec:
+  description: Claims of Stonekey tenant $ns (generated; only the platform's claim APIs, on the hub)
+  sourceRepos: [$GIT_URL]
+  destinations:
+    - { server: https://kubernetes.default.svc, namespace: $ns }
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+$(awk '{ split($1, api, "/"); print "    - { group: " api[1] ", kind: " $2 " }" }' <<<"$claim_apis" | sort -u)
 EOF
   } >"$hdir/$ns.yaml"
 done

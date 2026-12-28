@@ -66,7 +66,7 @@ flowchart LR
 | Runs | Argo CD, Crossplane and providers, git-server (local), AWS Emulator and Garage (local) | Envoy Gateway and its proxy on platform nodes; tenant workloads on tenant nodes |
 | Nodes | One (locally) | Control plane, a platform node (tainted `stonekey.xyz/platform=true:NoSchedule`), a tenant node |
 | If it goes down | No deploys, no reconciliation, no new cloud resources. Running workloads keep serving. | Its region's traffic fails over (global hostname) or fails (regional hostname). |
-| Planned additions | Cluster API for cluster lifecycle | Kyverno, KEDA, OTel agent on platform nodes |
+| Planned additions | Creating workload clusters with Crossplane | Kyverno, KEDA, OTel agent on platform nodes |
 
 Clusters join the hub gitops-bridge style: `local/scripts/register-cluster.sh` writes an Argo CD cluster Secret labelled `stonekey.xyz/{role,env,region,provider,cluster}` plus a kubeconfig Secret for provider-kubernetes. Everything else a cluster gets comes from ApplicationSets matching those labels.
 

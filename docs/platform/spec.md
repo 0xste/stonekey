@@ -85,4 +85,4 @@ Covered in [geo.md](geo.md). Regions are logical (`us-east`, `eu-central`, `eu-w
 | SK-6.2 | Workload clusters have a tainted platform node pool for platform components; tenant pods land only on tenant nodes. | Implemented locally | `local/kind/workload.yaml`, `platform/workload/`, `local/scripts/e2e.sh` |
 | SK-6.3 | Admission and mutation policy (Kyverno), event-driven autoscaling (KEDA) and a node-local OTel agent, on platform nodes. The same policies run at render time. | Planned | |
 | SK-6.4 | Clusters register with the hub by labels (env, region, provider, role), and ApplicationSets install platform components and tenant output by label. | Implemented locally | `local/scripts/register-cluster.sh`, `platform/bootstrap/root-apps.yaml` |
-| SK-6.5 | Cluster lifecycle declared as objects (Cluster API). | Planned | |
+| SK-6.5 | Workload clusters declared as objects, created by Crossplane ([gitops-bridge.md](gitops-bridge.md)). | Planned | |

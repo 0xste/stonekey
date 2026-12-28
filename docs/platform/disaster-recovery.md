@@ -33,7 +33,7 @@ flowchart LR
 - **Workloads keep serving.** Nothing in the request path depends on Argo CD or Crossplane. Deploys, rollbacks, drift correction and new cloud resources wait for the hub.
 - **Rebuild without the failed hub:** `make up-hub`, then re-register each workload cluster (`make register CLUSTER=<c>`, or `make up CLUSTER=<c>` which skips creating a cluster that exists). Argo CD syncs everything from git again.
 - **Claims and adoption:** Crossplane recomposes every claim. Physical names are deterministic and the external name is set to the derived name, so the provider observes existing buckets and adopts them instead of creating new ones. **Not yet verified** against real S3, GCS or a site's S3-compatible store; locally AWS Emulator and Garage live on the hub and their state dies with it.
-- **On real targets:** one hub per environment tier limits a hub outage to that tier and keeps preproduction changes away from production. The hub's own state (registrations, Crossplane objects) is rebuildable from git plus cluster registration; Cluster API (planned) would add `clusterctl move` or backup for cluster objects.
+- **On real targets:** one hub per environment tier limits a hub outage to that tier and keeps preproduction changes away from production. The hub's own state (registrations, Crossplane objects) is rebuildable from git plus cluster registration. Once Crossplane creates clusters (planned), a rebuilt hub must adopt the existing ones, not make new ones.
 
 ### The local storage restarts (local only)
 

@@ -283,6 +283,7 @@ done <"$work/plan"
 #                     it (inventory), so a later placement change needs no edit. Never the hub.
 # <namespace>.claims  the tenant namespace on the hub, and only the platform's claim APIs. A namespace
 #                     can't contain a dot, so this can't clash with another tenant's project.
+# The finalizer keeps a project until its Applications are gone; without it they can't be deleted.
 dest() { # <provider> <cluster>  -> AppProject destination for a workload cluster
   case "$1" in
     kind)  echo "    - { server: https://$2-control-plane:6443, namespace: $ns }" ;;
@@ -308,6 +309,7 @@ kind: AppProject
 metadata:
   name: $ns
   namespace: argocd
+  finalizers: [resources-finalizer.argocd.argoproj.io]
   labels:
     stonekey.xyz/tenant: "$ns"
 spec:
@@ -331,6 +333,7 @@ kind: AppProject
 metadata:
   name: $ns.claims
   namespace: argocd
+  finalizers: [resources-finalizer.argocd.argoproj.io]
   labels:
     stonekey.xyz/tenant: "$ns"
 spec:

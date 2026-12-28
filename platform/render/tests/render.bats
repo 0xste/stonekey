@@ -262,6 +262,7 @@ EOF
   # One document per file first: yq prints an empty result for the non-matching Namespace doc.
   ap="$T/appproject.yaml"; yq 'select(.kind=="AppProject" and .metadata.name=="team--a")' "$h" >"$ap"
   [ "$(yq '.metadata.namespace' "$ap")" = argocd ]
+  [ "$(yq -N 'select(.kind=="AppProject") | .metadata.finalizers[0]' "$h" | sort | uniq -c | awk '{print $1, $2}')" = "2 resources-finalizer.argocd.argoproj.io" ]
   [ "$(yq '[.spec.destinations[].namespace] | unique | join(",")' "$ap")" = team--a ]
   [ "$(yq '[.spec.destinations[].server] | sort | join(",")' "$ap")" = \
     "https://loc-dev-control-plane:6443,https://loc-eu-control-plane:6443,https://loc-us-control-plane:6443" ]

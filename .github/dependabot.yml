@@ -10,6 +10,8 @@ updates:
     groups: { all: { patterns: ["*"] } }
   - package-ecosystem: pre-commit
     directory: /
+    ignore: # tags from 2019, 19.0110 and 19.0614, sort above v1
+      - { dependency-name: "https://github.com/norwoodj/helm-docs", versions: [">=19"] }
     schedule: { interval: monthly }
     cooldown: { default-days: 7 }
     commit-message: { prefix: chore }

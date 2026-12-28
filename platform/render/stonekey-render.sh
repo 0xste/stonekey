@@ -51,77 +51,75 @@ trap 'rm -rf "$work"' EXIT
 die() { echo "error: $*" >&2; exit 1; }
 rel() { local p="$1"; echo "${p#"$root/"}"; }
 
-# --- Service identity --------------------------------------------------------
-catalog="$svc/catalog-info.yaml"
-[ -f "$catalog" ] || die "$catalog not found"
-name="$(yq 'select(.kind == "Component") | .metadata.name // ""' "$catalog")"
-repository="${REPOSITORY:-$(yq 'select(.kind == "Component") | .metadata.annotations."stonekey.xyz/repository" // ""' "$catalog")}"
-[ -n "$name" ] && [ -n "$repository" ] || die "$catalog needs metadata.name and the stonekey.xyz/repository annotation (<org>/<repo>)"
-# A Kubernetes Service name. "--" separates the parts of Argo CD application names.
-[[ "$name" =~ ^[a-z][a-z0-9]*(-[a-z0-9]+)*$ ]] && [ "${#name}" -le 53 ] \
-  || die "service name '$name' must start with a letter, with only letters, digits and single dashes, at most 53 characters"
-# Namespace <org>--<repo>. Neither part may contain "--", so two repositories never share one,
-# and no platform namespace looks like it.
-repository="$(tr '[:upper:]' '[:lower:]' <<<"$repository")"
-id="${REPOSITORY_ID:-}"; [[ "$id" =~ ^[0-9]*$ ]] || die "REPOSITORY_ID '$id' must be a number"
-if [ -n "$id" ]; then
-  for t in "$GITOPS_DIR"/clusters/*/_hub/tenants/*.yaml; do
-    grep -qxF "    stonekey.xyz/repository-id: \"$id\"" "$t" || continue
-    first="$(basename "$t" .yaml)"; first="${first/--//}"
-    [ "$first" = "$repository" ] || echo "note: $repository was deployed as $first and keeps that name (repository ID $id)" >&2
-    repository="$first"; break
+# Who this is: name, repository, namespace. Refuses a name that belongs to another repository.
+read_service() {
+  catalog="$svc/catalog-info.yaml"
+  [ -f "$catalog" ] || die "$catalog not found"
+  name="$(yq 'select(.kind == "Component") | .metadata.name // ""' "$catalog")"
+  repository="${REPOSITORY:-$(yq 'select(.kind == "Component") | .metadata.annotations."stonekey.xyz/repository" // ""' "$catalog")}"
+  [ -n "$name" ] && [ -n "$repository" ] || die "$catalog needs metadata.name and the stonekey.xyz/repository annotation (<org>/<repo>)"
+  # A Kubernetes Service name. "--" separates the parts of Argo CD application names.
+  [[ "$name" =~ ^[a-z][a-z0-9]*(-[a-z0-9]+)*$ ]] && [ "${#name}" -le 53 ] \
+    || die "service name '$name' must start with a letter, with only letters, digits and single dashes, at most 53 characters"
+  # Namespace <org>--<repo>. Neither part may contain "--", so two repositories never share one,
+  # and no platform namespace looks like it.
+  repository="$(tr '[:upper:]' '[:lower:]' <<<"$repository")"
+  id="${REPOSITORY_ID:-}"; [[ "$id" =~ ^[0-9]*$ ]] || die "REPOSITORY_ID '$id' must be a number"
+  if [ -n "$id" ]; then
+    for t in "$GITOPS_DIR"/clusters/*/_hub/tenants/*.yaml; do
+      grep -qxF "    stonekey.xyz/repository-id: \"$id\"" "$t" || continue
+      first="$(basename "$t" .yaml)"; first="${first/--//}"
+      [ "$first" = "$repository" ] || echo "note: $repository was deployed as $first and keeps that name (repository ID $id)" >&2
+      repository="$first"; break
+    done
+  fi
+  ns="${repository/\//--}"
+  [[ "$repository" =~ ^[a-z0-9]+(-[a-z0-9]+)*/[a-z0-9]+(-[a-z0-9]+)*$ ]] && [ "${#ns}" -le 63 ] \
+    || die "repository '$repository' must be <org>/<repo>, only letters, digits and single dashes, at most 62 characters"
+  for t in "$GITOPS_DIR"/clusters/*/_hub/tenants/"$ns".yaml; do
+    owner="$(sed -n 's/^    stonekey.xyz\/repository-id: "\(.*\)"$/\1/p' "$t")"
+    [ -z "$owner" ] || [ "$owner" = "$id" ] || die "$repository belongs to repository ID $owner, not '$id'"
   done
-fi
-ns="${repository/\//--}"
-[[ "$repository" =~ ^[a-z0-9]+(-[a-z0-9]+)*/[a-z0-9]+(-[a-z0-9]+)*$ ]] && [ "${#ns}" -le 63 ] \
-  || die "repository '$repository' must be <org>/<repo>, only letters, digits and single dashes, at most 62 characters"
-for t in "$GITOPS_DIR"/clusters/*/_hub/tenants/"$ns".yaml; do
-  owner="$(sed -n 's/^    stonekey.xyz\/repository-id: "\(.*\)"$/\1/p' "$t")"
-  [ -z "$owner" ] || [ "$owner" = "$id" ] || die "$repository belongs to repository ID $owner, not '$id'"
-done
+}
 
-# --- Chart (one source of truth) ------------------------------------------------
-if [ -n "${CHART_REF:-}" ]; then
-  repo="${CHART_REPO:-https://github.com/0xste/stonekey.git}"
-  git -c advice.detachedHead=false clone -q --depth 1 --branch "$CHART_REF" "$repo" "$work/charts"
-  chart="$work/charts/tenant/chart"; chart_src="$repo@$CHART_REF"
-else
-  chart="$(cd "${CHART_DIR:-$infra/tenant/chart}" && pwd)"; chart_src="$(rel "$chart")"
-fi
-[ -f "$chart/Chart.yaml" ] || die "no chart at $chart"
-chart_version="$(yq '.version' "$chart/Chart.yaml")"
-chart_commit="$(git -C "$chart" rev-parse --short HEAD 2>/dev/null || echo unknown)"
-chart_dirty="$([ -z "$(git -C "$chart" status --porcelain -- . 2>/dev/null)" ] || echo "+dirty")"
+# The workload chart: this repo's, or CHART_REF.
+load_chart() {
+  if [ -n "${CHART_REF:-}" ]; then
+    repo="${CHART_REPO:-https://github.com/0xste/stonekey.git}"
+    git -c advice.detachedHead=false clone -q --depth 1 --branch "$CHART_REF" "$repo" "$work/charts"
+    chart="$work/charts/tenant/chart"; chart_src="$repo@$CHART_REF"
+  else
+    chart="$(cd "${CHART_DIR:-$infra/tenant/chart}" && pwd)"; chart_src="$(rel "$chart")"
+  fi
+  [ -f "$chart/Chart.yaml" ] || die "no chart at $chart"
+  chart_version="$(yq '.version' "$chart/Chart.yaml")"
+  chart_commit="$(git -C "$chart" rev-parse --short HEAD 2>/dev/null || echo unknown)"
+  chart_dirty="$([ -z "$(git -C "$chart" status --porcelain -- . 2>/dev/null)" ] || echo "+dirty")"
+}
 
-# Target overlays are platform-owned (platform/targets/<target>.yaml), not part of the chart.
-target_file() { echo "$TARGETS_DIR/$1.yaml"; }
+# What the platform offers: claim APIs, and the clusters that take this service.
+load_platform() {
+  # --- Claims: tenants may only submit the platform's own claim APIs, at a served version ------------
+  # Anything else would run on the hub, next to the platform's credentials.
+  claim_apis="$(yq -N '.spec.group as $g | .spec.names.kind as $k | .spec.versions[] | select(.served) | $g + "/" + .name + " " + $k' "$infra"/tenant/apis/*/definition.yaml)"
+  [ -n "$claim_apis" ] || die "no claim APIs in tenant/apis/"
 
-# --- Claims: tenants may only submit the platform's own claim APIs, at a served version ------------
-# Anything else would run on the hub, next to the platform's credentials.
-claim_apis="$(yq -N '.spec.group as $g | .spec.names.kind as $k | .spec.versions[] | select(.served) | $g + "/" + .name + " " + $k' "$infra"/tenant/apis/*/definition.yaml)"
-[ -n "$claim_apis" ] || die "no claim APIs in tenant/apis/"
+  # --- Inventory checks: every workload cluster has a storage, and a region that maps to its provider ---
+  while read -r c p r s; do
+    [[ "$s" =~ ^(s3|gcs|s3-compatible)$ ]] || die "inventory: cluster $c needs storage: s3, gcs or s3-compatible"
+    [ "$(R="$r" yq '.regions | has(strenv(R))' "$REGIONS")" = true ] \
+      || die "inventory: cluster $c is in unknown region '$r' (registry: $(yq '.regions | keys | join(" ")' "$REGIONS"))"
+    [ -n "$(R="$r" P="$p" yq '.regions[strenv(R)].providers[strenv(P)] // ""' "$REGIONS")" ] \
+      || die "inventory: region '$r' has no mapping for provider '$p' (cluster $c); add regions.$r.providers.$p"
+  done < <(yq '.clusters[] | select((.role // "workload") == "workload") | .cluster + " " + .provider + " " + .region + " " + (.storage // "none")' "$INVENTORY")
 
-# --- Inventory checks: every workload cluster has a storage, and a region that maps to its provider ---
-while read -r c p r s; do
-  [[ "$s" =~ ^(s3|gcs|s3-compatible)$ ]] || die "inventory: cluster $c needs storage: s3, gcs or s3-compatible"
-  [ "$(R="$r" yq '.regions | has(strenv(R))' "$REGIONS")" = true ] \
-    || die "inventory: cluster $c is in unknown region '$r' (registry: $(yq '.regions | keys | join(" ")' "$REGIONS"))"
-  [ -n "$(R="$r" P="$p" yq '.regions[strenv(R)].providers[strenv(P)] // ""' "$REGIONS")" ] \
-    || die "inventory: region '$r' has no mapping for provider '$p' (cluster $c); add regions.$r.providers.$p"
-done < <(yq '.clusters[] | select((.role // "workload") == "workload") | .cluster + " " + .provider + " " + .region + " " + (.storage // "none")' "$INVENTORY")
-
-# --- Inventory: "<provider> <env> <region> <cluster> <target> <storage>" per cluster that takes this service ---
-# Every cluster takes every repository, unless it has a tenants list.
-RP="$repository" yq '.clusters[] | select((.role // "workload") == "workload" and ((has("tenants") | not) or (.tenants | any_c(. == strenv(RP)))))
-  | .provider + " " + .env + " " + .region + " " + .cluster + " " + .target + " " + .storage' "$INVENTORY" >"$work/inventory"
-providers="${PROVIDERS:-$(yq '.clusters[].provider' "$INVENTORY" | sort -u | tr '\n' ' ')}"
-envs="$(yq '.environments | keys | .[]' "$REGIONS")"
-
-# --- Plan (fails before writing anything) -------------------------------------
-for dir in "$svc"/deploy/env/*/; do
-  env="$(basename "$dir")"
-  grep -qx "$env" <<<"$envs" || die "deploy/env/$env: unknown environment (registry: $(echo $envs))"
-done
+  # --- Inventory: "<provider> <env> <region> <cluster> <target> <storage>" per cluster that takes this service ---
+  # Every cluster takes every repository, unless it has a tenants list.
+  RP="$repository" yq '.clusters[] | select((.role // "workload") == "workload" and ((has("tenants") | not) or (.tenants | any_c(. == strenv(RP)))))
+    | .provider + " " + .env + " " + .region + " " + .cluster + " " + .target + " " + .storage' "$INVENTORY" >"$work/inventory"
+  providers="${PROVIDERS:-$(yq '.clusters[].provider' "$INVENTORY" | sort -u | tr '\n' ' ')}"
+  envs="$(yq '.environments | keys | .[]' "$REGIONS")"
+}
 
 merged_values() {  # base + env values, merged (yq deep merge; lists replace)
   local files=()
@@ -129,58 +127,61 @@ merged_values() {  # base + env values, merged (yq deep merge; lists replace)
   if [ "${#files[@]}" -eq 0 ]; then echo '{}'; else yq ea '. as $i ireduce ({}; . * $i)' "${files[@]}"; fi
 }
 
-: >"$work/plan"
-for env in $envs; do
-  env_regions="$(E="$env" yq '.environments[strenv(E)].regions[]' "$REGIONS")"
-  for r in $env_regions; do
-    [ "$(R="$r" yq '.regions | has(strenv(R))' "$REGIONS")" = true ] || die "registry: environment $env lists unknown region '$r'"
+# One line per cluster to render, in $work/plan. Every placement mistake fails here.
+make_plan() {
+  for dir in "$svc"/deploy/env/*/; do
+    env="$(basename "$dir")"
+    grep -qx "$env" <<<"$envs" || die "deploy/env/$env: unknown environment (registry: $(echo $envs))"
   done
-  values="$(merged_values "$env")"
-  requested="$(echo "$values" | yq '(.placement.regions // ["global"])[]')"
-  unlock="$(echo "$values" | yq '.placement.regionalUnlock // ""')"
-  if [ "$requested" = "global" ]; then
-    placed="$env_regions"; mode=global
-  else
-    grep -qx global <<<"$requested" && die "$env: placement.regions mixes 'global' with explicit regions"
-    [ -n "$unlock" ] || die "$env: placement.regions=[$(echo $requested | tr ' ' ',')] needs placement.regionalUnlock: \"<reason>\" (global is the default)"
-    for r in $requested; do
-      grep -qx "$r" <<<"$env_regions" || die "$env: region '$r' is not in the registry for $env ($(echo $env_regions))"
+
+  : >"$work/plan"
+  for env in $envs; do
+    env_regions="$(E="$env" yq '.environments[strenv(E)].regions[]' "$REGIONS")"
+    for r in $env_regions; do
+      [ "$(R="$r" yq '.regions | has(strenv(R))' "$REGIONS")" = true ] || die "registry: environment $env lists unknown region '$r'"
     done
-    placed="$requested"; mode="regional"
-  fi
-  for f in "$svc"/deploy/env/"$env"/*/values.yaml "$svc"/deploy/env/"$env"/*/claims; do
-    r="$(basename "$(dirname "$f")")"; [ "$(basename "$f")" = claims ] && r="$(basename "$(dirname "$f")")"
-    [ "$r" = "$env" ] && continue
-    grep -qx "$r" <<<"$placed" || die "deploy/env/$env/$r: overrides for a region this service isn't placed in ($(echo $placed))"
-  done
-  for f in "$svc"/deploy/env/"$env"/*/values.yaml; do
-    [ "$(yq '.placement // "none"' "$f")" = none ] || die "$(rel "$f"): placement can only be set in base or env values"
-  done
-  for region in $placed; do
-    # Checked against every provider in the inventory, not only the ones rendered now, so
-    # PROVIDERS=kind still fails on a region nothing can host but skips envs only real providers host (beta).
-    awk -v k="$env $region" '$2" "$3 == k { f=1 } END { exit !f }' "$work/inventory" \
-      || die "$env/$region: no cluster in any provider hosts $repository (see tenants in the inventory)"
-    for p in $providers; do
-      line="$(awk -v k="$p $env $region" '$1" "$2" "$3 == k { print; exit }' "$work/inventory")"
-      if [ -n "$line" ]; then
-        echo "$line $mode $(echo $placed | tr ' ' ',') $(printf %s "$unlock" | base64 | tr -d '\n')" >>"$work/plan"
-      else
-        echo "note: $p: no $p cluster in $env/$region hosts $repository" >&2
-      fi
+    values="$(merged_values "$env")"
+    requested="$(echo "$values" | yq '(.placement.regions // ["global"])[]')"
+    unlock="$(echo "$values" | yq '.placement.regionalUnlock // ""')"
+    if [ "$requested" = "global" ]; then
+      placed="$env_regions"; mode=global
+    else
+      grep -qx global <<<"$requested" && die "$env: placement.regions mixes 'global' with explicit regions"
+      [ -n "$unlock" ] || die "$env: placement.regions=[$(echo $requested | tr ' ' ',')] needs placement.regionalUnlock: \"<reason>\" (global is the default)"
+      for r in $requested; do
+        grep -qx "$r" <<<"$env_regions" || die "$env: region '$r' is not in the registry for $env ($(echo $env_regions))"
+      done
+      placed="$requested"; mode="regional"
+    fi
+    for f in "$svc"/deploy/env/"$env"/*/values.yaml "$svc"/deploy/env/"$env"/*/claims; do
+      r="$(basename "$(dirname "$f")")"; [ "$(basename "$f")" = claims ] && r="$(basename "$(dirname "$f")")"
+      [ "$r" = "$env" ] && continue
+      grep -qx "$r" <<<"$placed" || die "deploy/env/$env/$r: overrides for a region this service isn't placed in ($(echo $placed))"
+    done
+    for f in "$svc"/deploy/env/"$env"/*/values.yaml; do
+      [ "$(yq '.placement // "none"' "$f")" = none ] || die "$(rel "$f"): placement can only be set in base or env values"
+    done
+    for region in $placed; do
+      # Checked against every provider in the inventory, not only the ones rendered now, so
+      # PROVIDERS=kind still fails on a region nothing can host but skips envs only real providers host (beta).
+      awk -v k="$env $region" '$2" "$3 == k { f=1 } END { exit !f }' "$work/inventory" \
+        || die "$env/$region: no cluster in any provider hosts $repository (see tenants in the inventory)"
+      for p in $providers; do
+        line="$(awk -v k="$p $env $region" '$1" "$2" "$3 == k { print; exit }' "$work/inventory")"
+        if [ -n "$line" ]; then
+          echo "$line $mode $(echo $placed | tr ' ' ',') $(printf %s "$unlock" | base64 | tr -d '\n')" >>"$work/plan"
+        else
+          echo "note: $p: no $p cluster in $env/$region hosts $repository" >&2
+        fi
+      done
     done
   done
-done
-[ -s "$work/plan" ] || die "nothing to render"
+  [ -s "$work/plan" ] || die "nothing to render"
+}
 
-claim_names() { yq -N '.kind + " " + .metadata.labels."stonekey.xyz/logical-name"' "$1" | sort; } # <hub claim file>
+# --- Per cluster: these use the variables of the loop at the end ---
 
-# --- Render ------------------------------------------------------------------
-while read -r provider env region cluster target storage mode placed unlock_b64; do
-  unlock="$(printf %s "$unlock_b64" | base64 -d 2>/dev/null || true)"
-  tf="$(target_file "$target")"
-  [ -f "$tf" ] || die "target '$target' (cluster $cluster): $tf not found"
-
+platform_identity() {
   # Platform identity: last layer, so a tenant can't spoof where it's running. fullnameOverride
   # pins every object name (and so hostnames <service>.<ns>.<region>.<domain>) to the catalog name.
   identity="$work/identity-$cluster.yaml"
@@ -200,7 +201,9 @@ while read -r provider env region cluster target storage mode placed unlock_b64;
       "continents": (select(fi == 1) | .regions[strenv(R)].continents // []),
       "default": ((select(fi == 1) | .default) == strenv(R)),
       "failover": (select(fi == 1) | .regions[strenv(R)].failover // [])}}} | select(fi == 0)' "$identity" "$REGIONS"
+}
 
+render_workload() {
   layers=("$tf")
   for f in "$svc/deploy/base/values.yaml" "$svc/deploy/env/$env/values.yaml" "$svc/deploy/env/$env/$region/values.yaml"; do
     [ -f "$f" ] && layers+=("$f")
@@ -212,7 +215,11 @@ while read -r provider env region cluster target storage mode placed unlock_b64;
   args=(); for f in "${layers[@]}"; do args+=(-f "$f"); done
   helm template "$name" "$chart" --namespace "$ns" "${args[@]}" >"$out/workload.yaml" \
     || die "helm template failed for $provider/$env/$region/$cluster"
+}
 
+claim_names() { yq -N '.kind + " " + .metadata.labels."stonekey.xyz/logical-name"' "$1" | sort; } # <hub claim file>
+
+add_claims() {
   # Claims go to the hub, before the workload (hub-claim.yq).
   for dir in "$svc/deploy/base/claims" "$svc/deploy/env/$env/claims" "$svc/deploy/env/$env/$region/claims"; do
     [ ! -L "$dir" ] || die "$(rel "$dir"): must be a regular folder"
@@ -241,7 +248,9 @@ while read -r provider env region cluster target storage mode placed unlock_b64;
     taken="$(comm -12 <(claim_names "$other") <(for c in "$out"/claims/*.yaml; do claim_names "$c"; done | sort))"
     [ -z "$taken" ] || die "$taken already belongs to service $owner; services in one repository need different claim names"
   done
+}
 
+render_info() {
   {
     echo "service:   $name"
     echo "repository: $repository"
@@ -254,7 +263,9 @@ while read -r provider env region cluster target storage mode placed unlock_b64;
       case "$f" in "$work"/*) echo "  - <platform identity: global.env/region/regions>" ;; *) echo "  - $(rel "$f")" ;; esac
     done
   } >"$out/RENDER_INFO"
+}
 
+cluster_tenancy() {
   # Tenancy on the workload cluster: the Namespace only (restricted Pod Security). Its AppProject
   # lives on the hub, where Argo CD runs. Generated here because nobody else writes to the repo.
   tdir="$work/out/clusters/$provider/$env/$region/$cluster/_cluster/tenants"
@@ -272,24 +283,28 @@ metadata:
     pod-security.kubernetes.io/warn: restricted
 EOF
   echo "rendered $provider/$env/$region/$cluster/$repository/$name ($target, $mode)"
-done <"$work/plan"
+}
 
-# --- Hub tenancy, per rendered provider: Namespace for the tenant's XRs + its AppProjects --------
-# <namespace>         workloads: the tenant namespace on every workload cluster of this provider that hosts
-#                     it (inventory), so a later placement change needs no edit. Never the hub.
-# <namespace>.claims  the tenant namespace on the hub, and only the platform's claim APIs. A namespace
-#                     can't contain a dot, so this can't clash with another tenant's project.
-# The finalizer keeps a project until its Applications are gone; without it they can't be deleted.
+# --- Per provider, then the GitOps repo ---
+
 dest() { # <provider> <cluster>  -> AppProject destination for a workload cluster
   case "$1" in
     kind)  echo "    - { server: https://$2-control-plane:6443, namespace: $ns }" ;;
     *)     echo "    - { name: $2, namespace: $ns }" ;;
   esac
 }
-for p in $(awk '{print $1}' "$work/plan" | sort -u); do
-  hdir="$work/out/clusters/$p/_hub/tenants"; mkdir -p "$hdir"
-  {
-    cat <<EOF
+
+# The tenant's Namespace for claims and its AppProjects, per rendered provider.
+# <namespace>         workloads: the tenant namespace on every workload cluster of this provider that hosts
+#                     it (inventory), so a later placement change needs no edit. Never the hub.
+# <namespace>.claims  the tenant namespace on the hub, and only the platform's claim APIs. A namespace
+#                     can't contain a dot, so this can't clash with another tenant's project.
+# The finalizer keeps a project until its Applications are gone; without it they can't be deleted.
+hub_tenancy() {
+  for p in $(awk '{print $1}' "$work/plan" | sort -u); do
+    hdir="$work/out/clusters/$p/_hub/tenants"; mkdir -p "$hdir"
+    {
+      cat <<EOF
 # Generated by stonekey-render.sh. Tenancy for namespace $ns on the $p hub.
 apiVersion: v1
 kind: Namespace
@@ -314,8 +329,8 @@ spec:
   sourceRepos: [$GIT_URL]
   destinations:
 EOF
-    awk -v p="$p" '$1 == p {print $4}' "$work/inventory" | sort -u | while read -r c; do dest "$p" "$c"; done
-    cat <<EOF
+      awk -v p="$p" '$1 == p {print $4}' "$work/inventory" | sort -u | while read -r c; do dest "$p" "$c"; done
+      cat <<EOF
   clusterResourceWhitelist: []
   # Platform-owned, even inside the tenant namespace.
   namespaceResourceBlacklist:
@@ -342,30 +357,50 @@ spec:
   namespaceResourceWhitelist:
 $(awk '{ split($1, api, "/"); print "    - { group: " api[1] ", kind: " $2 " }" }' <<<"$claim_apis" | sort -u)
 EOF
-  } >"$hdir/$ns.yaml"
-done
+    } >"$hdir/$ns.yaml"
+  done
+}
 
-# --- Write: replace this service's output (rendered providers only), keep tenancy consistent ---
-if [ "${GITOPS_MODE:-repo}" = monorepo ]; then mkdir -p "$GITOPS_DIR"
-else [ -d "$GITOPS_DIR/.git" ] || GITOPS_DIR="$GITOPS_DIR" init >/dev/null; fi
-for p in $providers; do
-  for old in "$GITOPS_DIR"/clusters/"$p"/*/*/*/"$repository"/"$name"; do rm -rf "$old"; done
-done
-cp -R "$work/out/clusters" "$GITOPS_DIR/"
-# Drop tenancy for namespaces that no longer have any service on a cluster.
-for t in "$GITOPS_DIR"/clusters/*/*/*/*/_cluster/tenants/*.yaml; do
-  cdir="$(dirname "$(dirname "$(dirname "$t")")")"; tns="$(basename "$t" .yaml)"
-  [ -n "$(ls -A "$cdir/${tns/--//}" 2>/dev/null)" ] || rm -f "$t"
-done
-# Drop hub tenancy for namespaces with no service left on any cluster of that provider. One with a
-# repository ID stays, so nobody else can take the name and whatever data is left under it.
-for t in "$GITOPS_DIR"/clusters/*/_hub/tenants/*.yaml; do
-  pdir="$(dirname "$(dirname "$(dirname "$t")")")"; tns="$(basename "$t" .yaml)"
-  left=("$pdir"/*/*/*/"${tns/--//}"/*)
-  [ "${#left[@]}" -gt 0 ] || grep -q '^    stonekey.xyz/repository-id: "[0-9]' "$t" || rm -f "$t"
-done
-find "$GITOPS_DIR/clusters" -type d -empty -delete 2>/dev/null || true
+# Replace this service's output (rendered providers only), and drop tenancy nobody uses any more.
+write_output() {
+  if [ "${GITOPS_MODE:-repo}" = monorepo ]; then mkdir -p "$GITOPS_DIR"
+  else [ -d "$GITOPS_DIR/.git" ] || GITOPS_DIR="$GITOPS_DIR" init >/dev/null; fi
+  for p in $providers; do
+    for old in "$GITOPS_DIR"/clusters/"$p"/*/*/*/"$repository"/"$name"; do rm -rf "$old"; done
+  done
+  cp -R "$work/out/clusters" "$GITOPS_DIR/"
+  # Drop tenancy for namespaces that no longer have any service on a cluster.
+  for t in "$GITOPS_DIR"/clusters/*/*/*/*/_cluster/tenants/*.yaml; do
+    cdir="$(dirname "$(dirname "$(dirname "$t")")")"; tns="$(basename "$t" .yaml)"
+    [ -n "$(ls -A "$cdir/${tns/--//}" 2>/dev/null)" ] || rm -f "$t"
+  done
+  # Drop hub tenancy for namespaces with no service left on any cluster of that provider. One with a
+  # repository ID stays, so nobody else can take the name and whatever data is left under it.
+  for t in "$GITOPS_DIR"/clusters/*/_hub/tenants/*.yaml; do
+    pdir="$(dirname "$(dirname "$(dirname "$t")")")"; tns="$(basename "$t" .yaml)"
+    left=("$pdir"/*/*/*/"${tns/--//}"/*)
+    [ "${#left[@]}" -gt 0 ] || grep -q '^    stonekey.xyz/repository-id: "[0-9]' "$t" || rm -f "$t"
+  done
+  find "$GITOPS_DIR/clusters" -type d -empty -delete 2>/dev/null || true
 
-if [ -z "${NO_COMMIT:-}" ] && [ "${GITOPS_MODE:-repo}" != monorepo ]; then
-  commit_as_bot "$GITOPS_DIR" "render $repository/$name (workload $chart_version @ $chart_commit$chart_dirty)"
-fi
+  if [ -z "${NO_COMMIT:-}" ] && [ "${GITOPS_MODE:-repo}" != monorepo ]; then
+    commit_as_bot "$GITOPS_DIR" "render $repository/$name (workload $chart_version @ $chart_commit$chart_dirty)"
+  fi
+}
+
+read_service
+load_chart
+load_platform
+make_plan
+while read -r provider env region cluster target storage mode placed unlock_b64; do
+  unlock="$(printf %s "$unlock_b64" | base64 -d 2>/dev/null || true)"
+  tf="$TARGETS_DIR/$target.yaml"   # platform-owned, not part of the chart
+  [ -f "$tf" ] || die "target '$target' (cluster $cluster): $tf not found"
+  platform_identity
+  render_workload
+  add_claims
+  render_info
+  cluster_tenancy
+done <"$work/plan"
+hub_tenancy
+write_output

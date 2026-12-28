@@ -263,12 +263,16 @@ test-chart: ## Workload chart: helm-unittest (chart + target suites) + lint ever
 test: check-cluster ## End to end on CLUSTER via the hub: buckets, delivered ConfigMaps, node pools, GitOps reconcile + self-heal
 	@local/scripts/e2e.sh $(KUBECTX) $(HUBCTX)
 
+# Custom resources without a published schema. Any other unknown kind fails.
+NO_SCHEMA   := DNSEndpoint,EnvoyProxy,Gateway,GatewayClass,HTTPRoute,HTTPRouteFilter
+KUBECONFORM = $(MISE) kubeconform -strict -summary -skip $(NO_SCHEMA) -cache build/.kubeconform-cache -kubernetes-version 1.35.0
+
 test-manifests: ## Schema-check every target's rendered manifests and the plain workload manifests (kubeconform)
-	@# -ignore-missing-schemas: custom resources (DNSEndpoint, ...) have no schema here; -summary counts them.
+	@mkdir -p build/.kubeconform-cache
 	@for t in platform/targets/*.yaml; do echo "$$t"; \
 	  helm template example tenant/chart -f $$t --set image.name=x --set image.tag=y \
-	    | $(MISE) kubeconform -strict -summary -ignore-missing-schemas -kubernetes-version 1.35.0 || exit 1; done
-	@$(MISE) kubeconform -strict -summary -ignore-missing-schemas -kubernetes-version 1.35.0 platform/workload
+	    | $(KUBECONFORM) || exit 1; done
+	@$(KUBECONFORM) platform/workload
 
 test-edge: ## Validate the generated edge config with envoy (no cluster)
 	@local/edge/edge.sh check | tail -1

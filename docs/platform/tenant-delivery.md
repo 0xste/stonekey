@@ -10,13 +10,13 @@ only then copies the result into the GitOps repo. Nothing new is hosted.
 checked it, at one exact commit, and the checks run again at every later layer.
 
 ## Flow
-A `workflow_dispatch` workflow in a platform-owned repository, run by hand, naming the tenant repository:
+A workflow in this repository. It starts when a tenant changes `deploy/`, or by hand, naming the tenant repository:
 
 1. **Fetch** `deploy/` at one commit SHA, through the platform's GitHub App (read access only).
 2. **Render** with the existing renderer and the platform's chart, into a scratch directory.
 3. **Validate** the input and the rendered output (below). Any failure stops here with the reason, and
    nothing is copied, for any environment.
-4. **Copy.** Non-production output is committed by the bot. Production output opens a promotion pull request.
+4. **Copy.** The bot commits the output to `deploy/` in this repository. Production follows by itself (below).
 
 Steps 1 to 3 run in a job with no write credential. Only the copy job holds one, and it accepts nothing
 but the validated output. Each commit records the tenant repository, the SHA and the check results.
@@ -29,7 +29,7 @@ but the validated output. Each commit records the tenant repository, the SHA and
 | Values match a schema | typos and unknown keys | done, `tenant/chart/values.schema.json` |
 | Chart rules, placement, platform identity | unsafe or spoofed settings | done, in the chart and renderer |
 | Claims are an allowed kind | arbitrary objects on the hub | done, in the renderer and the AppProject |
-| **Images are pinned by digest, built from the tenant's repository by the platform's build workflow** | images built elsewhere, or by altered build steps | digests and the build workflow done; signing untested until this repository is public; verifying to build |
+| **Images are pinned by digest, built from the tenant's repository by the platform's build workflow** | images built elsewhere, or by altered build steps | digests and the build workflow done; signing with Cosign and verifying to build |
 | No secrets in values or claims | credentials kept in git for good | done, `validate.sh` |
 | Within the tenant's quota | one tenant using up a cluster or the budget | to build |
 | Rendered objects match Kubernetes schemas | manifests the API server rejects | done, `validate.sh`; custom resources without a schema are skipped |
@@ -47,19 +47,18 @@ Tenants build with a **reusable workflow the platform owns**, called from their 
 ```yaml
 jobs:
   build:
-    permissions: { contents: read, packages: write, id-token: write, attestations: write }
+    permissions: { contents: read, packages: write, id-token: write }
     uses: 0xste/stonekey/.github/workflows/build.yml@<commit SHA>
 ```
 
 It builds, pushes and signs the image. The tenant controls the source and the Dockerfile, not the build
 steps. Because the signature belongs to the called workflow, a tenant's own workflow cannot produce one
-that passes ([SLSA Build Level 3](https://docs.github.com/actions/security-guides/using-artifact-attestations-and-reusable-workflows-to-achieve-slsa-v1-build-level-3)).
-`gh attestation verify` checks, for each image digest:
+that passes. Signing uses Cosign without a key, which works for private
+repositories too. For each image digest the platform checks that:
 
-- `--repo`: the source is the repository being deployed
-- `--signer-workflow` and `--signer-digest`: the platform's workflow built it, at an approved version
-- `--source-ref`: it came from the default branch
-- `--deny-self-hosted-runners`: it ran on GitHub's runners, not a machine the tenant controls
+- the source is the repository being deployed, on its default branch
+- the platform's workflow built it, at an approved version
+- it ran on GitHub's runners, not a machine the tenant controls
 
 Retiring a version of the workflow follows the rules below: warn first, or mandatory. Third-party images
 need an entry on a platform allowlist. The same rule runs at admission (SK-6.3).
@@ -67,9 +66,8 @@ need an entry on a platform allowlist. The same rule runs at admission (SK-6.3).
 This proves where and how an image was built, not that its source is safe. An attacker who can merge to
 the tenant's default branch still gets a valid image; onboarding can check that branch is protected.
 
-The workflow must live in a **public** repository: a private one cannot be called from another
-organisation. It holds no secrets, so this repository fits once it is public. A **private tenant** repository can only
-sign on [GitHub Enterprise Cloud](https://github.com/actions/attest#readme); a public one can on any current plan.
+While this repository is private, only repositories of the same owner can call the workflow. Tenants in other organisations
+have to wait until it is public. It holds no secrets.
 
 ### New rules
 A new rule warns first and has a date when it starts to block. Security rules can be **mandatory** and
@@ -95,13 +93,16 @@ repeats the policy checks. A rendered diff cannot prove an application works; th
 delivery, for example [Kargo](https://kargo.io), later.
 
 ## Production
-The promotion pull request opens only when every check passes **and the same commit is healthy in
-acceptance**. Argo CD reports health as a commit status on the GitOps repo, so the workflow needs no
-access to a cluster. The pull request shows the rendered diff, the results and the tenant SHA, and the
-checks run again on it, so a stale one cannot merge.
+Nobody on the platform team approves a deploy. The tenant decides by merging to its own repository, and the platform's
+checks decide whether it is safe. The bot commits production by itself once, for the same commit:
+- every check passes, and the images are signed;
+- it has been healthy in acceptance for 10 minutes. Argo CD reports health as a commit status, so the workflow needs no access to a
+  cluster.
 
-The tenant decides to release by merging to their own repository. The platform's approval is the checks,
-not a review of intent.
+Production regions update one after another, and stop at the first unhealthy one. Nothing rolls back by itself at first: the
+old pods keep serving while new ones fail to start, and the tenant is told.
+
+To stop production, the platform team locks it. A newer commit replaces one that is still waiting.
 
 ## What tenants see
 Sync and health in the Argo CD UI, limited to their own project; metrics and logs in Grafana. A deployment
@@ -130,10 +131,25 @@ until the tenant repository matches.
 
 ## Environments
 Each environment is defined separately (`deploy/env/<env>/`). A change to `deploy/base/` affects all of
-them: non-production is committed, production goes into the promotion pull request.
+them: non-production first, then production.
 
-## Open
-- Does a promotion pull request merge itself once its checks pass, or does someone press the button?
-  Proposed: a person, until the image and policy checks exist.
-- Polling for new commits instead of running by hand.
-- Tenants in other organisations need a sign-in for Argo CD and Grafana. Which identity provider?
+## Decided
+- **The first tenant is `tenant/example-service`,** in this repository. It goes through the same checks as an outside one.
+- **One repository for the platform:** the workflow, the renderer and the output in `deploy/` all live here.
+- **Until images are signed,** a digest from the tenant's own registry is accepted outside production. Production waits.
+- **No approval by the platform team,** in any environment.
+- **A failed deploy** shows as a status on the tenant's commit, with the reason.
+- **Rolling back** is reverting the commit in the tenant's repository.
+- **Tenants see their applications** in Argo CD, with the access levels from their `CODEOWNERS`.
+
+## Building it
+Each step is its own PR and is useful by itself:
+1. **The example service, non-production.** A change to it on `main` is checked and committed to `deploy/`. The workflow's
+   own token is enough, and its commits don't start other workflows.
+2. **Signed images, then production.** Health comes from Argo CD, so this needs a hub that reads `deploy/`.
+3. **Tenants in other repositories,** private ones included. This needs a GitHub App, which the owner creates.
+
+## Keep in mind
+- `deploy/` shows every tenant's settings. Before this repository becomes public, it has to move or tenants have to agree.
+- Once `main` is protected, the bot needs permission to commit to it past the pull request rule, for `deploy/` only as far
+  as GitHub allows it.

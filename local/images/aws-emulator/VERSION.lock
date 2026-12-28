@@ -1,8 +1,8 @@
 # Written by local/scripts/emulator-image.sh. Commit it. REFRESH=1 updates it.
-version: 1.0.1230
-released: 2026.12.14
-commit: f977163d69fc4e3610543b1959bc79295d370547
-tag: 1.0.1230
+version: 1.0.1422
+released: 2026.12.28
+commit: 814bdfd4e676f15189b77ed27a41f26d65d5eb84
+tag: 1.0.1422
 source: LTS/latest
-sha256-aarch64: 58cb264b829c92da6dfb5a344509f3f6020f9adeea0bc9b0d9ec26a134367639
-fetched: 2026-12-14T12:55:55Z
+sha256-aarch64: 8fdd9995cebc0818c2ea603103e36b80ff13a93e8a69fae027377eb998bcdb3d
+fetched: 2026-12-28T18:19:01Z

@@ -1,80 +1,18 @@
-# ---------------------------------------------------------------------------
-# Composition bucket-s3: Bucket (hub XR) -> S3 (provider-aws-s3) + ConfigMap on the workload cluster
-# ---------------------------------------------------------------------------
-# One of three Compositions for the Bucket XRD, one per cluster storage (stonekey.xyz/storage):
-#   bucket-s3             composition-s3.yaml             AWS S3 (EKS), or AWS Emulator on kind
-#   bucket-s3-compatible  composition-s3-compatible.yaml  an S3-compatible server (RKE2), or the hub's on kind
-#   bucket-gcs            composition-gcs.yaml            Google Cloud Storage (GKE)
-# The three share the name convention, the EnvironmentConfig contract and the ConfigMap delivery
-# below; platform/hub/crossplane/tests/crossplane-check.sh holds each of them to one independent copy of the convention.
+# Bucket on AWS S3, or the AWS Emulator on kind. One composition per storage; the others are
+# composition-s3-compatible.yaml and composition-gcs.yaml. The renderer picks one through
+# spec.crossplane.compositionSelector.
 #
-# Runs on the hub (management cluster). One hub holds the XRs of every workload cluster, so the
-# XR is <cluster>--<logical name> and carries labels set by stonekey-render.sh (never by tenants):
-#   stonekey.xyz/cluster       workload cluster the claim belongs to
-#   stonekey.xyz/logical-name  the tenant's bucket name
-#   stonekey.xyz/tenant        tenant namespace
-#   stonekey.xyz/provider      eks | gke | rke2 | kind
-#   stonekey.xyz/storage       s3 | gcs | s3-compatible
-# and spec.crossplane.compositionSelector.matchLabels {stonekey.xyz/storage: <storage>}, which
-# picks this Composition (its metadata.labels). The XRD's defaultCompositionRef is bucket-s3.
+# It creates the bucket, its lifecycle rule if retentionDays is set, and a ConfigMap for the workload,
+# delivered to the workload cluster by provider-kubernetes. The cluster's EnvironmentConfig
+# (platform/render/publish-platform.sh) supplies region, storage and credentials.
 #
-# Pipeline:
-#   1. environment  function-environment-configs selects the EnvironmentConfig whose label
-#                   stonekey.xyz/cluster matches the XR's (exactly one), into the
-#                   context at apiextensions.crossplane.io/environment. Shape (publish-platform.sh):
-#                     data: {cluster, env, region, provider, providerRegion, storage,
-#                            storageEndpoint: <url, optional>, storageProviderConfig, providerConfig}
-#                   region is LOGICAL (us-east, eu-central, eu-west); providerRegion is where the
-#                   bucket really lives (eu-central-1 on eks/kind). storageEndpoint is what workload
-#                   pods use to reach storage, set only on kind. storageProviderConfig names the
-#                   ClusterProviderConfig the storage MRs use; providerConfig names the
-#                   provider-kubernetes ClusterProviderConfig of the workload cluster.
-#                   The render fails if storage is not this Composition's (a mislabelled XR).
-#   2. render       function-go-templating composes, in the XR's namespace on the hub:
-#                     - s3 Bucket                       <xr>            external name = physical name
-#                     - s3 BucketLifecycleConfiguration <xr>-lifecycle  only when retentionDays is set
-#                     - kubernetes Object               <xr>-bucket     (provider-kubernetes) delivering
-#                       ConfigMap <logical>-bucket into the same namespace on the workload cluster,
-#                       through ClusterProviderConfig <providerConfig>. The workload chart reads it
-#                       with envFrom:
-#                         BUCKET_NAME       physical name
-#                         STORAGE_PROVIDER  s3
-#                         BUCKET_REGION     providerRegion
-#                         AWS_REGION        providerRegion (what the AWS SDKs read)
-#                         AWS_ENDPOINT_URL  storageEndpoint, only when set (kind: AWS Emulator)
-#                   and writes status.bucketName and status.configMapName on the XR.
-#   3. ready        function-auto-ready marks the XR Ready once every composed resource is Ready.
-#
-# Physical bucket name (S3 and GCS names are global across every account, project and region):
-#
-#   <prefix>-<hash>
-#     prefix = "<namespace>-<logical name>", lowercased, every run of characters outside
-#              [a-z0-9-] replaced with one "-", runs of "-" collapsed, "google" replaced with
-#              "ggl" (GCS rejects it anywhere), cut to 54 characters, trailing "-" removed. A
-#              prefix that would start with a reserved prefix (S3: xn--, sthree, amzn-s3-demo-;
-#              GCS: goog) gets "sk-" in front first.
-#     hash   = first 8 hex characters of sha256("<env>/<logical region>/<namespace>/<logical name>")
-#
-#   e.g. example-tenant/assets in development/eu-west -> example-tenant-assets-<8 hex>
-#
-#   - Deterministic: the same claim in the same env and region always gets the same name.
-#   - Valid for S3 and GCS: 10-63 characters of [a-z0-9-], starts with a letter or digit
-#     (namespace) and ends with one (hash). No dots, so virtual-hosted TLS works.
-#   - Collision-safe: env and region are part of the hash, so the same tenant bucket in two envs
-#     or two regions of one env (beta has eu-west and us-east) never clashes, and two long
-#     names that truncate to the same prefix still differ in the hash.
-#   - Provider-neutral: the LOGICAL region is hashed, so the name doesn't depend on whether the
-#     region is served by EKS, GKE or RKE2. The cluster name is deliberately NOT part of it
-#     either: moving a service to another cluster in the same env/region must not replace its bucket.
-#   - Sticky: once the Bucket MR exists, its crossplane.io/external-name is reused. Changing
-#     this convention or the EnvironmentConfig later never renames (and so never replaces) an
-#     existing bucket.
-#
-# Docs: https://docs.crossplane.io/latest/composition/compositions/
-#       https://docs.crossplane.io/latest/composition/environment-configs/
-#       https://docs.crossplane.io/latest/managed-resources/managed-resources/ (external-name, providerConfigRef)
-#       https://github.com/crossplane-contrib/provider-kubernetes (Object)
-# ---------------------------------------------------------------------------
+# Physical name, the same in all three: <namespace>-<logical name>, cleaned up and cut to 54
+# characters, then "-" and 8 characters of a hash of <env>/<logical region>/<namespace>/<logical name>.
+#   - Bucket names are global across every account, so the hash keeps environments, regions and
+#     long names that are cut to the same prefix apart.
+#   - Provider and cluster are left out: moving a service must not replace its bucket.
+#   - Never rename: an existing bucket keeps its name, even if this convention changes.
+#   - "google", "goog" and the other prefixes handled below are reserved by GCS or S3.
 apiVersion: apiextensions.crossplane.io/v1
 kind: Composition
 metadata:

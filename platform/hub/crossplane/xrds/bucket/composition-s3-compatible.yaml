@@ -1,25 +1,7 @@
-# ---------------------------------------------------------------------------
-# Composition bucket-s3-compatible: Bucket (hub XR) -> S3-compatible server (provider-aws-s3)
-#                                   + ConfigMap on the workload cluster
-# ---------------------------------------------------------------------------
-# For clusters with storage s3-compatible: RKE2 sites with their own S3-compatible object store,
-# and kind clusters that stand in for them (Garage on the hub, local/emulators/s3-compatible).
-# Pipeline, EnvironmentConfig contract, physical name and ConfigMap delivery are the same as
-# bucket-s3: see composition-s3.yaml. The same provider-aws-s3 MRs are used; only the
-# ClusterProviderConfig (data.storageProviderConfig, "s3-compatible" on kind) points elsewhere.
-#
-# Differences from bucket-s3, kept to what the server can do (verified against Garage v2.6.0):
-#   - No tags set here (spec.forProvider.tags omitted): Garage has no bucket tagging. upjet still
-#     adds crossplane-kind/-name/-providerconfig to every Bucket; the proxy in front of Garage
-#     accepts and drops them (local/emulators/s3-compatible), so they are never stored.
-#     Ownership is still visible from the name and the XR labels on the hub.
-#   - The bucket region (providerRegion) must equal the server's configured region: Garage
-#     rejects any other signing region and LocationConstraint. publish-platform.sh checks it.
-#   Lifecycle expiration (BucketLifecycleConfiguration, filter prefix "") is supported and kept.
-#
-# ConfigMap <logical>-bucket: BUCKET_NAME, STORAGE_PROVIDER=s3-compatible, BUCKET_REGION and
-# AWS_REGION (providerRegion), AWS_ENDPOINT_URL (storageEndpoint) when set.
-# ---------------------------------------------------------------------------
+# Bucket on an S3-compatible server: an RKE2 site's own, or Garage on kind
+# (local/emulators/s3-compatible). Same as composition-s3.yaml, including the name convention, except:
+#   - No tags: Garage has none. The provider still sends its own; the proxy in front of Garage drops them.
+#   - providerRegion must be the server's own region: Garage rejects any other.
 apiVersion: apiextensions.crossplane.io/v1
 kind: Composition
 metadata:

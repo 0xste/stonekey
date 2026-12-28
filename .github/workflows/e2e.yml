@@ -59,6 +59,9 @@ jobs:
           make status || true
           kubectl --context kind-local-mgmt-1 -n argocd get applications -o yaml | grep -E '^    name:|message:' || true
           kubectl --context kind-local-mgmt-1 get pods -A || true
+          # Why an image or a Crossplane package could not be downloaded.
+          kubectl --context kind-local-mgmt-1 get events -A --field-selector type=Warning --sort-by=.lastTimestamp | tail -30 || true
+          kubectl --context kind-local-mgmt-1 get pkg -o yaml | grep -E '^    name:|message:' || true
 
   # The active/active production pair and the edge in front of it (docs/platform/geo.md).
   geo:
@@ -100,3 +103,6 @@ jobs:
         run: |
           make status CLUSTER=local-prod-us1 || true
           make status CLUSTER=local-prod-eu1 || true
+          # Why an image or a Crossplane package could not be downloaded.
+          kubectl --context kind-local-mgmt-1 get events -A --field-selector type=Warning --sort-by=.lastTimestamp | tail -30 || true
+          kubectl --context kind-local-mgmt-1 get pkg -o yaml | grep -E '^    name:|message:' || true

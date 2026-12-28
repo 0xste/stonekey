@@ -358,7 +358,7 @@ for c in "${clusters[@]}"; do
       render_case "$c/fixture/$(basename "$xr" .yaml)" "$hub" "$c"
     done
   fi
-  for f in "$scratch"/clusters/*/*/*/"$c"/*/*/claims/*.yaml; do
+  for f in "$scratch"/clusters/*/*/*/"$c"/*/*/*/claims/*.yaml; do
     [ "$(yq 'select(di == 0) | .apiVersion + "/" + .kind' "$f")" = "$GROUP_VERSION/Bucket" ] || continue
     rel="${f#"$scratch/clusters/"}"
     # The renderer's path must agree with the inventory (clusters/<provider>/<env>/<region>/<cluster>/...),

@@ -35,7 +35,7 @@ but the validated output. Each commit records the tenant repository, the SHA and
 | Rendered objects match Kubernetes schemas | manifests the API server rejects | done, `validate.sh`; custom resources without a schema are skipped |
 | Claims match their API and compose | claims that never become ready | API done, `validate.sh`; composing only in CI, for examples |
 | Policy, the same as admission (SK-6.3) | privileged pods, host paths, unsigned images | planned |
-| Output stays in the tenant's own folder and namespace | writing over another tenant | namespace done, `validate.sh`; folder to build |
+| Output stays in the tenant's own folder and namespace | writing over another tenant | done, `validate.sh` and the renderer |
 | Changes that lose data | removed claims, shortened retention ([data deletion](data-deletion.md)) | to build |
 
 Tenants can run the same command (`platform/render/validate.sh <service-dir>`) in their own pull requests for fast feedback. Its result is never
@@ -115,19 +115,18 @@ directly when needed. The next render would undo that, so a bypass also pauses r
 until the tenant repository matches.
 
 ## Naming
-- Folder `<org>/<repo>/<service>`; namespace `<org>-<repo>`. One namespace per repository. Any namespace
-  in `catalog-info.yaml` is ignored.
-- Onboarding is the App installation plus an entry recording repository ID and namespace. It refuses a
-  namespace that is taken or longer than 63 characters. A renamed repository keeps its namespace, so its
-  data is not orphaned.
+- Folder `<org>/<repo>/<service>`; namespace `<org>--<repo>`, because a namespace can't contain `/`. One
+  namespace per repository. GitHub organisations can't contain `--`, so two repositories never share one. A
+  repository name with `--` is rejected. The Argo CD project has the same name as the namespace.
+- There is no tenant list: onboarding is the App installation. The workflow passes the repository it
+  fetched (`REPOSITORY`), and `catalog-info.yaml` can't override it.
+- To build: record GitHub's repository ID with the output and refuse a different one. Otherwise whoever
+  registers an abandoned organisation name would inherit its namespace and data.
+- A renamed repository is a new tenant. Moving its data is a request to the platform.
 
 ## Environments
 Each environment is defined separately (`deploy/env/<env>/`). A change to `deploy/base/` affects all of
 them: non-production is committed, production goes into the promotion pull request.
-
-## To change in this repo
-Namespaces come from `catalog-info.yaml` and the inventory's `tenants` lists today, and the application
-sets read the namespace from one folder level. Both change.
 
 ## Open
 - Does a promotion pull request merge itself once its checks pass, or does someone press the button?

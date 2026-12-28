@@ -96,7 +96,7 @@ echo "== gitops reconcile (hub Argo CD -> $cluster)"
 infra="$(cd "$(dirname "$0")/../.." && pwd)"
 GITOPS_DIR="${GITOPS_DIR:-$infra/build/gitops}"
 svcdir=""
-for d in "$GITOPS_DIR"/clusters/kind/*/*/"$cluster"/*/*/; do
+for d in "$GITOPS_DIR"/clusters/kind/*/*/"$cluster"/*/*/*/; do
   case "$d" in */_cluster/*) continue ;; esac
   [ -d "$d" ] && { svcdir="$d"; break; }
 done
@@ -108,7 +108,7 @@ wait_for() {  # wait_for <seconds> <cmd...>; prints elapsed seconds
 if [ -z "$svcdir" ]; then
   echo "  (no service on $cluster, skipped)"
 else
-  ns="$(basename "$(dirname "$svcdir")")"
+  repo="$(dirname "$svcdir")"; ns="$(basename "$(dirname "$repo")")--$(basename "$repo")"
   deploy="$(k -n "$ns" get deploy -o name | head -1)"
   # 1. Self-heal: drift in the workload cluster is reverted by Argo CD on the hub.
   if [ -n "$deploy" ]; then

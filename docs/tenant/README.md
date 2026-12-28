@@ -21,7 +21,7 @@ More on specific topics:
 ## The service repo
 
 ```text
-catalog-info.yaml                        name + stonekey.xyz/namespace annotation
+catalog-info.yaml                        name + repository
 deploy/base/values.yaml                  chart values for every environment
 deploy/base/claims/*.yaml                claims for every environment
 deploy/env/<env>/values.yaml             overrides for one environment
@@ -39,10 +39,10 @@ kind: Component
 metadata:
   name: example-api                          # service name, used for object names and hostnames
   annotations:
-    stonekey.xyz/namespace: example-tenant   # the namespace the service runs in on every cluster
+    github.com/project-slug: example-org/example-service   # your repository, <org>/<repo>
 ```
 
-Platform namespaces (`argocd`, `kube-*`, `crossplane-system`, `stonekey-system`, names starting with `_`, and a few others) are rejected. The platform has to list your namespace as a tenant on a cluster before anything can be placed there.
+The repository decides your namespace, `<org>--<repo>`, on every cluster. GitHub doesn't allow `--` in an organisation name, so no other repository can end up in it. Repository names may use letters, digits and single dashes only (`--` is rejected), and `<org>/<repo>` at most 62 characters. All services in one repository share its namespace. The platform can reserve a cluster for some repositories.
 
 Environments are `development`, `beta`, `acceptance` and `production`. Region folders (`deploy/env/<env>/<region>/`) only override; they never add a region. A region folder for a region the service isn't placed in fails the render. Placement itself goes in base or env values, never in a region folder. See [Regions and hostnames](placement.md).
 
@@ -113,8 +113,8 @@ make up-prod                                               # hub + the productio
 cd tenant/example-service && PROVIDERS=kind make render && cd -
 make status CLUSTER=local-prod-eu1                         # Argo CD apps and claims on the hub, pods on the cluster
 make edge-up                                               # the global edge on localhost:8088
-curl http://example-api.example-tenant.eu-central.prod.stonekey.localhost:8088/
-curl -H 'x-client-geo: NA' http://example-api.example-tenant.global.prod.stonekey.localhost:8088/
+curl http://example-api.example-org--example-service.eu-central.prod.stonekey.localhost:8088/
+curl -H 'x-client-geo: NA' http://example-api.example-org--example-service.global.prod.stonekey.localhost:8088/
 ```
 
 `make up-preprod` brings up development and acceptance instead. The [local platform](../platform/local.md) page covers prerequisites and what the harness can't show, such as IAM.

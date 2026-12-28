@@ -33,7 +33,7 @@ The repo the local clusters reconcile from. **Don't edit or commit by hand.** On
 scripts write here, the same way only the render bot writes to deploy/ in the monorepo:
 
 - `stonekey/platform/render/stonekey-render.sh` (called by each tenant's `scripts/render.sh`) writes
-  `clusters/<provider>/<env>/<region>/<cluster>/<namespace>/<service>/` and the tenancy files in
+  `clusters/<provider>/<env>/<region>/<cluster>/<org>/<repo>/<service>/` and the tenancy files in
   `clusters/.../<cluster>/_cluster/tenants/`
 - `stonekey/platform/render/publish-platform.sh` assembles `platform/` (hub: `platform/hub` = stonekey platform/hub + tenant/apis XRDs + local/emulators + one EnvironmentConfig per workload cluster in `platform/hub/environments/`; every workload cluster: `platform/workload`)
 

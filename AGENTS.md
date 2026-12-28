@@ -16,7 +16,7 @@ Stonekey is a platform pattern for declarative services, in one monorepo split b
 | `tenant/apis/bucket/` | The Bucket claim API (Crossplane v2 namespaced XRD). |
 | `tenant/crds/` | Proposed claim schemas not yet implemented (Kafka topics, secrets). |
 | `tenant/example-service/` | A tenant repo, used by the tests. |
-| `platform/inventory/` | `clusters.yaml` (which cluster hosts which tenants; `role: mgmt` marks the hub), `regions.yaml` (regions, domains, geo routing). |
+| `platform/inventory/` | `clusters.yaml` (clusters, and any reserved for some tenants; `role: mgmt` marks the hub), `regions.yaml` (regions, domains, geo routing). |
 | `platform/targets/` | Chart overlays per target: `eks`, `gke`, `rke2`, and `local` for the KIND harness (provider `kind`). Tests in `platform/targets/tests/`. |
 | `platform/render/` | `stonekey-render.sh` (tenant repo to rendered manifests + claims in the GitOps repo), `publish-platform.sh`, and the renderer bats tests in `tests/`. |
 | `platform/bootstrap/` | Root Applications and ApplicationSets applied to the hub. |

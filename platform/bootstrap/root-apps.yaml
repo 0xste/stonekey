@@ -136,8 +136,9 @@ spec:
         syncOptions: [ServerSideApply=true]
         retry: { limit: 10, backoff: { duration: 15s, factor: 2, maxDuration: 3m } }
 ---
-# One Application per service folder per cluster, in the tenant's own AppProject (namespace =
-# project). Only the folder's top level is synced (rendered workload); claims/ goes to the hub.
+# One Application per service folder per cluster, in the tenant's own AppProject. The path
+# is <org>/<repo>/<service>; namespace and project are <org>--<repo>. Only the folder's top level is
+# synced (rendered workload); claims/ goes to the hub.
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
@@ -157,27 +158,27 @@ spec:
               revision: main
               requeueAfterSeconds: 30
               directories:
-                - path: 'clusters/kind/{{ index .metadata.labels "stonekey.xyz/env" }}/{{ index .metadata.labels "stonekey.xyz/region" }}/{{ .name }}/*/*'
-                - path: 'clusters/kind/{{ index .metadata.labels "stonekey.xyz/env" }}/{{ index .metadata.labels "stonekey.xyz/region" }}/{{ .name }}/_cluster/*'
+                - path: 'clusters/kind/{{ index .metadata.labels "stonekey.xyz/env" }}/{{ index .metadata.labels "stonekey.xyz/region" }}/{{ .name }}/*/*/*'
+                - path: 'clusters/kind/{{ index .metadata.labels "stonekey.xyz/env" }}/{{ index .metadata.labels "stonekey.xyz/region" }}/{{ .name }}/_cluster/*/*'
                   exclude: true
   template:
     metadata:
-      name: '{{ .name }}--{{ index .path.segments 5 }}--{{ .path.basename }}'
+      name: '{{ .name }}--{{ index .path.segments 5 }}--{{ index .path.segments 6 }}--{{ .path.basename }}'
       labels:
         stonekey.xyz/cluster: '{{ .name }}'
         stonekey.xyz/component: service
-        stonekey.xyz/namespace: '{{ index .path.segments 5 }}'
+        stonekey.xyz/namespace: '{{ index .path.segments 5 }}--{{ index .path.segments 6 }}'
         stonekey.xyz/service: '{{ .path.basename }}'
       finalizers: [resources-finalizer.argocd.argoproj.io]
     spec:
-      project: '{{ index .path.segments 5 }}'
+      project: '{{ index .path.segments 5 }}--{{ index .path.segments 6 }}'
       source:
         repoURL: http://git-server.stonekey-system.svc.cluster.local/gitops
         targetRevision: main
         path: '{{ .path.path }}'
       destination:
         server: '{{ .server }}'
-        namespace: '{{ index .path.segments 5 }}'
+        namespace: '{{ index .path.segments 5 }}--{{ index .path.segments 6 }}'
       syncPolicy:
         automated: { prune: true, selfHeal: true }
         syncOptions: [ServerSideApply=true, SkipDryRunOnMissingResource=true]
@@ -206,26 +207,26 @@ spec:
               revision: main
               requeueAfterSeconds: 30
               directories:
-                - path: 'clusters/kind/{{ index .metadata.labels "stonekey.xyz/env" }}/{{ index .metadata.labels "stonekey.xyz/region" }}/{{ .name }}/*/*/claims'
+                - path: 'clusters/kind/{{ index .metadata.labels "stonekey.xyz/env" }}/{{ index .metadata.labels "stonekey.xyz/region" }}/{{ .name }}/*/*/*/claims'
   template:
     metadata:
-      name: '{{ .name }}--{{ index .path.segments 5 }}--{{ index .path.segments 6 }}--claims'
+      name: '{{ .name }}--{{ index .path.segments 5 }}--{{ index .path.segments 6 }}--{{ index .path.segments 7 }}--claims'
       labels:
         stonekey.xyz/cluster: '{{ .name }}'
         stonekey.xyz/component: claims
-        stonekey.xyz/namespace: '{{ index .path.segments 5 }}'
-        stonekey.xyz/service: '{{ index .path.segments 6 }}'
+        stonekey.xyz/namespace: '{{ index .path.segments 5 }}--{{ index .path.segments 6 }}'
+        stonekey.xyz/service: '{{ index .path.segments 7 }}'
       finalizers: [resources-finalizer.argocd.argoproj.io]
     spec:
       # Only claim APIs, only on the hub (stonekey-render.sh).
-      project: '{{ index .path.segments 5 }}.claims'
+      project: '{{ index .path.segments 5 }}--{{ index .path.segments 6 }}.claims'
       source:
         repoURL: http://git-server.stonekey-system.svc.cluster.local/gitops
         targetRevision: main
         path: '{{ .path.path }}'
       destination:
         server: https://kubernetes.default.svc
-        namespace: '{{ index .path.segments 5 }}'
+        namespace: '{{ index .path.segments 5 }}--{{ index .path.segments 6 }}'
       syncPolicy:
         automated: { prune: true, selfHeal: true }
         syncOptions: [ServerSideApply=true, SkipDryRunOnMissingResource=true]

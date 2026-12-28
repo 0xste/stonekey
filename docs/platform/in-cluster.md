@@ -48,7 +48,7 @@ Tenant claims carry wave -1, so a service's Bucket exists before its Deployment.
 
 ## Tenancy and RBAC
 
-The renderer generates both from `catalog-info.yaml` and the inventory, and commits them as the bot:
+The renderer generates both from the repository name (namespace `<org>--<repo>`) and the inventory, and commits them as the bot:
 - **Workload cluster Namespace:** Pod Security `restricted`, labels `stonekey.xyz/tenant` and `stonekey.xyz/gateway-access: "true"`. Tenants can't create or relabel Namespaces, so they can't grant themselves gateway access.
 - **AppProject `<namespace>.claims`:** claims only: that namespace on the hub, and only the kinds in `tenant/apis/`.
 - **Hub Namespace and AppProject `<namespace>`:** sources limited to the GitOps repo; destinations limited to that namespace on each workload cluster hosting the tenant, never the hub; `clusterResourceWhitelist: []`; ResourceQuota, LimitRange, NetworkPolicy, Role and RoleBinding denied.

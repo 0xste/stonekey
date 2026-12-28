@@ -6,7 +6,7 @@
 #   stonekey-render.sh <service-dir>
 #
 # Reads from <service-dir>:
-#   catalog-info.yaml                         Component name + stonekey.xyz/namespace
+#   catalog-info.yaml                         service name + repository (github.com/project-slug: <org>/<repo>)
 #   deploy/base/values.yaml                   optional
 #   deploy/base/claims/*.yaml                 optional infra claims (Bucket, ...)
 #   deploy/env/<env>/values.yaml              optional
@@ -18,7 +18,7 @@
 #   placement.regions: [global]   default: every (logical) region the env has in platform/inventory/regions.yaml
 #   placement.regions: [<r>, ...] needs placement.regionalUnlock: "<reason>" (recorded for audit)
 # It's read from base + env values. The platform resolves each (env, region) to the first cluster
-# per provider (platform/inventory/clusters.yaml) that lists the namespace as a tenant. Any unknown env,
+# per provider (platform/inventory/clusters.yaml) that takes the repository. Any unknown env,
 # unknown region, missing unlock, region folder for an unplaced region, or region no cluster can
 # host fails the whole render before anything is written. No partial deploys.
 #
@@ -27,9 +27,9 @@
 #
 # Output, committed to the GitOps repo as stonekey-bot. The hub (management cluster) runs Argo CD
 # and Crossplane; workload clusters run only the workloads.
-#   clusters/<provider>/<env>/<region>/<cluster>/<namespace>/<service>/{workload.yaml,RENDER_INFO}
+#   clusters/<provider>/<env>/<region>/<cluster>/<org>/<repo>/<service>/{workload.yaml,RENDER_INFO}
 #       -> the workload cluster
-#   clusters/<provider>/<env>/<region>/<cluster>/<namespace>/<service>/claims/*.yaml
+#   clusters/<provider>/<env>/<region>/<cluster>/<org>/<repo>/<service>/claims/*.yaml
 #       -> the hub. Each claim becomes a hub XR named <cluster>--<name> in <namespace>, labelled
 #          stonekey.xyz/{cluster,logical-name,tenant,provider,storage} (always overwritten), with
 #          spec.crossplane.compositionSelector picking the composition for the cluster's storage
@@ -41,6 +41,7 @@
 # All of this service's previous output is replaced, so removed regions disappear.
 #
 # Env:
+#   REPOSITORY  <org>/<repo> that was really fetched; beats catalog-info.yaml, which a tenant can edit
 #   CHART_DIR   workload chart (default: tenant/chart in this monorepo, the only source of truth)
 #   CHART_REF   if set, clone CHART_REPO at this git ref and use its tenant/chart instead
 #   GITOPS_DIR  GitOps repo (default: stonekey/gitops)
@@ -73,9 +74,13 @@ rel() { local p="$1"; echo "${p#"$root/"}"; }
 catalog="$svc/catalog-info.yaml"
 [ -f "$catalog" ] || die "$catalog not found"
 name="$(yq 'select(.kind == "Component") | .metadata.name // ""' "$catalog")"
-ns="$(yq 'select(.kind == "Component") | .metadata.annotations."stonekey.xyz/namespace" // ""' "$catalog")"
-[ -n "$name" ] && [ -n "$ns" ] || die "$catalog needs metadata.name and the stonekey.xyz/namespace annotation"
-case "$ns" in _*|argocd|kube-*|crossplane-system|stonekey-system|aws-emulator) die "namespace '$ns' is reserved for the platform" ;; esac
+repository="${REPOSITORY:-$(yq 'select(.kind == "Component") | .metadata.annotations."github.com/project-slug" // ""' "$catalog")}"
+[ -n "$name" ] && [ -n "$repository" ] || die "$catalog needs metadata.name and the github.com/project-slug annotation (<org>/<repo>)"
+# Namespace <org>--<repo>. A GitHub organisation can't contain "--", so two repositories never share one,
+# and no platform namespace looks like it. Refusing it in <repo> too means the name always splits back.
+repository="$(tr '[:upper:]' '[:lower:]' <<<"$repository")"; ns="${repository/\//--}"
+[[ "$repository" =~ ^[a-z0-9]+(-[a-z0-9]+)*/[a-z0-9]+(-[a-z0-9]+)*$ ]] && [ "${#ns}" -le 63 ] \
+  || die "repository '$repository' must be <org>/<repo>, only letters, digits and single dashes, at most 62 characters"
 
 # --- Chart (one source of truth) ------------------------------------------------
 if [ -n "${CHART_REF:-}" ]; then
@@ -106,9 +111,10 @@ while read -r c p r; do
     || die "inventory: region '$r' has no mapping for provider '$p' (cluster $c); add regions.$r.providers.$p"
 done < <(yq '.clusters[] | select((.role // "workload") == "workload") | .cluster + " " + .provider + " " + .region' "$INVENTORY")
 
-# --- Inventory: "<provider> <env> <region> <cluster> <target> <storage>" per cluster hosting $ns ---
+# --- Inventory: "<provider> <env> <region> <cluster> <target> <storage>" per cluster that takes this service ---
+# Every cluster takes every repository, unless it has a tenants list.
 # storage defaults by provider: eks -> s3, gke -> gcs, rke2 -> s3-compatible (kind sets it explicitly).
-NS="$ns" yq '.clusters[] | select((.role // "workload") == "workload" and ((.tenants // []) | contains([strenv(NS)])))
+RP="$repository" yq '.clusters[] | select((.role // "workload") == "workload" and ((has("tenants") | not) or (.tenants | any_c(. == strenv(RP)))))
   | .provider + " " + .env + " " + .region + " " + .cluster + " " + .target + " "
     + (.storage // ({"eks": "s3", "gke": "gcs", "rke2": "s3-compatible"}[.provider]) // "s3")' "$INVENTORY" >"$work/inventory"
 providers="${PROVIDERS:-$(yq '.clusters[].provider' "$INVENTORY" | sort -u | tr '\n' ' ')}"
@@ -157,13 +163,13 @@ for env in $envs; do
     # Checked against every provider in the inventory, not only the ones rendered now, so
     # PROVIDERS=kind still fails on a region nothing can host but skips envs only real providers host (beta).
     awk -v k="$env $region" '$2" "$3 == k { f=1 } END { exit !f }' "$work/inventory" \
-      || die "$env/$region: no cluster in any provider hosts namespace $ns (enable the tenant there first)"
+      || die "$env/$region: no cluster in any provider hosts $repository (see tenants in the inventory)"
     for p in $providers; do
       line="$(awk -v k="$p $env $region" '$1" "$2" "$3 == k { print; exit }' "$work/inventory")"
       if [ -n "$line" ]; then
         echo "$line $mode $(echo $placed | tr ' ' ',') $(printf %s "$unlock" | base64 | tr -d '\n')" >>"$work/plan"
       else
-        echo "note: $p: no $p cluster in $env/$region hosts $ns" >&2
+        echo "note: $p: no $p cluster in $env/$region hosts $repository" >&2
       fi
     done
   done
@@ -202,7 +208,7 @@ while read -r provider env region cluster target storage mode placed unlock_b64;
   done
   layers+=("$identity")
 
-  out="$work/out/clusters/$provider/$env/$region/$cluster/$ns/$name"
+  out="$work/out/clusters/$provider/$env/$region/$cluster/$repository/$name"
   mkdir -p "$out"
   args=(); for f in "${layers[@]}"; do args+=(-f "$f"); done
   helm template "$name" "$chart" --namespace "$ns" "${args[@]}" >"$out/workload.yaml" \
@@ -242,6 +248,7 @@ while read -r provider env region cluster target storage mode placed unlock_b64;
 
   {
     echo "service:   $name"
+    echo "repository: $repository"
     echo "namespace: $ns"
     echo "cluster:   $provider/$env/$region/$cluster (target: $target, storage: $storage, $provider region: $preg)"
     echo "placement: $mode [$placed]${unlock:+ (regional unlock: $unlock)}"
@@ -268,7 +275,7 @@ metadata:
     pod-security.kubernetes.io/enforce: restricted
     pod-security.kubernetes.io/warn: restricted
 EOF
-  echo "rendered $provider/$env/$region/$cluster/$ns/$name ($target, $mode)"
+  echo "rendered $provider/$env/$region/$cluster/$repository/$name ($target, $mode)"
 done <"$work/plan"
 
 # --- Hub tenancy, per rendered provider: Namespace for the tenant's XRs + its AppProjects --------
@@ -342,22 +349,22 @@ done
 if [ "${GITOPS_MODE:-repo}" = monorepo ]; then mkdir -p "$GITOPS_DIR"
 else [ -d "$GITOPS_DIR/.git" ] || GITOPS_DIR="$GITOPS_DIR" init >/dev/null; fi
 for p in $providers; do
-  for old in "$GITOPS_DIR"/clusters/"$p"/*/*/*/"$ns"/"$name"; do rm -rf "$old"; done
+  for old in "$GITOPS_DIR"/clusters/"$p"/*/*/*/"$repository"/"$name"; do rm -rf "$old"; done
 done
 cp -R "$work/out/clusters" "$GITOPS_DIR/"
 # Drop tenancy for namespaces that no longer have any service on a cluster.
 for t in "$GITOPS_DIR"/clusters/*/*/*/*/_cluster/tenants/*.yaml; do
   cdir="$(dirname "$(dirname "$(dirname "$t")")")"; tns="$(basename "$t" .yaml)"
-  [ -d "$cdir/$tns" ] && [ -n "$(ls -A "$cdir/$tns" 2>/dev/null)" ] || rm -f "$t"
+  [ -n "$(ls -A "$cdir/${tns/--//}" 2>/dev/null)" ] || rm -f "$t"
 done
 # Drop hub tenancy for namespaces with no service left on any cluster of that provider.
 for t in "$GITOPS_DIR"/clusters/*/_hub/tenants/*.yaml; do
   pdir="$(dirname "$(dirname "$(dirname "$t")")")"; tns="$(basename "$t" .yaml)"
-  left=("$pdir"/*/*/*/"$tns"/*)
+  left=("$pdir"/*/*/*/"${tns/--//}"/*)
   [ "${#left[@]}" -gt 0 ] || rm -f "$t"
 done
 find "$GITOPS_DIR/clusters" -type d -empty -delete 2>/dev/null || true
 
 if [ -z "${NO_COMMIT:-}" ] && [ "${GITOPS_MODE:-repo}" != monorepo ]; then
-  commit_as_bot "$GITOPS_DIR" "render $ns/$name (workload $chart_version @ $chart_commit$chart_dirty)"
+  commit_as_bot "$GITOPS_DIR" "render $repository/$name (workload $chart_version @ $chart_commit$chart_dirty)"
 fi

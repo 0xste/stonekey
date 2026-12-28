@@ -7,7 +7,7 @@ export STONEKEY_ROOT
 # Same default as the renderer; GITOPS_DIR overrides both.
 GITOPS := $(or $(GITOPS_DIR),$(STONEKEY_ROOT)/gitops)
 NAME := $(shell yq 'select(.kind == "Component") | .metadata.name' catalog-info.yaml)
-NS   := $(shell yq 'select(.kind == "Component") | .metadata.annotations."stonekey.xyz/namespace"' catalog-info.yaml)
+REPO := $(shell yq 'select(.kind == "Component") | .metadata.annotations."github.com/project-slug" | downcase' catalog-info.yaml)
 
 .PHONY: help validate render deploy diff log
 
@@ -23,7 +23,7 @@ render: ## Render every env/region/cluster and commit to the GitOps repo (runnin
 deploy: render ## Alias for render: a commit to the GitOps repo is the deploy
 
 diff: ## What the last render changed for this service
-	@git -C $(GITOPS) show --stat --format='%h %an %s' HEAD -- 'clusters/*/$(NS)/$(NAME)/*'
+	@git -C $(GITOPS) show --stat --format='%h %an %s' HEAD -- 'clusters/*/$(REPO)/$(NAME)/*'
 
 log: ## Render history for this service
-	@git -C $(GITOPS) log --format='%h %ad %s' --date=short -- 'clusters/*/*/*/*/$(NS)/$(NAME)'
+	@git -C $(GITOPS) log --format='%h %ad %s' --date=short -- 'clusters/*/*/*/*/$(REPO)/$(NAME)'

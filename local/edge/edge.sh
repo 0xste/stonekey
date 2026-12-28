@@ -4,7 +4,7 @@
 #   edge.sh down   remove it
 #   edge.sh check  validate the generated config with envoy --mode validate (no network needed)
 #
-#   curl -H 'x-client-geo: EU' http://example-api.example-tenant.global.prod.stonekey.localhost:8088/
+#   curl -H 'x-client-geo: EU' http://example-api.example-org--example-service.global.prod.stonekey.localhost:8088/
 set -euo pipefail
 infra="$(cd "$(dirname "$0")/../.." && pwd)"
 RUNTIME="${KIND_EXPERIMENTAL_PROVIDER:-docker}"

@@ -9,7 +9,7 @@ environment, and the infrastructure it needs. The platform does the rest:
 - provisioning
 
 ```text
-catalog-info.yaml                      identity: name + stonekey.xyz/namespace
+catalog-info.yaml                      identity: name + repository
 deploy/base/values.yaml                values for every environment
 deploy/base/claims/bucket.yaml         Bucket claim (Crossplane on the hub provisions it)
 deploy/env/<env>/values.yaml           per-environment overrides (development, beta, acceptance, production)
@@ -55,9 +55,9 @@ platform's region registry (production = us-east + eu-central, logical regions),
 
 | Hostname | Routes to |
 |---|---|
-| `example-api.example-tenant.us-east.<env domain>` | that region only |
-| `example-api.example-tenant.eu-central.<env domain>` | that region only |
-| `example-api.example-tenant.global.<env domain>` | the region that owns the client's geography; the other region only if it's down |
+| `example-api.example-org--example-service.us-east.<env domain>` | that region only |
+| `example-api.example-org--example-service.eu-central.<env domain>` | that region only |
+| `example-api.example-org--example-service.global.<env domain>` | the region that owns the client's geography; the other region only if it's down |
 
 To run in fewer regions you have to unlock it explicitly, and the reason is kept for audit:
 

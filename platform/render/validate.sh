@@ -41,9 +41,10 @@ for api in "$infra"/tenant/apis/*/definition.yaml; do
 done
 
 # Output: schema-valid, and only in the tenant's own namespace.
-ns="$(yq 'select(.kind == "Component") | .metadata.annotations."stonekey.xyz/namespace"' "$work/svc/catalog-info.yaml")"
-workloads=("$work"/out/clusters/*/*/*/*/"$ns"/*/workload.yaml)
-claims=("$work"/out/clusters/*/*/*/*/"$ns"/*/claims/*.yaml)
+tenancy=("$work"/out/clusters/*/_hub/tenants/*.yaml)
+ns="$(basename "${tenancy[0]}" .yaml)"
+workloads=("$work"/out/clusters/*/*/*/*/*/*/*/workload.yaml)
+claims=("$work"/out/clusters/*/*/*/*/*/*/*/claims/*.yaml)
 other="$(NS="$ns" yq -N 'select(. != null and .metadata.namespace != strenv(NS)) | .kind + " in namespace " + (.metadata.namespace // "(none)")' \
   "${workloads[@]}" "${claims[@]}" | sort -u)"
 [ -z "$other" ] || die "objects outside namespace $ns: $other"

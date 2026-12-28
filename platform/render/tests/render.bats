@@ -23,12 +23,12 @@ EOF
   cat >"$INVENTORY" <<'EOF'
 clusters:
   - { provider: kind, role: mgmt, cluster: loc-mgmt }
-  - { provider: eks,   env: development, region: eu-west,    cluster: eks-dev,  target: eks,  tenants: [team-a] }
-  - { provider: eks,   env: production,  region: us-east,    cluster: eks-us,   target: eks,  tenants: [team-a] }
-  - { provider: eks,   env: production,  region: eu-central, cluster: eks-eu,   target: eks,  tenants: [team-a] }
-  - { provider: kind, env: development, region: eu-west,    cluster: loc-dev,  target: local, tenants: [team-a], storage: s3 }
-  - { provider: kind, env: production,  region: us-east,    cluster: loc-us,   target: local, tenants: [team-a], storage: s3 }
-  - { provider: kind, env: production,  region: eu-central, cluster: loc-eu,   target: local, tenants: [team-a, team-b], storage: s3-compatible }
+  - { provider: eks,   env: development, region: eu-west,    cluster: eks-dev,  target: eks }
+  - { provider: eks,   env: production,  region: us-east,    cluster: eks-us,   target: eks }
+  - { provider: eks,   env: production,  region: eu-central, cluster: eks-eu,   target: eks }
+  - { provider: kind, env: development, region: eu-west,    cluster: loc-dev,  target: local, storage: s3 }
+  - { provider: kind, env: production,  region: us-east,    cluster: loc-us,   target: local, storage: s3 }
+  - { provider: kind, env: production,  region: eu-central, cluster: loc-eu,   target: local, storage: s3-compatible }
 EOF
   SVC="$T/svc"; mkdir -p "$SVC/deploy/base/claims"
   cat >"$SVC/catalog-info.yaml" <<'EOF'
@@ -36,7 +36,7 @@ apiVersion: backstage.io/v1alpha1
 kind: Component
 metadata:
   name: api
-  annotations: { stonekey.xyz/namespace: team-a }
+  annotations: { github.com/project-slug: Team/a }
 EOF
   printf 'logLevel: info\n' >"$SVC/deploy/base/values.yaml"
   printf 'apiVersion: platform.stonekey.xyz/v1alpha1\nkind: Bucket\nmetadata: { name: assets }\nspec: { lifecycle: { retentionDays: 30 } }\n' \
@@ -44,7 +44,7 @@ EOF
 }
 
 render() { run "$INFRA/platform/render/stonekey-render.sh" "$SVC"; }
-out() { echo "$GITOPS_DIR/clusters/$1/team-a/api"; }
+out() { echo "$GITOPS_DIR/clusters/$1/team/a/api"; }
 val() { yq ".data.$2" "$(out "$1")/workload.yaml"; }
 envdir() { mkdir -p "$SVC/deploy/env/$1"; printf '%s\n' "$2" >>"$SVC/deploy/env/$1/values.yaml"; }
 
@@ -152,10 +152,10 @@ envdir() { mkdir -p "$SVC/deploy/env/$1"; printf '%s\n' "$2" >>"$SVC/deploy/env/
   [ ! -e "$(out kind/production/us-east/loc-us)/bucket.yaml" ]   # claims never sit next to the workload
   [ "$(yq .spec.lifecycle.retentionDays "$b")" = 7 ]
   [ "$(yq .metadata.name "$b")" = loc-us--assets ]
-  [ "$(yq .metadata.namespace "$b")" = team-a ]
+  [ "$(yq .metadata.namespace "$b")" = team--a ]
   [ "$(yq '.metadata.labels."stonekey.xyz/logical-name"' "$b")" = assets ]
   [ "$(yq '.metadata.labels."stonekey.xyz/cluster"' "$b")" = loc-us ]
-  [ "$(yq '.metadata.labels."stonekey.xyz/tenant"' "$b")" = team-a ]
+  [ "$(yq '.metadata.labels."stonekey.xyz/tenant"' "$b")" = team--a ]
   [ "$(yq '.metadata.annotations."argocd.argoproj.io/sync-wave"' "$b")" = "-1" ]
   [ "$(yq .spec.lifecycle.retentionDays "$(out kind/development/eu-west/loc-dev)/claims/bucket.yaml")" = 30 ]
   # Same logical name on two clusters -> two distinct hub XRs in the same namespace.
@@ -163,14 +163,14 @@ envdir() { mkdir -p "$SVC/deploy/env/$1"; printf '%s\n' "$2" >>"$SVC/deploy/env/
 }
 
 @test "claims: tenants can't spoof the cluster, logical-name or tenant labels" {
-  printf 'apiVersion: platform.stonekey.xyz/v1alpha1\nkind: Bucket\nmetadata:\n  name: assets\n  labels:\n    stonekey.xyz/cluster: loc-eu\n    stonekey.xyz/logical-name: someone-elses\n    stonekey.xyz/tenant: team-b\n    app: mine\nspec: {}\n' \
+  printf 'apiVersion: platform.stonekey.xyz/v1alpha1\nkind: Bucket\nmetadata:\n  name: assets\n  labels:\n    stonekey.xyz/cluster: loc-eu\n    stonekey.xyz/logical-name: someone-elses\n    stonekey.xyz/tenant: team--b\n    app: mine\nspec: {}\n' \
     >"$SVC/deploy/base/claims/bucket.yaml"
   render
   [ "$status" -eq 0 ]
   b="$(out kind/production/us-east/loc-us)/claims/bucket.yaml"
   [ "$(yq '.metadata.labels."stonekey.xyz/cluster"' "$b")" = loc-us ]
   [ "$(yq '.metadata.labels."stonekey.xyz/logical-name"' "$b")" = assets ]
-  [ "$(yq '.metadata.labels."stonekey.xyz/tenant"' "$b")" = team-a ]
+  [ "$(yq '.metadata.labels."stonekey.xyz/tenant"' "$b")" = team--a ]
   [ "$(yq '.metadata.labels | has("app")' "$b")" = false ]
 }
 
@@ -241,7 +241,7 @@ EOF
 }
 
 @test "the management cluster never gets tenant output" {
-  yq -i '(.clusters[] | select(.cluster == "loc-mgmt")).tenants = ["team-a"]' "$INVENTORY"
+  yq -i '(.clusters[] | select(.cluster == "loc-mgmt")).tenants = ["team/a"]' "$INVENTORY"
   render
   [ "$status" -eq 0 ]
   [ -z "$(find "$GITOPS_DIR/clusters" -path '*loc-mgmt*' -print -quit)" ]
@@ -249,56 +249,83 @@ EOF
 
 @test "tenancy: workload cluster gets the Namespace only; the hub gets Namespace + AppProjects" {
   render
-  t="$GITOPS_DIR/clusters/kind/production/us-east/loc-us/_cluster/tenants/team-a.yaml"
+  t="$GITOPS_DIR/clusters/kind/production/us-east/loc-us/_cluster/tenants/team--a.yaml"
   [ -f "$t" ]
   [ "$(yq -N '.kind' "$t")" = Namespace ]   # one document, no AppProject (no Argo CD there)
   [ "$(yq '.metadata.labels."pod-security.kubernetes.io/enforce"' "$t")" = restricted ]
   # Matches the Gateway listener's allowedRoutes selector (platform/gateway/gateway.yaml).
   [ "$(yq '.metadata.labels."stonekey.xyz/gateway-access"' "$t")" = true ]
 
-  h="$GITOPS_DIR/clusters/kind/_hub/tenants/team-a.yaml"
+  h="$GITOPS_DIR/clusters/kind/_hub/tenants/team--a.yaml"
   [ -f "$h" ]
   [ "$(yq 'select(.kind=="Namespace") | .metadata.labels."pod-security.kubernetes.io/enforce"' "$h")" = restricted ]
   # One document per file first: yq prints an empty result for the non-matching Namespace doc.
-  ap="$T/appproject.yaml"; yq 'select(.kind=="AppProject" and .metadata.name=="team-a")' "$h" >"$ap"
+  ap="$T/appproject.yaml"; yq 'select(.kind=="AppProject" and .metadata.name=="team--a")' "$h" >"$ap"
   [ "$(yq '.metadata.namespace' "$ap")" = argocd ]
-  [ "$(yq '[.spec.destinations[].namespace] | unique | join(",")' "$ap")" = team-a ]
+  [ "$(yq '[.spec.destinations[].namespace] | unique | join(",")' "$ap")" = team--a ]
   [ "$(yq '[.spec.destinations[].server] | sort | join(",")' "$ap")" = \
     "https://loc-dev-control-plane:6443,https://loc-eu-control-plane:6443,https://loc-us-control-plane:6443" ]
   [ "$(yq '.spec.clusterResourceWhitelist | length' "$ap")" = 0 ]
   [ "$(yq '.spec.namespaceResourceBlacklist | length' "$ap")" = 5 ]
   # Claims: the only project that reaches the hub, and only for the platform's claim APIs. The dot
   # keeps it apart from every tenant's own project: a namespace can't contain one.
-  yq 'select(.kind=="AppProject" and .metadata.name=="team-a.claims")' "$h" >"$ap"
-  [ "$(yq -o=json -I=0 '.spec.destinations' "$ap")" = '[{"server":"https://kubernetes.default.svc","namespace":"team-a"}]' ]
+  yq 'select(.kind=="AppProject" and .metadata.name=="team--a.claims")' "$h" >"$ap"
+  [ "$(yq -o=json -I=0 '.spec.destinations' "$ap")" = '[{"server":"https://kubernetes.default.svc","namespace":"team--a"}]' ]
   [ "$(yq -o=json -I=0 '.spec.namespaceResourceWhitelist' "$ap")" = '[{"group":"platform.stonekey.xyz","kind":"Bucket"}]' ]
   [ "$(yq '.spec.clusterResourceWhitelist | length' "$ap")" = 0 ]
   # EKS hub: workload clusters by registered name.
-  yq 'select(.kind=="AppProject" and .metadata.name=="team-a")' "$GITOPS_DIR/clusters/eks/_hub/tenants/team-a.yaml" >"$ap"
+  yq 'select(.kind=="AppProject" and .metadata.name=="team--a")' "$GITOPS_DIR/clusters/eks/_hub/tenants/team--a.yaml" >"$ap"
   [ "$(yq '[.spec.destinations[] | select(has("name")) | .name] | sort | join(",")' "$ap")" = eks-dev,eks-eu,eks-us ]
 }
 
 @test "moving to regional removes old region output and prunes its tenancy" {
   render
-  [ -f "$GITOPS_DIR/clusters/kind/production/us-east/loc-us/_cluster/tenants/team-a.yaml" ]
+  [ -f "$GITOPS_DIR/clusters/kind/production/us-east/loc-us/_cluster/tenants/team--a.yaml" ]
   envdir production $'placement:\n  regions: [eu-central]\n  regionalUnlock: "x"'
   render
   [ "$status" -eq 0 ]
   [ ! -d "$(out kind/production/us-east/loc-us)" ]
-  [ ! -f "$GITOPS_DIR/clusters/kind/production/us-east/loc-us/_cluster/tenants/team-a.yaml" ]
-  [ -f "$GITOPS_DIR/clusters/kind/_hub/tenants/team-a.yaml" ]   # still placed on other kind clusters
+  [ ! -f "$GITOPS_DIR/clusters/kind/production/us-east/loc-us/_cluster/tenants/team--a.yaml" ]
+  [ -f "$GITOPS_DIR/clusters/kind/_hub/tenants/team--a.yaml" ]   # still placed on other kind clusters
 }
 
 @test "no cluster hosts the namespace in a placed region: fails" {
   yq -i '(.clusters[] | select(.region == "us-east")).tenants = ["someone-else"]' "$INVENTORY"
   render
-  [ "$status" -ne 0 ]; [[ "$output" == *"no cluster in any provider hosts namespace team-a"* ]]
+  [ "$status" -ne 0 ]; [[ "$output" == *"no cluster in any provider hosts team/a"* ]]
 }
 
-@test "reserved platform namespaces are rejected" {
-  yq -i '.metadata.annotations."stonekey.xyz/namespace" = "argocd"' "$SVC/catalog-info.yaml"
+@test "pinning: a cluster with a tenants list takes only those repositories" {
+  yq -i '(.clusters[] | select(.region == "us-east")).tenants = ["team/a", "other/x"]' "$INVENTORY"
   render
-  [ "$status" -ne 0 ]; [[ "$output" == *"reserved for the platform"* ]]
+  [ "$status" -eq 0 ]
+  # A longer name that contains ours is someone else.
+  yq -i '(.clusters[] | select(.region == "us-east")).tenants = ["team/ab"]' "$INVENTORY"
+  render
+  [ "$status" -ne 0 ]; [[ "$output" == *"hosts team/a"* ]]
+}
+
+@test "identity: REPOSITORY from the delivery workflow beats the tenant's own file" {
+  REPOSITORY=real/owner render
+  [ "$status" -eq 0 ]
+  [ -d "$GITOPS_DIR/clusters/kind/production/us-east/loc-us/real/owner/api" ]
+  [ ! -e "$GITOPS_DIR/clusters/kind/production/us-east/loc-us/team" ]
+}
+
+@test "identity: repositories that would share a namespace never do" {
+  REPOSITORY=a-b/c render; [ "$status" -eq 0 ]
+  REPOSITORY=a/b-c render; [ "$status" -eq 0 ]
+  [ -f "$GITOPS_DIR/clusters/kind/_hub/tenants/a-b--c.yaml" ]
+  [ -f "$GITOPS_DIR/clusters/kind/_hub/tenants/a--b-c.yaml" ]
+}
+
+@test "identity: names that can't form a safe namespace are rejected" {
+  for r in argocd ../x/y a--b/c a-/b a/b/c a/.. a/b--c a/b_c a/b.c "a/$(printf 'x%.0s' $(seq 1 61))"; do
+    REPOSITORY="$r" render
+    [ "$status" -ne 0 ] || { echo "accepted $r"; return 1; }
+    [[ "$output" == *"repository '$r'"* ]] || { echo "$output"; return 1; }
+    [ ! -d "$GITOPS_DIR/clusters" ]
+  done
 }
 
 @test "gitops repo: one bot commit per change, none when unchanged, hand commits refused" {
@@ -315,7 +342,7 @@ EOF
   render
   eks_before="$(cat "$(out eks/production/us-east/eks-us)/workload.yaml")"
   printf '  beta: { regions: [eu-west] }\n' >>"$REGIONS"
-  printf '  - { provider: eks, env: beta, region: eu-west, cluster: eks-beta, target: eks, tenants: [team-a] }\n' >>"$INVENTORY"
+  printf '  - { provider: eks, env: beta, region: eu-west, cluster: eks-beta, target: eks }\n' >>"$INVENTORY"
   envdir development 'logLevel: debug'
   PROVIDERS=kind run "$INFRA/platform/render/stonekey-render.sh" "$SVC"
   [ "$status" -eq 0 ]
@@ -326,7 +353,7 @@ EOF
   printf '  acceptance: { regions: [eu-central] }\n' >>"$REGIONS"
   PROVIDERS=kind run "$INFRA/platform/render/stonekey-render.sh" "$SVC"
   [ "$status" -ne 0 ]
-  [[ "$output" == *"acceptance/eu-central: no cluster in any provider hosts namespace team-a"* ]]
+  [[ "$output" == *"acceptance/eu-central: no cluster in any provider hosts team/a"* ]]
 }
 
 @test "GITOPS_MODE=monorepo: writes into a plain directory, no git init, no commit" {
@@ -334,7 +361,7 @@ EOF
   git -C "$T/mono" init -q
   GITOPS_MODE=monorepo run "$INFRA/platform/render/stonekey-render.sh" "$SVC"
   [ "$status" -eq 0 ]
-  [ -f "$GITOPS_DIR/clusters/kind/production/us-east/loc-us/team-a/api/workload.yaml" ]
+  [ -f "$GITOPS_DIR/clusters/kind/production/us-east/loc-us/team/a/api/workload.yaml" ]
   [ ! -e "$GITOPS_DIR/.git" ]
   [ -z "$(git -C "$T/mono" log --oneline 2>/dev/null)" ]
 }

@@ -5,11 +5,11 @@
 #   3. failover: stop every node of one region's cluster, and global traffic for its geography moves to the other
 #      region while that region's own hostname fails; restart it, and traffic comes back
 #
-#   geo-e2e.sh [service] [namespace]    (default example-api example-tenant)
+#   geo-e2e.sh [service] [namespace]    (default example-api example-org--example-service)
 set -euo pipefail
 infra="$(cd "$(dirname "$0")/../.." && pwd)"
 RUNTIME="${KIND_EXPERIMENTAL_PROVIDER:-docker}"
-svc="${1:-example-api}" ns="${2:-example-tenant}"
+svc="${1:-example-api}" ns="${2:-example-org--example-service}"
 domain="$(yq '.environments.production.domain.kind' "$infra/platform/inventory/regions.yaml")"
 US="$(yq '.clusters[] | select(.provider=="kind" and (.role // "workload")=="workload" and .env=="production" and .region=="us-east") | .cluster' "$infra/platform/inventory/clusters.yaml")"
 # Every node of a KIND cluster carries this label (control plane and workers alike).

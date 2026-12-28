@@ -58,7 +58,7 @@ Continent codes follow the Route 53 / Cloud DNS geolocation set. The registry is
 ## SK-5.4 Regional and global hostnames
 
 For an exposed service (`httpRoute.enabled: true`) each region renders:
-- **Regional:** `<service>.<namespace>.<region>.<domain>`, with the logical region (`example-api.example-tenant.eu-central.prod.stonekey.localhost`). Always individually addressable, for debugging, pinning, and clients bound to a region by data rules.
+- **Regional:** `<service>.<namespace>.<region>.<domain>`, with the logical region (`example-api.example-org--example-service.eu-central.prod.stonekey.localhost`). Always individually addressable, for debugging, pinning, and clients bound to a region by data rules.
 - **Global:** `<service>.<namespace>.global.<domain>`. Routed by geography (SK-5.5).
 
 `fullnameOverride` is set to the catalog name by the renderer, so hostnames use the service name. The chart accepts no other hostname, and refuses a route without one. Every response carries `x-stonekey-region` with the logical region (an HTTPRoute response-header filter), so clients and on-call can see which region answered.

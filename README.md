@@ -25,8 +25,8 @@ make help                         # every target
 ```
 
 ```sh
-curl http://example-api.example-tenant.eu-central.prod.stonekey.localhost:8088/                    # regional
-curl -H 'x-client-geo: NA' http://example-api.example-tenant.global.prod.stonekey.localhost:8088/   # global
+curl http://example-api.example-org--example-service.eu-central.prod.stonekey.localhost:8088/                    # regional
+curl -H 'x-client-geo: NA' http://example-api.example-org--example-service.global.prod.stonekey.localhost:8088/   # global
 ```
 
 Every `kubectl` and `helm` call names an explicit `--context kind-<cluster>`, so nothing else in your kubeconfig is touched.
@@ -70,7 +70,7 @@ The repo is split by who it's for:
 | `tenant/apis/bucket/` | The Bucket claim API (Crossplane XRD) |
 | `tenant/crds/` | Draft schemas for planned claims (Kafka topics, secrets) |
 | `tenant/example-service/` | A complete service repo ([README](tenant/example-service/README.md)) |
-| `platform/inventory/` | `clusters.yaml` (clusters with their provider, target, storage, DNS target and tenants) and `regions.yaml` (logical regions, provider mapping, domains, geo routing) |
+| `platform/inventory/` | `clusters.yaml` (clusters with their provider, target, storage and DNS target) and `regions.yaml` (logical regions, provider mapping, domains, geo routing) |
 | `platform/targets/` | Target overlays `eks`, `gke`, `rke2` and `local`, with their tests |
 | `platform/render/` | The renderer (`stonekey-render.sh`: placement, values layers, claims, tenancy, bot commit), `publish-platform.sh` and the renderer tests |
 | `platform/bootstrap/` | The root Applications and ApplicationSets on the hub |

@@ -104,7 +104,7 @@ provider-aws-s3 (hub) --> s3-compatible Service (hub, headless)
 
 - **Per workload cluster:** Envoy Gateway on the platform node and Gateway `stonekey` (`http` on 8080, NodePort 30080). The `local` target attaches tenant HTTPRoutes to its `http` listener (real targets use `https`) and sets `dns.enabled: false`. `health.stonekey.localhost/healthz` is a direct-response route used as the cluster's health signal.
 - **The edge:** `make edge-up` runs one Envoy container on the `kind` network at `localhost:8088`, standing in for geo DNS. Details in [geo.md](geo.md).
-- **Example:** `curl -H 'x-client-geo: EU' http://example-api.example-tenant.global.prod.stonekey.localhost:8088/`
+- **Example:** `curl -H 'x-client-geo: EU' http://example-api.example-org--example-service.global.prod.stonekey.localhost:8088/`
 
 ## Everyday use
 

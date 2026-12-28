@@ -1,0 +1,59 @@
+# Spec: one sign-in for the platform
+
+Status: **proposed**. Nothing here is built yet.
+
+## Goal
+People sign in once, with GitHub, to Argo CD, Grafana and OpenBao, and see only their own tenant.
+
+## Proposal
+**[Dex](https://dexidp.io/)** on each hub, between GitHub and the three tools. They speak OpenID Connect (OIDC), the
+common standard, so Dex can be replaced without touching them.
+
+## Compared
+
+| | Licence | To run | Fit |
+| --- | --- | --- | --- |
+| **Dex** | Apache 2.0 | One small service, keeps its data in Kubernetes | Passes sign-in on to GitHub; no user accounts of its own |
+| **Keycloak** | Apache 2.0 | A database, and [about 1.3 GB of memory](https://www.keycloak.org/high-availability/single-cluster/concepts-memory-and-cpu-sizing) | Everything, including its own users. More than we need |
+| **Authelia** | Apache 2.0 | A small service | Aimed at its own user list, not at passing sign-in to GitHub |
+| **Ory Hydra and Kratos** | Apache 2.0 | Two services, a database, and a login page we would write | A toolkit for building your own |
+| **Pocket ID** | BSD 2-Clause | A small service | Passkeys for its own users |
+| **authentik** | MIT, with paid parts | A database | Like Keycloak |
+| **Logto** | MPL 2.0 | A database | Sign-in for your own product's customers |
+| **Zitadel** | AGPL 3.0 | A database | Like Keycloak, with the strictest licence here |
+| **Clerk** | Closed, hosted only | Nothing | Sign-in for your own product's customers. [Can act as a provider](https://clerk.com/docs/guides/configure/auth-strategies/oauth/single-sign-on), but the platform's own access would depend on it |
+
+BSD and Apache 2.0 are the most permissive. Dex can also pass sign-in to another OIDC provider, Clerk or Keycloak
+included, so choosing it closes no doors.
+
+## Who sees which tenant
+Dex learns a person's GitHub name and teams, **not** which repositories they can write to. The tenant's own
+[`CODEOWNERS`](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners)
+file fills that gap, so there is no second list to keep:
+
+| Owner of | Gets, for this one tenant |
+| --- | --- |
+| `*`, written exactly like that | **Full access:** see everything, enter and change secrets, restart and re-sync in Argo CD |
+| anything else | **Read:** applications, logs, metrics and traces. Secret names, never their values |
+
+Full access is a deliberate grant, so it is never worked out from other lines: without a `*` line nobody in the tenant has
+it. It doesn't reach past the tenant: locks, limits and the GitOps repo stay with the platform team.
+
+- GitHub names and teams count. Email addresses are skipped, because Dex can't match them reliably.
+- GitHub requires code owners to have write access, but keeps the line when someone loses it. The delivery workflow asks
+  GitHub which lines are [no longer valid](https://docs.github.com/en/rest/repos/repos#list-codeowners-errors) and skips
+  those.
+- No file, or nobody valid in it: only the platform team sees the tenant.
+
+The workflow reads it on each deploy and once a day, so someone who leaves loses access within a day. It only ever gives
+access to that one tenant.
+
+## Decided
+- **Dex,** on each hub.
+- **Access comes from the tenant's `CODEOWNERS`,** not a separate list: owners of `*` get full access, other owners read. Needed only once tenants sign in; until then there
+  is one list of platform admins.
+- **If GitHub is down,** the platform team uses one emergency account per tool, kept offline. Using it raises an alert.
+
+## Done when
+Two GitHub accounts from different tenants sign in, and each sees only its own applications, data and secrets. Removing
+one from `CODEOWNERS` ends its access. An owner of only `/docs/` can read, but not see or change a secret.

@@ -27,44 +27,27 @@ tests:
             - api-workload.team-a.eu-central.prod.stonekey.internal
             - api-workload.team-a.global.prod.stonekey.internal
 
-  - it: keeps user hostnames as extras without duplicates
+  - it: rejects a hostname chosen by the tenant
     set:
-      httpRoute.hostnames:
-        - api.example.com
-        - api-workload.team-a.global.prod.stonekey.internal
-        - api.example.com
-    asserts:
-      - equal:
-          path: spec.hostnames
-          value:
-            - api-workload.team-a.eu-central.prod.stonekey.internal
-            - api-workload.team-a.global.prod.stonekey.internal
-            - api.example.com
-
-  - it: adds no automatic hostnames without a domain
-    set:
-      global.domain: ""
-    asserts:
-      - notExists:
-          path: spec.hostnames
-
-  - it: keeps only user hostnames without a domain
-    set:
-      global.domain: ""
       httpRoute.hostnames: [api.example.com]
     asserts:
-      - equal:
-          path: spec.hostnames
-          value: [api.example.com]
+      - failedTemplate:
+          errorPattern: "hostnames"
 
-  - it: uses fullnameOverride and namespaceOverride in hostnames
+  - it: fails without a domain, because the route would match every hostname
+    set:
+      global.domain: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "httpRoute needs global.domain"
+
+  - it: uses fullnameOverride in hostnames
     set:
       fullnameOverride: example-api
-      namespaceOverride: example-tenant
     asserts:
       - equal:
           path: spec.hostnames[0]
-          value: example-api.example-tenant.eu-central.prod.stonekey.internal
+          value: example-api.team-a.eu-central.prod.stonekey.internal
 
   - it: sets x-stonekey-region on the generated default rule
     asserts:

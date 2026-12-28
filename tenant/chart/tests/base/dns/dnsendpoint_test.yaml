@@ -124,14 +124,6 @@ tests:
           path: spec.endpoints[0].targets
           value: ["10.0.0.10"]
 
-  - it: is skipped without a domain
-    set:
-      dns.enabled: true
-      global.domain: ""
-    asserts:
-      - hasDocuments:
-          count: 0
-
   - it: is skipped when the HTTPRoute isn't rendered
     set:
       dns.enabled: true

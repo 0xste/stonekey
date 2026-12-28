@@ -55,5 +55,9 @@ fails_with() { validate; [ "$status" -ne 0 ]; [[ "$output" == *"$1"* ]] || { ech
 }
 
 @test "output: objects in another namespace are rejected" {
-  yq -i '.namespaceOverride = "someone-else"' "$base"; fails_with "someone-else"
+  # No value can do this today, so use a chart that does.
+  export CHART_DIR="$BATS_TEST_TMPDIR/chart"
+  cp -R "$INFRA/tenant/chart" "$CHART_DIR"
+  sed -i.bak 's/{{- .Release.Namespace }}/someone-else/' "$CHART_DIR/templates/_helpers.tpl"
+  fails_with "in namespace someone-else"
 }

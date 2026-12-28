@@ -38,7 +38,7 @@ global:
   # @section -- Global
   regionalUnlock: ""
   # -- **Platform-set.** Environment DNS domain, e.g. `prod.stonekey.internal`. Empty means
-  # no automatic hostnames and no DNS records.
+  # no HTTPRoute and no DNS records.
   # @section -- Global
   domain: ""
   geo:
@@ -92,9 +92,6 @@ fullnameOverride: ""
 # -- Override the container name. Defaults to `image.name`.
 # @section -- Metadata
 containerName: ""
-# -- Override the target namespace.
-# @section -- Metadata
-namespaceOverride: ""
 
 # -- Value for `app.kubernetes.io/part-of` label.
 # @section -- Metadata
@@ -481,9 +478,6 @@ httpRoute:
       name: stonekey
       namespace: stonekey-gateway
       sectionName: https
-  # -- Hostnames matched by the route.
-  # @section -- HTTPRoute
-  hostnames: []
   # -- HTTPRoute rules (matches, filters, backendRefs). Empty means one rule sending all traffic to the Service.
   # @section -- HTTPRoute
   rules: []

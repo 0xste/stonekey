@@ -22,10 +22,10 @@ Release-qualified fullname, respecting fullnameOverride.
 {{- end }}
 
 {{/*
-Namespace: namespaceOverride or .Release.Namespace.
+Namespace of the release.
 */}}
 {{- define "workload.namespace" -}}
-{{- default .Release.Namespace .Values.namespaceOverride }}
+{{- .Release.Namespace }}
 {{- end }}
 
 {{/*
@@ -236,14 +236,13 @@ Global hostname: <fullname>.<namespace>.global.<domain>. Empty without domain.
 {{- end }}
 
 {{/*
-HTTPRoute hostnames as a JSON list: regional, global, then user extras, without duplicates.
+HTTPRoute hostnames as a JSON list: regional, then global. Always derived, so a service can't take another's.
 */}}
 {{- define "workload.httpRouteHostnames" -}}
 {{- $hosts := list }}
 {{- with (include "workload.regionalHostname" .) }}{{- $hosts = append $hosts . }}{{- end }}
 {{- with (include "workload.globalHostname" .) }}{{- $hosts = append $hosts . }}{{- end }}
-{{- range .Values.httpRoute.hostnames }}{{- $hosts = append $hosts . }}{{- end }}
-{{- $hosts | uniq | toJson }}
+{{- $hosts | toJson }}
 {{- end }}
 
 {{/*
@@ -333,6 +332,9 @@ Validation. Fails with a clear error for invalid inputs.
 {{- end }}
 
 {{- /* Hostnames */}}
+{{- if and $v.httpRoute.enabled $v.httpRoute.parentRefs (not $v.global.domain) }}
+{{- fail "httpRoute needs global.domain (set by the platform): a route without a hostname would match every service's traffic" }}
+{{- end }}
 {{- range (include "workload.httpRouteHostnames" . | fromJsonArray) }}
 {{- if gt (len .) 253 }}
 {{- fail (printf "hostname %s is longer than 253 characters" .) }}

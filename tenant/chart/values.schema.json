@@ -70,7 +70,6 @@
     "nameOverride": { "type": "string" },
     "fullnameOverride": { "type": "string" },
     "containerName": { "type": "string" },
-    "namespaceOverride": { "type": "string" },
     "partOf": { "type": "string" },
     "team": { "type": "string" },
     "image": {
@@ -210,7 +209,6 @@
       "properties": {
         "enabled": { "type": "boolean" },
         "parentRefs": { "$ref": "#/definitions/rawList" },
-        "hostnames": { "$ref": "#/definitions/strings" },
         "rules": { "$ref": "#/definitions/rawList" }
       }
     },

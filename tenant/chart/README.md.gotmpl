@@ -69,7 +69,7 @@ placement:
 
 The renderer checks regions against its region registry. The chart enforces the unlock rule: rendering fails if `regions` isn't `[global]` and `regionalUnlock` is empty, or if `global` is mixed with explicit regions. Regions are **logical** names (`us-east`, `eu-central`, `eu-west`), the same on every provider; the renderer maps them to each provider's own region and passes that as `global.providerRegion` (label `stonekey.xyz/provider-region`). The renderer sets `global.env`, `global.region`, `global.providerRegion`, `global.regions`, `global.placementMode`, `global.regionalUnlock`, `global.domain` and `global.geo.*` as the last values layer, so tenants can't override them. These keys label every workload and pod with `stonekey.xyz/{env,region,placement}`.
 
-When `httpRoute.enabled` is set and the platform provides `global.domain`, the HTTPRoute gets two hostnames, plus any `httpRoute.hostnames` you add:
+When `httpRoute.enabled` is set and the platform provides `global.domain`, the HTTPRoute gets two hostnames. They are always derived, so a service can't take another's hostname:
 
 - `<fullname>.<namespace>.<region>.<domain>`: this region only.
 - `<fullname>.<namespace>.global.<domain>`: served by the region that owns the client's continent.

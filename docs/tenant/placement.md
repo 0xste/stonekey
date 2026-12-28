@@ -58,7 +58,7 @@ With `httpRoute.enabled: true`, each region gets:
 - **Regional:** `<service>.<namespace>.<region>.<domain>`, served by that region only. It never fails over.
 - **Global:** `<service>.<namespace>.global.<domain>`, served by the region that owns the client's geography.
 
-The domain is per environment and comes from the registry (for example `prod.stonekey.localhost` on the local harness). `<service>` is the catalog name. Every response carries an `x-stonekey-region` header naming the region that answered.
+The domain is per environment and comes from the registry (for example `prod.stonekey.localhost` on the local harness). `<service>` is the catalog name. You can't choose a hostname: names are derived, so one service can never take another's. Vanity hostnames may come later as a platform feature. Every response carries an `x-stonekey-region` header naming the region that answered.
 
 Global traffic moves to another region only when the owning region is unhealthy, never for load or latency:
 

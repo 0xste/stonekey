@@ -7,6 +7,7 @@ set:
   deploymentTarget: eks
   image.name: my-app
   image.tag: v1.0.0
+  global.domain: dev.stonekey.internal
 tests:
   - it: is off by default
     asserts:
@@ -27,15 +28,9 @@ tests:
       httpRoute.parentRefs:
         - name: private
           sectionName: listener-443
-      httpRoute.hostnames:
-        - my-app.example.com
     asserts:
       - isKind:
           of: HTTPRoute
-      - equal:
-          path: spec.hostnames
-          value:
-            - my-app.example.com
       - equal:
           path: spec.rules
           value:

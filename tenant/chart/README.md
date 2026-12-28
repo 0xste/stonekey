@@ -69,7 +69,7 @@ placement:
 
 The renderer checks regions against its region registry. The chart enforces the unlock rule: rendering fails if `regions` isn't `[global]` and `regionalUnlock` is empty, or if `global` is mixed with explicit regions. Regions are **logical** names (`us-east`, `eu-central`, `eu-west`), the same on every provider; the renderer maps them to each provider's own region and passes that as `global.providerRegion` (label `stonekey.xyz/provider-region`). The renderer sets `global.env`, `global.region`, `global.providerRegion`, `global.regions`, `global.placementMode`, `global.regionalUnlock`, `global.domain` and `global.geo.*` as the last values layer, so tenants can't override them. These keys label every workload and pod with `stonekey.xyz/{env,region,placement}`.
 
-When `httpRoute.enabled` is set and the platform provides `global.domain`, the HTTPRoute gets two hostnames, plus any `httpRoute.hostnames` you add:
+When `httpRoute.enabled` is set and the platform provides `global.domain`, the HTTPRoute gets two hostnames. They are always derived, so a service can't take another's hostname:
 
 - `<fullname>.<namespace>.<region>.<domain>`: this region only.
 - `<fullname>.<namespace>.global.<domain>`: served by the region that owns the client's continent.
@@ -110,7 +110,7 @@ namespace; the platform provisions it per target.
 | global.regions | list | `[]` | **Platform-set.** Final regions this service is placed in for the environment. |
 | global.placementMode | string | `""` | **Platform-set.** `global` or `regional`, resolved from `placement`. Sets the `stonekey.xyz/placement` label. |
 | global.regionalUnlock | string | `""` | **Platform-set.** The `placement.regionalUnlock` reason the platform accepted (audit trail). |
-| global.domain | string | `""` | **Platform-set.** Environment DNS domain, e.g. `prod.stonekey.internal`. Empty means no automatic hostnames and no DNS records. |
+| global.domain | string | `""` | **Platform-set.** Environment DNS domain, e.g. `prod.stonekey.internal`. Empty means no HTTPRoute and no DNS records. |
 | global.geo.continents | list | `[]` | **Platform-set.** Route 53 continent codes (`AF AN AS EU NA OC SA`) this region serves on the global hostname. |
 | global.geo.default | bool | `false` | **Platform-set.** True for the region that serves every location no region owns (Route 53 default record). |
 | global.geo.failover | list | `[]` | **Platform-set.** Intended failover order when this region is unhealthy. Informational for the chart: Route 53 geolocation can't express it (see DNS section); the platform implements it. |
@@ -135,7 +135,6 @@ namespace; the platform provisions it per target.
 | nameOverride | string | `""` | Override the chart name component of resource names. |
 | fullnameOverride | string | `""` | Override the full resource name (release + chart). |
 | containerName | string | `""` | Override the container name. Defaults to `image.name`. |
-| namespaceOverride | string | `""` | Override the target namespace. |
 | partOf | string | `""` | Value for `app.kubernetes.io/part-of` label. |
 | team | string | `""` | Value for `app.kubernetes.io/team` label. |
 
@@ -266,7 +265,6 @@ namespace; the platform provisions it per target.
 |-----|------|---------|-------------|
 | httpRoute.enabled | bool | `false` | Enable HTTPRoute resource. Rendered only when `parentRefs` is non-empty. |
 | httpRoute.parentRefs | list | `[{"group":"gateway.networking.k8s.io","kind":"Gateway","name":"stonekey","namespace":"stonekey-gateway","sectionName":"https"}]` | Gateway parentRefs. Default: the platform Gateway every target runs (Envoy Gateway, `stonekey-gateway/stonekey`, HTTPS listener). The local target overrides the listener. |
-| httpRoute.hostnames | list | `[]` | Hostnames matched by the route. |
 | httpRoute.rules | list | `[]` | HTTPRoute rules (matches, filters, backendRefs). Empty means one rule sending all traffic to the Service. |
 
 ### DNS
@@ -292,5 +290,5 @@ namespace; the platform provisions it per target.
 | pdb | object | `{"enabled":true,"maxUnavailable":1,"minAvailable":"","unhealthyPodEvictionPolicy":"AlwaysAllow"}` | ------------------------------------------------------------------------- |
 | autoscaling | object | `{"enabled":false,"maxReplicas":5,"minReplicas":2,"targetCPUUtilizationPercentage":80,"targetMemoryUtilizationPercentage":0}` | ------------------------------------------------------------------------- |
 | otel | object | `{"enabled":true,"endpoint":"http://$(HOST_IP):4317","envVars":true,"logs":{"exporter":"none"},"metrics":{"exporter":"otlp"},"protocol":"grpc","serviceName":"","traces":{"exporter":"otlp","sampleRatio":"1.0"}}` | ------------------------------------------------------------------------- |
-| httpRoute | object | `{"enabled":false,"hostnames":[],"parentRefs":[{"group":"gateway.networking.k8s.io","kind":"Gateway","name":"stonekey","namespace":"stonekey-gateway","sectionName":"https"}],"rules":[]}` | ------------------------------------------------------------------------- |
+| httpRoute | object | `{"enabled":false,"parentRefs":[{"group":"gateway.networking.k8s.io","kind":"Gateway","name":"stonekey","namespace":"stonekey-gateway","sectionName":"https"}],"rules":[]}` | ------------------------------------------------------------------------- |
 | dns | object | `{"enabled":false,"geoProvider":"aws","healthCheckId":"","recordType":"CNAME","target":"","ttl":60}` | ------------------------------------------------------------------------- Rendered when dns.enabled, httpRoute is rendered and global.domain is set:   - <regional hostname>  plain record -> dns.target   - <global hostname>    one Route 53 geolocation record per global.geo.continents entry,                          plus a default ("*") record when global.geo.default is true Limitation: Route 53 geolocation alone does not fail over to the *next region*. When a geolocation record's health check fails, Route 53 falls back to the larger enclosing geography and then to the Default record, so EU clients would land on the default region, not on global.geo.failover[0]. True per-geography failover needs nested failover records (geolocation -> failover alias) or a Route 53 traffic policy, owned by the platform. |

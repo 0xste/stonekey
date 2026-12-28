@@ -42,6 +42,7 @@ tests:
     template: templates/httproute.yaml
     set:
       httpRoute.enabled: true
+      global.domain: prod.stonekey.internal
     asserts:
       - equal:
           path: spec.parentRefs[0].name

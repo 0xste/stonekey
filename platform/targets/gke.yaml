@@ -1,31 +1,11 @@
-# ---------------------------------------------------------------------------
-# Target: gke (managed Kubernetes on Google Cloud)
-# ---------------------------------------------------------------------------
-# Regional (multi-zone) GKE Standard clusters run by the platform team.
+# Target gke: regional GKE Standard clusters run by the platform team.
+# Only the differences from the chart defaults (tenant/chart/values.yaml) belong here.
 #
-# Key characteristics:
-#   - Artifact Registry, e.g. REGION-docker.pkg.dev/PROJECT/apps (placeholder registry.example.com;
-#     set global.imageRegistry and image.repositoryBase). Nodes pull with their service account, so
-#     no pull secret by default
-#   - Workload Identity: give a service its Google service account with
-#       serviceAccount.annotations: {iam.gke.io/gcp-service-account: <gsa>@<project>.iam.gserviceaccount.com}
-#     (not set here; the platform or the service sets it)
-#   - OTel collector on every node (DaemonSet), reached at $(HOST_IP):4317
-#   - PDB maxUnavailable: 1, zone- then node-aware topology spread
-#   - Gateway API (HTTPRoute) on Envoy Gateway, the same as the other targets
-#   - external-dns DNSEndpoint for the regional hostname only (dns.geoProvider: none). Cloud DNS
-#     geolocation routing policies can't be expressed through a DNSEndpoint, so the platform owns
-#     the global hostname's geo records (Cloud DNS routing policy, or a global load balancer).
-#     Like Route 53, a Cloud DNS geo policy alone doesn't fail over to the *next* region.
-#
-# Usage:
-#   helm template my-release tenant/chart \
-#     -f platform/targets/gke.yaml \
-#     --set image.name=my-app --set image.tag=v1.0.0
-#
-# Only what differs from the chart defaults (values.yaml) lives here: replicas, PDB, topology
-# spread, security context, probes, OTel and the platform Gateway parentRefs are inherited.
-# ---------------------------------------------------------------------------
+# Workload Identity: a service names its Google service account with
+#   serviceAccount.annotations: {iam.gke.io/gcp-service-account: <gsa>@<project>.iam.gserviceaccount.com}
+# DNS: only the regional hostname is published here. A DNSEndpoint can't express Cloud DNS geolocation
+# routing, so the platform owns the global hostname's records. Like Route 53, a Cloud DNS geo policy
+# alone doesn't fail over to the next region.
 
 deploymentTarget: gke
 

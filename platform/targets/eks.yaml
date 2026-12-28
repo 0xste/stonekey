@@ -1,24 +1,5 @@
-# ---------------------------------------------------------------------------
-# Target: eks (managed Kubernetes on AWS)
-# ---------------------------------------------------------------------------
-# Multi-AZ EKS clusters run by the platform team.
-#
-# Key characteristics:
-#   - Private registry (placeholder registry.example.com; set global.imageRegistry)
-#   - Pull secret `regcred` by default (set imagePullSecrets to match your cluster)
-#   - OTel collector on every node (DaemonSet), reached at $(HOST_IP):4317
-#   - PDB maxUnavailable: 1, zone- then node-aware topology spread
-#   - Gateway API (HTTPRoute) for ingress
-#   - external-dns DNSEndpoint for regional + geolocation hostnames
-#
-# Usage:
-#   helm template my-release tenant/chart \
-#     -f platform/targets/eks.yaml \
-#     --set image.name=my-app --set image.tag=v1.0.0
-#
-# Only what differs from the chart defaults (values.yaml) lives here: replicas, PDB, topology
-# spread, security context, probes, OTel and the platform Gateway parentRefs are inherited.
-# ---------------------------------------------------------------------------
+# Target eks: multi-AZ EKS clusters run by the platform team.
+# Only the differences from the chart defaults (tenant/chart/values.yaml) belong here.
 
 deploymentTarget: eks
 

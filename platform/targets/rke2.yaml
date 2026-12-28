@@ -1,32 +1,12 @@
-# ---------------------------------------------------------------------------
-# Target: rke2 (self-hosted Kubernetes, e.g. RKE2 in your own data centres)
-# ---------------------------------------------------------------------------
-# Multi-node clusters the platform team runs itself, possibly air-gapped.
+# Target rke2: self-hosted clusters run by the platform team, possibly air-gapped.
+# Only the differences from the chart defaults (tenant/chart/values.yaml) belong here.
 #
-# Key characteristics:
-#   - Private or air-gapped registry (placeholder registry.example.local; with RKE2 you can also
-#     set system-default-registry so every image is pulled through it)
-#   - No pull secret by default: nodes authenticate to the registry (registries.yaml), or images
-#     are pre-loaded. Set imagePullSecrets if your registry needs one per namespace.
-#   - No cloud workload identity: services get credentials from Secrets (or SPIFFE/Vault, if the
-#     site runs them); serviceAccount annotations are left empty
-#   - Same availability defaults as the cloud targets (>= 2 replicas, PDB, spread). A genuinely
-#     single-node site can opt out with availability.allowSingleReplica: true per service
-#   - Spread across nodes; zones only exist if nodes carry topology.kubernetes.io/zone labels
-#   - Gateway API (HTTPRoute) on Envoy Gateway, the same as the cloud targets. With no cloud load
-#     balancer, the Gateway's Service gets its address from MetalLB or kube-vip
-#   - No DNSEndpoint by default: there's no managed geo DNS. Regional hostnames can still be
-#     published by external-dns (RFC2136, PowerDNS, ...) with dns.enabled; global (geo) hostnames
-#     need a GSLB such as k8gb, or an edge proxy like the one Stonekey runs locally
-#
-# Usage:
-#   helm template my-release tenant/chart \
-#     -f platform/targets/rke2.yaml \
-#     --set image.name=my-app --set image.tag=v1.0.0
-#
-# Only what differs from the chart defaults (values.yaml) lives here: replicas, PDB, topology
-# spread, security context, probes, OTel and the platform Gateway parentRefs are inherited.
-# ---------------------------------------------------------------------------
+#   - Pulling images: nodes authenticate to the registry (registries.yaml) or images are pre-loaded.
+#     Set imagePullSecrets if your registry needs one per namespace.
+#   - No cloud workload identity: services get credentials from Secrets, or SPIFFE/Vault if the site has them.
+#   - Zones exist only if nodes carry topology.kubernetes.io/zone labels.
+#   - No cloud load balancer: the Gateway's Service gets its address from MetalLB or kube-vip.
+#   - Global hostnames need a GSLB such as k8gb, or an edge proxy like the local one.
 
 deploymentTarget: rke2
 

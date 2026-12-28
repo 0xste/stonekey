@@ -1,14 +1,5 @@
-# ---------------------------------------------------------------------------
-# Target: local (laptop KIND harness, provider `kind`; not a deployment target), an overlay for tenant/chart
-# ---------------------------------------------------------------------------
-# Local kind clusters run the chart's real defaults (replicas, PDB, spread, security). This file
-# only changes what a laptop can't provide:
-#   - no DNS (no external-dns; *.stonekey.localhost via the edge)
-#   - plain-HTTP Gateway listener
-#   - no internal registry or pull secret (services set a public image or push to localhost:5050)
-#   - no OTel collector
-# Spread constraints default to ScheduleAnyway, so they still schedule on a single node.
-# ---------------------------------------------------------------------------
+# Target local: the KIND test harness. It runs the chart's real defaults and changes only what a laptop
+# can't provide: DNS, TLS, an internal registry with a pull secret, and an OTel collector.
 deploymentTarget: local
 
 global:

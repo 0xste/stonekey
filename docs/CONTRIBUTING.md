@@ -24,7 +24,7 @@ to your machine, such as an extra CA bundle behind a TLS-inspecting proxy, goes 
 
 ## Commits
 
-[Conventional Commits](https://www.conventionalcommits.org), enforced by commitlint
+[Conventional Commits](https://www.conventionalcommits.org), enforced by conventional-pre-commit
 (`feat(chart): ...`, `fix(renderer): ...`, `docs: ...`).
 
 ## Layout

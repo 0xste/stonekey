@@ -62,4 +62,4 @@ make down-all             # delete every local cluster
 ## Style
 
 - Shell: `set -euo pipefail`, bash 3.2 compatible (macOS), no reliance on zsh word splitting.
-- Commits follow Conventional Commits (`.commitlintrc.yaml`).
+- Commits follow Conventional Commits (checked by `.pre-commit-config.yaml`).

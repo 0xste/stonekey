@@ -4,7 +4,7 @@ exclude: ^deploy/
 # pre-commit install && pre-commit install --hook-type commit-msg
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v6.0.0
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c # frozen: v6.0.0
     hooks:
       - id: trailing-whitespace
       - id: end-of-file-fixer
@@ -15,24 +15,23 @@ repos:
       - id: check-yaml
         args: [--allow-multiple-documents]
         # Helm templates aren't YAML until rendered; snapshots and kind configs with ${VARS} are fine.
-        exclude: ^tenant/chart/templates/
+        exclude: (^tenant/chart|/fixtures/chart)/templates/
       - id: detect-private-key
 
   - repo: https://github.com/shellcheck-py/shellcheck-py
-    rev: v0.11.0.1
+    rev: 745eface02aef23e168a8afb6b5737818efbea95 # frozen: v0.11.0.1
     hooks:
       - id: shellcheck
         args: [--severity=warning]
 
   - repo: https://github.com/norwoodj/helm-docs
-    rev: v1.14.2
+    rev: 37d3055fece566105cf8cff7c17b7b2355a01677 # frozen: v1.14.2
     hooks:
       - id: helm-docs-built # builds helm-docs from source, no local install needed
         args: [--chart-search-root=tenant/chart, --sort-values-order=file]
 
-  - repo: https://github.com/alessandrojcm/commitlint-pre-commit-hook
-    rev: v9.22.0
+  - repo: https://github.com/compilerla/conventional-pre-commit
+    rev: 33b50eb042bee26eac0ee96ad84aa9c1b4dccdd8 # frozen: v4.5.0
     hooks:
-      - id: commitlint
+      - id: conventional-pre-commit
         stages: [commit-msg]
-        additional_dependencies: ['@commitlint/config-conventional']

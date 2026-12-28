@@ -103,6 +103,7 @@ yq 'select(.kind == "Function")' "$platform/packages/packages.yaml" >"$out/funct
 "$infra/platform/render/publish-platform.sh" --environments "$out/envs-full" >"$out/environments.log" 2>&1 ||
   { echo "error: publish-platform.sh --environments failed (see ${out#"$infra/"}/environments.log)" >&2; cat "$out/environments.log" >&2; exit 1; }
 for f in "$out"/envs-full/*.yaml; do yq 'select(.kind == "EnvironmentConfig")' "$f" >"$out/envs/$(basename "$f")"; done
+# shellcheck disable=SC2207 # cluster names have no spaces; mapfile needs bash 4
 clusters=($(yq '.clusters[] | select((.role // "workload") == "workload") | .cluster' "$inventory"))
 envdata() { yq ".data.$2 // \"\"" "$out/envs/$1.yaml"; } # <cluster> <key>
 # Fixtures render for every kind cluster and the first real cluster of each (provider, storage).
@@ -427,7 +428,8 @@ for f in "$tests"/invalid/*.yaml; do
 done
 
 must_fail_render() { # <label> <xr> <required resources> <expected error text> [composition]
-  local r="$out/renders/fail-$(echo "$1" | tr ' /' '__')"
+  local r
+  r="$out/renders/fail-$(echo "$1" | tr ' /' '__')"
   if "$XP" render "${engine_flags[@]}" --timeout=5m --required-resources="$3" \
        "$2" "${5:-$platform/xrds/bucket/composition-s3.yaml}" "$out/functions.yaml" >"$r.yaml" 2>"$r.err"; then
     err "render succeeded"

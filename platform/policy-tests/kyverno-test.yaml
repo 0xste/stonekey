@@ -1,0 +1,25 @@
+# `make test-policies`: each policy against good and bad objects, without a cluster.
+# Kept out of platform/workload/, because everything there is deployed.
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: policies
+policies:
+  - ../workload/policies/image-registry.yaml
+  - ../workload/policies/image-digest.yaml
+  - ../workload/policies/platform-owned.yaml
+clusterResources: [namespaces.yaml]
+resources: [resources.yaml]
+results:
+  - { policy: image-registry, isValidatingPolicy: true, kind: Pod, resources: [good], result: pass }
+  - { policy: image-registry, isValidatingPolicy: true, kind: Pod, resources: [other-registry, lookalike-registry, no-registry, init-container], result: fail }
+  - { policy: image-registry, isValidatingPolicy: true, kind: Pod, resources: [platform-pod], result: skip }
+  - { policy: image-registry, isValidatingPolicy: true, kind: Deployment, resources: [bad-deployment], result: fail }
+  - { policy: image-digest, isValidatingPolicy: true, kind: Pod, resources: [good, other-registry], result: pass }
+  - { policy: image-digest, isValidatingPolicy: true, kind: Pod, resources: [no-digest, init-container], result: fail }
+  - { policy: image-digest, isValidatingPolicy: true, kind: Pod, resources: [platform-pod], result: skip }
+  - { policy: image-digest, isValidatingPolicy: true, kind: Deployment, resources: [bad-deployment], result: fail }
+  - { policy: platform-owned, isValidatingPolicy: true, kind: ConfigMap, resources: [tenant-config, delivered-bucket], result: pass }
+  - { policy: platform-owned, isValidatingPolicy: true, kind: ConfigMap, resources: [taken-bucket], result: fail }
+  - { policy: platform-owned, isValidatingPolicy: true, kind: NetworkPolicy, resources: [platform-network], result: pass }
+  - { policy: platform-owned, isValidatingPolicy: true, kind: NetworkPolicy, resources: [tenant-network], result: fail }

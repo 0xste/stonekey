@@ -129,8 +129,9 @@ From fastest to slowest:
 | `make test-render` | Nothing | Renderer contract (bats) with a fixture chart: placement and regional unlock, overlay precedence, identity can't be spoofed (including `fullnameOverride` and claim labels), hub claim names and tenancy, pruning, `PROVIDERS` filtering, region-to-provider mapping, storage labels and composition selector, `dnsTarget`, monorepo mode, bot-only repo |
 | `make test-crossplane` | A Docker-API runtime | `crossplane render` and `crossplane resource validate` for every XRD, all three bucket compositions (`s3`, `s3-compatible`, `gcs`) and real tenant claims for every provider; naming and collision checks; invalid claims rejected; missing environment data fails ([platform/hub/crossplane/tests/README.md](../../platform/hub/crossplane/tests/README.md)) |
 | `make test-chart` | helm-unittest plugin | Chart unit tests and `helm lint` for every target |
+| `make test-policies` | Nothing | Each Kyverno policy against good and bad objects |
 | `make test-edge` | A Docker-API runtime | `envoy --mode validate` on the generated edge config |
-| `make test-all` | | All four above |
+| `make test-all` | | All of the above, and `make test-manifests` |
 | `make test CLUSTER=…` | Hub + that cluster | Hub apps Synced and Healthy; every Bucket Ready and present in the cluster's storage (AWS Emulator or Garage); tenant Deployments rolled out on tenant nodes only; the ConfigMap delivered from the hub with the right `BUCKET_NAME` and `STORAGE_PROVIDER`; a manual scale reverted by self-heal; a bot commit applied and its revert pruned, both timed |
 | `make test-geo` | Hub + prod pair + edge | See [geo.md](geo.md) |
 

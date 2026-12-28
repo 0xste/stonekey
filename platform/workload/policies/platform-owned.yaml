@@ -1,0 +1,43 @@
+# A tenant's deploy doesn't touch platform-owned objects in its namespace. Report-only for now
+# (docs/platform/kyverno.md).
+#
+# Argo CD writes its application's name on every object it applies, and a tenant can't change that. A
+# tenant's applications are named <cluster>--<namespace>--<service> (platform/bootstrap/root-apps.yaml).
+# shortcut: a change made without Argo CD isn't seen; check the user once each writer has its own identity.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: platform-owned
+spec:
+  validationActions: [Audit]
+  failurePolicy: Fail
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions: [{ key: stonekey.xyz/tenant, operator: Exists }]
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [configmaps, resourcequotas, limitranges]
+      - apiGroups: [networking.k8s.io]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [networkpolicies]
+      - apiGroups: [rbac.authorization.k8s.io]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [roles, rolebindings]
+  variables:
+    # The platform's ConfigMaps carry this label. The other kinds are always the platform's.
+    - name: owned
+      expression: >-
+        object.kind != "ConfigMap"
+        || "stonekey.xyz/managed-by" in object.metadata.?labels.orValue({})
+        || (oldObject != null && "stonekey.xyz/managed-by" in oldObject.?metadata.?labels.orValue({}))
+    - name: application
+      expression: >-
+        object.metadata.?annotations[?"argocd.argoproj.io/tracking-id"].orValue("").split(":")[0]
+  validations:
+    - expression: >-
+        !variables.owned || !variables.application.contains("--" + object.metadata.namespace + "--")
+      message: This object belongs to the platform. A tenant's deploy can't create or change it.

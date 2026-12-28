@@ -63,7 +63,7 @@ running = grep -qx $(1) <<<"$$(kind get clusters 2>/dev/null)"
 .PHONY: help check-cluster up up-hub ensure-hub up-all up-prod up-preprod down down-hub down-all down-prod down-preprod \
         reset podman-up podman-resize gitops hub-cluster cluster register registry images emulator-image \
         publish-platform bootstrap-hub sync wait wait-hub status ui kubeconfig \
-        edge-up edge-down test test-render test-crossplane test-chart test-manifests test-edge test-geo test-all clean
+        edge-up edge-down test test-render test-crossplane test-chart test-manifests test-policies test-edge test-geo test-all clean
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
@@ -263,7 +263,7 @@ test: check-cluster ## End to end on CLUSTER via the hub: the example service, t
 	@local/scripts/tenant-e2e.sh $(KUBECTX) $(HUBCTX)
 
 # Custom resources without a published schema. Any other unknown kind fails.
-NO_SCHEMA   := DNSEndpoint,EnvoyProxy,Gateway,GatewayClass,HTTPRoute,HTTPRouteFilter
+NO_SCHEMA   := DNSEndpoint,EnvoyProxy,Gateway,GatewayClass,HTTPRoute,HTTPRouteFilter,ValidatingPolicy
 KUBECONFORM = $(MISE) kubeconform -strict -summary -skip $(NO_SCHEMA) -cache build/.kubeconform-cache -kubernetes-version 1.35.0
 
 test-manifests: ## Schema-check every target's rendered manifests and the plain workload manifests (kubeconform)
@@ -273,13 +273,21 @@ test-manifests: ## Schema-check every target's rendered manifests and the plain 
 	    | $(KUBECONFORM) || exit 1; done
 	@$(KUBECONFORM) platform/workload
 
+# The CLI also passes an object that no policy looked at, so count the results a policy did give ("Ok").
+POLICY_RESULTS := 16
+test-policies: ## Check every Kyverno policy against good and bad objects (no cluster)
+	@out="$$($(MISE) kyverno test platform/policy-tests --detailed-results --remove-color)" || { echo "$$out"; exit 1; }; \
+	 n="$$(grep -c '│ Ok ' <<<"$$out" || true)"; \
+	 [ "$$n" = $(POLICY_RESULTS) ] || { echo "$$out"; echo "error: policies gave $$n results, want $(POLICY_RESULTS)"; exit 1; }; \
+	 echo "policies OK ($$n results)"
+
 test-edge: ## Validate the generated edge config with envoy (no cluster)
 	@local/edge/edge.sh check
 
 test-geo: ## Geo e2e through the edge: regional, global by geography, failover + recovery (prod pair up)
 	@local/scripts/geo-e2e.sh
 
-test-all: test-render test-crossplane test-chart test-manifests test-edge ## Every offline test
+test-all: test-render test-crossplane test-chart test-manifests test-policies test-edge ## Every offline test
 	@echo "all offline tests passed"
 
 clean: ## Remove build output

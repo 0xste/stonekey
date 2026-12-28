@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # A throwaway tenant on one local cluster: it can't reach outside its own area, even with files the
-# renderer would never write, and removing it leaves nothing behind.
+# renderer would never write, Kyverno reports what breaks a policy, and removing it leaves nothing behind.
 #
 #   tenant-e2e.sh <workload-context> <hub-context>
 set -euo pipefail
@@ -82,6 +82,34 @@ echo "{ apiVersion: v1, kind: ConfigMap, metadata: { name: stonekey-e2e-fix, nam
 commit_as_bot "$GITOPS_DIR" "e2e: $repo fixes its deploy" >/dev/null
 # Argo CD is still retrying the bad commit. The fix must not wait for that to end.
 if wait_for 300 k -n "$ns" get configmap stonekey-e2e-fix && wait_for 60 healthy; then ok "the fix is deployed"; else bad "the fix is not deployed: $(apps --no-headers)"; fi
+
+echo "== what Kyverno reports"
+# Report-only for now, so all three are created. The pods never start: no node matches.
+echo "{ apiVersion: v1, kind: ConfigMap, metadata: { name: $bad-owned, namespace: $ns, labels: { stonekey.xyz/managed-by: crossplane } } }" >"$svcdir/owned.yaml"
+commit_as_bot "$GITOPS_DIR" "e2e: $repo deploys a platform-owned object" >/dev/null
+pod() { # <name> <image>
+  k apply -f - >/dev/null <<EOF
+apiVersion: v1
+kind: Pod
+metadata: { name: $1, namespace: $ns }
+spec:
+  nodeSelector: { stonekey.xyz/node-pool: none }
+  securityContext: { runAsNonRoot: true, seccompProfile: { type: RuntimeDefault } }
+  containers:
+    - { name: a, image: "$2", securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: [ALL] } } }
+EOF
+}
+pod "$bad-registry" "docker.io/apps/a:1@sha256:$(printf '%064d' 0)"
+pod "$bad-digest" "registry.example.com/apps/a:1"
+reported() { # <object> <policy>=<result>...: these results and no others
+  [ "$(k -n "$ns" get policyreports.wgpolicyk8s.io -o json |
+    B="$1" yq -r '[.items[] | select(.scope.name == strenv(B)) | .results[] | .policy + "=" + .result] | sort | join(" ")')" = "${*:2}" ]
+}
+report() { if wait_for 180 reported "$@"; then ok "$1: ${*:2}"; else bad "$1: want ${*:2}"; fi; }
+report "$bad-registry" image-digest=pass image-registry=fail
+report "$bad-digest" image-digest=fail image-registry=pass
+report "$bad-owned" platform-owned=fail
+if wait_for 60 healthy; then ok "its service is still healthy"; else bad "its service is not healthy: $(apps --no-headers)"; fi
 
 echo "== removing it"
 remove; trap - EXIT

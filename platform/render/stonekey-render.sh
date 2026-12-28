@@ -78,6 +78,9 @@ catalog="$svc/catalog-info.yaml"
 name="$(yq 'select(.kind == "Component") | .metadata.name // ""' "$catalog")"
 repository="${REPOSITORY:-$(yq 'select(.kind == "Component") | .metadata.annotations."stonekey.xyz/repository" // ""' "$catalog")}"
 [ -n "$name" ] && [ -n "$repository" ] || die "$catalog needs metadata.name and the stonekey.xyz/repository annotation (<org>/<repo>)"
+# A Kubernetes Service name. "--" separates the parts of Argo CD application names.
+[[ "$name" =~ ^[a-z][a-z0-9]*(-[a-z0-9]+)*$ ]] && [ "${#name}" -le 53 ] \
+  || die "service name '$name' must start with a letter, with only letters, digits and single dashes, at most 53 characters"
 # Namespace <org>--<repo>. Neither part may contain "--", so two repositories never share one,
 # and no platform namespace looks like it.
 repository="$(tr '[:upper:]' '[:lower:]' <<<"$repository")"
@@ -258,9 +261,13 @@ while read -r provider env region cluster target storage mode placed unlock_b64;
       | .metadata.namespace = strenv(NS)
       | .metadata.annotations."argocd.argoproj.io/sync-wave" = "-1"' "$c"
     while read -r xr; do
+      [[ "${xr#"$cluster--"}" =~ ^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$ ]] \
+        || die "$(basename "$c"): claim name '${xr#"$cluster--"}' must be letters, digits, dashes and dots"
       [ "${#xr}" -le 63 ] || die "$(basename "$c"): hub name '$xr' is ${#xr} characters (max 63); shorten the claim name"
     done < <(yq '.metadata.name' "$c" | grep -v '^---$')
   done
+  twice="$(for c in "$out"/claims/*.yaml; do yq -N '.kind + " " + (.metadata.labels."stonekey.xyz/logical-name")' "$c"; done | sort | uniq -d)"
+  [ -z "$twice" ] || die "more than one claim is named: $(paste -sd, - <<<"$twice")"
 
   {
     echo "service:   $name"

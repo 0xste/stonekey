@@ -206,6 +206,23 @@ EOF
   [ ! -d "$GITOPS_DIR/clusters" ]
 }
 
+@test "claims: a missing or invalid name fails before anything is written" {
+  for n in '""' -x x- Assets a_b a/b a..b; do
+    printf 'apiVersion: platform.stonekey.xyz/v1alpha1\nkind: Bucket\nmetadata: { name: %s }\nspec: {}\n' "$n" >"$SVC/deploy/base/claims/x.yaml"
+    render
+    [ "$status" -ne 0 ] || { echo "accepted $n"; return 1; }
+    [[ "$output" == *"x.yaml: claim name"* ]] || { echo "$output"; return 1; }
+    [ ! -d "$GITOPS_DIR/clusters" ]
+  done
+}
+
+@test "claims: two claims with one name fail before anything is written" {
+  cp "$SVC/deploy/base/claims/bucket.yaml" "$SVC/deploy/base/claims/copy.yaml"
+  render
+  [ "$status" -ne 0 ]; [[ "$output" == *"more than one claim is named: Bucket assets"* ]]
+  [ ! -d "$GITOPS_DIR/clusters" ]
+}
+
 @test "claims: only the platform's claim APIs are accepted" {
   while IFS='|' read -r api kind; do
     printf 'apiVersion: %s\nkind: %s\nmetadata: { name: x }\nspec: {}\n' "$api" "$kind" >"$SVC/deploy/base/claims/x.yaml"
@@ -325,6 +342,16 @@ EOF
     REPOSITORY="$r" render
     [ "$status" -ne 0 ] || { echo "accepted $r"; return 1; }
     [[ "$output" == *"repository '$r'"* ]] || { echo "$output"; return 1; }
+    [ ! -d "$GITOPS_DIR/clusters" ]
+  done
+}
+
+@test "identity: service names Kubernetes or Argo CD can't use are rejected" {
+  for n in a.b 1a a- A ../x a/b x--claims; do
+    N="$n" yq -i '.metadata.name = strenv(N)' "$SVC/catalog-info.yaml"
+    render
+    [ "$status" -ne 0 ] || { echo "accepted $n"; return 1; }
+    [[ "$output" == *"service name '$n'"* ]] || { echo "$output"; return 1; }
     [ ! -d "$GITOPS_DIR/clusters" ]
   done
 }

@@ -37,7 +37,7 @@ Every file under `deploy/` is optional. `catalog-info.yaml` is required:
 apiVersion: backstage.io/v1alpha1
 kind: Component
 metadata:
-  name: example-api                          # service name, used for object names and hostnames
+  name: example-api                          # service name, used for object names and hostnames: a-z, 0-9 and single dashes
   annotations:
     stonekey.xyz/repository: example-org/example-service   # your repository, <org>/<repo>
 ```

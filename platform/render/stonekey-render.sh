@@ -93,6 +93,11 @@ chart_dirty="$(git -C "$chart" status --porcelain -- . 2>/dev/null | grep -q . &
 # Target overlays are platform-owned (platform/targets/<target>.yaml), not part of the chart.
 target_file() { echo "$TARGETS_DIR/$1.yaml"; }
 
+# --- Claims: tenants may only submit the platform's own claim APIs, at a served version ------------
+# Anything else would run on the hub, next to the platform's credentials.
+claim_apis="$(yq -N '.spec.group as $g | .spec.names.kind as $k | .spec.versions[] | select(.served) | $g + "/" + .name + " " + $k' "$infra"/tenant/apis/*/definition.yaml)"
+[ -n "$claim_apis" ] || die "no claim APIs in tenant/apis/"
+
 # --- Regions: every workload cluster's logical region must exist and map to its provider ---------
 while read -r c p r; do
   [ "$(R="$r" yq '.regions | has(strenv(R))' "$REGIONS")" = true ] \
@@ -208,7 +213,15 @@ while read -r provider env region cluster target storage mode placed unlock_b64;
   # composition reads. The platform pins namespace, name and labels (tenant values are
   # overwritten) and orders claims before the workload (wave -1).
   for dir in "$svc/deploy/base/claims" "$svc/deploy/env/$env/claims" "$svc/deploy/env/$env/$region/claims"; do
-    for c in "$dir"/*.yaml; do mkdir -p "$out/claims"; cp "$c" "$out/claims/$(basename "$c")"; done
+    [ ! -L "$dir" ] || die "$(rel "$dir"): must be a regular folder"
+    for c in "$dir"/*.yaml; do
+      # A symlink could copy any file this script can read into the GitOps repo.
+      { [ -f "$c" ] && [ ! -L "$c" ]; } || die "$(rel "$c"): must be a regular file"
+      while IFS= read -r api; do
+        grep -qxF -- "$api" <<<"$claim_apis" || die "$(rel "$c"): '$api' is not a claim; allowed: $(paste -sd, - <<<"$claim_apis")"
+      done < <(yq -N '.apiVersion + " " + .kind' "$c")
+      mkdir -p "$out/claims"; cp "$c" "$out/claims/$(basename "$c")"
+    done
   done
   for c in "$out"/claims/*.yaml; do
     NS="$ns" C="$cluster" PR="$provider" ST="$storage" yq -i '
@@ -217,7 +230,7 @@ while read -r provider env region cluster target storage mode placed unlock_b64;
       | .metadata.labels."stonekey.xyz/tenant" = strenv(NS)
       | .metadata.labels."stonekey.xyz/provider" = strenv(PR)
       | .metadata.labels."stonekey.xyz/storage" = strenv(ST)
-      | .spec.crossplane.compositionSelector.matchLabels = {"stonekey.xyz/storage": strenv(ST)}
+      | .spec.crossplane = {"compositionSelector": {"matchLabels": {"stonekey.xyz/storage": strenv(ST)}}}
       | .metadata.name = strenv(C) + "--" + .metadata.name
       | .metadata.namespace = strenv(NS)
       | .metadata.annotations."argocd.argoproj.io/sync-wave" = "-1"' "$c"

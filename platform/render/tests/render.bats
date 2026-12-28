@@ -182,6 +182,40 @@ envdir() { mkdir -p "$SVC/deploy/env/$1"; printf '%s\n' "$2" >>"$SVC/deploy/env/
   [ ! -d "$GITOPS_DIR/clusters" ]
 }
 
+@test "claims: only the platform's claim APIs are accepted" {
+  while IFS='|' read -r api kind; do
+    printf 'apiVersion: %s\nkind: %s\nmetadata: { name: x }\nspec: {}\n' "$api" "$kind" >"$SVC/deploy/base/claims/x.yaml"
+    render
+    [ "$status" -ne 0 ]; [[ "$output" == *"x.yaml: '$api $kind' is not a claim"* ]]
+    [ ! -d "$GITOPS_DIR/clusters" ]
+  done <<'EOF'
+kubernetes.m.crossplane.io/v1alpha1|Object
+s3.aws.m.upbound.io/v1beta1|Bucket
+v1|Secret
+platform.stonekey.xyz/v9|Bucket
+EOF
+}
+
+@test "claims: a second document in a claim file is checked too" {
+  printf -- '---\napiVersion: v1\nkind: Pod\nmetadata: { name: x }\n' >>"$SVC/deploy/base/claims/bucket.yaml"
+  render
+  [ "$status" -ne 0 ]; [[ "$output" == *"'v1 Pod' is not a claim"* ]]
+}
+
+@test "claims: a symlink is rejected" {
+  ln -s "$SVC/deploy/base/claims/bucket.yaml" "$SVC/deploy/base/claims/link.yaml"
+  render
+  [ "$status" -ne 0 ]; [[ "$output" == *"link.yaml: must be a regular file"* ]]
+}
+
+@test "claims: tenants can't choose the composition or adopt resources" {
+  printf 'apiVersion: platform.stonekey.xyz/v1alpha1\nkind: Bucket\nmetadata: { name: assets }\nspec: { crossplane: { compositionRef: { name: bucket-gcs }, resourceRefs: [{ name: theirs }] } }\n' \
+    >"$SVC/deploy/base/claims/bucket.yaml"
+  render
+  [ "$status" -eq 0 ]
+  [ "$(yq -o=json -I=0 '.spec.crossplane' "$(out kind/production/us-east/loc-us)/claims/bucket.yaml")" = '{"compositionSelector":{"matchLabels":{"stonekey.xyz/storage":"s3"}}}' ]
+}
+
 @test "the management cluster never gets tenant output" {
   yq -i '(.clusters[] | select(.cluster == "loc-mgmt")).tenants = ["team-a"]' "$INVENTORY"
   render

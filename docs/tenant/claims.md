@@ -20,7 +20,7 @@ spec:
 | `metadata.name` | Logical name. Keep it short: on the hub the claim becomes `<cluster>--<name>`, which must fit in 63 characters. |
 | `spec.lifecycle.retentionDays` | Expire objects this many days after creation. Optional. |
 
-Unknown fields are rejected. A service can have as many buckets as it needs, one file each. Don't set a namespace, labels or sync annotations: the renderer sets them and overwrites anything you write. A claim under `deploy/env/<env>/claims/` with the same filename as a base claim replaces it in that environment, for example a shorter retention in acceptance.
+Unknown fields are rejected. Only the kinds on this page that are built are accepted; any other object in `claims/`, or a symlink, fails the render. A service can have as many buckets as it needs, one file each. Don't set a namespace, labels or sync annotations: the renderer sets them and overwrites anything you write. A claim under `deploy/env/<env>/claims/` with the same filename as a base claim replaces it in that environment, for example a shorter retention in acceptance.
 
 The schema is [`tenant/apis/bucket/definition.yaml`](../../tenant/apis/bucket/definition.yaml).
 

@@ -62,7 +62,7 @@ These shape every item below.
 
 | ID | Requirement | Status | Where |
 | --- | --- | --- | --- |
-| SK-4.1 | A team declares a logical bucket name, optionally `spec.lifecycle.retentionDays` (1 to 3650). Unknown fields are rejected. A service may have many buckets. | Implemented | `tenant/apis/bucket/definition.yaml` |
+| SK-4.1 | A team declares a logical bucket name, optionally `spec.lifecycle.retentionDays` (1 to 3650). Unknown fields are rejected. Only the platform's claim APIs are accepted, and a team can't choose the composition. A service may have many buckets. | Implemented | `tenant/apis/bucket/definition.yaml`, `platform/render/stonekey-render.sh` |
 | SK-4.2 | Physical name `<namespace>-<logical>` (lowercased, `google` replaced, cut to 54 characters, S3 and GCS reserved prefixes guarded with `sk-`) plus the first 8 hex characters of `sha256(<env>/<logical region>/<namespace>/<logical>)`. The same for every storage. Deterministic, collision-free across environments and regions, and independent of the cluster and the provider. | Implemented | `platform/hub/crossplane/xrds/bucket/`, `platform/hub/crossplane/tests/` |
 | SK-4.3 | Sticky names: once a bucket exists, its external name is reused, so changing the convention never renames or replaces it. | Implemented | `platform/hub/crossplane/xrds/bucket/` |
 | SK-4.4 | The physical name is surfaced in `status.bucketName` and delivered as ConfigMap `<logical>-bucket` with `BUCKET_NAME`, `STORAGE_PROVIDER` and `BUCKET_REGION` (the provider's real region), plus `AWS_REGION` and, when the storage has a custom endpoint, `AWS_ENDPOINT_URL` for `s3` and `s3-compatible`. | Implemented | `platform/hub/crossplane/xrds/bucket/` |

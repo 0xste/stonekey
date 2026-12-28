@@ -1,37 +1,22 @@
 #!/usr/bin/env bash
 # Publish the platform layer into the GitOps repo and commit it as stonekey-bot.
-# (Argo CD on the hub picks it up from the commit and syncs the hub and every workload cluster.)
 #
-#   publish-platform.sh                          publish and commit
-#   publish-platform.sh --environments <dir>     only write the per-cluster identity files for EVERY
-#                                                workload cluster in the inventory (any provider) into
-#                                                <dir>, no commit (platform/hub/crossplane/tests/crossplane-check.sh)
-#   NO_COMMIT=1 publish-platform.sh              write gitops/platform/ but don't init or commit (tests)
+#   publish-platform.sh                        publish and commit
+#   NO_COMMIT=1 publish-platform.sh            write the files, don't commit (tests)
+#   publish-platform.sh --environments <dir>   only write the identity of every workload cluster, any
+#                                              provider, into <dir> (crossplane-check.sh)
 #
-# The hub's desired state lives in three places in this repo; publish assembles it into one tree,
-# copying only Kubernetes manifests (*.yaml), never tests, scripts or READMEs. That tree is what the
-# root apps in platform/bootstrap/root-apps.yaml point at:
+# Copies only Kubernetes manifests, never tests or scripts, because Argo CD applies all of it:
+#   platform/hub/        from platform/hub/, the claim APIs in tenant/apis/ and local/emulators/
+#   platform/hub/environments/<cluster>.yaml   generated from the inventory, for each local cluster
+#   platform/workload/   from platform/workload/
 #
-#   gitops/platform/hub/                    -> Application platform-mgmt (the hub)
-#     crossplane/, addons/                  <- platform/hub/**/*.yaml, except platform/hub/crossplane/tests/
-#     crossplane/xrds/<api>/definition.yaml <- tenant/apis/<api>/*.yaml (the XRDs, next to their compositions)
-#     emulators/<name>/                     <- local/emulators/<name>/*.yaml (AWS Emulator image pinned)
-#     environments/<cluster>.yaml           <- per kind workload cluster, from the inventory:
-#       EnvironmentConfig <cluster>         identity for compositions (below)
-#       ClusterProviderConfig <cluster>     provider-kubernetes credentials for delivering outputs into that
-#                                           cluster (Secret kubeconfig-<cluster>, from local/scripts/register-cluster.sh)
-#   gitops/platform/workload/               -> ApplicationSet platform-workload (every workload cluster)
-#                                           <- platform/workload/**/*.yaml
-#
-# EnvironmentConfig data (the contract with platform/hub/crossplane/xrds/bucket/composition-*.yaml):
-#   cluster, env, region (logical), provider, providerRegion (platform/inventory/regions.yaml),
-#   storage                s3 | gcs | s3-compatible (inventory)
-#   storageEndpoint        what WORKLOAD pods use to reach storage; kind only:
-#                            s3            AWS Emulator on the hub
-#                            s3-compatible the S3-compatible server on the hub
-#   storageProviderConfig  ClusterProviderConfig the storage MRs use (platform/hub/crossplane/config):
-#                            s3 -> default, s3-compatible -> s3-compatible, gcs -> gcp
-#   providerConfig         provider-kubernetes ClusterProviderConfig, = <cluster>
+# The generated EnvironmentConfig is what compositions know about a cluster. Besides the inventory's
+# own fields it holds:
+#   providerRegion         the provider's name for the region (platform/inventory/regions.yaml)
+#   storageEndpoint        where workload pods reach storage; local clusters only
+#   storageProviderConfig  the credentials to create storage with (platform/hub/crossplane/config)
+#   providerConfig         the credentials to write into the cluster (local/scripts/register-cluster.sh)
 set -euo pipefail
 shopt -s nullglob
 infra="$(cd "$(dirname "$0")/../.." && pwd)"

@@ -1,58 +1,37 @@
 #!/usr/bin/env bash
-# Platform renderer: the render step of a render-and-publish CI job (not included in this repo),
-# also run locally.
-# Tenant repos call it through their own thin wrapper (see tenant/example-service/scripts/render.sh).
+# Render a tenant's service for every cluster it runs on, and commit the result to the GitOps repo.
+# Tenant repos call it through a thin wrapper (tenant/example-service/scripts/render.sh).
 #
 #   stonekey-render.sh <service-dir>
 #
-# Reads from <service-dir>:
-#   catalog-info.yaml                         service name + repository (stonekey.xyz/repository: <org>/<repo>)
-#   deploy/base/values.yaml                   optional
-#   deploy/base/claims/*.yaml                 optional infra claims (Bucket, ...)
-#   deploy/env/<env>/values.yaml              optional
-#   deploy/env/<env>/claims/*.yaml            optional; same filename replaces the base claim
-#   deploy/env/<env>/<region>/values.yaml     optional; overrides for one placed region only
-#   deploy/env/<env>/<region>/claims/*.yaml   optional
+# Reads from <service-dir>; everything under deploy/ is optional:
+#   catalog-info.yaml                    service name and repository
+#   deploy/base/                         values.yaml and claims/*.yaml for every environment
+#   deploy/env/<env>/                    the same, for one environment
+#   deploy/env/<env>/<region>/           the same, for one region the service is placed in
+# Later wins: chart defaults, target overlay, base, env, region, then what the platform sets (global.*).
+# A claim file replaces one with the same name.
 #
-# Placement (SK-5, docs/platform/geo.md). Region is the only selector a team uses:
-#   placement.regions: [global]   default: every (logical) region the env has in platform/inventory/regions.yaml
-#   placement.regions: [<r>, ...] needs placement.regionalUnlock: "<reason>" (recorded for audit)
-# It's read from base + env values. The platform resolves each (env, region) to the first cluster
-# per provider (platform/inventory/clusters.yaml) that takes the repository. Any unknown env,
-# unknown region, missing unlock, region folder for an unplaced region, or region no cluster can
-# host fails the whole render before anything is written. No partial deploys.
+# Writes under clusters/<provider>/, replacing all of this service's previous output:
+#   <env>/<region>/<cluster>/<org>/<repo>/<service>/          the workload, for that cluster
+#   <env>/<region>/<cluster>/<org>/<repo>/<service>/claims/   its claims, for the hub (hub-claim.yq)
+#   <env>/<region>/<cluster>/_cluster/tenants/                the tenant's Namespace on that cluster
+#   _hub/tenants/                                             its Namespace and Argo CD projects on the hub
+# Anything invalid fails the whole render before the repo is touched.
 #
-# Values precedence (later wins):
-#   chart defaults < target overlay < base < env < env/region < platform identity (global.*)
-#
-# Output, committed to the GitOps repo as stonekey-bot. The hub (management cluster) runs Argo CD
-# and Crossplane; workload clusters run only the workloads.
-#   clusters/<provider>/<env>/<region>/<cluster>/<org>/<repo>/<service>/{workload.yaml,RENDER_INFO}
-#       -> the workload cluster
-#   clusters/<provider>/<env>/<region>/<cluster>/<org>/<repo>/<service>/claims/*.yaml
-#       -> the hub. Each claim becomes a hub XR named <cluster>--<name> in <namespace>, labelled
-#          stonekey.xyz/{cluster,logical-name,tenant,provider,storage} (always overwritten), with
-#          spec.crossplane.compositionSelector picking the composition for the cluster's storage
-#   clusters/<provider>/<env>/<region>/<cluster>/_cluster/tenants/<namespace>.yaml
-#       -> the workload cluster: Namespace (restricted Pod Security, tenant + gateway-access labels)
-#   clusters/<provider>/_hub/tenants/<namespace>.yaml
-#       -> the hub: Namespace for the tenant's XRs, AppProject <namespace> for every workload cluster of
-#          the provider that hosts it, and AppProject <namespace>.claims for claims on the hub
-# All of this service's previous output is replaced, so removed regions disappear.
+# Placement: docs/platform/geo.md. Delivery and naming: docs/platform/tenant-delivery.md.
 #
 # Env:
 #   REPOSITORY  <org>/<repo> that was really fetched; beats catalog-info.yaml, which a tenant can edit
 #   REPOSITORY_ID  the host's ID of that repository. Recorded on first render: a renamed repository keeps
 #               its folder, and another repository can't take over a name. The delivery workflow must set it
-#   CHART_DIR   workload chart (default: tenant/chart in this monorepo, the only source of truth)
+#   CHART_DIR   workload chart (default: tenant/chart)
 #   CHART_REF   if set, clone CHART_REPO at this git ref and use its tenant/chart instead
-#   GITOPS_DIR  GitOps repo (default: stonekey/gitops)
+#   GITOPS_DIR  GitOps repo (default: build/gitops)
 #   PROVIDERS   space-separated providers to render (default: all in the inventory)
 #   TARGETS_DIR target overlays, <target>.yaml (default: platform/targets)
 #   NO_COMMIT=1 write the tree but don't commit (tests)
-#   GITOPS_MODE=monorepo  GITOPS_DIR is a directory inside a larger repo (CI renders into deploy/):
-#               never git-init it and never commit; the calling workflow commits and pushes
-# Requires: helm, yq (v4), git
+#   GITOPS_MODE=monorepo  GITOPS_DIR is a directory inside a larger repo: never git-init or commit it
 set -euo pipefail
 shopt -s nullglob
 

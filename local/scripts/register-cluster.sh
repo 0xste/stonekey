@@ -1,25 +1,16 @@
 #!/usr/bin/env bash
-# Register a kind workload cluster with the hub (gitops-bridge style), or remove it.
+# Register a local workload cluster with the hub, or remove it.
 #
-#   register-cluster.sh <cluster>            register (idempotent; re-run after a cluster is recreated)
-#   register-cluster.sh --remove <cluster>   deregister, leaving the hub's objects for it orphaned
+#   register-cluster.sh <cluster>            register (repeatable; run it again after recreating a cluster)
+#   register-cluster.sh --remove <cluster>   deregister, leaving the hub's objects for it in place
 #
-# On the hub (context kind-<hub>, never the current context):
-#   argocd/cluster-<cluster>               Argo CD cluster Secret: server https://<cluster>-control-plane:6443
-#                                          (Podman DNS on the kind network), labels
-#                                          stonekey.xyz/{role=workload,env,region,provider,cluster}.
-#                                          The hub's ApplicationSets select clusters by these labels.
-#   crossplane-system/kubeconfig-<cluster> kubeconfig for provider-kubernetes. Its ClusterProviderConfig
-#                                          (name <cluster>) is in git: platform/hub/environments/<cluster>.yaml.
-# On the workload cluster (context kind-<cluster>), selectorless Services to the hub's NodePorts, so
-# workloads use the same endpoints as the hub (the cluster's EnvironmentConfig storageEndpoint):
-#   aws-emulator/aws-emulator              -> <hub node>:30566  http://aws-emulator.aws-emulator.svc.cluster.local:4566
-#   s3-compatible/s3-compatible            -> <hub node>:30900  http://s3-compatible.s3-compatible.svc.cluster.local:3900
-# Both are written for every cluster (cheap, and nothing goes stale if its storage changes); only
-# the one matching its storage (s3 or s3-compatible) is used.
+# On the hub: an Argo CD cluster Secret, whose labels the ApplicationSets select on, and a kubeconfig for
+# Crossplane's provider-kubernetes.
+# On the workload cluster: Services pointing at the hub's storage emulators, so workloads use the same
+# address as the hub. Both are always created; the cluster's storage decides which one is used.
 #
-# LOCAL ONLY: both credentials are KIND's cluster-admin client certificate. A real target registers
-# clusters with a scoped identity (IRSA/Pod Identity for Argo CD, a namespaced role for provider-kubernetes).
+# LOCAL ONLY: both credentials are KIND's cluster-admin certificate. A real target needs an identity with
+# only the rights Argo CD and provider-kubernetes use.
 set -euo pipefail
 infra="$(cd "$(dirname "$0")/../.." && pwd)"
 INVENTORY="${INVENTORY:-$infra/platform/inventory/clusters.yaml}"

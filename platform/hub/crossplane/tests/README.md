@@ -37,19 +37,11 @@ right now (every provider, into a scratch GitOps dir under `build/crossplane-che
 never the live repo) are rendered for every cluster that hosts them. Each render is rendered
 with the Composition the selector picks (exactly one must match) and checked for:
 
-- composed kinds, per storage (table above)
-- composed names: `<xr>`, `<xr>-lifecycle`, `<xr>-bucket`, so clusters sharing a logical name
-  never collide on the hub
 - the physical name: it matches the convention (recomputed in bash, independently of the
   compositions), passes the S3 and GCS naming rules, and has the same value in the
   external-name, `status.bucketName` and `BUCKET_NAME`
-- the bucket: region / location = `providerRegion`, `providerConfigRef` =
-  `ClusterProviderConfig/<storageProviderConfig>`, `forceDestroy` off in production, tags (s3),
-  no tags (s3-compatible), labels, uniform access and public access prevention (gcs)
-- the ConfigMap contract: the `Object` delivers `<logical name>-bucket` into the same namespace
-  on the workload cluster (`providerConfigRef` = `ClusterProviderConfig/<cluster>`), with
-  `BUCKET_NAME`, `STORAGE_PROVIDER`, `BUCKET_REGION`, plus `AWS_REGION` and (when
-  `storageEndpoint` is set) `AWS_ENDPOINT_URL` for s3 and s3-compatible
+- `minimal` and `lifecycle` (and `dotted-name` on GCS): the whole output equals the reviewed file in
+  `expected/`. After an intended change, run with `UPDATE=1` and review the diff
 - for tenant claims: the renderer's path and its provider/storage labels agree with the inventory
 - no warning or fatal function results
 - `crossplane resource validate` of the XR and every composed resource against the XRD and the

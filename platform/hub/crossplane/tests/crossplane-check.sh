@@ -28,7 +28,7 @@
 #
 # Env: DOCKER_HOST (default unix:///var/run/docker.sock), RENDER_ENGINE=podman|docker
 # (default podman when the podman CLI exists, see platform/hub/crossplane/tests/bin/podman-render-engine.sh).
-# Output lands in build/crossplane-check/. Exits non-zero on any failure.
+# UPDATE=1 rewrites the expected output (tests/expected). Output lands in build/crossplane-check/. Exits non-zero on any failure.
 set -euo pipefail
 shopt -s nullglob
 
@@ -169,7 +169,6 @@ check_bucket_name() { # <name>
   [[ "$n" == *google* ]] && err "physical name '$n' contains google (GCS-reserved)"
   return 0
 }
-gcs_label_value() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9_-]/_/g' | cut -c1-63; }
 
 # --- 1. platform manifests ----------------------------------------------------------------------
 echo "== platform manifests"
@@ -208,12 +207,10 @@ render_case() { # <label> <hub xr file> <cluster> [fixture, for its test annotat
   id="$(echo "$label" | tr '/ ' '__')"; res="$out/renders/$id.yaml"
 
   # Inputs
-  local ns name xrname env region preg storage endpoint spc retention want
+  local ns name xrname env region storage want
   ns="$(yq '.metadata.namespace // ""' "$xr")"; xrname="$(yq '.metadata.name' "$xr")"
   name="$(yq '.metadata.labels."stonekey.xyz/logical-name" // ""' "$xr")"
-  env="$(envdata "$cluster" env)"; region="$(envdata "$cluster" region)"; preg="$(envdata "$cluster" providerRegion)"
-  storage="$(envdata "$cluster" storage)"; endpoint="$(envdata "$cluster" storageEndpoint)"; spc="$(envdata "$cluster" storageProviderConfig)"
-  retention="$(yq '.spec.lifecycle.retentionDays // ""' "$xr")"
+  env="$(envdata "$cluster" env)"; region="$(envdata "$cluster" region)"; storage="$(envdata "$cluster" storage)"
   want="$(yq ".metadata.annotations.\"$T/expect-bucket-name\" // \"\"" "$fixture")"
 
   if ! comp="$(select_composition "$xr" 2>"$res.err")"; then
@@ -245,24 +242,12 @@ render_case() { # <label> <hub xr file> <cluster> [fixture, for its test annotat
   bad="$(yq -N 'select(.kind == "Result" and .severity != "Normal") | .severity + ": " + .message' "$res")"
   [ -z "$bad" ] || err "function results: $bad"
 
-  # Composed kinds, per storage.
-  local kinds want_kinds bucket_av
-  case "$storage" in
-    gcs) bucket_av=storage.gcp.m.upbound.io/v1beta2
-         want_kinds="kubernetes.m.crossplane.io/v1alpha1/Object $bucket_av/Bucket " ;;
-    *)   bucket_av=s3.aws.m.upbound.io/v1beta1
-         want_kinds="kubernetes.m.crossplane.io/v1alpha1/Object $bucket_av/Bucket ${retention:+$bucket_av/BucketLifecycleConfiguration }" ;;
-  esac
-  kinds="$(yq -N 'select(.kind != "Result" and .apiVersion != "'"$GROUP_VERSION"'") | .apiVersion + "/" + .kind' "$res" | sort | tr '\n' ' ')"
-  eq "composed kinds" "$kinds" "$want_kinds"
   # Hub-wide uniqueness input: every composed object's kind/namespace/name.
   yq -N 'select(.kind != "Result") | .apiVersion + "/" + .kind + "\t" + (.metadata.namespace // "'"$ns"'") + "/" + .metadata.name' "$res" |
     sed "s#\$#\t$label#" >>"$out/hub-objects.tsv"
 
   local q_xr='select(.apiVersion == "'"$GROUP_VERSION"'" and .kind == "Bucket")'
-  local q_b='select(.apiVersion == "'"$bucket_av"'" and .kind == "Bucket")'
-  local q_l='select(.kind == "BucketLifecycleConfiguration")'
-  local q_o='select(.kind == "Object")'
+  local q_b='select(.metadata.annotations."crossplane.io/composition-resource-name" == "bucket")'
   local q_cm='select(.kind == "Object") | .spec.forProvider.manifest'
 
   # Physical name: convention, S3 + GCS rules, and the same value everywhere it is published.
@@ -273,64 +258,18 @@ render_case() { # <label> <hub xr file> <cluster> [fixture, for its test annotat
   [ -n "$sticky" ] || printf '%s\t%s/%s/%s/%s\n' "$ext" "$env" "$region" "$ns" "$name" >>"$out/names.tsv"
   check_bucket_name "$ext"
   eq "XR status.bucketName" "$(yq -N "$q_xr | .status.bucketName" "$res")" "$want"
-  eq "XR status.configMapName" "$(yq -N "$q_xr | .status.configMapName" "$res")" "$name-bucket"
+  eq "configmap BUCKET_NAME" "$(yq -N "$q_cm | .data.BUCKET_NAME" "$res")" "$want"
   eq "XR Synced" "$(yq -N "$q_xr | .status.conditions[] | select(.type == \"Synced\") | .status" "$res")" "True"
 
-  # Composed names derive from the hub XR name, so clusters sharing a logical name don't clash.
-  eq "bucket MR name" "$(yq -N "$q_b | .metadata.name" "$res")" "$xrname"
-  [ -z "$retention" ] || [ "$storage" = gcs ] || eq "lifecycle MR name" "$(yq -N "$q_l | .metadata.name" "$res")" "$xrname-lifecycle"
-  eq "object name" "$(yq -N "$q_o | .metadata.name" "$res")" "$xrname-bucket"
-
-  # Bucket MR
-  eq "bucket namespace" "$(yq -N "$q_b | .metadata.namespace" "$res")" "$ns"
-  eq "bucket providerConfigRef (EnvironmentConfig storageProviderConfig)" \
-    "$(yq -N "$q_b | .spec.providerConfigRef.kind + \"/\" + .spec.providerConfigRef.name" "$res")" "ClusterProviderConfig/$spc"
-  eq "bucket forceDestroy" "$(yq -N "$q_b | .spec.forProvider.forceDestroy" "$res")" "$([ "$env" = production ] && echo false || echo true)"
-  case "$storage" in
-    s3)
-      eq "bucket region (providerRegion)" "$(yq -N "$q_b | .spec.forProvider.region" "$res")" "$preg"
-      eq "bucket tags" "$(yq -N "$q_b | .spec.forProvider.tags | to_entries | map(.key + \"=\" + .value) | sort | join(\",\")" "$res")" \
-        "stonekey.xyz/environment=$env,stonekey.xyz/logical-name=$name,stonekey.xyz/managed-by=crossplane,stonekey.xyz/namespace=$ns" ;;
-    s3-compatible)
-      eq "bucket region (providerRegion)" "$(yq -N "$q_b | .spec.forProvider.region" "$res")" "$preg"
-      eq "bucket tags (none: the server has no bucket tagging)" "$(yq -N "$q_b | .spec.forProvider | has(\"tags\")" "$res")" "false" ;;
-    gcs)
-      eq "bucket location (providerRegion, upper case)" "$(yq -N "$q_b | .spec.forProvider.location" "$res")" "$(echo "$preg" | tr '[:lower:]' '[:upper:]')"
-      eq "bucket uniformBucketLevelAccess" "$(yq -N "$q_b | .spec.forProvider.uniformBucketLevelAccess" "$res")" "true"
-      eq "bucket publicAccessPrevention" "$(yq -N "$q_b | .spec.forProvider.publicAccessPrevention" "$res")" "enforced"
-      eq "bucket labels" "$(yq -N "$q_b | .spec.forProvider.labels | to_entries | map(.key + \"=\" + .value) | sort | join(\",\")" "$res")" \
-        "stonekey-environment=$(gcs_label_value "$env"),stonekey-logical-name=$(gcs_label_value "$name"),stonekey-managed-by=crossplane,stonekey-namespace=$(gcs_label_value "$ns")" ;;
+  # Everything else: the whole output of two claims per cluster, against a reviewed file. The third has
+  # a name GCS labels do not allow.
+  case "$label" in
+    */fixture/minimal | */fixture/lifecycle | gke-*/fixture/dotted-name)
+      local expected="$tests/expected/$cluster-${label##*/}.yaml"
+      yq 'select(.kind != "Result") | del(.metadata.ownerReferences, .spec.crossplane.resourceRefs, .status.conditions)' "$res" >"$res.expected"
+      [ -z "${UPDATE:-}" ] || cp "$res.expected" "$expected"
+      diff -u "$expected" "$res.expected" >"$res.diff" 2>&1 || err "differs from ${expected#"$infra/"}; if intended, rerun with UPDATE=1 and review: $(cat "$res.diff")" ;;
   esac
-
-  # ConfigMap contract with the workload chart (envFrom), delivered to the workload cluster.
-  local want_keys="BUCKET_NAME,BUCKET_REGION,STORAGE_PROVIDER"
-  [ "$storage" = gcs ] || want_keys="${endpoint:+AWS_ENDPOINT_URL,}AWS_REGION,$want_keys"
-  eq "object providerConfigRef (the workload cluster)" "$(yq -N "$q_o | .spec.providerConfigRef.kind + \"/\" + .spec.providerConfigRef.name" "$res")" "ClusterProviderConfig/$cluster"
-  eq "configmap kind" "$(yq -N "$q_cm | .apiVersion + \"/\" + .kind" "$res")" "v1/ConfigMap"
-  eq "configmap name" "$(yq -N "$q_cm | .metadata.name" "$res")" "$name-bucket"
-  eq "configmap namespace" "$(yq -N "$q_cm | .metadata.namespace" "$res")" "$ns"
-  eq "configmap keys" "$(yq -N "$q_cm | .data | keys | sort | join(\",\")" "$res")" "$want_keys"
-  eq "configmap BUCKET_NAME" "$(yq -N "$q_cm | .data.BUCKET_NAME" "$res")" "$want"
-  eq "configmap STORAGE_PROVIDER" "$(yq -N "$q_cm | .data.STORAGE_PROVIDER" "$res")" "$storage"
-  eq "configmap BUCKET_REGION (providerRegion)" "$(yq -N "$q_cm | .data.BUCKET_REGION" "$res")" "$preg"
-  if [ "$storage" != gcs ]; then
-    eq "configmap AWS_REGION (providerRegion)" "$(yq -N "$q_cm | .data.AWS_REGION" "$res")" "$preg"
-    [ -z "$endpoint" ] || eq "configmap AWS_ENDPOINT_URL (storageEndpoint)" "$(yq -N "$q_cm | .data.AWS_ENDPOINT_URL" "$res")" "$endpoint"
-  fi
-
-  # Lifecycle, only when requested: its own MR on S3, a rule on the bucket on GCS.
-  if [ "$storage" = gcs ]; then
-    if [ -n "$retention" ]; then
-      eq "lifecycle rule" "$(yq -N "$q_b | .spec.forProvider.lifecycleRule[0] | .action.type + \"@\" + (.condition.age | tostring)" "$res")" "Delete@$retention"
-    else
-      eq "no lifecycle rule" "$(yq -N "$q_b | .spec.forProvider | has(\"lifecycleRule\")" "$res")" "false"
-    fi
-  elif [ -n "$retention" ]; then
-    eq "lifecycle days" "$(yq -N "$q_l | .spec.forProvider.rule[0].expiration[0].days" "$res")" "$retention"
-    eq "lifecycle region" "$(yq -N "$q_l | .spec.forProvider.region" "$res")" "$preg"
-    eq "lifecycle bucketRef" "$(yq -N "$q_l | .spec.forProvider.bucketRef.name" "$res")" "$(yq -N "$q_b | .metadata.name" "$res")"
-    eq "lifecycle providerConfigRef" "$(yq -N "$q_l | .spec.providerConfigRef.name" "$res")" "$spc"
-  fi
 
   # Schema validation of the XR and every composed resource.
   yq 'select(.kind != "Result")' "$res" >"$res.resources"

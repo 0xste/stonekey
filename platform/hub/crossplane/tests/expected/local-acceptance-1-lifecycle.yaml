@@ -1,0 +1,97 @@
+---
+apiVersion: platform.stonekey.xyz/v1alpha1
+kind: Bucket
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+  labels:
+    stonekey.xyz/cluster: local-acceptance-1
+    stonekey.xyz/logical-name: backfill-output
+    stonekey.xyz/provider: kind
+    stonekey.xyz/storage: s3-compatible
+    stonekey.xyz/tenant: transaction-tracing
+  name: local-acceptance-1--backfill-output
+  namespace: transaction-tracing
+spec:
+  crossplane:
+    compositionSelector:
+      matchLabels:
+        stonekey.xyz/storage: s3-compatible
+  lifecycle:
+    retentionDays: 2
+status:
+  bucketName: transaction-tracing-backfill-output-f2447d5b
+  configMapName: backfill-output-bucket
+---
+apiVersion: s3.aws.m.upbound.io/v1beta1
+kind: Bucket
+metadata:
+  annotations:
+    crossplane.io/composition-resource-name: bucket
+    crossplane.io/external-name: transaction-tracing-backfill-output-f2447d5b
+  labels:
+    crossplane.io/composite: local-acceptance-1--backfill-output
+  name: local-acceptance-1--backfill-output
+  namespace: transaction-tracing
+spec:
+  forProvider:
+    forceDestroy: true
+    region: eu-central-1
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: s3-compatible
+---
+apiVersion: kubernetes.m.crossplane.io/v1alpha1
+kind: Object
+metadata:
+  annotations:
+    crossplane.io/composition-resource-name: connection
+  labels:
+    crossplane.io/composite: local-acceptance-1--backfill-output
+  name: local-acceptance-1--backfill-output-bucket
+  namespace: transaction-tracing
+spec:
+  forProvider:
+    manifest:
+      apiVersion: v1
+      data:
+        AWS_ENDPOINT_URL: http://s3-compatible.s3-compatible.svc.cluster.local:3900
+        AWS_REGION: eu-central-1
+        BUCKET_NAME: transaction-tracing-backfill-output-f2447d5b
+        BUCKET_REGION: eu-central-1
+        STORAGE_PROVIDER: s3-compatible
+      kind: ConfigMap
+      metadata:
+        labels:
+          stonekey.xyz/logical-name: backfill-output
+          stonekey.xyz/managed-by: crossplane
+        name: backfill-output-bucket
+        namespace: transaction-tracing
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: local-acceptance-1
+---
+apiVersion: s3.aws.m.upbound.io/v1beta1
+kind: BucketLifecycleConfiguration
+metadata:
+  annotations:
+    crossplane.io/composition-resource-name: lifecycle
+  labels:
+    crossplane.io/composite: local-acceptance-1--backfill-output
+  name: local-acceptance-1--backfill-output-lifecycle
+  namespace: transaction-tracing
+spec:
+  forProvider:
+    bucketRef:
+      name: local-acceptance-1--backfill-output
+    region: eu-central-1
+    rule:
+      - expiration:
+          - days: 2
+        filter:
+          - prefix: ""
+        id: retention
+        status: Enabled
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: s3-compatible

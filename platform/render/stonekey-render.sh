@@ -195,6 +195,8 @@ for env in $envs; do
 done
 [ -s "$work/plan" ] || die "nothing to render"
 
+claim_names() { yq -N '.kind + " " + .metadata.labels."stonekey.xyz/logical-name"' "$1" | sort; } # <hub claim file>
+
 # --- Render ------------------------------------------------------------------
 while read -r provider env region cluster target storage mode placed unlock_b64; do
   unlock="$(printf %s "$unlock_b64" | base64 -d 2>/dev/null || true)"
@@ -266,8 +268,14 @@ while read -r provider env region cluster target storage mode placed unlock_b64;
       [ "${#xr}" -le 63 ] || die "$(basename "$c"): hub name '$xr' is ${#xr} characters (max 63); shorten the claim name"
     done < <(yq '.metadata.name' "$c" | grep -v '^---$')
   done
-  twice="$(for c in "$out"/claims/*.yaml; do yq -N '.kind + " " + (.metadata.labels."stonekey.xyz/logical-name")' "$c"; done | sort | uniq -d)"
+  twice="$(for c in "$out"/claims/*.yaml; do claim_names "$c"; done | sort | uniq -d)"
   [ -z "$twice" ] || die "more than one claim is named: $(paste -sd, - <<<"$twice")"
+  # Services in one repository share a namespace, so a shared claim name would be one shared bucket.
+  for other in "$GITOPS_DIR/clusters/$provider/$env/$region/$cluster/$repository"/*/claims/*.yaml; do
+    owner="$(basename "$(dirname "$(dirname "$other")")")"; [ "$owner" != "$name" ] || continue
+    taken="$(comm -12 <(claim_names "$other") <(for c in "$out"/claims/*.yaml; do claim_names "$c"; done | sort))"
+    [ -z "$taken" ] || die "$taken already belongs to service $owner; services in one repository need different claim names"
+  done
 
   {
     echo "service:   $name"

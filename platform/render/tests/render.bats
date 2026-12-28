@@ -223,6 +223,18 @@ EOF
   [ ! -d "$GITOPS_DIR/clusters" ]
 }
 
+@test "claims: two services in one repository can't use the same claim name" {
+  render; [ "$status" -eq 0 ]
+  render; [ "$status" -eq 0 ] # its own claims don't count
+  before="$(git -C "$GITOPS_DIR" rev-parse HEAD)"
+  yq -i '.metadata.name = "worker"' "$SVC/catalog-info.yaml"
+  render
+  [ "$status" -ne 0 ]; [[ "$output" == *"Bucket assets already belongs to service api"* ]]
+  [ "$(git -C "$GITOPS_DIR" rev-parse HEAD)" = "$before" ]
+  yq -i '.metadata.name = "jobs"' "$SVC/deploy/base/claims/bucket.yaml"
+  render; [ "$status" -eq 0 ]
+}
+
 @test "claims: only the platform's claim APIs are accepted" {
   while IFS='|' read -r api kind; do
     printf 'apiVersion: %s\nkind: %s\nmetadata: { name: x }\nspec: {}\n' "$api" "$kind" >"$SVC/deploy/base/claims/x.yaml"

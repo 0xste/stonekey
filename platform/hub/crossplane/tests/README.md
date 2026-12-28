@@ -61,8 +61,7 @@ in use (`example-tenant/assets` in production eu-central and us-east) don't chan
 the same under all three Compositions. Every file in `invalid/` must be rejected by validate with
 its `expect-error` message. Rendering must fail against `envs/missing-region.yaml`, for a
 cluster with no EnvironmentConfig, for an XR without the logical-name label, and for each
-Composition given a cluster of another storage. The Configuration package
-(`platform/hub/crossplane/configuration-build.sh`) must build.
+Composition given a cluster of another storage.
 
 GCS is checked offline only: no local cluster has storage `gcs`, and the hub's `gcp`
 ClusterProviderConfig is a placeholder.
@@ -98,17 +97,3 @@ rejects that with HTTP 500. When `podman` is on the PATH, the suite instead pass
 `--crossplane-binary=platform/hub/crossplane/tests/bin/podman-render-engine.sh`, which runs the same pinned
 image with `podman run -i`. Set `RENDER_ENGINE=docker` on a real Docker daemon (CI) to use the
 CLI's own engine, pinned with `--crossplane-version`.
-
-## Configuration package
-
-The XRD (`tenant/apis/bucket/definition.yaml`) and compositions are applied on the hub as plain manifests
-(`publish-platform.sh` puts both in the GitOps repo's `platform/hub/crossplane/xrds/`, which Argo CD syncs) instead of
-being installed as a Configuration package. Crossplane's package manager fetches with
-go-containerregistry and never marks a registry as insecure: Crossplane 2.5.0 has a
-`--ca-bundle-path` option and `ImageConfig` pull secrets, but no plain-HTTP option. Plain HTTP
-only happens through go-containerregistry's built-in heuristic, which covers registries named
-`localhost:*`, `*.localhost`, `127.0.0.1`, `::1`, or an RFC 1918 IP literal. Our registry is
-`oci-registry.kube-system.svc.cluster.local:5000`, so the package manager tries HTTPS and fails.
-Referencing it by ClusterIP would work, but that ties the package source to an address that
-changes with every cluster. `platform/hub/crossplane/configuration-build.sh` keeps the package buildable for a
-TLS registry later.

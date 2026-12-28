@@ -25,7 +25,6 @@
 #   4. negative cases: platform/hub/crossplane/tests/invalid must fail validation; a broken EnvironmentConfig,
 #      an XR whose cluster has no EnvironmentConfig, an XR without the logical-name label, and an
 #      XR whose Composition doesn't match its cluster's storage must fail rendering
-#   5. build the optional Configuration package (platform/hub/crossplane/configuration-build.sh)
 #
 # Env: DOCKER_HOST (default unix:///var/run/docker.sock), RENDER_ENGINE=podman|docker
 # (default podman when the podman CLI exists, see platform/hub/crossplane/tests/bin/podman-render-engine.sh).
@@ -456,11 +455,6 @@ for s in s3 s3-compatible gcs; do
     "$out/renders/hub-mismatch-$s.yaml" "$all_envs" "uses storage $(envdata "$other" storage), but this XR selected composition bucket-$s" \
     "$platform/xrds/bucket/composition-$s.yaml"
 done
-
-# --- 5. Configuration package -------------------------------------------------------------------
-echo "== packaging"
-"$infra/platform/hub/crossplane/configuration-build.sh" "$out/configuration" >"$out/configuration.log" 2>&1 || err "configuration-build.sh failed"
-finish_case "Configuration package builds ($out/configuration/stonekey-platform.xpkg)" "$out/configuration.log"
 
 # --- summary -------------------------------------------------------------------------------------
 echo

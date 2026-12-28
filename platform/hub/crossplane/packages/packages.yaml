@@ -1,9 +1,7 @@
 # Crossplane v2 packages. Wave 0, so the CRDs exist before configs and XRDs apply.
 #
 # Every package is pinned to an exact tag with a fully qualified registry (Crossplane v2 has no
-# default registry). These pins are also the single source of truth for:
-#   - platform/hub/crossplane/tests/crossplane-check.sh  (functions it runs for `crossplane render`, schemas it validates against)
-#   - platform/hub/crossplane/configuration-build.sh (the dependsOn list of the optional Configuration package)
+# default registry). platform/hub/crossplane/tests/crossplane-check.sh renders and validates with these pins too.
 ---
 # AWS S3 family provider (provider-upjet-aws v2). Gives namespaced MRs at s3.aws.m.upbound.io, for
 # compositions bucket-s3 (AWS / AWS Emulator) and bucket-s3-compatible (an S3-compatible server).

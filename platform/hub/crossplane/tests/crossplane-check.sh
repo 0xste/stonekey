@@ -28,7 +28,7 @@
 #
 # Env: DOCKER_HOST (default unix:///var/run/docker.sock), RENDER_ENGINE=podman|docker
 # (default podman when the podman CLI exists, see platform/hub/crossplane/tests/bin/podman-render-engine.sh).
-# UPDATE=1 rewrites the expected output (tests/expected). Output lands in build/crossplane-check/. Exits non-zero on any failure.
+# JOBS=<n> cases at once (default 4). UPDATE=1 rewrites the expected output (tests/expected). Output lands in build/crossplane-check/. Exits non-zero on any failure.
 set -euo pipefail
 shopt -s nullglob
 
@@ -43,7 +43,7 @@ tenant_repo="$infra/tenant/example-service"
 GROUP_VERSION="platform.stonekey.xyz/v1alpha1"
 T=tests.stonekey.xyz # fixture annotation prefix
 
-rm -rf "$out" && mkdir -p "$out/renders" "$out/envs"
+rm -rf "$out" && mkdir -p "$out/renders" "$out/envs" "$out/cases"
 
 # --- tooling -----------------------------------------------------------------------------------
 export DOCKER_HOST="${DOCKER_HOST:-unix:///var/run/docker.sock}"
@@ -278,15 +278,34 @@ render_case() { # <label> <hub xr file> <cluster> [fixture, for its test annotat
   finish_case "$label [$storage] -> $ext" "$res.validate"
 }
 
+# Each case waits on containers most of the time, so several run at once. A case prints one ok or FAIL
+# line into its own file; collect shows them in order.
+JOBS="${JOBS:-4}" n_cases=0
+queue() { # <render_case arguments>
+  n_cases=$((n_cases + 1))
+  render_case "$@" >"$out/cases/$(printf %03d "$n_cases")" 2>&1 &
+  errs=() # the case took them along
+  while [ "$(jobs -rp | wc -l)" -ge "$JOBS" ]; do sleep 0.1; done
+}
+collect() {
+  local f
+  wait
+  for f in "$out"/cases/*; do
+    cat "$f"
+    if grep -q '^  ok    ' "$f"; then pass=$((pass + 1))
+    else failed+=("$(sed -n 's/^  FAIL  //p' "$f" | grep . || echo "case ${f##*/} died")"); fi
+  done
+}
+
 n_real=0
 : >"$out/hub-objects.tsv"
 for c in "${clusters[@]}"; do
   envf="$out/envs/$c.yaml"
-  echo "== $c ($(yq '.data.provider + " " + .data.env + "/" + .data.region + ", storage " + .data.storage' "$envf"))"
+  echo "queued $c ($(yq '.data.provider + " " + .data.env + "/" + .data.region + ", storage " + .data.storage' "$envf"))"
   if [[ " ${fixture_clusters[*]} " == *" $c "* ]]; then
     for xr in "$tests"/xrs/*.yaml; do
       hub="$out/renders/hub-$c-$(basename "$xr")"; hubify "$xr" "$c" "$hub"
-      render_case "$c/fixture/$(basename "$xr" .yaml)" "$hub" "$c" "$xr"
+      queue "$c/fixture/$(basename "$xr" .yaml)" "$hub" "$c" "$xr"
     done
   fi
   for f in "$scratch"/clusters/*/*/*/"$c"/*/*/*/claims/*.yaml; do
@@ -298,10 +317,11 @@ for c in "${clusters[@]}"; do
       err "path provider/env/region '${rel%%/"$c"/*}' disagrees with the inventory"
     eq "renderer storage label" "$(yq '.metadata.labels."stonekey.xyz/storage"' "$f")" "$(envdata "$c" storage)"
     eq "renderer provider label" "$(yq '.metadata.labels."stonekey.xyz/provider"' "$f")" "$(envdata "$c" provider)"
-    render_case "$c/tenant/${rel#*/"$c"/}" "$f" "$c"
+    queue "$c/tenant/${rel#*/"$c"/}" "$f" "$c"
     n_real=$((n_real + 1))
   done
 done
+collect
 [ "$n_real" -gt 0 ] || { err "no Bucket claims rendered for $tenant_repo"; finish_case "real tenant Buckets"; }
 
 # --- 3. cross-checks -----------------------------------------------------------------------------

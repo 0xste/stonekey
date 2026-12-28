@@ -52,9 +52,9 @@ if command -v crossplane >/dev/null 2>&1; then XP="$(command -v crossplane)"; el
 yq --version 2>/dev/null | grep -q 'version v4' || { echo "error: yq v4 required" >&2; exit 2; }
 if command -v sha256sum >/dev/null 2>&1; then sha256() { sha256sum | cut -c1-64; }; else sha256() { shasum -a 256 | cut -c1-64; }; fi
 
-# Render and validate with the same Crossplane version the cluster runs (Makefile chart pin).
-XP_VERSION="v$(awk '$1 == "CROSSPLANE_CHART_VERSION" { print $3 }' "$infra/Makefile")"
-[ "$XP_VERSION" != "v" ] || { echo "error: CROSSPLANE_CHART_VERSION not found in Makefile" >&2; exit 2; }
+# Render and validate with the same Crossplane version the cluster runs (platform/hub/addons/crossplane.yaml).
+XP_VERSION="v$(yq '.spec.sources[0].targetRevision' "$infra/platform/hub/addons/crossplane.yaml")"
+[ "$XP_VERSION" != "vnull" ] || { echo "error: no Crossplane version in platform/hub/addons/crossplane.yaml" >&2; exit 2; }
 export CROSSPLANE_RENDER_IMAGE="xpkg.crossplane.io/crossplane/crossplane:$XP_VERSION"
 engine="${RENDER_ENGINE:-$(command -v podman >/dev/null 2>&1 && echo podman || echo docker)}"
 case "$engine" in

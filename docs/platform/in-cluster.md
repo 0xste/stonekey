@@ -6,8 +6,8 @@ The local parts are built and tested in this repo. Parts marked **not built** de
 
 | Component | Namespace | Installed by | Role |
 | --- | --- | --- | --- |
-| Argo CD (chart 10.20.11) | `argocd` | `make bootstrap-hub` (Helm) | One instance syncing every workload cluster. Reconciliation every 60 s; ApplicationSet generators requeue every 30 s. Health check for `platform.stonekey.xyz/Bucket` (Lua, `local/values/argocd-values.yaml`). |
-| Crossplane 2.5.0 | `crossplane-system` | `make bootstrap-hub` (Helm) | Reconciles claims (namespaced XRs) for every workload cluster. |
+| Argo CD (chart 10.20.11) | `argocd` | Itself (`platform/hub/addons/argocd.yaml`); first install by `make bootstrap-hub` | One instance syncing every workload cluster. Reconciliation every 60 s; ApplicationSet generators requeue every 30 s. Health check for `platform.stonekey.xyz/Bucket` (Lua, `local/values/argocd-values.yaml`). |
+| Crossplane 2.5.0 | `crossplane-system` | Argo CD (`platform/hub/addons/crossplane.yaml`) | Reconciles claims (namespaced XRs) for every workload cluster. |
 | git-server | `stonekey-system` | `make bootstrap-hub` (`local/manifests/git-server.yaml`) | **Local only.** Serves the mounted GitOps repo over HTTP. |
 | Crossplane packages | cluster-scoped | Argo CD (`platform/hub/crossplane/packages`) | All pinned: provider-aws-s3 v2.10.0, provider-gcp-storage v3.1.0, provider-kubernetes v1.4.1, function-environment-configs v0.9.3, function-go-templating v0.13.3, function-auto-ready v0.7.5. Locally the providers poll every minute (DeploymentRuntimeConfig `local-fast-poll`). |
 | Storage ClusterProviderConfigs | cluster-scoped | Argo CD (`platform/hub/crossplane/config`) | One per storage: `default` (provider-aws-s3 to AWS Emulator, `s3`), `s3-compatible` (provider-aws-s3 to Garage), `gcp` (provider-gcp-storage, a placeholder for real GKE). On a real target only these objects change: workload identity (EKS Pod Identity, GKE Workload Identity) or site credentials (RKE2), with no emulator endpoint. |
@@ -32,13 +32,14 @@ Platform components select `stonekey.xyz/node-pool=platform` and tolerate `stone
 ## Bootstrap order
 
 The imperative steps are small:
-1. `make up-hub`: create the hub, run the optional `LOCAL_HOOK` stages, apply git-server, install Argo CD and Crossplane in parallel, apply `platform/bootstrap/root-apps.yaml` (repository Secret, Applications `platform-mgmt` and `hub-tenancy`, ApplicationSets `platform-workload`, `cluster-config`, `services`, `claims`).
+1. `make up-hub`: create the hub, run the optional `LOCAL_HOOK` stages, apply git-server, install Argo CD, apply `platform/bootstrap/root-apps.yaml` (repository Secret, Applications `platform-mgmt` and `hub-tenancy`, ApplicationSets `platform-workload`, `cluster-config`, `services`, `claims`).
 2. `make up CLUSTER=<workload>`: create the workload cluster and run `register-cluster.sh`.
 
-From then on Argo CD on the hub drives everything. Sync waves inside `platform/` order dependencies:
+From then on Argo CD on the hub drives everything, including its own upgrades and Crossplane ([why](../decisions/0001-gitops-bootstrap.md)). Sync waves inside `platform/` order dependencies:
 
 | Wave | Objects |
 | --- | --- |
+| -2 | Crossplane (Argo CD waits until it is healthy) |
 | -1 | AWS Emulator; Garage; DeploymentRuntimeConfig `local-fast-poll` |
 | 0 | Crossplane Providers and Functions (their CRDs must exist before configs) |
 | 1 | Provider credentials and ClusterProviderConfigs; Bucket XRD and Compositions; Gateway objects |

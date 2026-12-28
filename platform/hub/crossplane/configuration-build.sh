@@ -27,9 +27,9 @@ xp() {
   if command -v crossplane >/dev/null 2>&1; then crossplane "$@"; else mise -C "$infra" exec -- crossplane "$@"; fi
 }
 
-# Minimum Crossplane version: the chart version the Makefile installs.
-xp_version="v$(awk '$1 == "CROSSPLANE_CHART_VERSION" { print $3 }' "$infra/Makefile")"
-[ "$xp_version" != "v" ] || { echo "error: CROSSPLANE_CHART_VERSION not found in Makefile" >&2; exit 1; }
+# Minimum Crossplane version: the chart version Argo CD installs.
+xp_version="v$(yq '.spec.sources[0].targetRevision' "$infra/platform/hub/addons/crossplane.yaml")"
+[ "$xp_version" != "vnull" ] || { echo "error: no Crossplane version in platform/hub/addons/crossplane.yaml" >&2; exit 1; }
 
 rm -rf "$out" && mkdir -p "$root"
 

@@ -20,6 +20,7 @@ Stonekey is a platform pattern for declarative services, in one monorepo split b
 | `platform/targets/` | Chart overlays per target: `eks`, `gke`, `rke2`, and `local` for the KIND harness (provider `kind`). Tests in `platform/targets/tests/`. |
 | `platform/render/` | `stonekey-render.sh` (tenant repo to rendered manifests + claims in the GitOps repo), `publish-platform.sh`, and the renderer bats tests in `tests/`. |
 | `platform/bootstrap/` | Root Applications and ApplicationSets applied to the hub. |
+| `docs/decisions/` | Decision records: why the platform works the way it does. |
 | `platform/hub/` | What the hub (management cluster) runs: Crossplane packages, provider configs, compositions and their tests (`crossplane/tests/`), add-on ApplicationSets. |
 | `platform/workload/` | What every workload cluster runs (gateway; later Kyverno, KEDA, OTel agent), on the tainted platform node pool. |
 | `local/kind/` | KIND configs: `mgmt.yaml` (hub), `workload.yaml` (control plane + platform node + tenant node). |

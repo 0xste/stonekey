@@ -1,0 +1,31 @@
+# Crossplane on the hub, installed by Argo CD (docs/decisions/0001-gitops-bootstrap.md). The version
+# here also drives `crossplane render` in the tests.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: crossplane
+  namespace: argocd
+  labels: { stonekey.xyz/cluster: local-mgmt-1 }
+  annotations:
+    # Before everything that needs its CRDs. Argo CD waits for it (Application health check, argocd-values.yaml).
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  project: default
+  sources:
+    - repoURL: https://charts.crossplane.io/stable
+      chart: crossplane
+      targetRevision: 2.5.0
+      helm:
+        releaseName: crossplane
+        valueFiles:
+          - $values/platform/values/crossplane-values.yaml
+          - $values/platform/values/crossplane-site.yaml # .local extras, if any
+        ignoreMissingValueFiles: true
+    - repoURL: http://git-server.stonekey-system.svc.cluster.local/gitops
+      targetRevision: main
+      ref: values
+  destination: { server: https://kubernetes.default.svc, namespace: crossplane-system }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true, ServerSideApply=true]
+    retry: { limit: 10, backoff: { duration: 15s, factor: 2, maxDuration: 3m } }

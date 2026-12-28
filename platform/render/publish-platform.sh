@@ -202,6 +202,20 @@ envdir="$stage/hub/environments"
 mkdir -p "$envdir"
 for c in $kind_clusters; do cp "$tmp/envs/$c.yaml" "$envdir/$c.yaml"; done
 
+# Chart values for the Argo CD and Crossplane Applications (platform/hub/addons). Copied after the
+# checks above: values files aren't cluster objects. Site extras (.local/local.mk) become one more
+# file, or Argo CD would revert them.
+mkdir -p "$stage/values"
+cp "$infra"/local/values/*.yaml "$stage/values/"
+for pair in "argocd:${ARGOCD_EXTRA_VALUES:-}" "crossplane:${CROSSPLANE_EXTRA_VALUES:-}"; do
+  files="${pair#*:}"
+  [ -n "$files" ] || continue
+  # Later files win, as with repeated `helm -f`.
+  # shellcheck disable=SC2086
+  yq ea '. as $f ireduce ({}; . * $f)' $files >"$stage/values/${pair%%:*}-site.yaml" ||
+    die "cannot merge extra values: $files"
+done
+
 rm -rf "$GITOPS_DIR/platform"
 mv "$stage" "$GITOPS_DIR/platform"
 

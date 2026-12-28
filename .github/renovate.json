@@ -78,46 +78,6 @@
         "[A-Z_]*IMAGE=\"(?<depName>[a-z0-9.\\-/]+):(?<currentValue>[A-Za-z0-9._\\-]+)\""
       ],
       "datasourceTemplate": "docker"
-    },
-    {
-      "description": "Argo CD and Crossplane Helm chart versions installed by make bootstrap-hub.",
-      "customType": "regex",
-      "managerFilePatterns": [
-        "/^Makefile$/"
-      ],
-      "matchStrings": [
-        "ARGOCD_CHART_VERSION\\s*:=\\s*(?<currentValue>\\S+)",
-        "CROSSPLANE_CHART_VERSION\\s*:=\\s*(?<currentValue>\\S+)"
-      ],
-      "depNameTemplate": "{{#if (containsString matchString 'ARGOCD')}}argo-cd{{else}}crossplane{{/if}}",
-      "registryUrlTemplate": "{{#if (containsString matchString 'ARGOCD')}}https://argoproj.github.io/argo-helm{{else}}https://charts.crossplane.io/stable{{/if}}",
-      "datasourceTemplate": "helm"
-    },
-    {
-      "description": "Argo CD Helm chart version installed by make bootstrap-hub.",
-      "customType": "regex",
-      "managerFilePatterns": [
-        "/^Makefile$/"
-      ],
-      "matchStrings": [
-        "ARGOCD_CHART_VERSION\\s*:=\\s*(?<currentValue>\\S+)"
-      ],
-      "depNameTemplate": "argo-cd",
-      "registryUrlTemplate": "https://argoproj.github.io/argo-helm",
-      "datasourceTemplate": "helm"
-    },
-    {
-      "description": "Crossplane Helm chart version installed by make bootstrap-hub (also drives crossplane render).",
-      "customType": "regex",
-      "managerFilePatterns": [
-        "/^Makefile$/"
-      ],
-      "matchStrings": [
-        "CROSSPLANE_CHART_VERSION\\s*:=\\s*(?<currentValue>\\S+)"
-      ],
-      "depNameTemplate": "crossplane",
-      "registryUrlTemplate": "https://charts.crossplane.io/stable",
-      "datasourceTemplate": "helm"
     }
   ],
   "$comment": ".mise.toml tools are covered by Renovate's built-in mise manager (config:recommended).",

@@ -1,0 +1,29 @@
+# Argo CD managing itself (docs/decisions/0001-gitops-bootstrap.md). `make bootstrap-hub` installs this
+# chart version once with the same values; after that this Application owns it.
+# prune is off so a bad render can never delete Argo CD.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: argocd
+  namespace: argocd
+  labels: { stonekey.xyz/cluster: local-mgmt-1 }
+spec:
+  project: default
+  sources:
+    - repoURL: https://argoproj.github.io/argo-helm
+      chart: argo-cd
+      targetRevision: 10.20.11
+      helm:
+        releaseName: argocd
+        valueFiles:
+          - $values/platform/values/argocd-values.yaml
+          - $values/platform/values/argocd-site.yaml # .local extras, if any
+        ignoreMissingValueFiles: true
+    - repoURL: http://git-server.stonekey-system.svc.cluster.local/gitops
+      targetRevision: main
+      ref: values
+  destination: { server: https://kubernetes.default.svc, namespace: argocd }
+  syncPolicy:
+    automated: { prune: false, selfHeal: true }
+    syncOptions: [ServerSideApply=true]
+    retry: { limit: 10, backoff: { duration: 15s, factor: 2, maxDuration: 3m } }

@@ -29,7 +29,7 @@ ARGOCD_EXTRA_VALUES     ?=
 CROSSPLANE_EXTRA_VALUES ?=
 IMAGE_BUILD_ARGS        ?=
 -include .local/local.mk
-export IMAGE_BUILD_ARGS
+export IMAGE_BUILD_ARGS ARGOCD_EXTRA_VALUES CROSSPLANE_EXTRA_VALUES
 hook = $(if $(LOCAL_HOOK),$(LOCAL_HOOK) $(1),true)
 CLUSTER        ?= local-dev-1
 PODMAN_MACHINE ?= podman-machine-default
@@ -38,9 +38,6 @@ PODMAN_MEMORY  ?= 14336
 REG_PORT       ?= 5050
 export REGISTRY := localhost:$(REG_PORT)
 GITOPS_DIR     := $(CURDIR)/build/gitops
-
-ARGOCD_CHART_VERSION     := 10.20.11
-CROSSPLANE_CHART_VERSION := 2.5.0
 
 INVENTORY := platform/inventory/clusters.yaml
 HUB               := $(shell yq '.clusters[] | select(.provider == "kind" and .role == "mgmt") | .cluster' $(INVENTORY))
@@ -180,21 +177,14 @@ publish-platform: gitops ## Assemble the hub tree (platform/hub + tenant/apis + 
 
 # --- Bootstrap (the only imperative step, hub only) ----------------------------
 
-bootstrap-hub: ## git-server, Argo CD + Crossplane (in parallel) and the root Applications, on the hub
+bootstrap-hub: ## git-server, Argo CD and the root Applications, on the hub. Argo CD installs the rest
 	@$(call hook,pre-bootstrap $(HUB))
 	@[ -s build/git-server.image ] || $(MAKE) --no-print-directory images
 	@sed "s#\$${GIT_SERVER_IMAGE}#$$(cat build/git-server.image)#" local/manifests/git-server.yaml | $(HKUBECTL) apply -f - >/dev/null
-	@helm repo add argo https://argoproj.github.io/argo-helm >/dev/null
-	@helm repo add crossplane-stable https://charts.crossplane.io/stable >/dev/null
-	@helm repo update argo crossplane-stable >/dev/null
-	@mkdir -p build/$(HUB)
-	@$(HHELM) upgrade --install argocd argo/argo-cd --version $(ARGOCD_CHART_VERSION) \
-	   -n argocd --create-namespace -f local/values/argocd-values.yaml $(addprefix -f ,$(ARGOCD_EXTRA_VALUES)) --wait --timeout 10m >build/$(HUB)/argocd.log 2>&1 & a=$$!; \
-	 $(HHELM) upgrade --install crossplane crossplane-stable/crossplane --version $(CROSSPLANE_CHART_VERSION) \
-	   -n crossplane-system --create-namespace -f local/values/crossplane-values.yaml $(addprefix -f ,$(CROSSPLANE_EXTRA_VALUES)) --wait --timeout 10m >build/$(HUB)/crossplane.log 2>&1 & c=$$!; \
-	 rc=0; wait $$a || { echo "argocd install failed:"; cat build/$(HUB)/argocd.log; rc=1; }; \
-	 wait $$c || { echo "crossplane install failed:"; cat build/$(HUB)/crossplane.log; rc=1; }; \
-	 [ $$rc = 0 ] && echo "argocd $(ARGOCD_CHART_VERSION) + crossplane $(CROSSPLANE_CHART_VERSION) installed on $(HUB)"; exit $$rc
+	@# Once, at the version and with the values Argo CD then manages itself with.
+	@$(HHELM) upgrade --install argocd argo-cd --repo https://argoproj.github.io/argo-helm \
+	   --version "$$(yq '.spec.sources[0].targetRevision' platform/hub/addons/argocd.yaml)" \
+	   -n argocd --create-namespace -f local/values/argocd-values.yaml $(addprefix -f ,$(ARGOCD_EXTRA_VALUES)) --wait --timeout 10m >/dev/null
 	@$(HKUBECTL) -n stonekey-system rollout status deploy/git-server --timeout=2m >/dev/null
 	@$(HKUBECTL) apply -f platform/bootstrap/root-apps.yaml
 
@@ -217,8 +207,8 @@ define wait_apps
 	 done
 endef
 
-wait-hub: ## Block until the hub's own Applications (platform-mgmt, hub-tenancy) are Synced + Healthy
-	$(call wait_apps,stonekey.xyz/cluster=$(HUB),2,$(HUB))
+wait-hub: ## Block until the hub's own Applications (platform-mgmt, hub-tenancy, argocd, crossplane) are Synced + Healthy
+	$(call wait_apps,stonekey.xyz/cluster=$(HUB),4,$(HUB))
 
 wait: check-cluster ## Block until CLUSTER's Applications on the hub are Synced + Healthy (WAIT_TIMEOUT seconds, default 900)
 	$(call wait_apps,stonekey.xyz/cluster=$(CLUSTER),3,$(CLUSTER))

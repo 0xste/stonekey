@@ -18,6 +18,7 @@ What comes next, in order. A phase starts when the one before it is done.
 | | Trusted images: signing, and our own copies of others' | spec | #51, for refusing the rest |
 | | Lock files in the GitOps repo | spec | |
 | | Network isolation between tenants | spec | |
+| | Cilium as the network, before the first tenant that calls the internet | [design](network-isolation.md) | Network isolation; tried on a real GKE cluster before one that matters |
 | | One sign-in for Argo CD, Grafana and OpenBao | spec | |
 | | Secrets, with OpenBao | spec | |
 | | Bucket access and safety | spec | |
@@ -34,8 +35,7 @@ What comes next, in order. A phase starts when the one before it is done.
 | | KEDA | spec | #50, to scale on metrics |
 
 ## Later
-- **Encrypted traffic between services,** with Cilium or Istio ambient, after network isolation.
-- **Runtime security,** with Tetragon, at the same time.
+- **Runtime security,** with Tetragon ([design](runtime-security.md)), after Cilium.
 - **Tenant quotas**, before there are many tenants.
 - **Custom hostnames**, `statefulset`, and building RKE2 clusters on bare metal.
 - **Making this repository public.**

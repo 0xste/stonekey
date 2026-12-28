@@ -17,3 +17,6 @@ tenant/chart/charts/
 
 # Site-specific setup (see the Makefile extension points)
 .local/
+
+# Python
+__pycache__/

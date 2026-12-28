@@ -10,7 +10,7 @@ helm plugin install https://github.com/helm-unittest/helm-unittest  # chart test
 pre-commit install && pre-commit install --hook-type commit-msg     # hooks in .pre-commit-config.yaml
 ```
 
-The local platform needs a container runtime (Podman by default; see the [README](https://github.com/stonekey/stonekey/blob/main/README.md)). Anything specific
+The local platform needs a container runtime (Podman by default; see the [README](../README.md)). Anything specific
 to your machine, such as an extra CA bundle behind a TLS-inspecting proxy, goes in a gitignored
 `.local/local.mk`.
 
@@ -29,4 +29,4 @@ to your machine, such as an extra CA bundle behind a TLS-inspecting proxy, goes 
 
 ## Layout
 
-`tenant/` is the contract service teams build against, `platform/` is what the platform team runs, and `local/` is the local KIND rig. See [AGENTS.md](https://github.com/stonekey/stonekey/blob/main/AGENTS.md) for what lives where, the [tenant guide](tenant/README.md) and the [platform docs](platform/README.md).
+`tenant/` is the contract service teams build against, `platform/` is what the platform team runs, and `local/` is the local KIND rig. See [AGENTS.md](../AGENTS.md) for what lives where, the [tenant guide](tenant/README.md) and the [platform docs](platform/README.md).

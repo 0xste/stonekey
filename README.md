@@ -108,3 +108,7 @@ The repo is split by who it's for:
 - **Real targets are render-only.** `make render` writes their output for review; `dnsTarget` values in the inventory are placeholders.
 - **Geo DNS on real targets is partial.** Route 53 geolocation alone can't do the strict next-region failover the local edge shows; GKE and RKE2 need geo records or a GSLB outside the chart ([geo.md](docs/platform/geo.md)).
 - **Open decision:** whether removing a bucket claim should ever delete the bucket (SK-4.9 in [spec.md](docs/platform/spec.md)).
+
+## Licence
+
+[Apache-2.0](LICENSE). Security reports: [SECURITY.md](SECURITY.md). Contributing: [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md).

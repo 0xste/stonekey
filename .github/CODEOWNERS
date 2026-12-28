@@ -1,26 +1,25 @@
 # https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
-# The @stonekey/* teams are placeholders: replace them with the GitHub teams (or users) that maintain
-# this repository once it's published. The last matching pattern wins, so specific paths come last.
-* @stonekey/maintainers
+# The last matching pattern wins, so specific paths come last.
+* @0xste
 
 # --- Platform: what the platform team operates (inventory, targets, renderer, hub, bootstrap) -----
-/platform/                                     @stonekey/maintainers
+/platform/                                     @0xste
 
 # --- Harness: the laptop rig (KIND, Helm values, images, emulators, edge, scripts) -----------------
-/local/                                      @stonekey/maintainers
-/Makefile                                      @stonekey/maintainers
+/local/                                      @0xste
+/Makefile                                      @0xste
 
 # --- Tenant contract: what service teams build against -------------------------------------------
 # A change here can break every tenant (chart values/schema, the Bucket XRD, CRDs, the example
 # service), so only the contract owners can satisfy the code-owner review. Listing maintainers too
 # would let either team approve alone; require two approvals in the ruleset for a second reviewer.
-/tenant/                                       @stonekey/tenant-contract
-/docs/tenant/                                  @stonekey/tenant-contract
+/tenant/                                       @0xste
+/docs/tenant/                                  @0xste
 
 # --- Rendered deploy target ----------------------------------------------------------------------
 # deploy/ is written only by the render bot (a CI job; none is included). Human changes are
 # break-glass. CODEOWNERS only gates reviews: a push ruleset must also block direct human writes to
-# deploy/ outside break-glass. Replace the placeholders with real handles once published.
-/deploy/                                       @stonekey/maintainers
+# deploy/ outside break-glass.
+/deploy/                                       @0xste
 # Per-tenant break-glass owners, for example:
-# /deploy/clusters/*/*/*/*/<namespace>/        @<tenant-team> @stonekey/maintainers
+# /deploy/clusters/*/*/*/*/<namespace>/        @<tenant-team> @0xste

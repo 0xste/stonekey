@@ -1,0 +1,229 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$comment": "Types and unknown keys only. Rules about values live in templates/_helpers.tpl (workload.validate). Raw Kubernetes fields stay open here: the rendered manifests are schema-checked.",
+  "type": "object",
+  "additionalProperties": false,
+  "definitions": {
+    "stringMap": { "type": "object", "additionalProperties": { "type": "string" } },
+    "strings": { "type": "array", "items": { "type": "string" } },
+    "raw": { "type": "object" },
+    "rawList": { "type": "array", "items": { "type": "object" } },
+    "intOrString": { "type": ["integer", "string"] },
+    "handler": { "type": ["object", "null"] },
+    "probe": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "httpGet": { "$ref": "#/definitions/handler" },
+        "tcpSocket": { "$ref": "#/definitions/handler" },
+        "exec": { "$ref": "#/definitions/handler" },
+        "grpc": { "$ref": "#/definitions/handler" },
+        "initialDelaySeconds": { "type": "integer" },
+        "periodSeconds": { "type": "integer" },
+        "timeoutSeconds": { "type": "integer" },
+        "failureThreshold": { "type": "integer" },
+        "successThreshold": { "type": "integer" },
+        "terminationGracePeriodSeconds": { "type": "integer" }
+      }
+    },
+    "otelSignal": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "exporter": { "type": "string" } }
+    }
+  },
+  "properties": {
+    "deploymentTarget": { "type": "string" },
+    "global": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "imageRegistry": { "type": "string" },
+        "env": { "type": "string" },
+        "region": { "type": "string" },
+        "providerRegion": { "type": "string" },
+        "regions": { "$ref": "#/definitions/strings" },
+        "placementMode": { "type": "string" },
+        "regionalUnlock": { "type": "string" },
+        "domain": { "type": "string" },
+        "geo": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "continents": { "$ref": "#/definitions/strings" },
+            "default": { "type": "boolean" },
+            "failover": { "$ref": "#/definitions/strings" }
+          }
+        }
+      }
+    },
+    "placement": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "regions": { "$ref": "#/definitions/strings" },
+        "regionalUnlock": { "type": "string" }
+      }
+    },
+    "workloadType": { "type": "string" },
+    "nameOverride": { "type": "string" },
+    "fullnameOverride": { "type": "string" },
+    "containerName": { "type": "string" },
+    "namespaceOverride": { "type": "string" },
+    "partOf": { "type": "string" },
+    "team": { "type": "string" },
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repositoryBase": { "type": "string" },
+        "name": { "type": "string" },
+        "tag": { "type": "string" },
+        "pullPolicy": { "type": "string" }
+      }
+    },
+    "command": { "$ref": "#/definitions/strings" },
+    "args": { "$ref": "#/definitions/strings" },
+    "resources": { "$ref": "#/definitions/raw" },
+    "securityContext": { "$ref": "#/definitions/raw" },
+    "ports": { "$ref": "#/definitions/rawList" },
+    "writableTmp": { "type": "boolean" },
+    "writablePaths": { "$ref": "#/definitions/strings" },
+    "extraVolumes": { "$ref": "#/definitions/rawList" },
+    "extraVolumeMounts": { "$ref": "#/definitions/rawList" },
+    "replicaCount": { "type": "integer" },
+    "availability": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "allowSingleReplica": { "type": "boolean" } }
+    },
+    "revisionHistoryLimit": { "type": "integer" },
+    "strategy": { "$ref": "#/definitions/raw" },
+    "podSecurityContext": { "$ref": "#/definitions/raw" },
+    "serviceAccount": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "create": { "type": "boolean" },
+        "name": { "type": "string" },
+        "annotations": { "$ref": "#/definitions/stringMap" },
+        "automountServiceAccountToken": { "type": "boolean" }
+      }
+    },
+    "serviceAccountName": { "$comment": "Removed; accepted so the chart can say what replaced it." },
+    "imagePullSecrets": { "$ref": "#/definitions/rawList" },
+    "terminationGracePeriodSeconds": { "type": "integer" },
+    "lifecycle": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "preStopSleepSeconds": { "type": "integer" },
+        "override": { "$ref": "#/definitions/raw" }
+      }
+    },
+    "nodeSelector": { "$ref": "#/definitions/stringMap" },
+    "tolerations": { "$ref": "#/definitions/rawList" },
+    "affinity": { "$ref": "#/definitions/raw" },
+    "env": { "type": "object", "additionalProperties": { "type": ["string", "number", "boolean"] } },
+    "secretEnv": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "secretName", "key"],
+        "properties": {
+          "name": { "type": "string" },
+          "secretName": { "type": "string" },
+          "key": { "type": "string" }
+        }
+      }
+    },
+    "envFrom": { "$ref": "#/definitions/rawList" },
+    "probes": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "startup": { "$ref": "#/definitions/probe" },
+        "liveness": { "$ref": "#/definitions/probe" },
+        "readiness": { "$ref": "#/definitions/probe" }
+      }
+    },
+    "service": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "type": { "type": "string" },
+        "port": { "type": "integer" },
+        "targetPort": { "$ref": "#/definitions/intOrString" },
+        "annotations": { "$ref": "#/definitions/stringMap" }
+      }
+    },
+    "pdb": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "maxUnavailable": { "$ref": "#/definitions/intOrString" },
+        "minAvailable": { "$ref": "#/definitions/intOrString" },
+        "unhealthyPodEvictionPolicy": { "type": "string" }
+      }
+    },
+    "autoscaling": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "minReplicas": { "type": "integer" },
+        "maxReplicas": { "type": "integer" },
+        "targetCPUUtilizationPercentage": { "type": "integer" },
+        "targetMemoryUtilizationPercentage": { "type": "integer" }
+      }
+    },
+    "topologySpreadConstraints": { "$ref": "#/definitions/rawList" },
+    "otel": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "envVars": { "type": "boolean" },
+        "endpoint": { "type": "string" },
+        "protocol": { "type": "string" },
+        "serviceName": { "type": "string" },
+        "traces": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "exporter": { "type": "string" },
+            "sampleRatio": { "type": ["string", "number"] }
+          }
+        },
+        "metrics": { "$ref": "#/definitions/otelSignal" },
+        "logs": { "$ref": "#/definitions/otelSignal" }
+      }
+    },
+    "httpRoute": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "parentRefs": { "$ref": "#/definitions/rawList" },
+        "hostnames": { "$ref": "#/definitions/strings" },
+        "rules": { "$ref": "#/definitions/rawList" }
+      }
+    },
+    "dns": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "target": { "type": "string" },
+        "recordType": { "type": "string" },
+        "geoProvider": { "type": "string" },
+        "ttl": { "type": "integer" },
+        "healthCheckId": { "type": "string" }
+      }
+    }
+  }
+}

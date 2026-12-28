@@ -95,7 +95,7 @@ make diff                          # what the last render changed for this servi
 make log                           # render history for this service
 ```
 
-The render validates placement and values for every environment before it writes anything, so an error means nothing was committed. Each rendered service folder gets a `RENDER_INFO` file recording the cluster, placement, chart version and the values layers in order. In CI the same renderer runs as the render bot, and there's no separate deploy step: the commit is the deploy.
+The render validates placement and values for every environment before it writes anything, so an error means nothing was committed. An unknown key or a wrong type is an error too (`tenant/chart/values.schema.json`). Each rendered service folder gets a `RENDER_INFO` file recording the cluster, placement, chart version and the values layers in order. In CI the same renderer runs as the render bot, and there's no separate deploy step: the commit is the deploy.
 
 To check one values file against one target without the renderer:
 

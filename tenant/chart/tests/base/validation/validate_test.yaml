@@ -226,3 +226,30 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "duplicate volume names"
+
+  # --- values.schema.json ---
+  - it: fails on an unknown top-level key
+    set:
+      replicaCuont: 3
+    asserts:
+      - failedTemplate:
+          errorPattern: "replicaCuont"
+  - it: fails on an unknown nested key
+    set:
+      autoscaling.maxReplica: 4
+    asserts:
+      - failedTemplate:
+          errorPattern: "maxReplica"
+  - it: fails on a value of the wrong type
+    set:
+      replicaCount: "three"
+    asserts:
+      - failedTemplate:
+          errorPattern: "replicaCount"
+  - it: accepts any field of a raw Kubernetes object
+    set:
+      affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms:
+        - matchExpressions:
+            - { key: pool, operator: Exists }
+    asserts:
+      - notFailedTemplate: {}

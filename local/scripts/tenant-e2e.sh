@@ -76,6 +76,24 @@ check claims Bucket "$other" "a bucket in another tenant's namespace on the hub"
 check claims ConfigMap "$ns" "anything but a claim on the hub" h
 check claims Secret argocd "a Secret next to Argo CD" h
 
+echo "== what its pods can reach"
+pods() { k -n "$1" get pods -l app.kubernetes.io/instance=example-api --field-selector status.phase=Running -o jsonpath="{.items[*]['$2']}"; }
+from="$(pods "$ns" metadata.name)"; from="${from%% *}"
+own="$(pods "$ns" status.podIP)"; theirs="$(pods "$other" status.podIP)"
+[ -n "$from" ] && [ -n "$own" ] && [ -n "$theirs" ] || { bad "no pods to try"; exit 1; }
+reaches() { k -n "$ns" exec "$from" -- nc -z -w 3 "$1" "$2" >/dev/null 2>&1; }
+opens() { if reaches "$1" "$2"; then ok "reaches $3"; else bad "can't reach $3"; fi; }
+closed() { if reaches "$1" "$2"; then bad "reaches $3"; else ok "closed: $3"; fi; }
+opens "${own##* }" 8080 "its own pods"
+opens "example-api.$ns.svc.cluster.local" 8080 "its own service, by name"
+closed "${theirs%% *}" 8080 "another tenant's pods"
+closed kubernetes.default.svc.cluster.local 443 "the Kubernetes API"
+closed 1.1.1.1 443 "the internet"
+host="$(k -n "$ns" get httproute example-api -o jsonpath='{.spec.hostnames[0]}')"
+k -n envoy-gateway-system port-forward service/stonekey-gateway-nodeport 18080:8080 >/dev/null 2>&1 & forward=$!
+served() { curl -sf -o /dev/null --max-time 5 -H "Host: $host" http://127.0.0.1:18080/; }
+if wait_for 30 served; then ok "is reached through the gateway"; else bad "not reached through the gateway"; fi
+kill "$forward"; wait "$forward" 2>/dev/null || true
 echo "== after a bad deploy"
 rm "$svcdir/$bad.yaml" "$svcdir/claims/$bad.yaml"
 echo "{ apiVersion: v1, kind: ConfigMap, metadata: { name: stonekey-e2e-fix, namespace: $ns } }" >"$svcdir/fix.yaml"

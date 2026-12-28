@@ -276,14 +276,46 @@ EOF
   [ -z "$(find "$GITOPS_DIR/clusters" -path '*loc-mgmt*' -print -quit)" ]
 }
 
-@test "tenancy: workload cluster gets the Namespace only; the hub gets Namespace + AppProjects" {
+@test "tenancy: workload cluster gets the Namespace and its network rules; the hub gets Namespace + AppProjects" {
   render
   t="$GITOPS_DIR/clusters/kind/production/us-east/loc-us/_cluster/tenants/team--a.yaml"
   [ -f "$t" ]
-  [ "$(yq -N '.kind' "$t")" = Namespace ]   # one document, no AppProject (no Argo CD there)
-  [ "$(yq '.metadata.labels."pod-security.kubernetes.io/enforce"' "$t")" = restricted ]
+  [ "$(yq -N '.kind' "$t" | xargs)" = "Namespace NetworkPolicy" ]   # no AppProject (no Argo CD there)
+  [ "$(yq -N 'select(.kind == "Namespace") | .metadata.labels."pod-security.kubernetes.io/enforce"' "$t")" = restricted ]
   # Matches the Gateway listener's allowedRoutes selector (platform/gateway/gateway.yaml).
-  [ "$(yq '.metadata.labels."stonekey.xyz/gateway-access"' "$t")" = true ]
+  [ "$(yq -N 'select(.kind == "Namespace") | .metadata.labels."stonekey.xyz/gateway-access"' "$t")" = true ]
+  # Closed in both directions, except for exactly these.
+  diff - <(yq 'select(.kind == "NetworkPolicy") | del(.apiVersion, .kind) | (.. | select(tag == "!!map" or tag == "!!seq")) style=""' "$t") <<'EOF'
+metadata:
+  name: tenant
+  namespace: team--a
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - podSelector: {}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: envoy-gateway-system
+  egress:
+    - to:
+        - podSelector: {}
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+EOF
 
   h="$GITOPS_DIR/clusters/kind/_hub/tenants/team--a.yaml"
   [ -f "$h" ]

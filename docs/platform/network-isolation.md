@@ -1,12 +1,19 @@
 # Spec: network isolation
 
-Status: **proposed**. Nothing here is built yet.
+Status: **partly built**. Tenants are closed by default (first half of step 1). They can't list anything yet.
 
 ## Goal
 Nothing is open unless it is listed: not another tenant, not an address on the internet. The same on every cluster.
 
 ## Today
-Nothing limits traffic. Tried on a local cluster: a pod in one namespace opened a connection to a pod in another.
+A tenant's pods reach each other and DNS, and are reached through the gateway. Everything else is closed, both ways.
+
+**Claims connect by themselves.** A tenant that claims a bucket, or later a database, lists nothing: the platform opens
+exactly that connection, for that service, and closes it when the claim goes. **Not built yet,** and needed before the
+first real tenant with a claim:
+- **The address:** S3 and Cloud Storage are internet addresses, so opening them by name needs Cilium (step 2).
+- **Cloud sign-in without keys:** on GKE a pod asks the metadata address for its identity, and that is closed too. It is
+  opened for services with a claim, after checking what else it gives away.
 
 ## Proposal
 **Step 1: plain Kubernetes `NetworkPolicy`.** The renderer writes it into each tenant's namespace, next to the
@@ -16,7 +23,7 @@ Namespace itself, and tenants can't change it (their Argo CD project already ref
 
 It is enforced by GKE
 ([Dataplane V2](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/dataplane-v2)), and by the local KIND
-clusters, where the rule above was tried and worked. EKS and RKE2 have to be checked when they are used.
+clusters, where the cluster test tries it. EKS and RKE2 have to be checked when they are used.
 
 ### What a tenant writes
 In its `values.yaml`, next to the rest of its settings:
@@ -31,7 +38,7 @@ network:
 
 - **Both tenants must agree.** A connection opens only when one lists `allowTo` and the other `allowFrom`. Nobody can open
   a way into someone else's service.
-- **The platform adds what a claim needs.** A service with a bucket doesn't have to list the bucket's address.
+- **Claims are not listed here.** The platform connects a service to what it claims (above).
 - **Exact names only,** no `*`. An empty or missing list means closed.
 
 **Step 2: [Cilium](https://cilium.io/) as the network of every cluster.** Not only for rules. It gives us, the same way
@@ -61,7 +68,7 @@ from Cilium's side. The same has to be expected of Google.
 - **The network is chosen when a cluster is created,** and is hard to change later. So Cilium has to be tried on a real
   GKE cluster before the first one that matters.
 - Until step 2 is there, `hosts` is refused and a tenant can list only IP ranges. It has to come before the first tenant
-  that calls the internet.
+  that calls the internet or has a claim.
 - **Limit:** rules by name allow the addresses behind a name. When two sites share an address, as behind a large CDN,
   allowing one allows the other.
 
@@ -96,3 +103,4 @@ customer needs this sooner, [Istio ambient](https://istio.io/latest/docs/ambient
 In the cluster test, the throwaway tenant can't reach the example service's pods, the metadata address or an unlisted
 internet address. With only one side listing the other it still can't; with both it can. A listed address works.
 Step 1 is tried with an IP range, step 2 with a name.
+A service reaches a bucket it claims without listing anything, and a service without that claim can't.

@@ -274,7 +274,7 @@ test-manifests: ## Schema-check every target's rendered manifests and the plain 
 	@$(KUBECONFORM) platform/workload
 
 test-edge: ## Validate the generated edge config with envoy (no cluster)
-	@local/edge/edge.sh check | tail -1
+	@local/edge/edge.sh check
 
 test-geo: ## Geo e2e through the edge: regional, global by geography, failover + recovery (prod pair up)
 	@local/scripts/geo-e2e.sh

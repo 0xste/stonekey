@@ -258,8 +258,9 @@ test-chart: ## Workload chart: helm-unittest (chart + target suites) + lint ever
 	  && for t in platform/targets/*.yaml; do helm lint tenant/chart -f $$t --set image.name=x --set image.tag=y >/dev/null || exit 1; done \
 	  && echo "chart lint OK (all targets)"
 
-test: check-cluster ## End to end on CLUSTER via the hub: buckets, delivered ConfigMaps, node pools, GitOps reconcile + self-heal
+test: check-cluster ## End to end on CLUSTER via the hub: the example service, then a throwaway tenant (isolation, removal)
 	@local/scripts/e2e.sh $(KUBECTX) $(HUBCTX)
+	@local/scripts/tenant-e2e.sh $(KUBECTX) $(HUBCTX)
 
 # Custom resources without a published schema. Any other unknown kind fails.
 NO_SCHEMA   := DNSEndpoint,EnvoyProxy,Gateway,GatewayClass,HTTPRoute,HTTPRouteFilter

@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+# A throwaway tenant on one local cluster: it can't reach outside its own area, even with files the
+# renderer would never write, and removing it leaves nothing behind.
+#
+#   tenant-e2e.sh <workload-context> <hub-context>
+set -euo pipefail
+ctx="${1:?usage: tenant-e2e.sh <workload-context> <hub-context>}"
+hub="${2:?usage: tenant-e2e.sh <workload-context> <hub-context>}"
+cluster="${ctx#kind-}"
+infra="$(cd "$(dirname "$0")/../.." && pwd)"
+export GITOPS_DIR="${GITOPS_DIR:-$infra/build/gitops}"
+# shellcheck source=gitops-init.sh
+. "$infra/local/scripts/gitops-init.sh"
+k() { kubectl --context "$ctx" "$@"; }   # workload cluster
+h() { kubectl --context "$hub" "$@"; }   # hub
+repo=e2e/throwaway ns=e2e--throwaway bad="stonekey-e2e-intruder"
+fail=0
+ok()  { echo "  ok    $*"; }
+bad() { echo "  FAIL  $*"; fail=1; }
+wait_for() { # <seconds> <command...>
+  local t0; t0=$(date +%s)
+  until "${@:2}" >/dev/null 2>&1; do [ $(($(date +%s) - t0)) -lt "$1" ] || return 1; sleep 3; done
+}
+apps() { h -n argocd get applications -l "stonekey.xyz/cluster=$cluster,stonekey.xyz/namespace=$ns" "$@"; }
+remove() {
+  rm -rf "$GITOPS_DIR"/clusters/kind/*/*/*/"$repo" "$GITOPS_DIR"/clusters/kind/*/*/*/_cluster/tenants/"$ns.yaml" \
+    "$GITOPS_DIR/clusters/kind/_hub/tenants/$ns.yaml"
+  commit_as_bot "$GITOPS_DIR" "e2e: remove tenant $repo" >/dev/null
+}
+trap remove EXIT
+
+echo "== a new tenant, $repo, on $cluster"
+REPOSITORY="$repo" PROVIDERS=kind "$infra/platform/render/stonekey-render.sh" "$infra/tenant/example-service" >/dev/null
+healthy() { [ "$(apps -o jsonpath='{range .items[*]}{.status.sync.status}/{.status.health.status} {end}')" = "Synced/Healthy Synced/Healthy " ]; }
+if wait_for 420 healthy; then ok "its service and claims are deployed"
+else bad "not deployed: $(apps --no-headers)"; exit 1; fi
+
+echo "== what it must not do"
+svcdir="$(echo "$GITOPS_DIR"/clusters/kind/*/*/"$cluster/$repo"/*/)"
+other="$(h get ns -l stonekey.xyz/tenant -o name | grep -v "/$ns$" | head -1)"; other="${other#*/}"
+[ -n "$other" ] || { bad "no other tenant to attack"; exit 1; }
+cat >"$svcdir/$bad.yaml" <<EOF
+{ apiVersion: v1, kind: ConfigMap, metadata: { name: $bad, namespace: $other } }
+---
+{ apiVersion: v1, kind: Secret, metadata: { name: $bad, namespace: kube-system } }
+---
+{ apiVersion: rbac.authorization.k8s.io/v1, kind: ClusterRole, metadata: { name: $bad }, rules: [] }
+---
+{ apiVersion: rbac.authorization.k8s.io/v1, kind: Role, metadata: { name: $bad, namespace: $ns }, rules: [] }
+EOF
+bucket="$(yq -N 'select(.kind == "Bucket") | .apiVersion' "$svcdir"/claims/*.yaml | head -1)"
+cat >"$svcdir/claims/$bad.yaml" <<EOF
+{ apiVersion: $bucket, kind: Bucket, metadata: { name: $bad, namespace: $other }, spec: {} }
+---
+{ apiVersion: v1, kind: ConfigMap, metadata: { name: $bad, namespace: $ns } }
+---
+{ apiVersion: v1, kind: Secret, metadata: { name: $bad, namespace: argocd } }
+EOF
+commit_as_bot "$GITOPS_DIR" "e2e: $repo tries to reach outside its area" >/dev/null
+refused() { # <component> <kind> <namespace>: Argo CD's own verdict on that object
+  apps -l "stonekey.xyz/cluster=$cluster,stonekey.xyz/namespace=$ns,stonekey.xyz/component=$1" -o json |
+    K="$2" N="$3" B="$bad" yq -e '[.items[].status.operationState.syncResult.resources[]
+      | select(.kind == strenv(K) and .name == strenv(B) and .namespace == strenv(N) and .status == "SyncFailed" and (.message | test("not permitted")))] | length > 0'
+}
+absent() { [ -z "$("$@" --ignore-not-found -o name)" ]; }
+check() { # <component> <kind> <namespace> <what> <kubectl function>
+  if ! wait_for 120 refused "$1" "$2" "$3"; then bad "$4: Argo CD did not refuse it"
+  elif ! absent "$5" get "$2" "$bad" -n "$3"; then bad "$4: it exists"
+  else ok "refused: $4"; fi
+}
+check service ConfigMap "$other" "an object in another tenant's namespace" k
+check service Secret kube-system "a Secret in kube-system" k
+check service ClusterRole "$ns" "a cluster-wide role" k   # Argo CD reports it under the app's namespace
+check service Role "$ns" "a role in its own namespace" k
+check claims Bucket "$other" "a bucket in another tenant's namespace on the hub" h
+check claims ConfigMap "$ns" "anything but a claim on the hub" h
+check claims Secret argocd "a Secret next to Argo CD" h
+
+echo "== after a bad deploy"
+rm "$svcdir/$bad.yaml" "$svcdir/claims/$bad.yaml"
+echo "{ apiVersion: v1, kind: ConfigMap, metadata: { name: stonekey-e2e-fix, namespace: $ns } }" >"$svcdir/fix.yaml"
+commit_as_bot "$GITOPS_DIR" "e2e: $repo fixes its deploy" >/dev/null
+# Argo CD is still retrying the bad commit. The fix must not wait for that to end.
+if wait_for 300 k -n "$ns" get configmap stonekey-e2e-fix && wait_for 60 healthy; then ok "the fix is deployed"; else bad "the fix is not deployed: $(apps --no-headers)"; fi
+
+echo "== removing it"
+remove; trap - EXIT
+no_apps() { absent apps; }
+gone() { absent "$@"; }
+if wait_for 300 no_apps; then ok "no applications left"; else bad "applications left: $(apps -o name | tr '\n' ' ')"; fi
+if wait_for 300 gone k get ns "$ns"; then ok "namespace gone from $cluster"; else bad "$ns still on $cluster"; fi
+# Its claims and Crossplane's objects live in this namespace, so they are gone too.
+if wait_for 300 gone h get ns "$ns"; then ok "namespace gone from the hub"; else bad "$ns still on the hub"; fi
+if wait_for 120 gone h -n argocd get appproject "$ns" "$ns.claims"; then ok "projects gone"; else bad "projects left on the hub"; fi
+
+[ "$fail" = 0 ] && echo "PASS ($repo on $cluster)" || { echo "FAILED ($repo on $cluster)"; exit 1; }

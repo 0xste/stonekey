@@ -16,7 +16,7 @@ Test at the lowest layer that can catch the failure.
 | Unit: claims | `make test-crossplane` | compositions, bucket naming, invalid claims | every PR and `main` |
 | Schema | `make test-manifests` | rendered objects the API server would reject | every PR and `main` |
 | Config | `make test-edge` | invalid edge proxy config | every PR and `main` |
-| End to end | `make up`, render, `make test` | hub sync, bucket delivery, node pools, self-heal | every PR and `main` |
+| End to end | `make up`, render, `make test` | hub sync, bucket delivery, node pools, self-heal, tenant isolation, a fix after a bad deploy, removing a tenant | every PR and `main` |
 | Geo | `make up-prod`, `make test-geo` | regional routing, failover and recovery | Mondays, or on demand |
 
 `make test-all` runs everything that needs no cluster.

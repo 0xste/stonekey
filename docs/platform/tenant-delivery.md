@@ -25,20 +25,20 @@ but the validated output. Each commit records the tenant repository, the SHA and
 | Check | Stops | Today |
 | --- | --- | --- |
 | Repository is onboarded; namespace comes from GitHub | impersonating another tenant | to build |
-| Only regular files of expected types, within a size limit | symlinks that read the runner's files | claims done; values to build |
+| Only regular files of expected types, within a size limit | symlinks that read the runner's files | done, `validate.sh` |
 | Values match a schema | typos and unknown keys | done, `tenant/chart/values.schema.json` |
 | Chart rules, placement, platform identity | unsafe or spoofed settings | done, in the chart and renderer |
 | Claims are an allowed kind | arbitrary objects on the hub | done, in the renderer and the AppProject |
 | **Images are pinned by digest, built from the tenant's repository by the platform's build workflow** | images built elsewhere, or by altered build steps | to build |
-| No secrets in values or claims | credentials kept in git for good | to build |
+| No secrets in values or claims | credentials kept in git for good | done, `validate.sh` |
 | Within the tenant's quota | one tenant using up a cluster or the budget | to build |
-| Rendered objects match Kubernetes schemas | manifests the API server rejects | in CI for the chart, not per tenant |
-| Claims match their API and compose | claims that never become ready | in CI for examples, not per tenant |
+| Rendered objects match Kubernetes schemas | manifests the API server rejects | done, `validate.sh`; custom resources without a schema are skipped |
+| Claims match their API and compose | claims that never become ready | API done, `validate.sh`; composing only in CI, for examples |
 | Policy, the same as admission (SK-6.3) | privileged pods, host paths, unsigned images | planned |
-| Output stays in the tenant's own folder and namespace | writing over another tenant | to build |
+| Output stays in the tenant's own folder and namespace | writing over another tenant | namespace done, `validate.sh`; folder to build |
 | Changes that lose data | removed claims, shortened retention ([data deletion](data-deletion.md)) | to build |
 
-Tenants can run the same command in their own pull requests for fast feedback. Its result is never
+Tenants can run the same command (`platform/render/validate.sh <service-dir>`) in their own pull requests for fast feedback. Its result is never
 trusted: the platform always runs it again.
 
 ### Images

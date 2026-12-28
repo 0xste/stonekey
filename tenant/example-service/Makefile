@@ -9,10 +9,13 @@ GITOPS := $(or $(GITOPS_DIR),$(STONEKEY_ROOT)/gitops)
 NAME := $(shell yq 'select(.kind == "Component") | .metadata.name' catalog-info.yaml)
 NS   := $(shell yq 'select(.kind == "Component") | .metadata.annotations."stonekey.xyz/namespace"' catalog-info.yaml)
 
-.PHONY: help render deploy diff log
+.PHONY: help validate render deploy diff log
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-8s %s\n", $$1, $$2}'
+
+validate: ## Check values, claims and rendered manifests without deploying anything
+	@$(STONEKEY_ROOT)/platform/render/validate.sh .
 
 render: ## Render every env/region/cluster and commit to the GitOps repo (running clusters reconcile it)
 	scripts/render.sh

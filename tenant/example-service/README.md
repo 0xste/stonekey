@@ -21,6 +21,7 @@ scripts/render.sh                      thin wrapper around the platform renderer
 ## The loop
 
 ```bash
+make validate      # check values, claims and rendered manifests; deploys nothing
 make render        # render every env/region/cluster and commit to the GitOps repo as stonekey-bot
 PROVIDERS=kind make render    # kind clusters only (skips the example eks/gke/rke2 output)
                    # -> the running local clusters reconcile the commit immediately

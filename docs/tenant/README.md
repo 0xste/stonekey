@@ -88,6 +88,7 @@ Your namespace runs with the `restricted` Pod Security Standard, your pods run o
 `scripts/render.sh` calls `platform/render/stonekey-render.sh` from a Stonekey checkout. A repo outside the Stonekey monorepo sets `STONEKEY_ROOT` to that checkout.
 
 ```sh
+make validate                      # check everything below without deploying; also scans for secrets
 make render                        # every env, region and cluster; commits to the GitOps repo as stonekey-bot
 PROVIDERS=kind make render         # only the local harness clusters
 CHART_REF=<git ref> CHART_REPO=<git url> scripts/render.sh   # pin the chart to a git ref

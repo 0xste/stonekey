@@ -10,7 +10,7 @@ Test at the lowest layer that can catch the failure.
 | Layer | Command | Catches | Runs |
 | --- | --- | --- | --- |
 | Static | `pre-commit run --all-files` | formatting, secrets, shell mistakes, broken links, stale chart README | every PR and `main` |
-| Unit: renderer | `make test-render` | placement, overlays, tenancy, pruning | every PR and `main` |
+| Unit: renderer | `make test-render` | placement, overlays, tenancy, pruning, and what `validate.sh` rejects | every PR and `main` |
 | Unit: chart | `make test-chart` | chart logic per target, snapshots | every PR and `main` |
 | Unit: claims | `make test-crossplane` | compositions, bucket naming, invalid claims | every PR and `main` |
 | Schema | `make test-manifests` | rendered objects the API server would reject | every PR and `main` |

@@ -1,0 +1,10 @@
+name: Feature
+description: Something the platform should do
+labels: [enhancement]
+body:
+  - type: textarea
+    attributes:
+      label: What do you need to do, and why?
+      description: Say what, not how. Point at a requirement in docs/platform/spec.md if one covers it.
+    validations:
+      required: true

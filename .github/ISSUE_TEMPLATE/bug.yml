@@ -1,0 +1,19 @@
+name: Bug
+description: Something does not behave as documented
+labels: [bug]
+body:
+  - type: textarea
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Steps to reproduce
+      description: The make targets you ran, and the output. Remove anything private.
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Environment
+      placeholder: OS, Docker or Podman and version, commit

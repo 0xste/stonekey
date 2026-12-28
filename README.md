@@ -111,4 +111,4 @@ The repo is split by who it's for:
 
 ## Licence
 
-[Apache-2.0](LICENSE). Security reports: [SECURITY.md](SECURITY.md). Contributing: [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md).
+[Apache-2.0](LICENSE). Security reports: [SECURITY.md](SECURITY.md). Conduct: [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md). Contributing: [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md).

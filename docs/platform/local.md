@@ -40,6 +40,8 @@ make up-all       # hub + all four (may fit; not part of the tested path)
 - **A local-only kubeconfig:** `make kubeconfig` writes `build/kubeconfig` with only the running local clusters. `KUBECONFIG=build/kubeconfig k9s` then lets `:ctx` switch only between them.
 - **Clock drift:** if the Podman VM's clock falls behind after a restart or sleep, TLS fails with "certificate not yet valid". Reset the VM clock from the host.
 
+On Docker, set `KIND_EXPERIMENTAL_PROVIDER=docker`: the Podman VM step is skipped, so give Docker the memory yourself. CI runs the hub and `local-dev-1` this way (`.github/workflows/e2e.yml`).
+
 ## Site-specific setup: `.local/local.mk`
 
 The repo assumes a plain network. Anything a particular machine or site needs (a proxy, a private registry mirror, extra trust, different chart values) goes in an optional, gitignored `.local/local.mk` next to the Makefile:

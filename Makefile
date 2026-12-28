@@ -121,7 +121,8 @@ reset: down up ## Rebuild workload CLUSTER from scratch (the hub keeps its state
 
 # --- Podman -----------------------------------------------------------------
 
-podman-up: ## Start the Podman machine (refuses if it has less than PODMAN_MEMORY)
+podman-up: ## Start the Podman machine (skipped on Docker; refuses if it has less than PODMAN_MEMORY)
+ifeq ($(KIND_EXPERIMENTAL_PROVIDER),podman)
 	@podman machine inspect $(PODMAN_MACHINE) >/dev/null 2>&1 \
 	  || podman machine init --rootful --cpus $(PODMAN_CPUS) --memory $(PODMAN_MEMORY) --disk-size 80 $(PODMAN_MACHINE)
 	@mem=$$(podman machine inspect $(PODMAN_MACHINE) --format '{{.Resources.Memory}}'); \
@@ -129,6 +130,7 @@ podman-up: ## Start the Podman machine (refuses if it has less than PODMAN_MEMOR
 	   echo "Podman machine has $${mem}MiB, which is less than the $(PODMAN_MEMORY)MiB needed. Run 'make podman-resize' (it stops the machine)."; exit 1; \
 	 fi
 	@[ "$$(podman machine inspect $(PODMAN_MACHINE) --format '{{.State}}')" = running ] || podman machine start $(PODMAN_MACHINE)
+endif
 	@$(call hook,podman-ready)
 
 podman-resize: ## Stop the Podman machine and set CPUs/memory (affects everything else using this Podman machine)

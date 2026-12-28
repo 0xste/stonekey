@@ -1,9 +1,12 @@
 name: e2e
 
 on:
+  # Docs can't change a cluster, so they skip this 10-minute run. ci.yml still checks them.
   pull_request:
+    paths-ignore: ["docs/**", "**.md"]
   push:
     branches: [main]
+    paths-ignore: ["docs/**", "**.md"]
   workflow_dispatch:
   schedule:
     - cron: "17 6 * * 1" # Mondays, 06:17 UTC: the production pair and geo failover

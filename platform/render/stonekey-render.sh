@@ -210,8 +210,8 @@ while read -r provider env region cluster target storage mode placed unlock_b64;
 
   # Claims go to the hub. One hub holds the XRs of every cluster, so each becomes
   # <cluster>--<logical name>; the logical name, cluster and tenant travel as labels the
-  # composition reads. The platform pins namespace, name and labels (tenant values are
-  # overwritten) and orders claims before the workload (wave -1).
+  # composition reads. Only the tenant's name and spec are kept: other metadata (annotations,
+  # finalizers, owners) could steer Argo CD or Crossplane on the hub. Orders claims before the workload (wave -1).
   for dir in "$svc/deploy/base/claims" "$svc/deploy/env/$env/claims" "$svc/deploy/env/$env/$region/claims"; do
     [ ! -L "$dir" ] || die "$(rel "$dir"): must be a regular folder"
     for c in "$dir"/*.yaml; do
@@ -225,7 +225,8 @@ while read -r provider env region cluster target storage mode placed unlock_b64;
   done
   for c in "$out"/claims/*.yaml; do
     NS="$ns" C="$cluster" PR="$provider" ST="$storage" yq -i '
-      .metadata.labels."stonekey.xyz/logical-name" = .metadata.name
+      explode(.) | {"apiVersion": .apiVersion, "kind": .kind, "metadata": {"name": .metadata.name}, "spec": .spec // {}}
+      | .metadata.labels."stonekey.xyz/logical-name" = .metadata.name
       | .metadata.labels."stonekey.xyz/cluster" = strenv(C)
       | .metadata.labels."stonekey.xyz/tenant" = strenv(NS)
       | .metadata.labels."stonekey.xyz/provider" = strenv(PR)

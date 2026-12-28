@@ -171,7 +171,31 @@ envdir() { mkdir -p "$SVC/deploy/env/$1"; printf '%s\n' "$2" >>"$SVC/deploy/env/
   [ "$(yq '.metadata.labels."stonekey.xyz/cluster"' "$b")" = loc-us ]
   [ "$(yq '.metadata.labels."stonekey.xyz/logical-name"' "$b")" = assets ]
   [ "$(yq '.metadata.labels."stonekey.xyz/tenant"' "$b")" = team-a ]
-  [ "$(yq '.metadata.labels.app' "$b")" = mine ]   # other labels are kept
+  [ "$(yq '.metadata.labels | has("app")' "$b")" = false ]
+}
+
+@test "claims: only the name and spec reach the hub" {
+  # Any of these would let a tenant steer Argo CD or Crossplane, or block a deletion.
+  cat >"$SVC/deploy/base/claims/bucket.yaml" <<'EOF'
+apiVersion: platform.stonekey.xyz/v1alpha1
+kind: Bucket
+metadata:
+  name: assets
+  finalizers: [tenant/blocks-delete]
+  ownerReferences: [{ apiVersion: v1, kind: Namespace, name: x, uid: y }]
+  annotations:
+    crossplane.io/paused: "true"
+    argocd.argoproj.io/sync-options: Prune=false,Replace=true
+spec: { lifecycle: { retentionDays: 30 } }
+status: { bucketName: someone-elses }
+EOF
+  render
+  [ "$status" -eq 0 ]
+  b="$(out kind/production/us-east/loc-us)/claims/bucket.yaml"
+  [ "$(yq 'keys | sort | join(",")' "$b")" = apiVersion,kind,metadata,spec ]
+  [ "$(yq '.metadata | keys | sort | join(",")' "$b")" = annotations,labels,name,namespace ]
+  [ "$(yq '.metadata.annotations | keys | join(",")' "$b")" = argocd.argoproj.io/sync-wave ]
+  [ "$(yq '.spec.lifecycle.retentionDays' "$b")" = 30 ]
 }
 
 @test "claims: a hub name over 63 characters fails before anything is written" {

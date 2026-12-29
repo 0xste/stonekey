@@ -17,6 +17,21 @@ spec:
   rewriteImage:
     prefix: ghcr.io/
 ---
+# The kinds this hub uses. Add one here before a composition or the renderer creates it.
+apiVersion: apiextensions.crossplane.io/v1alpha1
+kind: ManagedResourceActivationPolicy
+metadata:
+  name: stonekey
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  activate:
+    - buckets.s3.aws.m.upbound.io
+    - bucketlifecycleconfigurations.s3.aws.m.upbound.io
+    - buckets.storage.gcp.m.upbound.io
+    - bucketiammembers.storage.gcp.m.upbound.io
+    - objects.kubernetes.m.crossplane.io
+---
 # AWS S3 family provider (provider-upjet-aws v2). Gives namespaced MRs at s3.aws.m.upbound.io, for
 # compositions bucket-s3 (AWS / AWS Emulator) and bucket-s3-compatible (an S3-compatible server).
 # v2.10.0 (2026-11-20).

@@ -352,6 +352,12 @@ dups="$(cut -f1,2 "$out/hub-objects.tsv" | sort | uniq -d | tr '\t' ' ' | paste 
 [ -z "$dups" ] || err "hub objects that would collide: $dups"
 finish_case "$(wc -l <"$out/hub-objects.tsv" | tr -d ' ') composed hub objects across ${#clusters[@]} clusters -> no kind/namespace/name collisions"
 
+# Crossplane turns on only the listed kinds. One that is missing would never be created on the hub.
+used="$(cut -f1 "$out/hub-objects.tsv" | grep -v "^$GROUP_VERSION/" | awk -F/ '{ k = tolower($3); sub(/y$/, "ie", k); print k "s." $1 }' | sort -u)"
+listed="$(yq -N 'select(.kind == "ManagedResourceActivationPolicy") | .spec.activate[]' "$platform/packages/packages.yaml" | sort -u)"
+eq "kinds turned on in packages.yaml" "$listed" "$used"
+finish_case "the kinds turned on are the kinds we create"
+
 # Names in use must never change (they're real buckets): pinned here on purpose. Logical regions
 # are hashed, so a name is the same whichever storage serves the region: rendered under all three.
 synthetic_env() { # <cluster> <env> <logical region> <storage>

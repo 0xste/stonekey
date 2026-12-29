@@ -2,3 +2,7 @@
 # Site-specific additions go in CROSSPLANE_EXTRA_VALUES (see .local/local.mk in the Makefile).
 image:
   repository: ghcr.io/crossplane/crossplane # same image as the default, xpkg.crossplane.io, which often times out
+# Only the kinds listed in platform/hub/crossplane/packages/packages.yaml. The default is every kind of every provider,
+# and each one costs memory. It can't be undone on a running hub: a kind that was on stays on.
+provider:
+  defaultActivations: []

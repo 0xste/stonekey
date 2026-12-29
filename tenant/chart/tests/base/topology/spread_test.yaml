@@ -21,7 +21,7 @@ tests:
             whenUnsatisfiable: ScheduleAnyway
             labelSelector:
               matchLabels:
-                app.kubernetes.io/name: workload
+                app.kubernetes.io/name: RELEASE-NAME
                 app.kubernetes.io/instance: RELEASE-NAME
             matchLabelKeys:
               - pod-template-hash
@@ -33,7 +33,7 @@ tests:
             whenUnsatisfiable: ScheduleAnyway
             labelSelector:
               matchLabels:
-                app.kubernetes.io/name: workload
+                app.kubernetes.io/name: RELEASE-NAME
                 app.kubernetes.io/instance: RELEASE-NAME
             matchLabelKeys:
               - pod-template-hash
@@ -41,18 +41,16 @@ tests:
   - it: selector matches the pod template labels
     release:
       name: svc
-    set:
-      nameOverride: my-app
     asserts:
       - equal:
           path: spec.template.spec.topologySpreadConstraints[0].labelSelector.matchLabels
           value:
-            app.kubernetes.io/name: my-app
+            app.kubernetes.io/name: svc
             app.kubernetes.io/instance: svc
       - isSubset:
           path: spec.template.metadata.labels
           content:
-            app.kubernetes.io/name: my-app
+            app.kubernetes.io/name: svc
             app.kubernetes.io/instance: svc
 
   - it: lets a target override constraints and passes extra fields through

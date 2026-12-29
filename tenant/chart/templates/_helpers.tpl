@@ -1,11 +1,4 @@
 {{/*
-Chart name, respecting nameOverride.
-*/}}
-{{- define "workload.name" -}}
-{{- default .Chart.Name .Values.nameOverride | trunc 63 | trimSuffix "-" }}
-{{- end }}
-
-{{/*
 Release-qualified fullname, respecting fullnameOverride.
 */}}
 {{- define "workload.fullname" -}}
@@ -71,9 +64,10 @@ stonekey.xyz/placement: {{ . | quote }}
 
 {{/*
 Selector labels used by Deployment matchLabels and Service selector.
+The name is the service's, not this chart's: tools such as the traffic map show it.
 */}}
 {{- define "workload.selectorLabels" -}}
-app.kubernetes.io/name: {{ include "workload.name" . }}
+app.kubernetes.io/name: {{ .Release.Name | trunc 63 | trimSuffix "-" }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 

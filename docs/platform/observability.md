@@ -64,8 +64,8 @@ asks for 96 MiB and may use 256:
   everyone in its `CODEOWNERS`. What people save there goes when the pod restarts; dashboards to keep belong in git.
 - **Dashboards** are short files in [`platform/telemetry/dashboards/`](../../platform/telemetry/dashboards), a title and a
   question per panel. Those in `everyone/` go to every workspace, over that tenant's own data; those in `platform/` only to the
-  platform team: Kubernetes, Argo CD, Kyverno, Crossplane, Cilium, and telemetry itself. Each says why it is ours. Changes
-  made on screen don't stay. Tetragon's comes with [Tetragon](runtime-security.md).
+  platform team: Kubernetes, Argo CD, Kyverno, Crossplane, Cilium, and telemetry itself. Each says why it is ours. All are
+  tagged `managed-in-git`, the vendors' too, because changes made on screen don't stay. Tetragon's comes with [Tetragon](runtime-security.md).
 - **The vendors' own dashboards** for Argo CD, Kyverno and Cilium are next to them, marked "(official)", for the platform team.
   The files are as published. [`vendor/lock.yaml`](../../platform/telemetry/dashboards/vendor/lock.yaml) says which repository,
   version, commit and licence each is from, with its checksum. A test fails when one was edited, or when we run another version

@@ -7,7 +7,7 @@
 #   panels:  title, and query (metrics) or logs (a log search). Optional: legend, unit (Grafana's name for it),
 #            type (timeseries, or stat for only the latest value), quiet (an empty panel is good news, as long as this
 #            metric has data; for local/scripts/check-dashboards.sh)
-# Two panels a row, in this order.
+# Two panels a row, in this order. All are tagged managed-in-git: changes made on screen are lost.
 set -euo pipefail
 dir="${1:-$(cd "$(dirname "$0")/../telemetry/dashboards" && pwd)}"
 echo '---'; echo 'apiVersion: v1'; echo 'kind: ConfigMap'; echo 'metadata: { name: grafana-dashboards, namespace: telemetry }'; echo 'data:'
@@ -15,7 +15,7 @@ for f in "$dir"/{everyone,platform}/*.yaml; do
   name="$(basename "$f" .yaml)"
   json="$(NAME="stonekey-$name" yq -o=json -I0 '.panels[] |= {"type": "timeseries", "from": "mimir", "unit": "short", "legend": ""} + . |
     (.panels[] | select(has("logs"))) |= . + {"type": "logs", "from": "loki", "query": .logs} |
-    {"uid": strenv(NAME), "title": .title, "tags": ["stonekey"], "schemaVersion": 41, "refresh": "1m", "time": {"from": "now-3h", "to": "now"},
+    {"uid": strenv(NAME), "title": .title, "tags": ["managed-in-git", "stonekey"], "schemaVersion": 41, "refresh": "1m", "time": {"from": "now-3h", "to": "now"},
     "panels": [.panels | to_entries | .[] | .key as $i | .value | {
       "id": ($i + 1), "title": .title, "type": .type,
       "gridPos": {"x": (($i % 2) * 12), "y": (($i - ($i % 2)) * 4), "w": 12, "h": 8},
@@ -26,6 +26,6 @@ for f in "$dir"/{everyone,platform}/*.yaml; do
   printf '  %s.%s.json: |\n    %s\n' "$(basename "$(dirname "$f")")" "$name" "$json"
 done
 for f in "$dir"/vendor/*.json; do
-  json="$(yq -p json -o json -I0 'del(.id) | .title += " (official)" | .tags = ["stonekey", "official"]' "$f")"
+  json="$(yq -p json -o json -I0 'del(.id) | .title += " (official)" | .tags = ["managed-in-git", "official"]' "$f")"
   printf '  platform.vendor-%s: |\n    %s\n' "$(basename "$f")" "$json"
 done

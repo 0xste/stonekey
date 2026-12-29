@@ -49,8 +49,10 @@ spec:
           volumeMounts:
             - { name: config, mountPath: /etc/grafana/provisioning/datasources }
             - { name: data, mountPath: /data }
+            - { name: tmp, mountPath: /tmp } # its data source plugins need it to start
       volumes:
         - { name: config, configMap: { name: grafana } }
+        - { name: tmp, emptyDir: {} }
         - { name: data, emptyDir: { sizeLimit: 2Gi } }
 ---
 apiVersion: v1

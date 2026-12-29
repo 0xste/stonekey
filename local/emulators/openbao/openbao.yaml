@@ -1,0 +1,65 @@
+# OpenBao on the hub, where tenants' secrets live (docs/platform/secrets.md). LOCAL ONLY: development mode, so it
+# is unlocked, keeps everything in memory and has a fixed root token. A restart loses every value and every
+# cluster's sign-in: run `make register CLUSTER=<cluster>` again.
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: openbao
+  annotations: { argocd.argoproj.io/sync-wave: "-1" }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: openbao
+  namespace: openbao
+  annotations: { argocd.argoproj.io/sync-wave: "-1" }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app.kubernetes.io/name: openbao }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: openbao }
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 100
+        runAsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: openbao
+          image: ghcr.io/openbao/openbao:2.7.4
+          command: [bao, server, -dev, -dev-no-store-token, -dev-listen-address=0.0.0.0:8200]
+          env:
+            - { name: BAO_DEV_ROOT_TOKEN_ID, value: local-only }
+            # For `bao` inside the pod (local/scripts/register-cluster.sh, tenant-e2e.sh).
+            - { name: BAO_ADDR, value: "http://127.0.0.1:8200" }
+            - { name: BAO_TOKEN, value: local-only }
+          ports:
+            - { name: http, containerPort: 8200 }
+          readinessProbe:
+            httpGet: { path: /v1/sys/health, port: http }
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 20m, memory: 64Mi }
+            limits: { memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+---
+# On every hub node at :30820, for the workload clusters.
+apiVersion: v1
+kind: Service
+metadata:
+  name: openbao
+  namespace: openbao
+  annotations: { argocd.argoproj.io/sync-wave: "-1" }
+spec:
+  type: NodePort
+  selector: { app.kubernetes.io/name: openbao }
+  ports:
+    - { name: http, port: 8200, targetPort: http, nodePort: 30820 }

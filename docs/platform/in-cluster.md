@@ -13,9 +13,10 @@ The local parts are built and tested in this repo. Parts marked **not built** de
 | Storage ClusterProviderConfigs | cluster-scoped | Argo CD (`platform/hub/crossplane/config`) | One per storage: `default` (provider-aws-s3 to AWS Emulator, `s3`), `s3-compatible` (provider-aws-s3 to Garage), `gcp` (provider-gcp-storage, a placeholder for real GKE). On a real target only these objects change: workload identity (EKS Pod Identity, GKE Workload Identity) or site credentials (RKE2), with no emulator endpoint. |
 | EnvironmentConfig and provider-kubernetes ClusterProviderConfig per workload cluster | cluster-scoped | Argo CD (`platform/hub/environments/<cluster>.yaml`, written by `publish-platform.sh`) | Cluster identity for compositions (`cluster`, `env`, `region` (logical), `provider`, `providerRegion`, `storage`, `storageEndpoint` (kind only), `storageProviderConfig`, `providerConfig`), and the credentials reference used to deliver objects into that cluster. |
 | XRD `Bucket` and Compositions `bucket-s3`, `bucket-s3-compatible`, `bucket-gcs` | cluster-scoped | Argo CD (XRD from `tenant/apis/bucket/`, Compositions from `platform/hub/crossplane/xrds/bucket/`) | Bucket claim schema and one composition per storage, picked by the XR's `stonekey.xyz/storage` selector (SK-4). |
-| Add-on ApplicationSets | `argocd` | Argo CD (`platform/hub/addons`) | Install per-cluster add-ons into every workload cluster by label, Envoy Gateway v1.10.1 and Kyverno v1.20.0. |
+| Add-on ApplicationSets | `argocd` | Argo CD (`platform/hub/addons`) | Install per-cluster add-ons into every workload cluster by label, Envoy Gateway v1.10.1, Kyverno v1.20.0, Cilium v1.20.6 and the Secrets Store CSI driver v1.6.2. |
 | AWS Emulator | `aws-emulator` | Argo CD (`local/emulators/aws-emulator`) | **Local only.** Stands in for S3 (`storage: s3`), exposed on NodePort 30566. |
 | Garage v2.6.0 and an nginx shim | `s3-compatible` | Argo CD (`local/emulators/s3-compatible`) | **Local only.** Stands in for a self-hosted site's S3-compatible store (`storage: s3-compatible`), exposed on NodePort 30900. The shim answers S3 Control tag reads, which Garage lacks. |
+| OpenBao v2.7.4 | `openbao` | Argo CD (`local/emulators/openbao`) | Tenants' secrets ([secrets.md](secrets.md)). **Local only** as it is: development mode, in memory, exposed on NodePort 30820. |
 
 ## Workload clusters
 
@@ -24,7 +25,8 @@ The local parts are built and tested in this repo. Parts marked **not built** de
 | Cilium | `kube-system` | every node; operator and Hubble relay on platform | The cluster's network: rules, encryption between nodes, and a map of traffic ([network-isolation.md](network-isolation.md)). Nothing else starts before it. |
 | Envoy Gateway controller and proxy | `envoy-gateway-system` | platform | Ingress for tenant HTTPRoutes and the `/healthz` route the edge uses for region health. |
 | Gateway `stonekey` and objects | `stonekey-gateway` | | Listener `http` on 8080 for `*.stonekey.localhost`, NodePort 30080. Only namespaces labelled `stonekey.xyz/gateway-access: "true"` may attach routes. |
-| `aws-emulator` and `s3-compatible` forwarding Services | `aws-emulator`, `s3-compatible` | | **Local only.** Selectorless Services to the hub's NodePorts (30566, 30900), so workloads and the hub use the same storage URL. Written by `register-cluster.sh`. |
+| Secrets Store CSI driver v1.6.2 and OpenBao's provider v2.0.3 | `secrets-store` | tenant nodes | Put values from OpenBao on the hub into a pod's memory, as files ([secrets.md](secrets.md)). |
+| `openbao`, `aws-emulator` and `s3-compatible` forwarding Services | the same names | | **Local only.** Selectorless Services to the hub's NodePorts (30820, 30566, 30900), so both sides use the same URL. Written by `register-cluster.sh`. |
 | Kyverno | `kyverno` | platform | Reports tenant objects that break a policy in `platform/workload/policies/` ([kyverno.md](kyverno.md)). Refuses nothing yet. |
 | Tenant workloads | tenant namespaces | tenant | Rendered services. |
 | KEDA, OTel agent | | platform (agent on every node) | **Planned** (SK-6.3). |
@@ -42,7 +44,7 @@ From then on Argo CD on the hub drives everything, including its own upgrades an
 | Wave | Objects |
 | --- | --- |
 | -2 | Crossplane (Argo CD waits until it is healthy) |
-| -1 | AWS Emulator; Garage; DeploymentRuntimeConfig `local-fast-poll` |
+| -1 | AWS Emulator; Garage; OpenBao; DeploymentRuntimeConfig `local-fast-poll` |
 | 0 | Crossplane Providers and Functions (their CRDs must exist before configs) |
 | 1 | Provider credentials and ClusterProviderConfigs; Bucket XRD and Compositions; Gateway objects |
 

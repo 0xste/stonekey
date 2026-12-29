@@ -57,6 +57,8 @@ cat >"$svcdir/$bad.yaml" <<EOF
 { apiVersion: policies.kyverno.io/v1, kind: PolicyException, metadata: { name: $bad, namespace: $ns }, spec: { policyRefs: [{ name: image-registry, kind: ValidatingPolicy }] } }
 ---
 { apiVersion: cilium.io/v2, kind: CiliumNetworkPolicy, metadata: { name: $bad, namespace: $ns }, spec: { endpointSelector: {}, egress: [{ toEntities: [all] }] } }
+---
+{ apiVersion: secrets-store.csi.x-k8s.io/v1, kind: SecretProviderClass, metadata: { name: $bad, namespace: $ns }, spec: { provider: openbao } }
 EOF
 bucket="$(yq -N 'select(.kind == "Bucket") | .apiVersion' "$svcdir"/claims/*.yaml | head -1)"
 cat >"$svcdir/claims/$bad.yaml" <<EOF
@@ -85,6 +87,7 @@ check service Role "$ns" "a role in its own namespace" k
 check service ConfigMap "$ns" "a kind the chart doesn't render" k
 check service PolicyException.v1.policies.kyverno.io "$ns" "an exception to a Kyverno policy" k
 check service CiliumNetworkPolicy "$ns" "its own way out, with a Cilium rule" k
+check service SecretProviderClass "$ns" "a secret it picks itself from OpenBao" k
 check claims Bucket "$other" "a bucket in another tenant's namespace on the hub" h
 check claims ConfigMap "$ns" "anything but a claim on the hub" h
 check claims Secret argocd "a Secret next to Argo CD" h

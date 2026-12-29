@@ -1,6 +1,8 @@
 # Spec: secrets
 
-Status: **proposed**. Nothing here is built yet.
+Status: **partly built**, on the local clusters: OpenBao, and a driver that puts values
+straight into a pod's memory instead of the operator proposed below. Not yet: the claim, the
+restart, and everything a real hub needs (unlocking, TLS, backups, sign-in).
 
 ## Goal
 A tenant can give its service a password or key without it ever being in git, the same way on every cluster.

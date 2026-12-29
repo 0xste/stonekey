@@ -102,6 +102,13 @@ provider-aws-s3 (hub) --> s3-compatible Service (hub, headless)
 - **One region:** Garage serves only its configured `s3_region` (eu-central-1). Every `s3-compatible` kind cluster must map to that region; `publish-platform.sh` fails otherwise.
 - **State is in memory**, like the emulator. The access key comes from a Secret and is the same on every start, so a restart needs no bootstrap step.
 
+## OpenBao
+
+Holds tenants' secrets on the hub ([secrets.md](secrets.md)), in development mode: unlocked, with the root token `local-only`. The same URL works on every cluster, like the emulators.
+
+- **State is in memory.** A restart loses every value, and every cluster's sign-in too. Run `make register CLUSTER=<cluster>` again, then enter the values again.
+- **Entering a value:** `kubectl --context kind-local-mgmt-1 -n openbao exec deploy/openbao -- bao kv put secret/<org>--<repo>/<env>/<name> KEY=value`
+
 ## Ingress and the global edge
 
 - **Per workload cluster:** Envoy Gateway on the platform node and Gateway `stonekey` (`http` on 8080, NodePort 30080). The `local` target attaches tenant HTTPRoutes to its `http` listener (real targets use `https`) and sets `dns.enabled: false`. `health.stonekey.localhost/healthz` is a direct-response route used as the cluster's health signal.
@@ -134,7 +141,7 @@ From fastest to slowest:
 | `make test-policies` | Nothing | Each Kyverno policy against good and bad objects |
 | `make test-edge` | A Docker-API runtime | `envoy --mode validate` on the generated edge config |
 | `make test-all` | | All of the above, and `make test-manifests` |
-| `make test CLUSTER=…` | Hub + that cluster | Hub apps Synced and Healthy; every Bucket Ready and present in the cluster's storage (AWS Emulator or Garage); tenant Deployments rolled out on tenant nodes only; the ConfigMap delivered from the hub with the right `BUCKET_NAME` and `STORAGE_PROVIDER`; a manual scale reverted by self-heal; a bot commit applied and its revert pruned, both timed |
+| `make test CLUSTER=…` | Hub + that cluster | Hub apps Synced and Healthy; every Bucket Ready and present in the cluster's storage (AWS Emulator or Garage); tenant Deployments rolled out on tenant nodes only; the ConfigMap delivered from the hub with the right `BUCKET_NAME` and `STORAGE_PROVIDER`; a manual scale reverted by self-heal; a bot commit applied and its revert pruned, both timed. Then a throwaway tenant: what it is refused, what it can reach, and that removing it leaves nothing |
 | `make test-geo` | Hub + prod pair + edge | See [geo.md](geo.md) |
 
 ## What local can't tell you

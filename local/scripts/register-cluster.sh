@@ -6,8 +6,9 @@
 #
 # On the hub: an Argo CD cluster Secret, whose labels the ApplicationSets select on, and a kubeconfig for
 # Crossplane's provider-kubernetes.
-# On the workload cluster: Services pointing at the hub's storage emulators, so workloads use the same
-# address as the hub. Both are always created; the cluster's storage decides which one is used.
+# In OpenBao on the hub: the cluster's public key, to check who asks for a secret.
+# On the workload cluster: Services pointing at OpenBao and the hub's storage emulators, so workloads use the
+# same address as the hub. Both emulators are always there; the cluster's storage decides which one is used.
 #
 # LOCAL ONLY: both credentials are KIND's cluster-admin certificate. A real target needs an identity with
 # only the rights Argo CD and provider-kubernetes use.
@@ -63,7 +64,14 @@ SERVER="$server" CONFIG="$config" CLUSTER="$cluster" ENV="$env" REGION="$region"
 hk -n crossplane-system create secret generic "kubeconfig-$cluster" --from-literal=kubeconfig="$kubeconfig" \
   --dry-run=client -o yaml | hk apply -f - >/dev/null
 
-# Storage servers for workloads on this cluster: same Service name and port as on the hub, backed
+# OpenBao checks a namespace's token with this cluster's public key, so it never calls the cluster. This alone
+# opens nothing: each secret claim adds a role of its own.
+$RUNTIME exec "$cluster-control-plane" cat /etc/kubernetes/pki/sa.pub |
+  hk -n openbao exec -i deploy/openbao -- env C="$cluster" sh -ec '
+    bao auth list -format=json | grep -q "\"$C/\"" || bao auth enable -path="$C" jwt
+    bao write "auth/$C/config" jwt_validation_pubkeys=-' >/dev/null
+
+# Servers on the hub for workloads on this cluster: same Service name and port as on the hub, backed
 # by the hub node's NodePort. The hub's IP is re-read each time this runs (it can change on restart).
 hub_ip="$($RUNTIME inspect -f '{{(index .NetworkSettings.Networks "kind").IPAddress}}' "$HUB-control-plane")"
 forward() { # <namespace/service name> <service port> <hub node port>
@@ -96,6 +104,7 @@ endpoints:
   - addresses: ["$hub_ip"]
 EOF
 }
+forward openbao 8200 30820
 forward aws-emulator 4566 30566
 forward s3-compatible 3900 30900
-echo "registered $cluster ($env/$region) with $HUB: $server, aws-emulator via $hub_ip:30566, s3-compatible via $hub_ip:30900"
+echo "registered $cluster ($env/$region) with $HUB: $server, openbao via $hub_ip:30820, aws-emulator via $hub_ip:30566, s3-compatible via $hub_ip:30900"

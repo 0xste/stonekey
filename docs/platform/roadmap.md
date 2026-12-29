@@ -25,6 +25,7 @@ What comes next, in order. What works today is in [status.md](status.md). A phas
 | | Never deleting data by accident | [design](data-deletion.md) | |
 | **2. Safe and visible** | Kyverno policies | spec | |
 | | Metrics, logs and traces: OpenTelemetry and Grafana | spec | |
+| | Telemetry: a queue on each node's disk for when the hub is away, and a limit per tenant | [design](observability.md) | Before the first real hub |
 | | TLS to OpenBao, and proof of which cluster sends telemetry | to write, one spec each | Before the first real hub |
 | **3. Day 2** | Finish the GitOps bridge, and create real clusters: GKE first, with Crossplane | spec | A Google Cloud project, for the last step |
 | | Audit trail | spec | #50, for searching |
@@ -39,7 +40,10 @@ What comes next, in order. What works today is in [status.md](status.md). A phas
 
 ## Later
 - **Runtime security,** with Tetragon ([design](runtime-security.md)), after Cilium.
-- **Kafka topics as a claim.**
+- **Kafka, one technology for both uses:** topics as a claim for tenants, and a queue in front of the telemetry stores once
+  many clusters send. Separate clusters, so a flood of logs can't slow a tenant down, and tenants' Kafka runs beside their
+  services, not on the hub. Data in object storage: compare [AutoMQ](https://github.com/AutoMQ/automq) with Kafka's own
+  [diskless topics](https://cwiki.apache.org/confluence/display/KAFKA/KIP-1150%3A+Diskless+Topics) by then.
 - **Tenant quotas**, before there are many tenants.
 - **A copy of every image near each region,** so new pods still start when GitHub's registry is down. The cloud's own
   registry where there is one; on bare metal [zot](https://zotregistry.dev), or [Harbor](https://goharbor.io) if we need

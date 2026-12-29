@@ -26,9 +26,8 @@ object and reports where images come from. Nothing checks who built an image.
 - Only the current policy kinds (`ValidatingPolicy`, `ImageValidatingPolicy`). Kyverno 1.20 no longer runs
   the older `ClusterPolicy` ([migration guide](https://kyverno.io/docs/guides/migration-to-cel/)).
 
-First policies: images only from the platform registry; images pinned by digest; no change to
-platform-owned objects in tenant namespaces. Signature checks follow once builds are signed, which needs
-a public repository or a paid plan.
+First policies: images pinned by digest; no change to platform-owned objects in tenant namespaces. Signature
+checks follow once builds are signed, which needs a public repository or a paid plan.
 
 ## Step 1, as built
 - **Kyverno** 1.20.0, from `platform/hub/addons/kyverno.yaml`. Only the parts that check and report are on.
@@ -38,7 +37,6 @@ a public repository or a paid plan.
 
 | Policy | What it finds |
 | --- | --- |
-| `image-registry` | an image from any registry but the platform's |
 | `image-digest` | an image without a digest |
 | `image-build` | an image our build didn't sign, from any repository |
 | `image-signature`, one per tenant | an image our build didn't make from the tenant's repository or the platform's |
@@ -48,10 +46,8 @@ a public repository or a paid plan.
 also stops new or changed Deployments, ConfigMaps and the platform-owned kinds above until Kyverno is back.
 
 Known limits, to settle before blocking:
-- **The example service breaks both image policies.** Locally it runs a Docker Hub image by tag.
 - **`platform-owned` only sees changes made through Argo CD,** which is a tenant's only way in. On local clusters
   Argo CD and Crossplane share one admin identity, so the user can't tell them apart.
-- **The registries are placeholders,** repeated from the chart and target overlays.
 - **One replica.** Real clusters need three.
 
 ## Step 2: refuse
@@ -78,7 +74,7 @@ around delivery.
 | 1 | Where does it refuse? | Production first. Elsewhere it reports, as delivery does, until builds are signed on GitHub. Then everywhere. |
 | 2 | The registry or Kyverno's check can't be reached: do new pods start? | No, as decided below for Kyverno being down. Running pods carry on, and Kyverno remembers a good answer for an hour. The cost: during a long outage, a pod that restarts elsewhere stays down. |
 | 3 | A tenant wants to run someone else's image, such as nginx? | They use the platform's own version of it (below), as it is or as a base for theirs. The maker's image is refused. |
-| 4 | Do we still need `image-registry`? | No, remove it. The signature says who built the image, which is what the registry was standing in for. |
+| 4 | Do we still need `image-registry`, which only allowed the platform's registry? | No, it is removed. The signature says who built the image, which is what the registry was standing in for. |
 | 5 | Does `platform-owned` refuse too? | Yes, everywhere and at once. It needs nothing from GitHub. |
 | 6 | How do local clusters pass, without GitHub's signatures? | A key made on the machine signs the example image in the local registry. Only KIND clusters trust it. |
 

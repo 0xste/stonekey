@@ -5,21 +5,6 @@ spec: { containers: [{ name: a, image: "registry.example.com/apps/a:1@sha256:e3b
 ---
 apiVersion: v1
 kind: Pod
-metadata: { name: other-registry, namespace: org--repo }
-spec: { containers: [{ name: a, image: "docker.io/apps/a:1@sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" }] }
----
-apiVersion: v1
-kind: Pod
-metadata: { name: lookalike-registry, namespace: org--repo }
-spec: { containers: [{ name: a, image: "registry.example.com.evil.test/apps/a:1@sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" }] }
----
-apiVersion: v1
-kind: Pod
-metadata: { name: no-registry, namespace: org--repo }
-spec: { containers: [{ name: a, image: "nginx@sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" }] }
----
-apiVersion: v1
-kind: Pod
 metadata: { name: no-digest, namespace: org--repo }
 spec: { containers: [{ name: a, image: "registry.example.com/apps/a:1" }] }
 ---

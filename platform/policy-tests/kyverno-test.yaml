@@ -5,17 +5,12 @@ kind: Test
 metadata:
   name: policies
 policies:
-  - ../workload/policies/image-registry.yaml
   - ../workload/policies/image-digest.yaml
   - ../workload/policies/platform-owned.yaml
 clusterResources: [namespaces.yaml]
 resources: [resources.yaml]
 results:
-  - { policy: image-registry, isValidatingPolicy: true, kind: Pod, resources: [good], result: pass }
-  - { policy: image-registry, isValidatingPolicy: true, kind: Pod, resources: [other-registry, lookalike-registry, no-registry, init-container], result: fail }
-  - { policy: image-registry, isValidatingPolicy: true, kind: Pod, resources: [platform-pod], result: skip }
-  - { policy: image-registry, isValidatingPolicy: true, kind: Deployment, resources: [bad-deployment], result: fail }
-  - { policy: image-digest, isValidatingPolicy: true, kind: Pod, resources: [good, other-registry], result: pass }
+  - { policy: image-digest, isValidatingPolicy: true, kind: Pod, resources: [good], result: pass }
   - { policy: image-digest, isValidatingPolicy: true, kind: Pod, resources: [no-digest, init-container], result: fail }
   - { policy: image-digest, isValidatingPolicy: true, kind: Pod, resources: [platform-pod], result: skip }
   - { policy: image-digest, isValidatingPolicy: true, kind: Deployment, resources: [bad-deployment], result: fail }

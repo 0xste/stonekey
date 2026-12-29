@@ -65,4 +65,4 @@ local stand-in, and the [data rules](data-deletion.md).
 - **Locally:** the example service writes to and reads from its bucket and a second service is refused, on the S3-compatible
   server, which checks keys, and on a second AWS emulator that has its checks on. The shared one has them off.
 - **On a real GKE cluster:** the same, with no stored key. This needs a Google Cloud project.
-- Removing the claim keeps the data.
+- Removing the claim deletes the data ([decided](data-deletion.md)).

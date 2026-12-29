@@ -128,6 +128,7 @@ make up-prod                                   # hub + prod pair
 cd tenant/example-service && PROVIDERS=kind make render    # render the tenant for kind clusters, commit to build/gitops/
 make status CLUSTER=local-prod-eu1             # apps and Crossplane objects (hub), pods (cluster)
 make ui                                        # Argo CD UI on the hub
+make telemetry-ui                              # Grafana on the hub: logs, metrics and traces
 make kubeconfig                                # build/kubeconfig with only the local clusters
 make edge-up                                   # global edge
 make down CLUSTER=<c> | down-prod | down-preprod | down-hub | down-all

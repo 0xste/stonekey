@@ -1,8 +1,8 @@
 # Spec: one sign-in for the platform
 
-Status: **partly built**, on the local hub: signing in to OpenBao and Argo CD through Dex, as made-up people, with access
-from the tenant's `CODEOWNERS`. Not yet: GitHub, Grafana, a service's own owners in Argo CD, read access for other owners, the daily check, and asking GitHub
-which owners are still valid.
+Status: **partly built**, on the local hub: signing in to OpenBao, Argo CD and Grafana through Dex, as made-up people,
+with access from the tenant's `CODEOWNERS`. Not yet: GitHub, a service's own owners in Argo CD, read
+access there for other owners, the daily check, and asking GitHub which owners are still valid.
 
 ## Goal
 People sign in once, with GitHub, to Argo CD, Grafana and OpenBao, and see only their own tenant.

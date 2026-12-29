@@ -30,6 +30,10 @@ data:
         name: Argo CD
         secret: local-only
         redirectURIs: ["http://localhost:8080/auth/callback"]
+      - id: grafana
+        name: Grafana
+        secret: local-only
+        redirectURIs: ["http://localhost:3000/login/generic_oauth"]
     staticPasswords:
       - { email: admin@example.com, preferredUsername: example-admin, username: example-admin, userID: "4", hash: "$2a$10$Kl/vrOZmvTB.6cODF/UkCOT3ZfoKRM6fSZ9635wlUntX0o1B45Mi2" } # a platform admin
       - { email: owner@example.com, preferredUsername: example-owner, username: example-owner, userID: "1", hash: "$2a$10$Kl/vrOZmvTB.6cODF/UkCOT3ZfoKRM6fSZ9635wlUntX0o1B45Mi2" }

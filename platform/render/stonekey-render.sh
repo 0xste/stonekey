@@ -515,12 +515,13 @@ dest() { # <provider> <cluster>  -> AppProject destination for a workload cluste
 # The finalizer keeps a project until its Applications are gone; without it they can't be deleted.
 # Who owns exactly this pattern, in the file GitHub would use. The last such line wins; no other pattern counts, even
 # one that covers it, so access is only ever given on purpose.
+# Without a pattern: everyone who owns anything.
 # Sets $people (GitHub names) and $teams (as Dex sends them, <org>:<team>), comma-separated. Email addresses don't count.
-read_owners() { # <pattern>
+read_owners() { # [pattern]
   local f owners=""
   for f in "$repo_dir"/.github/CODEOWNERS "$repo_dir"/CODEOWNERS "$repo_dir"/docs/CODEOWNERS; do
     [ -f "$f" ] || continue
-    owners="$(sed 's/#.*//' "$f" | tr -d '\r' | P="$1" awk '$1 == ENVIRON["P"] { $1 = ""; o = $0 } END { print o }' | tr -s ' \t' '\n')"; break
+    owners="$(sed 's/#.*//' "$f" | tr -d '\r' | P="${1:-}" awk 'NF { p = $1; $1 = ""; o[p] = $0 } END { if (ENVIRON["P"] != "") print o[ENVIRON["P"]]; else for (p in o) print o[p] }' | tr -s ' \t' '\n')"; break
   done
   people="$(sed -nE 's/^@([A-Za-z0-9_-]+)$/\1/p' <<<"$owners" | sort -u | paste -sd, -)"
   teams="$(sed -nE 's/^@([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)$/\1:\2/p' <<<"$owners" | sort -u | paste -sd, -)"
@@ -590,6 +591,7 @@ EOF
 hub_tenancy() {
   for p in $(awk '{print $1}' "$work/plan" | sort -u); do
     hdir="$work/out/clusters/$p/_hub/tenants/$ns"; mkdir -p "$hdir"
+    read_owners; viewers="$(printf '%s,%s' "$people" "$teams" | sed 's/^,//; s/,$//')"
     read_owners '*'
     {
       cat <<EOF
@@ -603,6 +605,8 @@ metadata:
     stonekey.xyz/repository-id: "$id"
     pod-security.kubernetes.io/enforce: restricted
     pod-security.kubernetes.io/warn: restricted
+  annotations:
+    stonekey.xyz/viewers: "$viewers" # who may see its logs, metrics and traces in Grafana
 ---
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject

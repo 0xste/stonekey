@@ -40,7 +40,7 @@ details are in the [spec](spec.md).
 | Image policy (digest), report only | Kyverno | ✅ | 🟡 | 🟡 | 🟡 |
 | Refusing a tenant's change to a platform-owned object | Kyverno | ✅ | 🟡 | 🟡 | 🟡 |
 | Refusing unsigned images, in production and on local clusters | Kyverno | ✅ | 🟡 | 🟡 | 🟡 |
-| One sign-in for the platform's tools (so far OpenBao and Argo CD) | Dex, with GitHub | 🟡 [^github] | ⛔️ | ⛔️ | ⛔️ |
+| One sign-in for the platform's tools (OpenBao, Argo CD, Grafana) | Dex, with GitHub | 🟡 [^github] | ⛔️ | ⛔️ | ⛔️ |
 | Watching what runs | Tetragon | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
 | Audit trail | Not decided | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
 | **Operating it** | | | | | |
@@ -56,5 +56,5 @@ details are in the [spec](spec.md).
 [^bao]: The claim is the same everywhere, but OpenBao only runs on a local hub so far: one copy, no TLS, and unlocked by a key made on the machine. Its hourly backups go to a bucket on the same hub.
 [^github]: With made-up people instead of GitHub, which needs an OAuth app. Someone removed from `CODEOWNERS` keeps access until the next deploy; the daily check is not built.
 [^rollout]: Tried on KIND with acceptance and two production regions. No workflow runs it yet: that needs a hub GitHub can ask.
-[^telemetry]: Grafana shows only the platform's own data until people can sign in. Real hubs need object storage, and a check of which cluster is sending.
+[^telemetry]: Real hubs need object storage, and a check of which cluster is sending.
 [^sign]: Not tested on GitHub: the signing identity only exists there. Locally the images are signed with a key made on the machine.

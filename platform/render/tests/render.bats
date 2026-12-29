@@ -789,6 +789,14 @@ path "secret/metadata/team--a/*" { capabilities = ["read", "list"] }' ]
   [ "$(roles)" = "$(want team--a; want team--a.claims)" ]
 }
 
+@test "owners: everyone in CODEOWNERS may see the tenant in Grafana" {
+  h="$GITOPS_DIR/clusters/kind/_hub/tenants/team--a/_tenant.yaml"
+  seen() { yq -N 'select(.kind == "Namespace") | .metadata.annotations."stonekey.xyz/viewers"' "$h"; }
+  render; [ "$status" -eq 0 ]; [ -z "$(seen)" ]
+  printf '%s\n' '# @comment' '* @old' '/docs/ @docs @team/core amy@example.com' '* @Bo' '/none/' >"$SVC/CODEOWNERS"
+  render; [ "$status" -eq 0 ]; [ "$(seen)" = "Bo,docs,team:core" ]
+}
+
 @test "owners: whoever owns a service's folder in CODEOWNERS may enter that service's secrets only" {
   repo="$(dirname "$SVC")"; folder="$(basename "$SVC")"; h="$GITOPS_DIR/clusters/kind/_hub/tenants/team--a"
   owners() { printf '%s\n' "$@" >"$repo/CODEOWNERS"; REPO_DIR="$repo" render; echo "$output"; [ "$status" -eq 0 ]; }

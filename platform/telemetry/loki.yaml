@@ -20,6 +20,7 @@ data:
           object_store: filesystem
           schema: v13
           index: { prefix: index_, period: 24h }
+    querier: { multi_tenant_queries_enabled: true } # for the platform team's workspace in Grafana
     limits_config: { retention_period: "${retention}" }
     compactor: { working_directory: /data/compactor, retention_enabled: true, delete_request_store: filesystem }
     analytics: { reporting_enabled: false }

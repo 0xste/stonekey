@@ -8,6 +8,7 @@ metadata: { name: mimir, namespace: telemetry }
 data:
   mimir.yaml: |
     multitenancy_enabled: true
+    tenant_federation: { enabled: true } # one search across tenants, for the platform team's workspace in Grafana
     server: { http_listen_port: 8080 }
     activity_tracker: { filepath: /data/activity.log }
     blocks_storage:

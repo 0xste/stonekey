@@ -62,7 +62,7 @@ running = grep -qx $(1) <<<"$$(kind get clusters 2>/dev/null)"
 
 .PHONY: help check-cluster up up-hub ensure-hub up-all up-prod up-preprod down down-hub down-all down-prod down-preprod \
         reset podman-up podman-resize gitops limits hub-cluster cluster register registry images emulator-image \
-        publish-platform bootstrap-hub sync wait wait-hub status ui secrets-ui secrets-restore kubeconfig \
+        publish-platform bootstrap-hub sync wait wait-hub status ui telemetry-ui secrets-ui secrets-restore kubeconfig \
         edge-up edge-down test test-render test-crossplane test-chart test-manifests test-policies test-edge test-openbao test-geo test-all clean
 
 help: ## Show targets
@@ -233,6 +233,11 @@ ui: ## Port-forward Argo CD on the hub to http://localhost:UI_PORT, with its sig
 	@echo "user: admin  password: $$($(HKUBECTL) -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d)"
 	@$(HKUBECTL) -n dex port-forward svc/dex 5556:5556 >/dev/null & trap "kill $$!" EXIT; \
 	  $(HKUBECTL) -n argocd port-forward svc/argocd-server $(UI_PORT):80
+
+telemetry-ui: ## Port-forward Grafana on the hub to http://localhost:3000, with its sign-in
+	@echo "http://localhost:3000  sign in as admin@example.com (every tenant) or owner@example.com (their own)  password: local-only"
+	@$(HKUBECTL) -n dex port-forward svc/dex 5556:5556 >/dev/null & trap "kill $$!" EXIT; \
+	  $(HKUBECTL) -n telemetry port-forward svc/grafana 3000:3000
 
 secrets-ui: ## Port-forward OpenBao's page and its sign-in, to enter a tenant's secrets
 	@echo "http://localhost:8200/ui/  method: OIDC, role: <org>--<repo> or <org>--<repo>--<service>, and .team after it for a team"

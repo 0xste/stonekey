@@ -1,0 +1,69 @@
+#!/usr/bin/env bats
+# Signing in to Grafana as it runs on the local hub (platform/telemetry, local/emulators/dex): the real Grafana and Dex, in
+# containers with the manifests' own settings. Stand-ins: the Kubernetes API (a file with the tenants' namespaces), and Loki,
+# which answers with the tenant it was asked for.
+
+setup() {
+  INFRA="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"; M="$INFRA/platform/telemetry/grafana.yaml"
+  RUNTIME="${KIND_EXPERIMENTAL_PROVIDER:-docker}"; n="sk-grafana-$$"; T="$BATS_TEST_TMPDIR"; chmod 755 "$T"
+}
+teardown() { "$RUNTIME" rm -f "$n" "$n-dex" "$n-workspaces" >/dev/null 2>&1 || true; }
+
+pod='select(.kind == "Deployment") | .spec.template.spec'
+settings() { yq "$pod | .containers[] | select(.name == \"$1\") | .env[] | .name + \"=\" + .value" "$M" >"$T/$1.env"; }
+viewers() { # <namespace> <viewers> ...: what the API answers
+  { echo "apiVersion: v1"; echo "items:"
+    while [ $# -gt 0 ]; do printf -- '- metadata:\n    annotations:\n      other: x\n%s    labels:\n      stonekey.xyz/tenant: %s\n    name: %s\n' "${2:+      stonekey.xyz/viewers: $2
+}" "$1" "$1"; shift 2; done; echo "kind: NamespaceList"; } >"$T/namespaces"; "$RUNTIME" cp "$T/namespaces" "$n-workspaces:/tmp/api" >/dev/null; }
+# The workspaces of whoever signs in, the way a browser does it.
+workspaces_of() { # <person>
+  local jar="$T/jar"; rm -f "$jar"
+  "$RUNTIME" exec -e WHO="$1@example.com" "$n" sh -c 'j=/tmp/jar; rm -f $j; c() { curl -s -L -m 10 -c $j -b $j "$@"; }
+    form="$(c http://localhost:3000/login/generic_oauth | sed -n "s/.*action=\"\([^\"]*\)\".*/\1/p" | head -1 | sed "s/&amp;/\&/g")"
+    c -o /dev/null --data-urlencode "login=$WHO" -d password=local-only "http://dex.localhost:5556$form"
+    c http://localhost:3000/api/user/orgs' | grep -oE '"name":"[^"]*","role":"[^"]*"' | sed 's/"name":"//; s/","role":"/ /; s/"$//' | sort | paste -sd, - || true
+}
+# A request to Loki through Grafana, as whoever signed in last.
+asks() { "$RUNTIME" exec "$n" curl -s -m 10 -b /tmp/jar "$@" http://localhost:3000/api/datasources/proxy/uid/loki/loki/api/v1/labels; }
+until_is() { for _ in $(seq 20); do got="$(workspaces_of "$1")"; [ "$got" != "$2" ] || return 0; sleep 2; done; echo "$1: '$got', not '$2'"; "$RUNTIME" logs "$n-workspaces" 2>&1 | tail -3; "$RUNTIME" logs "$n" 2>&1 | grep -i oauth | tail -3; return 1; }
+
+@test "grafana: people land in the workspaces of the tenants that list them, and nobody else gets in" {
+  settings grafana; settings workspaces
+  yq 'select(.kind == "ConfigMap") | .data."workspaces.sh"' "$M" >"$T/workspaces.sh"
+  yq 'select(.kind == "ConfigMap") | .data."config.yaml"' "$INFRA/local/emulators/dex/dex.yaml" >"$T/dex.yaml"; chmod 644 "$T"/*
+  image="$(yq "$pod | .containers[0].image" "$M")"
+  mkdir "$T/admin"; echo test-only >"$T/admin/password"; chmod 644 "$T/admin/password"
+  # Read-only but for the folders the manifest mounts, as on a cluster. No file can be copied in then, so the password is a value.
+  folders="$(yq "$pod | .containers[] | select(.name == \"grafana\") | .volumeMounts[] | select(.readOnly != true) | \"--tmpfs \" + .mountPath + \":uid=472,exec\"" "$M" | xargs)"
+  sed -i.bak '/PASSWORD__FILE/d' "$T/grafana.env"
+  # shellcheck disable=SC2086
+  "$RUNTIME" run -d --name "$n" --read-only $folders --add-host dex.localhost:127.0.0.1 --add-host loki:127.0.0.1 --env-file "$T/grafana.env" -e GF_SECURITY_ADMIN_PASSWORD=test-only "$image" >/dev/null
+  "$RUNTIME" create --name "$n-dex" --network "container:$n" --entrypoint dex "$(yq 'select(.kind == "Deployment") | .spec.template.spec.containers[0].image' "$INFRA/local/emulators/dex/dex.yaml")" serve /dex.yaml >/dev/null
+  "$RUNTIME" cp "$T/dex.yaml" "$n-dex:/dex.yaml"; "$RUNTIME" start "$n-dex" >/dev/null
+  # Answers the one request the script makes, after checking the token.
+  printf '%s\n' '#!/bin/sh' 'read -r ask; t=; while read -r h; do h="$(printf %s "$h" | tr -d "\r")"; [ -n "$h" ] || break; case "$h" in "Authorization: Bearer test") t=1 ;; esac; done' \
+    'case "$t$ask" in "1GET /api/v1/namespaces?labelSelector=stonekey.xyz/tenant "*) printf "HTTP/1.0 200 OK\r\n\r\n"; cat /tmp/api ;; *) printf "HTTP/1.0 403 No\r\n\r\n" ;; esac' >"$T/api.sh"
+  printf '%s\n' '#!/bin/sh' 'read -r ask; of=; while read -r h; do h="$(printf %s "$h" | tr -d "\r")"; [ -n "$h" ] || break; case "$h" in [Xx]-[Ss]cope*) of="$of[${h#*: }]" ;; esac; done' \
+    'printf "HTTP/1.0 200 OK\r\nContent-Type: application/json\r\n\r\n{\"asked\":\"%s\"}" "$of"' >"$T/loki.sh"
+  mkdir "$T/sa"; echo test >"$T/sa/token"; : >"$T/sa/ca.crt"; chmod 755 "$T/api.sh" "$T/loki.sh" "$T/sa"
+  "$RUNTIME" create --name "$n-workspaces" --network "container:$n" --env-file "$T/workspaces.env" -e EVERY=1 -e SA=/sa -e KUBE=http://localhost:8001 --entrypoint sh "$image" \
+    -c 'nc -lk -p 8001 -e /api.sh & nc -lk -p 3100 -e /loki.sh & exec sh /workspaces.sh' >/dev/null
+  for f in admin workspaces.sh api.sh loki.sh sa; do "$RUNTIME" cp "$T/$f" "$n-workspaces:/$f"; done
+  viewers example-org--one example-owner,example-org:payments example-org--two example-owner example-org--three ""
+  "$RUNTIME" start "$n-workspaces" >/dev/null
+
+  for _ in $(seq 90); do ! "$RUNTIME" exec "$n-workspaces" test -e /tmp/ready || break; sleep 1; done   # Grafana's first start is slow
+  until_is owner "example-org--one Editor,example-org--two Editor"
+  until_is member "example-org--one Editor"          # through their team
+  # Asking for another tenant's data, by its name or its workspace, gets them only their own.
+  [ "$(asks)" = '{"asked":"[example-org--one]"}' ]
+  [ "$(asks -H 'X-Scope-OrgID: example-org--two')" = '{"asked":"[example-org--one]"}' ]
+  ! asks -H 'X-Grafana-Org-Id: 4' | grep -q two; ! asks -H 'X-Grafana-Org-Id: 1' | grep -q asked
+  until_is admin "platform Admin"
+  [ "$(asks)" = '{"asked":"[platform|example-org--one|example-org--two|example-org--three]"}' ]
+  [ -z "$(workspaces_of stranger)" ]
+
+  viewers example-org--one example-org:payments example-org--two example-owner   # one repository drops them
+  until_is owner "example-org--two Editor"
+  [ -z "$(workspaces_of stranger)" ]
+}

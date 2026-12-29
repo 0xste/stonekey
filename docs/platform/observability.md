@@ -55,13 +55,14 @@ asks for 96 MiB and may use 256:
 
 - **Each store is one process,** in plain manifests. Mimir's only chart runs every part as its own pods, and the charts for
   the others bring options and pods we'd have to turn off.
-- **Every request names its tenant.** The platform's own data is under `platform`. Grafana shows only that, until sign-in.
-- **Grafana has no sign-in yet,** so there is no address for it: `kubectl --context kind-local-mgmt-1 -n telemetry
-  port-forward svc/grafana 3000:3000`.
+- **Every request names its tenant.** The platform's own data is under `platform`. Only the platform team's workspace
+  in Grafana can search all of them.
+- **Grafana:** `make telemetry-ui`, then <http://localhost:3000>. One [workspace per tenant](sign-in.md#decided), for
+  everyone in its `CODEOWNERS`. What people save there goes when the pod restarts; dashboards to keep belong in git.
 - **Data is on the pod's own disk,** at most 2 GiB each, and a new pod starts empty. Real hubs need object storage first.
 - **To leave it out:** `TELEMETRY=off make publish-platform`. The next publish without it puts it back.
 
-**Not built yet:** sign-in and tenants' own access, alerts, metrics from Argo CD, Crossplane and Envoy Gateway, and letting
+**Not built yet:** alerts, dashboards, metrics from Argo CD, Crossplane and Envoy Gateway, and letting
 only registered clusters send. Today anything that reaches the hub's port 30318 can, under any tenant's name.
 
 ## Limits

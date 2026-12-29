@@ -42,7 +42,7 @@ refused() {
   files="$(on_main ls-tree -r --name-only main deploy)"; echo "$files"
   for c in eks/development/eu-west/eks-dev-euw1 eks/beta/us-east/eks-beta-use1 rke2/acceptance/eu-central/rke2-acc-euc1; do
     grep -qx "deploy/clusters/$c/org/repo/example-api/workload.yaml" <<<"$files"
-    grep -qx "deploy/clusters/$c/_cluster/tenants/org--repo.yaml" <<<"$files"
+    grep -qx "deploy/clusters/$c/_cluster/tenants/org--repo/_tenant.yaml" <<<"$files"
     grep -qx "deploy/clusters/$c/_cluster/tenants/org--repo/example-api.yaml" <<<"$files"
   done
   grep -qx deploy/clusters/eks/_hub/tenants/org--repo/example-api/beta/eks-beta-use1.yaml <<<"$files"
@@ -68,8 +68,8 @@ refused() {
 
 @test "copy: refuses anything but the tenant's own files" {
   c=deploy/clusters/eks/development/eu-west/eks-dev-euw1
-  for f in "$c/other/repo/api/workload.yaml" "$c/_cluster/tenants/other--repo.yaml" "$c/_cluster/tenants/other--repo/api.yaml" "$c/org/repo/LOCK" \
-           "$c/org/repo/api/LOCK" "$prod/RENDER_INFO" deploy/clusters/eks/_hub/tenants/other--repo.yaml platform/x.yaml \
+  for f in "$c/other/repo/api/workload.yaml" "$c/_cluster/tenants/other--repo/_tenant.yaml" "$c/_cluster/tenants/other--repo/api.yaml" "$c/org/repo/LOCK" \
+           "$c/org/repo/api/LOCK" "$c/_cluster/tenants/org--repo.yaml" "$prod/RENDER_INFO" deploy/clusters/eks/_hub/tenants/other--repo/_tenant.yaml platform/x.yaml \
            "${prodrole/use1/new}" deploy/clusters/eks/_hub/tenants/other--repo/api/beta/eks-beta-use1.yaml; do
     echo "$f"; patch_adding "$f"; refused
     git -C "$R" checkout -q -f main

@@ -41,8 +41,8 @@ for api in "$infra"/tenant/apis/*/definition.yaml; do
 done
 
 # Output: schema-valid, and only in the tenant's own namespace.
-tenancy=("$work"/out/clusters/*/_hub/tenants/*.yaml)
-ns="$(basename "${tenancy[0]}" .yaml)"
+tenancy=("$work"/out/clusters/*/_hub/tenants/*/_tenant.yaml)
+ns="$(basename "$(dirname "${tenancy[0]}")")"
 workloads=("$work"/out/clusters/*/*/*/*/*/*/*/workload.yaml)
 claims=("$work"/out/clusters/*/*/*/*/*/*/*/claims/*.yaml)
 other="$(NS="$ns" yq -N 'select(. != null and .metadata.namespace != strenv(NS)) | .kind + " in namespace " + (.metadata.namespace // "(none)")' \

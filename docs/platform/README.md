@@ -56,7 +56,7 @@ flowchart LR
 4. **Copy claims.** Claims go to `<org>/<repo>/<service>/claims/`, renamed `<cluster>--<logical>`, labelled with cluster, logical name, tenant, provider and storage, and given a composition selector for the cluster's storage. Claims for the same bucket name from different clusters never collide on the hub.
 5. **Write tenancy.** Each workload cluster gets a restricted-PSS Namespace per tenant (`_cluster/tenants/`). The hub gets the Namespace plus two AppProjects, one for workloads on every cluster that hosts the tenant and one for claims on the hub (`clusters/<provider>/_hub/tenants/`).
 6. **Commit.** Output replaces the service's previous output, orphaned tenancy is pruned, and the result is committed as `stonekey-bot`. Each service folder gets a `RENDER_INFO`. Locally the target is the separate `build/gitops/` repo; for real targets CI writes the same layout into this repo's `deploy/` (`GITOPS_MODE=monorepo`).
-7. **Reconcile.** Argo CD on the hub runs four ApplicationSets that select workload clusters by label: platform components, per-cluster config, services (sent to the workload cluster) and claims (kept on the hub). Every Application syncs automatically with prune, self-heal and server-side apply. A commit triggers an immediate refresh.
+7. **Reconcile.** Argo CD on the hub runs ApplicationSets that select workload clusters by label: platform components, tenant setup, services (sent to the workload cluster) and claims (kept on the hub). Tenant setup has one Application per tenant on the hub and on each cluster, so one tenant's mistake can't hold up another. Every Application syncs automatically with prune, self-heal and server-side apply. A commit triggers an immediate refresh.
 8. **Provision.** Crossplane on the hub composes each Bucket XR with the composition for its storage (`bucket-s3`, `bucket-s3-compatible` or `bucket-gcs`) into a bucket, an optional lifecycle configuration, and a provider-kubernetes `Object` that writes ConfigMap `<logical>-bucket` into the tenant namespace on the workload cluster. The workload reads it with `envFrom`.
 
 ## The two kinds of cluster
@@ -92,8 +92,8 @@ Teams never write to the GitOps repo or name a cluster or provider. The platform
 | --- | --- | --- |
 | `platform/hub/` | Application `platform-mgmt` | Hub: Crossplane packages, provider configs, compositions and the XRDs from `tenant/apis/`, an EnvironmentConfig and ClusterProviderConfig per workload cluster, AWS Emulator and Garage from `local/emulators/` (local), the add-on ApplicationSets |
 | `platform/workload/` | ApplicationSet `platform-workload` | Every workload cluster: Gateway objects |
-| `clusters/<p>/_hub/` | Application `hub-tenancy` | Hub: tenant Namespaces and AppProjects |
-| `clusters/<p>/<env>/<region>/<cluster>/_cluster/` | ApplicationSet `cluster-config` | That workload cluster: tenant Namespaces |
+| `clusters/<p>/_hub/tenants/<org>--<repo>/` | ApplicationSet `hub-tenants`, one Application per tenant | Hub: its Namespace, AppProjects, secret access and AWS roles |
+| `clusters/<p>/<env>/<region>/<cluster>/_cluster/tenants/<org>--<repo>/` | ApplicationSet `tenants`, one Application per tenant | That workload cluster: its Namespace and network rules |
 | `clusters/<p>/<env>/<region>/<cluster>/<org>/<repo>/<svc>/` | ApplicationSet `services` | That workload cluster: rendered workload |
 | `clusters/<p>/<env>/<region>/<cluster>/<org>/<repo>/<svc>/claims/` | ApplicationSet `claims` | Hub: Bucket XRs |
 

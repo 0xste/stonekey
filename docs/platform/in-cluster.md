@@ -38,7 +38,7 @@ Platform components select `stonekey.xyz/node-pool=platform` and tolerate `stone
 ## Bootstrap order
 
 The imperative steps are small:
-1. `make up-hub`: create the hub, run the optional `LOCAL_HOOK` stages, apply git-server, install Argo CD, apply `platform/bootstrap/root-apps.yaml` (repository Secret, Applications `platform-mgmt` and `hub-tenancy`, ApplicationSets `platform-workload`, `cluster-config`, `services`, `claims`).
+1. `make up-hub`: create the hub, run the optional `LOCAL_HOOK` stages, apply git-server, install Argo CD, apply `platform/bootstrap/root-apps.yaml` (repository Secret, Application `platform-mgmt`, ApplicationSets `platform-workload`, `hub-tenants`, `tenants`, `services`, `claims`).
 2. `make up CLUSTER=<workload>`: create the workload cluster and run `register-cluster.sh`.
 
 From then on Argo CD on the hub drives everything, including its own upgrades and Crossplane ([why](../decisions/0001-gitops-bootstrap.md)). Sync waves inside `platform/` order dependencies:

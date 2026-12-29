@@ -212,8 +212,8 @@ define wait_apps
 	 done
 endef
 
-wait-hub: ## Block until the hub's own Applications (platform-mgmt, hub-tenancy, argocd, crossplane) are Synced + Healthy
-	$(call wait_apps,stonekey.xyz/cluster=$(HUB),4,$(HUB))
+wait-hub: ## Block until the hub's own Applications (platform-mgmt, argocd, crossplane) and tenants are Synced + Healthy
+	$(call wait_apps,stonekey.xyz/cluster=$(HUB),3,$(HUB))
 
 wait: check-cluster ## Block until CLUSTER's Applications on the hub are Synced + Healthy (WAIT_TIMEOUT seconds, default 900)
 	$(call wait_apps,stonekey.xyz/cluster=$(CLUSTER),5,$(CLUSTER))

@@ -205,15 +205,4 @@ done
 rm -rf "$GITOPS_DIR/platform"
 mv "$stage" "$GITOPS_DIR/platform"
 
-for c in $kind_clusters; do
-  IFS=$'\t' read -r _ env region _ <<<"$(cluster_row "$c")"
-  # cluster-config syncs this folder to the cluster; it must exist before any tenant is rendered.
-  d="$GITOPS_DIR/clusters/kind/$env/$region/$c/_cluster"; mkdir -p "$d"
-  [ -e "$d/README.md" ] || printf '# %s\n\nPlatform state for %s, synced by ApplicationSet cluster-config on the hub.\nWritten by stonekey-render.sh (tenants/). Do not edit by hand.\n' "$c" "$c" >"$d/README.md"
-done
-
-# hub-tenancy syncs this folder to the hub; it must exist before the first tenant render.
-hubdir="$GITOPS_DIR/clusters/kind/_hub"; mkdir -p "$hubdir"
-[ -e "$hubdir/README.md" ] || printf '# _hub\n\nTenant Namespaces and AppProjects on the hub, synced by Application hub-tenancy.\nWritten by stonekey-render.sh. Do not edit by hand.\n' >"$hubdir/README.md"
-
 [ -n "${NO_COMMIT:-}" ] || commit_as_bot "$GITOPS_DIR" "publish platform (aws-emulator $tag)"

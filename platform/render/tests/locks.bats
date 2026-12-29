@@ -68,7 +68,7 @@ lock() { echo "${2-incident 42, ask Dana}" >"$GITOPS_DIR/$1/LOCK"; git -C "$GITO
   mkdir -p "$SVC/deploy/env/production"
   echo 'placement: { regions: [us-east], regionalUnlock: test }' >"$SVC/deploy/env/production/values.yaml"
   deploy one; echo "$output"; [ "$status" -eq 3 ]; [ "$(all)" = "one one one" ]
-  [ -f "$GITOPS_DIR/$eu/_cluster/tenants/team--a.yaml" ]
+  [ -f "$GITOPS_DIR/$eu/_cluster/tenants/team--a/_tenant.yaml" ]
   rm "$GITOPS_DIR/$eu/team/a/api/LOCK"; lock "$dev/team"
   deploy one; [ "$status" -eq 0 ]; [ ! -e "$GITOPS_DIR/$eu/team" ]; [ -f "$GITOPS_DIR/$dev/team/LOCK" ]
 }

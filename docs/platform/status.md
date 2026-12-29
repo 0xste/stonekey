@@ -34,7 +34,7 @@ details are in the [spec](spec.md).
 | Postgres | Flyway for schema changes | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
 | Removing a claim never deletes data | Crossplane | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
 | **Safety** | | | | | |
-| Tenants kept apart in the cluster and on the hub | Argo CD projects, namespaces | ✅ | 🟡 | 🟡 | 🟡 |
+| Tenants kept apart in the cluster and on the hub; one's broken setup doesn't hold up another | Argo CD projects, namespaces | ✅ | 🟡 | 🟡 | 🟡 |
 | Network closed by default, encrypted between nodes | Cilium | ✅ | ⛔️ | 🟡 | ⛔️ |
 | Policies that report | Kyverno | ✅ | 🟡 | 🟡 | 🟡 |
 | Policies that refuse | Kyverno | ⛔️ | ⛔️ | ⛔️ | ⛔️ |

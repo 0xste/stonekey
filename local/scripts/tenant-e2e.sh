@@ -24,8 +24,9 @@ wait_for() { # <seconds> <command...>
 }
 apps() { h -n argocd get applications -l "stonekey.xyz/cluster=$cluster,stonekey.xyz/namespace=$ns" "$@"; }
 remove() {
-  rm -rf "$GITOPS_DIR"/clusters/kind/*/*/*/"$repo" "$GITOPS_DIR"/clusters/kind/*/*/*/_cluster/tenants/{"$ns","$ns.yaml"} \
-    "$GITOPS_DIR"/clusters/kind/_hub/tenants/{"$ns","$ns.yaml"}
+  kill ${dex:+"$dex"} ${forward:+"$forward"} 2>/dev/null || true
+  rm -rf "$GITOPS_DIR"/clusters/kind/*/*/*/"$repo" "$GITOPS_DIR"/clusters/kind/*/*/*/_cluster/tenants/"$ns" \
+    "$GITOPS_DIR"/clusters/kind/_hub/tenants/"$ns" "$GITOPS_DIR"/clusters/kind/{_hub,*/*/*/_cluster}/tenants/*/"$bad.yaml"
   [ -z "${opened:-}" ] || cp "$original" "$opened"
   h -n kube-system delete pod "$bad" --ignore-not-found --wait=false >/dev/null
   h -n aws-emulator delete pod "$bad" --ignore-not-found --wait=false >/dev/null
@@ -51,7 +52,7 @@ if wait_for 180 waits; then ok "its secret claim says where to enter the value, 
 
 echo "== who can enter it"
 # The way a person does it: OpenBao's page sends them to Dex, they sign in, and come back with a code.
-h -n dex port-forward svc/dex 15556:5556 >/dev/null 2>&1 & dex=$!
+kubectl --context "$hub" -n dex port-forward svc/dex 15556:5556 >/dev/null 2>&1 & dex=$!   # not h: kill would miss kubectl
 signs_in() { # <person> <role>: their OpenBao token, or nothing
   local jar url page back
   jar="$(mktemp)"
@@ -75,12 +76,14 @@ denied "reading the value back" kv get "secret/$ns/$env/db"
 denied "entering another tenant's" kv put "secret/other--tenant/$env/db" DB_PASSWORD=x
 denied "removing it for good" kv metadata delete "secret/$ns/$env/db"
 if [ -z "$(signs_in stranger "$ns")$(signs_in stranger "$ns.team")" ]; then ok "refused: someone who doesn't own it"; else bad "a stranger can sign in to it"; fi
-kill "$dex"; wait "$dex" 2>/dev/null || true
+if ! kill "$dex"; then bad "the connection to Dex was lost, so nobody was really refused"; fi; wait "$dex" 2>/dev/null || true; dex=""
 log="$(h -n openbao logs deploy/openbao --since=10m)"
 if grep '"operation":"patch"' <<<"$log" | grep -F "\"path\":\"secret/data/$ns/$env/db\"" | grep -c example-member >/dev/null && ! grep -q '"wrong"' <<<"$log"; then ok "the log says who changed it, not to what"
 else bad "the change is not in the log, or its value is"; fi
 
-healthy() { [ "$(apps -o jsonpath='{range .items[*]}{.status.sync.status}/{.status.health.status}/{.status.operationState.phase} {end}')" = "Synced/Healthy/Succeeded Synced/Healthy/Succeeded " ]; }
+healthy() { # its setup, service and claims
+  [ "$(apps -o jsonpath='{range .items[*]}{.status.sync.status}/{.status.health.status}/{.status.operationState.phase} {end}' | tr ' ' '\n' | sort | uniq -c | xargs)" = "3 Synced/Healthy/Succeeded" ]
+}
 if wait_for 420 healthy; then ok "its service and claims are deployed"
 else bad "not deployed: $(apps --no-headers)"; exit 1; fi
 
@@ -164,7 +167,7 @@ host="$(k -n "$ns" get httproute example-api -o jsonpath='{.spec.hostnames[0]}')
 kubectl --context "$ctx" -n envoy-gateway-system port-forward service/stonekey-gateway-nodeport 18080:8080 >/dev/null 2>&1 & forward=$!
 served() { curl -sf -o /dev/null --max-time 5 -H "Host: $host" http://127.0.0.1:18080/; }
 if wait_for 30 served; then ok "is reached through the gateway"; else bad "not reached through the gateway"; fi
-kill "$forward"; wait "$forward" 2>/dev/null || true
+kill "$forward"; wait "$forward" 2>/dev/null || true; forward=""
 
 echo "== who may use its bucket"
 # The permissions Crossplane made for both tenants, tried on a second AWS emulator that enforces them. The shared
@@ -301,6 +304,25 @@ echo "{ apiVersion: v1, kind: Service, metadata: { name: stonekey-e2e-fix, names
 commit_as_bot "$GITOPS_DIR" "e2e: $repo fixes its deploy" >/dev/null
 # Argo CD is still retrying the bad commit. The fix must not wait for that to end.
 if wait_for 300 k -n "$ns" get service stonekey-e2e-fix && wait_for 60 healthy; then ok "the fix is deployed"; else bad "the fix is not deployed: $(apps --no-headers)"; fi
+
+echo "== when its setup is broken"
+# On the cluster and on the hub: an object that can't be applied, and after it a change for the other tenant.
+setups="$GITOPS_DIR/clusters/kind/_hub/tenants $(echo "$GITOPS_DIR"/clusters/kind/*/*/"$cluster"/_cluster/tenants)"
+setup_apps() { # <namespace>: what Argo CD says about its setup, on the hub and on this cluster
+  h -n argocd get applications -l "stonekey.xyz/component=tenant,stonekey.xyz/namespace=$1" -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.status.operationState.message}{"\n"}{end}' | grep -E "^($cluster|${hub#kind-})--"
+}
+for d in $setups; do echo "{ apiVersion: v1, kind: ConfigMap, metadata: { name: $bad, namespace: $bad-missing } }" >"$d/$ns/$bad.yaml"; done
+commit_as_bot "$GITOPS_DIR" "e2e: the setup of $repo can't be applied" >/dev/null
+both_broken() { [ "$(setup_apps "$ns" | grep -c "$bad-missing")" = 2 ]; }
+if wait_for 120 both_broken; then ok "Argo CD can't apply it, on the hub and on $cluster"; else bad "not broken: $(setup_apps "$ns")"; fi
+for d in $setups; do echo "{ apiVersion: v1, kind: ConfigMap, metadata: { name: $bad, namespace: $other } }" >"$d/$other/$bad.yaml"; done
+commit_as_bot "$GITOPS_DIR" "e2e: a change to the setup of $other" >/dev/null
+arrived() { k -n "$other" get configmap "$bad" && h -n "$other" get configmap "$bad"; }
+if wait_for 120 arrived && both_broken; then ok "another tenant's setup still changes, on both"; else bad "it holds up another tenant"; fi
+for d in $setups; do rm "$d/$ns/$bad.yaml" "$d/$other/$bad.yaml"; done
+commit_as_bot "$GITOPS_DIR" "e2e: the setup of $repo is fixed" >/dev/null
+undone() { absent k -n "$other" get configmap "$bad" && absent h -n "$other" get configmap "$bad" && healthy; }
+if wait_for 300 undone; then ok "fixed, and nothing is left of it"; else bad "not fixed: $(apps --no-headers)"; fi
 
 echo "== what Kyverno reports"
 # Report-only for now, so all three are created. The pods never start: no node matches.

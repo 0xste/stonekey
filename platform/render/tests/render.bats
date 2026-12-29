@@ -187,7 +187,7 @@ PodIdentityAssociation team--a/eks-us--api" ]
   [ "$(yq -N '.kind' "$(role kind loc-us)")" = Role ]   # no EKS to tie it to
   [ ! -e "$(role kind loc-eu)" ]                        # not S3
   rm -r "$SVC/deploy/base/claims"; render; [ "$status" -eq 0 ]
-  [ -z "$(find "$GITOPS_DIR"/clusters/*/_hub/tenants/team--a -type f 2>/dev/null)" ]
+  [ -z "$(find "$GITOPS_DIR"/clusters/*/_hub/tenants/team--a -type f ! -name _tenant.yaml)" ]
 }
 
 @test "identity: a service runs as its own ServiceAccount, whatever its values say" {
@@ -341,7 +341,7 @@ EOF
 
 @test "tenancy: workload cluster gets the Namespace and its network rules; the hub gets Namespace + AppProjects" {
   render
-  t="$GITOPS_DIR/clusters/kind/production/us-east/loc-us/_cluster/tenants/team--a.yaml"
+  t="$GITOPS_DIR/clusters/kind/production/us-east/loc-us/_cluster/tenants/team--a/_tenant.yaml"
   [ -f "$t" ]
   [ "$(yq -N '.kind' "$t" | xargs)" = "Namespace NetworkPolicy" ]   # no AppProject (no Argo CD there)
   [ "$(yq -N 'select(.kind == "Namespace") | .metadata.labels."pod-security.kubernetes.io/enforce"' "$t")" = restricted ]
@@ -380,7 +380,7 @@ spec:
           port: 53
 EOF
 
-  h="$GITOPS_DIR/clusters/kind/_hub/tenants/team--a.yaml"
+  h="$GITOPS_DIR/clusters/kind/_hub/tenants/team--a/_tenant.yaml"
   [ -f "$h" ]
   [ "$(yq 'select(.kind=="Namespace") | .metadata.labels."pod-security.kubernetes.io/enforce"' "$h")" = restricted ]
   # One document per file first: yq prints an empty result for the non-matching Namespace doc.
@@ -401,19 +401,19 @@ EOF
   [ "$(yq -o=json -I=0 '.spec.namespaceResourceWhitelist' "$ap")" = '[{"group":"platform.stonekey.xyz","kind":"Bucket"},{"group":"platform.stonekey.xyz","kind":"Secret"}]' ]
   [ "$(yq '.spec.clusterResourceWhitelist | length' "$ap")" = 0 ]
   # EKS hub: workload clusters by registered name.
-  yq 'select(.kind=="AppProject" and .metadata.name=="team--a")' "$GITOPS_DIR/clusters/eks/_hub/tenants/team--a.yaml" >"$ap"
+  yq 'select(.kind=="AppProject" and .metadata.name=="team--a")' "$GITOPS_DIR/clusters/eks/_hub/tenants/team--a/_tenant.yaml" >"$ap"
   [ "$(yq '[.spec.destinations[] | select(has("name")) | .name] | sort | join(",")' "$ap")" = eks-dev,eks-eu,eks-us ]
 }
 
 @test "moving to regional removes old region output and prunes its tenancy" {
   render
-  [ -f "$GITOPS_DIR/clusters/kind/production/us-east/loc-us/_cluster/tenants/team--a.yaml" ]
+  [ -f "$GITOPS_DIR/clusters/kind/production/us-east/loc-us/_cluster/tenants/team--a/_tenant.yaml" ]
   envdir production $'placement:\n  regions: [eu-central]\n  regionalUnlock: "x"'
   render
   [ "$status" -eq 0 ]
   [ ! -d "$(out kind/production/us-east/loc-us)" ]
-  [ ! -f "$GITOPS_DIR/clusters/kind/production/us-east/loc-us/_cluster/tenants/team--a.yaml" ]
-  [ -f "$GITOPS_DIR/clusters/kind/_hub/tenants/team--a.yaml" ]   # still placed on other kind clusters
+  [ ! -f "$GITOPS_DIR/clusters/kind/production/us-east/loc-us/_cluster/tenants/team--a/_tenant.yaml" ]
+  [ -f "$GITOPS_DIR/clusters/kind/_hub/tenants/team--a/_tenant.yaml" ]   # still placed on other kind clusters
 }
 
 @test "no cluster hosts the namespace in a placed region: fails" {
@@ -442,8 +442,8 @@ EOF
 @test "identity: repositories that would share a namespace never do" {
   REPOSITORY=a-b/c render; [ "$status" -eq 0 ]
   REPOSITORY=a/b-c render; [ "$status" -eq 0 ]
-  [ -f "$GITOPS_DIR/clusters/kind/_hub/tenants/a-b--c.yaml" ]
-  [ -f "$GITOPS_DIR/clusters/kind/_hub/tenants/a--b-c.yaml" ]
+  [ -f "$GITOPS_DIR/clusters/kind/_hub/tenants/a-b--c/_tenant.yaml" ]
+  [ -f "$GITOPS_DIR/clusters/kind/_hub/tenants/a--b-c/_tenant.yaml" ]
 }
 
 @test "identity: names that can't form a safe namespace are rejected" {
@@ -586,7 +586,7 @@ rules="clusters/kind/production/us-east/loc-us/_cluster/tenants/team--a"
 @test "network: a service without a list or a claim gets no extra rules" {
   rm -r "$SVC/deploy/base/claims"
   render; [ "$status" -eq 0 ]
-  [ ! -e "$GITOPS_DIR/$rules" ]
+  [ ! -e "$GITOPS_DIR/$rules/api.yaml" ]
 }
 
 @test "network: listed tenants and ranges open, for this service only" {
@@ -632,11 +632,11 @@ EOF
   [ "$(grep -c acme--orders "$GITOPS_DIR/$rules/api.yaml")" -eq 0 ]
   echo 'network: { allowFrom: [] }' >"$SVC/deploy/env/production/values.yaml"
   render; [ "$status" -eq 0 ]
-  [ ! -e "$GITOPS_DIR/$rules" ]
+  [ ! -e "$GITOPS_DIR/$rules/api.yaml" ]
 }
 
 @test "network: refuses bad tenants, and ranges that reach the platform" {
-  refuses() { network ".network = $1"; render; echo "$1: $output"; [ "$status" -ne 0 ]; grep -q "$2" <<<"$output"; [ ! -e "$GITOPS_DIR/$rules" ]; }
+  refuses() { network ".network = $1"; render; echo "$1: $output"; [ "$status" -ne 0 ]; grep -q "$2" <<<"$output"; [ ! -e "$GITOPS_DIR/$rules/api.yaml" ]; }
   for t in payments '*/*' 'acme/pay--ments' 'acme/pay ments' ''; do refuses "{\"allowFrom\": [\"$t\"]}" "must be <org>/<repo>"; done
   for c in 0.0.0.0/0 10.1.2.3/32 8.0.0.0/5 172.20.0.0/16 192.168.0.0/16 169.254.169.254/32 100.64.1.0/24 127.0.0.1/32; do
     refuses "{\"allowTo\": {\"ranges\": [{\"cidr\": \"$c\", \"port\": 443}]}}" "private or reserved"
@@ -704,7 +704,7 @@ EOF
   for h in '*.stripe.com' stripe 203.0.113.7 'api.stripe.com.' 'https://api.stripe.com' 'a_b.com' '-a.com' 'a b.com' '' \
            metadata.google.internal kubernetes.default.svc.cluster.local x.localhost; do
     network ".network.allowTo.hosts = [\"$h\"]"; render; echo "$h: $output"
-    [ "$status" -ne 0 ]; grep -q "exact public name" <<<"$output"; [ ! -e "$GITOPS_DIR/$rules" ]
+    [ "$status" -ne 0 ]; grep -q "exact public name" <<<"$output"; [ ! -e "$GITOPS_DIR/$rules/api.yaml" ]
   done
 }
 
@@ -721,18 +721,18 @@ EOF
   [ "$(opened kind/production/eu-central/loc-eu)" = "{\"endpointSelector\":{\"matchLabels\":{\"app.kubernetes.io/instance\":\"api\"}},\"egress\":[{\"toServices\":[{\"k8sService\":{\"serviceName\":\"s3-compatible\",\"namespace\":\"s3-compatible\"}}],$(port 30900)}]}" ]
   rm -r "$SVC/deploy/base/claims"
   render; [ "$status" -eq 0 ]
-  [ ! -e "$GITOPS_DIR/$rules" ]
+  [ ! -e "$GITOPS_DIR/$rules/api.yaml" ]
 }
 
 @test "network: storage at an address the platform doesn't know stays closed, and says so" {
   sed -i.bak '/cluster: eks-us/s/storage: s3 /storage: s3-compatible /' "$INVENTORY"
   render; [ "$status" -eq 0 ]
   grep -q "^note: eks-us: api can't reach its bucket" <<<"$output"
-  [ ! -e "$GITOPS_DIR/clusters/eks/production/us-east/eks-us/_cluster/tenants/team--a" ]
+  [ ! -e "$GITOPS_DIR/clusters/eks/production/us-east/eks-us/_cluster/tenants/team--a/api.yaml" ]
 }
 
 @test "owners: whoever owns * in CODEOWNERS may enter the tenant's secrets, and nobody else" {
-  h="$GITOPS_DIR/clusters/kind/_hub/tenants/team--a.yaml"
+  h="$GITOPS_DIR/clusters/kind/_hub/tenants/team--a/_tenant.yaml"
   who() { yq -N 'select(.kind == "AuthBackendRole") | .spec.forProvider | .roleName + " " + (.boundClaims | to_entries | .[] | .key + "=" + .value)' "$h" | grep . || true; }
   render; [ "$status" -eq 0 ]; [ -z "$(who)" ]; ! grep -q 'kind: Policy' "$h"   # no file: nobody
   printf '%s\n' '* @old' '# * @comment' '*  @Bo @team/core amy@example.com @amy # note' '*.js @js' '/docs/ @docs' >"$SVC/CODEOWNERS"

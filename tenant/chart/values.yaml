@@ -483,6 +483,24 @@ httpRoute:
   rules: []
 
 # ---------------------------------------------------------------------------
+# Network
+# ---------------------------------------------------------------------------
+# Everything outside the repository's own namespace is closed unless it is listed here. The chart renders
+# nothing from this: the platform writes the rules (docs/platform/network-isolation.md).
+
+network:
+  # -- Tenants (`<org>/<repo>`) that may call this service. They must list this one in `allowTo.tenants` too.
+  # @section -- Network
+  allowFrom: []
+  allowTo:
+    # -- Tenants (`<org>/<repo>`) this service may call. They must list this one in `allowFrom` too.
+    # @section -- Network
+    tenants: []
+    # -- Public IPv4 ranges this service may call, each with one TCP port: `{ cidr: 203.0.113.0/24, port: 5432 }`.
+    # @section -- Network
+    ranges: []
+
+# ---------------------------------------------------------------------------
 # DNS (external-dns DNSEndpoint)
 # ---------------------------------------------------------------------------
 # Rendered when dns.enabled, httpRoute is rendered and global.domain is set:

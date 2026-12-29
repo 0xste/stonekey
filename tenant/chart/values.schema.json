@@ -212,6 +212,29 @@
         "rules": { "$ref": "#/definitions/rawList" }
       }
     },
+    "network": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "allowFrom": { "$ref": "#/definitions/strings" },
+        "allowTo": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "tenants": { "$ref": "#/definitions/strings" },
+            "ranges": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["cidr", "port"],
+                "properties": { "cidr": { "type": "string" }, "port": { "type": "integer" } }
+              }
+            }
+          }
+        }
+      }
+    },
     "dns": {
       "type": "object",
       "additionalProperties": false,

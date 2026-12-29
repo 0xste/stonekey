@@ -514,3 +514,69 @@ EOF
   [ "$status" -eq 0 ]
   [ "$(val eks/production/us-east/eks-us dnsTarget)" = lb.example.com ]
 }
+
+network() { yq -i "$1" "$SVC/deploy/base/values.yaml"; } # change the base values
+rules="clusters/kind/production/us-east/loc-us/_cluster/tenants/team--a"
+
+@test "network: a service without a list gets no extra rules" {
+  render; [ "$status" -eq 0 ]
+  [ ! -e "$GITOPS_DIR/$rules" ]
+}
+
+@test "network: listed tenants and ranges open, for this service only" {
+  network '.network = {"allowFrom": ["Acme/orders"], "allowTo": {"tenants": ["acme/payments"], "ranges": [{"cidr": "203.0.113.0/24", "port": 5432}]}}'
+  render; [ "$status" -eq 0 ]
+  diff - <(yq 'del(.apiVersion) | (.. | select(tag == "!!map" or tag == "!!seq")) style="" | ... comments=""' "$GITOPS_DIR/$rules/api.yaml") <<'EOF'
+kind: NetworkPolicy
+metadata:
+  name: api
+  namespace: team--a
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: api
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: acme--orders
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: acme--payments
+    - to:
+        - ipBlock:
+            cidr: 203.0.113.0/24
+      ports:
+        - protocol: TCP
+          port: 5432
+EOF
+}
+
+@test "network: an environment replaces the base list, and an emptied list closes again" {
+  network '.network.allowFrom = ["acme/orders"]'
+  mkdir -p "$SVC/deploy/env/production"
+  echo 'network: { allowFrom: [acme/other] }' >"$SVC/deploy/env/production/values.yaml"
+  render; [ "$status" -eq 0 ]
+  [ "$(grep -c acme--other "$GITOPS_DIR/$rules/api.yaml")" -eq 1 ]
+  [ "$(grep -c acme--orders "$GITOPS_DIR/$rules/api.yaml")" -eq 0 ]
+  echo 'network: { allowFrom: [] }' >"$SVC/deploy/env/production/values.yaml"
+  render; [ "$status" -eq 0 ]
+  [ ! -e "$GITOPS_DIR/$rules" ]
+}
+
+@test "network: refuses bad tenants, and ranges that reach the platform" {
+  refuses() { network ".network = $1"; render; echo "$1: $output"; [ "$status" -ne 0 ]; grep -q "$2" <<<"$output"; [ ! -e "$GITOPS_DIR/$rules" ]; }
+  for t in payments '*/*' 'acme/pay--ments' 'acme/pay ments' ''; do refuses "{\"allowFrom\": [\"$t\"]}" "must be <org>/<repo>"; done
+  for c in 0.0.0.0/0 10.1.2.3/32 8.0.0.0/5 172.20.0.0/16 192.168.0.0/16 169.254.169.254/32 100.64.1.0/24 127.0.0.1/32; do
+    refuses "{\"allowTo\": {\"ranges\": [{\"cidr\": \"$c\", \"port\": 443}]}}" "private or reserved"
+  done
+  for c in 203.0.113.0 203.0.113.0/33 203.0.113.256/32 203.0.113.010/32 2001:db8::/32 ''; do
+    refuses "{\"allowTo\": {\"ranges\": [{\"cidr\": \"$c\", \"port\": 443}]}}" "must be an IPv4 range"
+  done
+  for port in 0 65536 '"https"' null; do refuses "{\"allowTo\": {\"ranges\": [{\"cidr\": \"203.0.113.0/24\", \"port\": $port}]}}" "needs a port"; done
+}

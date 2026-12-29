@@ -34,6 +34,7 @@ refused() {
 }
 
 @test "delivers every environment but production, and records where it came from" {
+  yq -i '.network.allowFrom = ["acme/orders"]' "$R/tenant/example-service/deploy/base/values.yaml"
   deliver render "$R/tenant/example-service" "$PATCH"; [ "$status" -eq 0 ]
   git -C "$R" reset -q --hard   # the copy job has its own checkout
   deliver copy "$PATCH"; [ "$status" -eq 0 ]
@@ -41,6 +42,7 @@ refused() {
   for c in eks/development/eu-west/eks-dev-euw1 eks/beta/us-east/eks-beta-use1 rke2/acceptance/eu-central/rke2-acc-euc1; do
     grep -qx "deploy/clusters/$c/org/repo/example-api/workload.yaml" <<<"$files"
     grep -qx "deploy/clusters/$c/_cluster/tenants/org--repo.yaml" <<<"$files"
+    grep -qx "deploy/clusters/$c/_cluster/tenants/org--repo/example-api.yaml" <<<"$files"
   done
   # Production is exactly as it was. gke only has production, and kind is not a real target.
   [ "$(grep /production/ <<<"$files")" = "$prod/workload.yaml" ]
@@ -63,7 +65,7 @@ refused() {
 
 @test "copy: refuses anything but the tenant's own files" {
   c=deploy/clusters/eks/development/eu-west/eks-dev-euw1
-  for f in "$c/other/repo/api/workload.yaml" "$c/_cluster/tenants/other--repo.yaml" "$c/org/repo/LOCK" \
+  for f in "$c/other/repo/api/workload.yaml" "$c/_cluster/tenants/other--repo.yaml" "$c/_cluster/tenants/other--repo/api.yaml" "$c/org/repo/LOCK" \
            "$c/org/repo/api/LOCK" "$prod/RENDER_INFO" deploy/clusters/eks/_hub/tenants/other--repo.yaml platform/x.yaml; do
     echo "$f"; patch_adding "$f"; refused
     git -C "$R" checkout -q -f main

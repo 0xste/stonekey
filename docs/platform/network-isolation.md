@@ -1,6 +1,6 @@
 # Spec: network isolation
 
-Status: **partly built**. Tenants are closed by default (first half of step 1). They can't list anything yet.
+Status: **partly built**. Step 1 is, on KIND: tenants are closed by default, and list other tenants and IP ranges.
 
 ## Goal
 Nothing is open unless it is listed: not another tenant, not an address on the internet. The same on every cluster.
@@ -33,12 +33,14 @@ network:
   allowFrom: [acme/orders]        # tenants that may call me
   allowTo:
     tenants: [acme/payments]      # tenants I call
-    hosts: [api.stripe.com]       # internet addresses I call (step 2)
+    ranges: [{ cidr: 203.0.113.0/24, port: 5432 }]   # public IPv4 addresses I call, over TCP
+    hosts: [api.stripe.com]       # internet addresses I call by name (step 2)
 ```
 
 - **Both tenants must agree.** A connection opens only when one lists `allowTo` and the other `allowFrom`. Nobody can open
   a way into someone else's service.
 - **Claims are not listed here.** The platform connects a service to what it claims (above).
+- **No private ranges.** They could be the platform's own addresses, or the cloud's metadata.
 - **Exact names only,** no `*`. An empty or missing list means closed.
 
 **Step 2: [Cilium](https://cilium.io/) as the network of every cluster.** Not only for rules. It gives us, the same way

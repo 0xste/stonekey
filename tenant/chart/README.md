@@ -267,6 +267,14 @@ namespace; the platform provisions it per target.
 | httpRoute.parentRefs | list | `[{"group":"gateway.networking.k8s.io","kind":"Gateway","name":"stonekey","namespace":"stonekey-gateway","sectionName":"https"}]` | Gateway parentRefs. Default: the platform Gateway every target runs (Envoy Gateway, `stonekey-gateway/stonekey`, HTTPS listener). The local target overrides the listener. |
 | httpRoute.rules | list | `[]` | HTTPRoute rules (matches, filters, backendRefs). Empty means one rule sending all traffic to the Service. |
 
+### Network
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| network.allowFrom | list | `[]` | Tenants (`<org>/<repo>`) that may call this service. They must list this one in `allowTo.tenants` too. |
+| network.allowTo.tenants | list | `[]` | Tenants (`<org>/<repo>`) this service may call. They must list this one in `allowFrom` too. |
+| network.allowTo.ranges | list | `[]` | Public IPv4 ranges this service may call, each with one TCP port: `{ cidr: 203.0.113.0/24, port: 5432 }`. |
+
 ### DNS
 
 | Key | Type | Default | Description |
@@ -291,4 +299,5 @@ namespace; the platform provisions it per target.
 | autoscaling | object | `{"enabled":false,"maxReplicas":5,"minReplicas":2,"targetCPUUtilizationPercentage":80,"targetMemoryUtilizationPercentage":0}` | ------------------------------------------------------------------------- |
 | otel | object | `{"enabled":true,"endpoint":"http://$(HOST_IP):4317","envVars":true,"logs":{"exporter":"none"},"metrics":{"exporter":"otlp"},"protocol":"grpc","serviceName":"","traces":{"exporter":"otlp","sampleRatio":"1.0"}}` | ------------------------------------------------------------------------- |
 | httpRoute | object | `{"enabled":false,"parentRefs":[{"group":"gateway.networking.k8s.io","kind":"Gateway","name":"stonekey","namespace":"stonekey-gateway","sectionName":"https"}],"rules":[]}` | ------------------------------------------------------------------------- |
+| network | object | `{"allowFrom":[],"allowTo":{"ranges":[],"tenants":[]}}` | ------------------------------------------------------------------------- Everything outside the repository's own namespace is closed unless it is listed here. The chart renders nothing from this: the platform writes the rules (docs/platform/network-isolation.md). |
 | dns | object | `{"enabled":false,"geoProvider":"aws","healthCheckId":"","recordType":"CNAME","target":"","ttl":60}` | ------------------------------------------------------------------------- Rendered when dns.enabled, httpRoute is rendered and global.domain is set:   - <regional hostname>  plain record -> dns.target   - <global hostname>    one Route 53 geolocation record per global.geo.continents entry,                          plus a default ("*") record when global.geo.default is true Limitation: Route 53 geolocation alone does not fail over to the *next region*. When a geolocation record's health check fails, Route 53 falls back to the larger enclosing geography and then to the Default record, so EU clients would land on the default region, not on global.geo.failover[0]. True per-geography failover needs nested failover records (geolocation -> failover alias) or a Route 53 traffic policy, owned by the platform. |

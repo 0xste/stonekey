@@ -23,8 +23,9 @@ wait_for() { # <seconds> <command...>
 }
 apps() { h -n argocd get applications -l "stonekey.xyz/cluster=$cluster,stonekey.xyz/namespace=$ns" "$@"; }
 remove() {
-  rm -rf "$GITOPS_DIR"/clusters/kind/*/*/*/"$repo" "$GITOPS_DIR"/clusters/kind/*/*/*/_cluster/tenants/"$ns.yaml" \
+  rm -rf "$GITOPS_DIR"/clusters/kind/*/*/*/"$repo" "$GITOPS_DIR"/clusters/kind/*/*/*/_cluster/tenants/{"$ns","$ns.yaml"} \
     "$GITOPS_DIR/clusters/kind/_hub/tenants/$ns.yaml"
+  if [ -n "${opened:-}" ]; then rm -f "$opened"; rmdir "$(dirname "$opened")" 2>/dev/null || true; fi
   commit_as_bot "$GITOPS_DIR" "e2e: remove tenant $repo" >/dev/null
 }
 trap remove EXIT
@@ -94,6 +95,32 @@ k -n envoy-gateway-system port-forward service/stonekey-gateway-nodeport 18080:8
 served() { curl -sf -o /dev/null --max-time 5 -H "Host: $host" http://127.0.0.1:18080/; }
 if wait_for 30 served; then ok "is reached through the gateway"; else bad "not reached through the gateway"; fi
 kill "$forward"; wait "$forward" 2>/dev/null || true
+
+echo "== what it can reach once listed"
+# The renderer's own output, for both tenants, from a copy of the example service.
+list() { # <org>/<repo> <network values>: that tenant's rules file, in $tmp
+  cp -R "$infra/tenant/example-service" "$tmp/svc"
+  N="$2" yq -i '.network = env(N)' "$tmp/svc/deploy/base/values.yaml"
+  GITOPS_MODE=monorepo GITOPS_DIR="$tmp/out" REPOSITORY="$1" PROVIDERS=kind "$infra/platform/render/stonekey-render.sh" "$tmp/svc" >/dev/null
+  rm -rf "$tmp/svc"
+}
+tmp="$(mktemp -d)"; tenants="$(echo "$GITOPS_DIR"/clusters/kind/*/*/"$cluster"/_cluster/tenants)"; path="${tenants#"$GITOPS_DIR/"}"
+list "$repo" "{allowTo: {tenants: [${other/--//}], ranges: [{cidr: 1.1.1.1/32, port: 443}]}}"
+list "${other/--//}" "{allowFrom: [$repo]}"
+cp -R "$tmp/out/$path/$ns" "$tenants/"
+commit_as_bot "$GITOPS_DIR" "e2e: $repo lists $other" >/dev/null
+if wait_for 120 reaches 1.1.1.1 443; then ok "reaches a listed range"; else bad "can't reach a listed range"; fi
+closed 1.0.0.1 443 "an address it didn't list"
+closed "${theirs%% *}" 8080 "a tenant that didn't list it back"
+if [ -e "$tenants/$other" ]; then bad "$other already has its own rules; not touching them"
+else
+  opened="$tenants/$other/example-api.yaml"
+  cp -R "$tmp/out/$path/$other" "$tenants/"
+  commit_as_bot "$GITOPS_DIR" "e2e: $other lists $repo" >/dev/null
+  if wait_for 120 reaches "${theirs%% *}" 8080; then ok "reaches a tenant when both list it"; else bad "can't reach a tenant when both list it"; fi
+fi
+rm -rf "$tmp"
+
 echo "== after a bad deploy"
 rm "$svcdir/$bad.yaml" "$svcdir/claims/$bad.yaml"
 echo "{ apiVersion: v1, kind: ConfigMap, metadata: { name: stonekey-e2e-fix, namespace: $ns } }" >"$svcdir/fix.yaml"

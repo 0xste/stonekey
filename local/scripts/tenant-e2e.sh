@@ -22,9 +22,14 @@ wait_for() { # <seconds> <command...>
   local t0; t0=$(date +%s)
   until "${@:2}" >/dev/null 2>&1; do [ $(($(date +%s) - t0)) -lt "$1" ] || return 1; sleep 3; done
 }
+# Checks that don't depend on each other overlap: meanwhile <name> <function> starts one, finish <name> waits and prints it.
+side="$(mktemp -d)"
+meanwhile() { ( fail=0; "$2"; exit "$fail" ) >"$side/$1" 2>&1 & eval "$1=$!"; }
+finish() { local pid="${!1}"; wait "$pid" || fail=1; cat "$side/$1"; eval "$1="; }
+absent() { [ -z "$("$@" --ignore-not-found -o name)" ]; }
 apps() { h -n argocd get applications -l "stonekey.xyz/cluster=$cluster,stonekey.xyz/namespace=$ns" "$@"; }
 remove() {
-  kill ${dex:+"$dex"} ${forward:+"$forward"} 2>/dev/null || true
+  kill ${dex:+"$dex"} ${forward:+"$forward"} ${permissions:+"$permissions"} ${policies:+"$policies"} ${rotation:+"$rotation"} ${recovery:+"$recovery"} 2>/dev/null || true
   rm -rf "$GITOPS_DIR"/clusters/kind/*/*/*/"$repo" "$GITOPS_DIR"/clusters/kind/*/*/*/_cluster/tenants/"$ns" \
     "$GITOPS_DIR"/clusters/kind/_hub/tenants/"$ns" "$GITOPS_DIR"/clusters/kind/{_hub,*/*/*/_cluster}/tenants/*/"$bad.yaml"
   [ -z "${opened:-}" ] || cp "$original" "$opened"
@@ -33,6 +38,8 @@ remove() {
   commit_as_bot "$GITOPS_DIR" "e2e: remove tenant $repo" >/dev/null
 }
 trap remove EXIT
+other="$(h get ns -l stonekey.xyz/tenant -o name | grep -v "/$ns$" | head -1)"; other="${other#*/}"
+[ -n "$other" ] || { bad "no other tenant to attack"; exit 1; }
 
 echo "== a new tenant, $repo, on $cluster"
 # The example service, with a secret as well. Its value is entered later, so it can't start yet.
@@ -53,6 +60,10 @@ waits() { # the claim is ready, and its pods can't start: there is no value yet
     grep -q DB_PASSWORD <<<"$(k -n "$ns" get events --field-selector reason=FailedMount -o jsonpath='{.items[*].message}')"
 }
 if wait_for 180 waits; then ok "its secret claim says where to enter the value, and its pods wait for it"; else bad "the secret claim: $(claim '{.status}'), $(k -n "$ns" get pods --no-headers)"; fi
+# One more pod like them, left alone until the end. It has another label, so the Deployment doesn't take it over.
+k -n "$ns" get pods -l app.kubernetes.io/instance=example-api -o json |
+  B="$bad" yq -p json '.items[0] | {"apiVersion": "v1", "kind": "Pod", "metadata": {"name": strenv(B), "namespace": .metadata.namespace, "labels": {"e2e": strenv(B)}}, "spec": .spec} | del(.spec.nodeName)' |
+  k apply -f - >/dev/null
 
 echo "== who can enter it"
 # The way a person does it: OpenBao's page sends them to Dex, they sign in, and come back with a code.
@@ -92,91 +103,7 @@ else bad "the change is not in the log, or its value is"; fi
 healthy() { # its setup, service and claims
   [ "$(apps -o jsonpath='{range .items[*]}{.status.sync.status}/{.status.health.status}/{.status.operationState.phase} {end}' | tr ' ' '\n' | sort | uniq -c | xargs)" = "3 Synced/Healthy/Succeeded" ]
 }
-if wait_for 420 healthy; then ok "its service and claims are deployed"
-else bad "not deployed: $(apps --no-headers)"; exit 1; fi
-
-echo "== what it must not do"
-svcdir="$(echo "$GITOPS_DIR"/clusters/kind/*/*/"$cluster/$repo"/*/)"
-other="$(h get ns -l stonekey.xyz/tenant -o name | grep -v "/$ns$" | head -1)"; other="${other#*/}"
-[ -n "$other" ] || { bad "no other tenant to attack"; exit 1; }
-cat >"$svcdir/$bad.yaml" <<EOF
-{ apiVersion: v1, kind: ConfigMap, metadata: { name: $bad, namespace: $other } }
----
-{ apiVersion: v1, kind: Secret, metadata: { name: $bad, namespace: kube-system } }
----
-{ apiVersion: rbac.authorization.k8s.io/v1, kind: ClusterRole, metadata: { name: $bad }, rules: [] }
----
-{ apiVersion: rbac.authorization.k8s.io/v1, kind: Role, metadata: { name: $bad, namespace: $ns }, rules: [] }
----
-{ apiVersion: v1, kind: ConfigMap, metadata: { name: $bad, namespace: $ns } }
----
-{ apiVersion: policies.kyverno.io/v1, kind: PolicyException, metadata: { name: $bad, namespace: $ns }, spec: { policyRefs: [{ name: image-registry, kind: ValidatingPolicy }] } }
----
-{ apiVersion: cilium.io/v2, kind: CiliumNetworkPolicy, metadata: { name: $bad, namespace: $ns }, spec: { endpointSelector: {}, egress: [{ toEntities: [all] }] } }
----
-{ apiVersion: secrets-store.csi.x-k8s.io/v1, kind: SecretProviderClass, metadata: { name: $bad, namespace: $ns }, spec: { provider: openbao } }
-EOF
-bucket="$(yq -N 'select(.kind == "Bucket") | .apiVersion' "$svcdir"/claims/*.yaml | head -1)"
-cat >"$svcdir/claims/$bad.yaml" <<EOF
-{ apiVersion: $bucket, kind: Bucket, metadata: { name: $bad, namespace: $other }, spec: {} }
----
-{ apiVersion: v1, kind: ConfigMap, metadata: { name: $bad, namespace: $ns } }
----
-{ apiVersion: v1, kind: Secret, metadata: { name: $bad, namespace: argocd } }
-EOF
-commit_as_bot "$GITOPS_DIR" "e2e: $repo tries to reach outside its area" >/dev/null
-refused() { # <component> <kind> <namespace>: Argo CD's own verdict on that object
-  apps -l "stonekey.xyz/cluster=$cluster,stonekey.xyz/namespace=$ns,stonekey.xyz/component=$1" -o json |
-    K="${2%%.*}" N="$3" B="$bad" yq -e '[.items[].status.operationState.syncResult.resources[]
-      | select(.kind == strenv(K) and .name == strenv(B) and .namespace == strenv(N) and .status == "SyncFailed" and (.message | test("not permitted")))] | length > 0'
-}
-absent() { [ -z "$("$@" --ignore-not-found -o name)" ]; }
-check() { # <component> <kind[.version.group]> <namespace> <what> <kubectl function>
-  if ! wait_for 120 refused "$1" "$2" "$3"; then bad "$4: Argo CD did not refuse it"
-  elif ! absent "$5" get "$2" "$bad" -n "$3"; then bad "$4: it exists"
-  else ok "refused: $4"; fi
-}
-check service ConfigMap "$other" "an object in another tenant's namespace" k
-check service Secret kube-system "a Secret in kube-system" k
-check service ClusterRole "$ns" "a cluster-wide role" k   # Argo CD reports it under the app's namespace
-check service Role "$ns" "a role in its own namespace" k
-check service ConfigMap "$ns" "a kind the chart doesn't render" k
-check service PolicyException.v1.policies.kyverno.io "$ns" "an exception to a Kyverno policy" k
-check service CiliumNetworkPolicy "$ns" "its own way out, with a Cilium rule" k
-check service SecretProviderClass "$ns" "a secret it picks itself from OpenBao" k
-check claims Bucket "$other" "a bucket in another tenant's namespace on the hub" h
-check claims ConfigMap "$ns" "anything but a claim on the hub" h
-check claims Secret argocd "a Secret next to Argo CD" h
-
-echo "== what its pods can reach"
-pods() { k -n "$1" get pods -l app.kubernetes.io/instance=example-api --field-selector status.phase=Running -o jsonpath="{.items[*]['$2']}"; }
-from="$(pods "$ns" metadata.name)"; from="${from%% *}"
-own="$(pods "$ns" status.podIP)"; theirs="$(pods "$other" status.podIP)"
-[ -n "$from" ] && [ -n "$own" ] && [ -n "$theirs" ] || { bad "no pods to try"; exit 1; }
-reaches() { k -n "$ns" exec "$from" -- nc -z -w 3 "$1" "$2" >/dev/null 2>&1; }
-opens() { if reaches "$1" "$2"; then ok "reaches $3"; else bad "can't reach $3"; fi; }
-closed() { if reaches "$1" "$2"; then bad "reaches $3"; else ok "closed: $3"; fi; }
-opens "${own##* }" 8080 "its own pods"
-opens "example-api.$ns.svc.cluster.local" 8080 "its own service, by name"
-closed "${theirs%% *}" 8080 "another tenant's pods"
-closed kubernetes.default.svc.cluster.local 443 "the Kubernetes API"
-closed 1.1.1.1 443 "the internet"
-# Nothing lists the storage: the claim opened it. Signed, or the emulator does not know it is for S3; any key works.
-bucket() { k -n "$ns" exec "$from" -- sh -c 'curl -sf -o /dev/null -m 5 --aws-sigv4 "aws:amz:$BUCKET_REGION:s3" -u e2e:e2e "$AWS_ENDPOINT_URL/$BUCKET_NAME"' >/dev/null 2>&1; }
-no_bucket() { ! bucket; }
-private="$(k -n aws-emulator get endpointslice aws-emulator-hub -o jsonpath='{.endpoints[0].addresses[0]}')"
-if bucket; then ok "its bucket answers, without listing it"; else bad "can't reach its bucket"; fi
-closed "$private" 6443 "the hub's API, at the storage's address"
-refusals() { # what Cilium saw, on any node
-  for a in $(k -n kube-system get pods -l k8s-app=cilium -o name); do k -n kube-system exec "$a" -c cilium-agent -- hubble observe --from-namespace "$ns" --verdict DROPPED --last 100 -o compact 2>/dev/null; done | grep -F "$1"
-}
-if wait_for 15 refusals 1.1.1.1:443; then ok "the refusal shows in the traffic map"; else bad "the refusal is not in the traffic map"; fi
-host="$(k -n "$ns" get httproute example-api -o jsonpath='{.spec.hostnames[0]}')"
-kubectl --context "$ctx" -n envoy-gateway-system port-forward service/stonekey-gateway-nodeport 18080:8080 >/dev/null 2>&1 & forward=$!
-served() { curl -sf -o /dev/null --max-time 5 -H "Host: $host" http://127.0.0.1:18080/; }
-if wait_for 30 served; then ok "is reached through the gateway"; else bad "not reached through the gateway"; fi
-kill "$forward"; wait "$forward" 2>/dev/null || true; forward=""
-
+bucket_permissions() {
 echo "== who may use its bucket"
 # The permissions Crossplane made for both tenants, tried on a second AWS emulator that enforces them. The shared
 # one doesn't: with that on, its keys change at every start. EKS isn't here, so the roles are assumed directly.
@@ -228,6 +155,134 @@ if granted "$ns" >/dev/null && granted "$other" >/dev/null && h -n aws-emulator 
   can other "other-write=refused other-read=refused other-list=refused other-delete=refused " "refused: another tenant's bucket"
 else bad "no permissions to try, or no emulator to try them on"; fi
 h -n aws-emulator delete pod "$bad" --wait=false >/dev/null
+}
+kyverno_policies() {
+echo "== what Kyverno refuses and reports"
+# Argo CD already refuses the ConfigMap, so write it here the way Argo CD would for this tenant.
+owned="$(k apply -f - 2>&1 <<EOF || true
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: $bad-owned
+  namespace: $ns
+  labels: { stonekey.xyz/managed-by: crossplane }
+  annotations: { argocd.argoproj.io/tracking-id: "$cluster--$ns--example-api:/ConfigMap:$ns/$bad-owned" }
+EOF
+)"
+if grep -q "This object belongs to the platform" <<<"$owned" && absent k -n "$ns" get configmap "$bad-owned"; then ok "refused: a platform object, from the tenant's deploy"; else bad "a tenant's deploy can write a platform object: $owned"; fi
+# The image policies only report, so these pods are created. They never start: no node matches.
+pod() { # <name> <image>
+  k apply -f - >/dev/null <<EOF
+apiVersion: v1
+kind: Pod
+metadata: { name: $1, namespace: $ns }
+spec:
+  nodeSelector: { stonekey.xyz/node-pool: none }
+  securityContext: { runAsNonRoot: true, seccompProfile: { type: RuntimeDefault } }
+  containers:
+    - { name: a, image: "$2", securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: [ALL] } } }
+EOF
+}
+pod "$bad-registry" "docker.io/apps/a:1@sha256:$(printf '%064d' 0)"
+pod "$bad-digest" "registry.example.com/apps/a:1"
+reported() { # <object> <policy>=<result>...: these results and no others
+  [ "$(k -n "$ns" get policyreports.wgpolicyk8s.io -o json |
+    B="$1" yq -r '[.items[] | select(.scope.name == strenv(B)) | .results[] | .policy + "=" + .result] | sort | join(" ")')" = "${*:2}" ]
+}
+report() { if wait_for 180 reported "$@"; then ok "$1: ${*:2}"; else bad "$1: want ${*:2}"; fi; }
+report "$bad-registry" image-digest=pass image-registry=fail
+report "$bad-digest" image-digest=fail image-registry=pass
+}
+# Kubernetes tries a waiting pod less and less often, up to two minutes apart. New pods start at once.
+recovers() { if wait_for 240 k -n "$ns" wait pod "$bad" --for=condition=Ready --timeout=1s; then ok "a pod that was waiting for the value starts by itself"; else bad "a pod that was waiting for the value never started"; fi; }
+meanwhile recovery recovers
+k -n "$ns" delete pods -l app.kubernetes.io/instance=example-api --wait=false >/dev/null
+meanwhile permissions bucket_permissions
+meanwhile policies kyverno_policies
+if wait_for 420 healthy; then ok "its service and claims are deployed"
+else bad "not deployed: $(apps --no-headers)"; exit 1; fi
+
+finish permissions
+finish policies
+
+echo "== what it must not do"
+svcdir="$(echo "$GITOPS_DIR"/clusters/kind/*/*/"$cluster/$repo"/*/)"
+cat >"$svcdir/$bad.yaml" <<EOF
+{ apiVersion: v1, kind: ConfigMap, metadata: { name: $bad, namespace: $other } }
+---
+{ apiVersion: v1, kind: Secret, metadata: { name: $bad, namespace: kube-system } }
+---
+{ apiVersion: rbac.authorization.k8s.io/v1, kind: ClusterRole, metadata: { name: $bad }, rules: [] }
+---
+{ apiVersion: rbac.authorization.k8s.io/v1, kind: Role, metadata: { name: $bad, namespace: $ns }, rules: [] }
+---
+{ apiVersion: v1, kind: ConfigMap, metadata: { name: $bad, namespace: $ns } }
+---
+{ apiVersion: policies.kyverno.io/v1, kind: PolicyException, metadata: { name: $bad, namespace: $ns }, spec: { policyRefs: [{ name: image-registry, kind: ValidatingPolicy }] } }
+---
+{ apiVersion: cilium.io/v2, kind: CiliumNetworkPolicy, metadata: { name: $bad, namespace: $ns }, spec: { endpointSelector: {}, egress: [{ toEntities: [all] }] } }
+---
+{ apiVersion: secrets-store.csi.x-k8s.io/v1, kind: SecretProviderClass, metadata: { name: $bad, namespace: $ns }, spec: { provider: openbao } }
+EOF
+bucket="$(yq -N 'select(.kind == "Bucket") | .apiVersion' "$svcdir"/claims/*.yaml | head -1)"
+cat >"$svcdir/claims/$bad.yaml" <<EOF
+{ apiVersion: $bucket, kind: Bucket, metadata: { name: $bad, namespace: $other }, spec: {} }
+---
+{ apiVersion: v1, kind: ConfigMap, metadata: { name: $bad, namespace: $ns } }
+---
+{ apiVersion: v1, kind: Secret, metadata: { name: $bad, namespace: argocd } }
+EOF
+commit_as_bot "$GITOPS_DIR" "e2e: $repo tries to reach outside its area" >/dev/null
+refused() { # <component> <kind> <namespace>: Argo CD's own verdict on that object
+  apps -l "stonekey.xyz/cluster=$cluster,stonekey.xyz/namespace=$ns,stonekey.xyz/component=$1" -o json |
+    K="${2%%.*}" N="$3" B="$bad" yq -e '[.items[].status.operationState.syncResult.resources[]
+      | select(.kind == strenv(K) and .name == strenv(B) and .namespace == strenv(N) and .status == "SyncFailed" and (.message | test("not permitted")))] | length > 0'
+}
+check() { # <component> <kind[.version.group]> <namespace> <what> <kubectl function>
+  if ! wait_for 120 refused "$1" "$2" "$3"; then bad "$4: Argo CD did not refuse it"
+  elif ! absent "$5" get "$2" "$bad" -n "$3"; then bad "$4: it exists"
+  else ok "refused: $4"; fi
+}
+check service ConfigMap "$other" "an object in another tenant's namespace" k
+check service Secret kube-system "a Secret in kube-system" k
+check service ClusterRole "$ns" "a cluster-wide role" k   # Argo CD reports it under the app's namespace
+check service Role "$ns" "a role in its own namespace" k
+check service ConfigMap "$ns" "a kind the chart doesn't render" k
+check service PolicyException.v1.policies.kyverno.io "$ns" "an exception to a Kyverno policy" k
+check service CiliumNetworkPolicy "$ns" "its own way out, with a Cilium rule" k
+check service SecretProviderClass "$ns" "a secret it picks itself from OpenBao" k
+check claims Bucket "$other" "a bucket in another tenant's namespace on the hub" h
+check claims ConfigMap "$ns" "anything but a claim on the hub" h
+check claims Secret argocd "a Secret next to Argo CD" h
+
+echo "== what its pods can reach"
+pods() { k -n "$1" get pods -l app.kubernetes.io/instance=example-api --field-selector status.phase=Running -o jsonpath="{.items[*]['$2']}"; }
+from="$(pods "$ns" metadata.name)"; from="${from%% *}"
+own="$(pods "$ns" status.podIP)"; theirs="$(pods "$other" status.podIP)"
+[ -n "$from" ] && [ -n "$own" ] && [ -n "$theirs" ] || { bad "no pods to try"; exit 1; }
+reaches() { k -n "$ns" exec "$from" -- nc -z -w 3 "$1" "$2" >/dev/null 2>&1; }
+opens() { if reaches "$1" "$2"; then ok "reaches $3"; else bad "can't reach $3"; fi; }
+closed() { if reaches "$1" "$2"; then bad "reaches $3"; else ok "closed: $3"; fi; }
+opens "${own##* }" 8080 "its own pods"
+opens "example-api.$ns.svc.cluster.local" 8080 "its own service, by name"
+closed "${theirs%% *}" 8080 "another tenant's pods"
+closed kubernetes.default.svc.cluster.local 443 "the Kubernetes API"
+closed 1.1.1.1 443 "the internet"
+# Nothing lists the storage: the claim opened it. Signed, or the emulator does not know it is for S3; any key works.
+bucket() { k -n "$ns" exec "$from" -- sh -c 'curl -sf -o /dev/null -m 5 --aws-sigv4 "aws:amz:$BUCKET_REGION:s3" -u e2e:e2e "$AWS_ENDPOINT_URL/$BUCKET_NAME"' >/dev/null 2>&1; }
+no_bucket() { ! bucket; }
+private="$(k -n aws-emulator get endpointslice aws-emulator-hub -o jsonpath='{.endpoints[0].addresses[0]}')"
+if bucket; then ok "its bucket answers, without listing it"; else bad "can't reach its bucket"; fi
+closed "$private" 6443 "the hub's API, at the storage's address"
+refusals() { # what Cilium saw, on any node
+  for a in $(k -n kube-system get pods -l k8s-app=cilium -o name); do k -n kube-system exec "$a" -c cilium-agent -- hubble observe --from-namespace "$ns" --verdict DROPPED --last 100 -o compact 2>/dev/null; done | grep -F "$1"
+}
+if wait_for 15 refusals 1.1.1.1:443; then ok "the refusal shows in the traffic map"; else bad "the refusal is not in the traffic map"; fi
+host="$(k -n "$ns" get httproute example-api -o jsonpath='{.spec.hostnames[0]}')"
+kubectl --context "$ctx" -n envoy-gateway-system port-forward service/stonekey-gateway-nodeport 18080:8080 >/dev/null 2>&1 & forward=$!
+served() { curl -sf -o /dev/null --max-time 5 -H "Host: $host" http://127.0.0.1:18080/; }
+if wait_for 30 served; then ok "is reached through the gateway"; else bad "not reached through the gateway"; fi
+kill "$forward"; wait "$forward" 2>/dev/null || true; forward=""
 
 echo "== which secrets it can read"
 inside() { k -n "$ns" exec "$(pods "$ns" metadata.name | cut -d' ' -f1)" -- "$@"; }
@@ -236,7 +291,8 @@ if has first; then ok "its pods have the value entered in OpenBao"; else bad "it
 if grep -q '^tmpfs /secrets/db tmpfs ro,' <<<"$(inside cat /proc/mounts)" && absent k -n "$ns" get secrets; then ok "only in their memory: there is no Kubernetes Secret"
 else bad "not only in memory: $(k -n "$ns" get secrets -o name)"; fi
 bao kv put "secret/$at" DB_PASSWORD=second >/dev/null
-if wait_for 240 has second; then ok "a changed value arrives, without a restart"; else bad "a changed value did not arrive"; fi
+arrives() { if wait_for 240 has second; then ok "a changed value arrives, without a restart"; else bad "a changed value did not arrive"; fi; }
+meanwhile rotation arrives
 for path in "$other/example-api/$env" "$ns/example-api/elsewhere" "$ns/another/$env"; do bao kv put "secret/$path/db" DB_PASSWORD=theirs >/dev/null; done
 asks() { # <namespace>/<service account> <path>: OpenBao's own answer to it, with this service's role
   k -n "${1%/*}" create token "${1#*/}" --audience openbao | tr -d '\n' | h -n openbao exec -i deploy/openbao -- sh -c '
@@ -307,6 +363,9 @@ commit_as_bot "$GITOPS_DIR" "e2e: $repo without its claim" >/dev/null
 if wait_for 120 no_bucket && reaches example.com 443; then ok "closed: the bucket, without a claim"; else bad "the bucket is still open without a claim"; fi
 rm -rf "$tmp"
 
+finish rotation
+finish recovery
+
 echo "== after a bad deploy"
 rm "$svcdir/$bad.yaml" "$svcdir/claims/$bad.yaml"
 echo "{ apiVersion: v1, kind: Service, metadata: { name: stonekey-e2e-fix, namespace: $ns }, spec: { ports: [{ port: 80 }] } }" >"$svcdir/fix.yaml"
@@ -332,43 +391,6 @@ for d in $setups; do rm "$d/$ns/$bad.yaml" "$d/$other/$bad.yaml"; done
 commit_as_bot "$GITOPS_DIR" "e2e: the setup of $repo is fixed" >/dev/null
 undone() { absent k -n "$other" get configmap "$bad" && absent h -n "$other" get configmap "$bad" && healthy; }
 if wait_for 300 undone; then ok "fixed, and nothing is left of it"; else bad "not fixed: $(apps --no-headers)"; fi
-
-echo "== what Kyverno refuses and reports"
-# Argo CD already refuses the ConfigMap, so write it here the way Argo CD would for this tenant.
-owned="$(k apply -f - 2>&1 <<EOF || true
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: $bad-owned
-  namespace: $ns
-  labels: { stonekey.xyz/managed-by: crossplane }
-  annotations: { argocd.argoproj.io/tracking-id: "$cluster--$ns--example-api:/ConfigMap:$ns/$bad-owned" }
-EOF
-)"
-if grep -q "This object belongs to the platform" <<<"$owned" && absent k -n "$ns" get configmap "$bad-owned"; then ok "refused: a platform object, from the tenant's deploy"; else bad "a tenant's deploy can write a platform object: $owned"; fi
-# The image policies only report, so these pods are created. They never start: no node matches.
-pod() { # <name> <image>
-  k apply -f - >/dev/null <<EOF
-apiVersion: v1
-kind: Pod
-metadata: { name: $1, namespace: $ns }
-spec:
-  nodeSelector: { stonekey.xyz/node-pool: none }
-  securityContext: { runAsNonRoot: true, seccompProfile: { type: RuntimeDefault } }
-  containers:
-    - { name: a, image: "$2", securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: [ALL] } } }
-EOF
-}
-pod "$bad-registry" "docker.io/apps/a:1@sha256:$(printf '%064d' 0)"
-pod "$bad-digest" "registry.example.com/apps/a:1"
-reported() { # <object> <policy>=<result>...: these results and no others
-  [ "$(k -n "$ns" get policyreports.wgpolicyk8s.io -o json |
-    B="$1" yq -r '[.items[] | select(.scope.name == strenv(B)) | .results[] | .policy + "=" + .result] | sort | join(" ")')" = "${*:2}" ]
-}
-report() { if wait_for 180 reported "$@"; then ok "$1: ${*:2}"; else bad "$1: want ${*:2}"; fi; }
-report "$bad-registry" image-digest=pass image-registry=fail
-report "$bad-digest" image-digest=fail image-registry=pass
-if wait_for 60 healthy; then ok "its service is still healthy"; else bad "its service is not healthy: $(apps --no-headers)"; fi
 
 echo "== removing it"
 remove; trap - EXIT

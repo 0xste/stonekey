@@ -8,6 +8,9 @@ dex:
   enabled: false
 notifications:
   enabled: false
+# On a busy laptop it can take over a second to answer. Restarting it for that only delays every change.
+repoServer:
+  livenessProbe: { timeoutSeconds: 10 }
 applicationSet:
   replicas: 1
 configs:

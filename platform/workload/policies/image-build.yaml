@@ -1,4 +1,5 @@
-# Every tenant image is signed by the platform's build. Report-only for now (docs/platform/kyverno.md).
+# Every tenant image is signed by the platform's build (docs/platform/kyverno.md). It refuses, except where the renderer
+# labelled the namespace "reported": there the tenant's own policy reports. A namespace without the label is not left open.
 # Which repository it came from is checked by each tenant's own policy, image-signature, written by the renderer. This one
 # still holds where that one is missing.
 apiVersion: policies.kyverno.io/v1
@@ -6,12 +7,14 @@ kind: ImageValidatingPolicy
 metadata:
   name: image-build
 spec:
-  validationActions: [Audit]
-  failurePolicy: Ignore # shortcut: while it only reports, a registry that doesn't answer stops nothing. Fail once it refuses.
+  validationActions: [Deny]
+  failurePolicy: Fail # Kyverno down: refuse tenant pods. Other namespaces never ask it.
   webhookConfiguration: { timeoutSeconds: 10 }
   matchConstraints:
     namespaceSelector:
-      matchExpressions: [{ key: stonekey.xyz/tenant, operator: Exists }]
+      matchExpressions:
+        - { key: stonekey.xyz/tenant, operator: Exists }
+        - { key: stonekey.xyz/unsigned-images, operator: NotIn, values: [reported] }
     resourceRules:
       - { apiGroups: [""], apiVersions: [v1], operations: [CREATE, UPDATE], resources: [pods] }
   validationConfigurations: { mutateDigest: false } # policies only refuse, they never change a pod

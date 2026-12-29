@@ -38,8 +38,8 @@ checks follow once builds are signed, which needs a public repository or a paid 
 | Policy | What it finds |
 | --- | --- |
 | `image-digest` | an image without a digest |
-| `image-build` | an image our build didn't sign, from any repository |
-| `image-signature`, one per tenant | an image our build didn't make from the tenant's repository or the platform's |
+| `image-build`, refuses | an image our build didn't sign, from any repository, except where they are only reported |
+| `image-signature`, one per tenant, refuses in production | an image our build didn't make from the tenant's repository or the platform's |
 | `platform-owned`, refuses | a tenant's deploy that creates or changes a quota, limit range, network policy, role, role binding, or a ConfigMap labelled `stonekey.xyz/managed-by` |
 
 **If Kyverno is down,** the rule under Decided already applies, even in report-only mode. In tenant namespaces it
@@ -48,11 +48,14 @@ also stops new or changed Deployments, ConfigMaps and the platform-owned kinds a
 Known limits, to settle before blocking:
 - **`platform-owned` only sees changes made through Argo CD,** which is a tenant's only way in. On local clusters
   Argo CD and Crossplane share one admin identity, so the user can't tell them apart.
-- **One replica.** Real clusters need three.
 
 ## Step 2: refuse
-Status: **agreed, not built.** Today only production delivery refuses an unsigned image. Anything that
-reaches a cluster another way, such as a direct commit to the GitOps repo, still runs.
+Status: **built,** and never tried on a real cluster. Unsigned images are refused in production, and on local clusters once
+`make images` has made their key. Elsewhere they are reported, until builds are signed on GitHub.
+
+**Which of the two** is up to the renderer. It writes the tenant's own policy to refuse or to report, and says the same in
+the namespace's label `stonekey.xyz/unsigned-images`. `image-build` refuses in every tenant namespace that isn't labelled
+`reported`, so one without the label is not left open.
 
 **The rule:** in a tenant's namespace, every container's image has a digest and a signature from the platform's build
 workflow, made for that tenant's own repository or for the platform's. This covers init and debug containers too.
@@ -87,13 +90,14 @@ and for updates apply to it too.
 1. `platform-owned` refuses. **Built.**
 2. The signature policy, reporting only. The renderer always writes it with the namespace. **Built,**
    with the [local key](local.md#registry).
-3. It refuses, as answered in 1, with three Kyverno replicas on real clusters.
+3. It refuses, as answered in 1, with three Kyverno replicas on real clusters. **Built.**
 4. The platform's own nginx, with its provenance. It doesn't depend on the others. **Built,** not run on GitHub yet, and
    not scanned.
 
 **Found out:** Kyverno reads a signature over plain HTTP only from a private IP address or a `*.localhost` name, so the
 local registry has a fixed address. It looks an unsigned image up again at every check and remembers only a good answer, so
-images left on a public registry soon hit its limit. **To find out before 3:** which credential it reads private images with.
+images left on a public registry soon hit its limit. **To find out before the first real production
+cluster:** which credential it reads private images with. Without one it refuses every private image there.
 
 ## Decided
 - **If Kyverno is down,** new pods are refused in tenant namespaces and allowed in platform ones, so the

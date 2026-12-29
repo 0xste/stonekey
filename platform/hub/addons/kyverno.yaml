@@ -34,8 +34,8 @@ spec:
                 - { key: stonekey.xyz/platform, operator: Equal, value: "true", effect: NoSchedule }
             # Kyverno's advice for Argo CD: https://kyverno.io/docs/installation/platform-notes/
             config: { preserve: false }
-            # shortcut: one replica, so new tenant pods wait while it restarts. Use 3 on real clusters.
-            admissionController: { replicas: 1 }
+            # Without it no tenant pod starts, so real clusters have spares. A laptop has no room for them.
+            admissionController: { replicas: '{{ if eq (index .metadata.labels "stonekey.xyz/provider") "kind" }}1{{ else }}3{{ end }}' }
             # Policy platform-owned looks at these; the chart lets Kyverno read only the other kinds.
             reportsController:
               rbac:

@@ -23,7 +23,7 @@ details are in the [spec](spec.md).
 | Automatic delivery, outside production | GitHub Actions | ➖ | 🟡 [^gke] | 🟡 | 🟡 |
 | Automatic delivery to production, one region at a time | GitHub Actions, Argo CD | ➖ | 🟡 [^rollout] | 🟡 [^rollout] | 🟡 [^rollout] |
 | Freezing a tenant, region or cluster | Lock files | 🟡 | 🟡 | 🟡 | 🟡 |
-| Signed tenant images: production delivery refuses an unsigned one, the clusters don't yet | Cosign | 🟡 [^sign] | 🟡 [^sign] | 🟡 [^sign] | 🟡 [^sign] |
+| Signed tenant images: production delivery refuses an unsigned one | Cosign | 🟡 [^sign] | 🟡 [^sign] | 🟡 [^sign] | 🟡 [^sign] |
 | Our own nginx for tenants, signed and with its provenance | BuildKit, Cosign | 🟡 [^sign] | 🟡 [^sign] | 🟡 [^sign] | 🟡 [^sign] |
 | Our own checked copies of others' images | Cosign, Trivy, Grype | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
 | **What a service can ask for** | | | | | |
@@ -37,9 +37,9 @@ details are in the [spec](spec.md).
 | **Safety** | | | | | |
 | Tenants kept apart in the cluster and on the hub; one's broken setup doesn't hold up another | Argo CD projects, namespaces | ✅ | 🟡 | 🟡 | 🟡 |
 | Network closed by default, encrypted between nodes | Cilium | ✅ | ⛔️ | 🟡 | ⛔️ |
-| Image policies (digest, signature), report only | Kyverno | ✅ | 🟡 | 🟡 | 🟡 |
+| Image policy (digest), report only | Kyverno | ✅ | 🟡 | 🟡 | 🟡 |
 | Refusing a tenant's change to a platform-owned object | Kyverno | ✅ | 🟡 | 🟡 | 🟡 |
-| Refusing unsigned images | Kyverno | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
+| Refusing unsigned images, in production and on local clusters | Kyverno | ✅ | 🟡 | 🟡 | 🟡 |
 | One sign-in for the platform's tools (so far only OpenBao) | Dex, with GitHub | 🟡 [^github] | ⛔️ | ⛔️ | ⛔️ |
 | Watching what runs | Tetragon | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
 | Audit trail | Not decided | ⛔️ | ⛔️ | ⛔️ | ⛔️ |

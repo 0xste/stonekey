@@ -52,6 +52,16 @@ refuses() {
   [ "$(yq -o=json -I=0 "$GITOPS_DIR/platform/values/argocd-site.yaml")" = '{"server":{"replicas":2,"extra":"a"}}' ]
 }
 
+@test "publish: the policy for unsigned images refuses, and trusts this machine's key" {
+  mkdir -p "$BATS_TEST_TMPDIR/signing"; echo local-key >"$BATS_TEST_TMPDIR/signing/cosign.pub"
+  NO_COMMIT=1 publish; [ "$status" -eq 0 ]
+  p="$GITOPS_DIR/platform/workload/policies/image-build.yaml"
+  [ "$(yq '.spec | .validationActions[] + " " + .failurePolicy + " " + .validationConfigurations.mutateDigest' "$p")" = "Deny Fail false" ]
+  [ "$(yq '.spec.attestors[].cosign.key.data' "$p")" = local-key ]
+  # Every tenant's namespace, except where the renderer says "reported".
+  [ "$(yq '.spec.matchConstraints.namespaceSelector.matchExpressions[] | .key + " " + .operator + " " + (.values // [] | join(","))' "$p" | xargs)" = "stonekey.xyz/tenant Exists stonekey.xyz/unsigned-images NotIn reported" ]
+}
+
 @test "refuses: files Argo CD would read but publish would not copy" {
   touch "$R/platform/workload/extra.yml"; refuses "platform/workload/extra.yml: use .yaml"
 }

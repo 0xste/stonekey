@@ -170,21 +170,30 @@ metadata:
 EOF
 )"
 if grep -q "This object belongs to the platform" <<<"$owned" && absent k -n "$ns" get configmap "$bad-owned"; then ok "refused: a platform object, from the tenant's deploy"; else bad "a tenant's deploy can write a platform object: $owned"; fi
-# The image policies only report, so these pods are created. They never start: no node matches.
-pod() { # <name> <image>
-  k apply -f - >/dev/null <<EOF
+# These are refused, so nothing is created. A server-side dry run asks Kyverno too, without leaving a pod behind if it isn't.
+pod() { # <image>
+  k apply --dry-run=server -f - 2>&1 <<EOF || true
 apiVersion: v1
 kind: Pod
-metadata: { name: $1, namespace: $ns }
+metadata: { name: $bad-image, namespace: $ns }
 spec:
-  nodeSelector: { stonekey.xyz/node-pool: none }
   securityContext: { runAsNonRoot: true, seccompProfile: { type: RuntimeDefault } }
   containers:
-    - { name: a, image: "$2", securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: [ALL] } } }
+    - { name: a, image: "$1", securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: [ALL] } } }
 EOF
 }
-pod "$bad-registry" "docker.io/apps/a:1@sha256:$(printf '%064d' 0)"
-pod "$bad-digest" "registry.example.com/apps/a:1"
+turned_away() { # <image> <Kyverno's reason> <what>
+  local got; got="$(pod "$1")"
+  if grep -q "denied the request" <<<"$got" && grep -qF "$2" <<<"$got"; then ok "refused: $3"; else bad "$3: $got"; fi
+}
+signed="$(k -n "$other" get deploy example-api -o jsonpath='{.spec.template.spec.containers[0].image}')"
+got="$(pod "$signed")"
+if grep -q "created (server dry run)" <<<"$got"; then ok "a signed image is allowed"; else bad "a signed image is refused: $got"; fi
+# Built here and never signed, in the same registry: only its signature is missing.
+unsigned="${signed%%/*}/$(h -n stonekey-system get pods -l app.kubernetes.io/name=git-server -o jsonpath='{.items[0].status.containerStatuses[0].imageID}' | cut -d/ -f2-)"
+turned_away "$unsigned" "Images must be signed by the platform's build" "an image nobody signed"
+turned_away "${signed%@*}" "does not have a digest" "the signed image, without its digest"
+turned_away "${signed%@*}@sha256:$(printf '%064d' 0)" "failed to" "an image that can't be looked up"
 reported() { # <object> <policy>=<result>...: these results and no others
   [ "$(k -n "$ns" get policyreports.wgpolicyk8s.io -o json |
     B="$1" yq -r '[.items[] | select(.scope.name == strenv(B)) | .results[] | .policy + "=" + .result] | sort | join(" ")')" = "${*:2}" ]
@@ -192,9 +201,6 @@ reported() { # <object> <policy>=<result>...: these results and no others
 report() { if wait_for 180 reported "$@"; then ok "$1: ${*:2}"; else bad "$1: want ${*:2}"; fi; }
 # Its own image is signed.
 report example-api "$ns/image-signature=pass" image-build=pass image-digest=pass
-# "error": there is no such image to look up. Refusing policies refuse on that too.
-report "$bad-registry" "$ns/image-signature=error" image-build=error image-digest=pass
-report "$bad-digest" "$ns/image-signature=fail" image-build=fail image-digest=fail
 }
 # Kubernetes tries a waiting pod less and less often, up to two minutes apart. New pods start at once.
 recovers() { if wait_for 240 k -n "$ns" wait pod "$bad" --for=condition=Ready --timeout=1s; then ok "a pod that was waiting for the value starts by itself"; else bad "a pod that was waiting for the value never started"; fi; }
@@ -324,6 +330,7 @@ list() { # <org>/<repo> <network values> [no-claims]: that tenant's rules file, 
   rm -rf "$tmp/svc"
 }
 tmp="$(mktemp -d)"; tenants="$(echo "$GITOPS_DIR"/clusters/kind/*/*/"$cluster"/_cluster/tenants)"; path="${tenants#"$GITOPS_DIR/"}"
+[ ! -d "$(dirname "$GITOPS_DIR")/signing" ] || cp -R "$(dirname "$GITOPS_DIR")/signing" "$tmp/"   # or its images are only reported
 list "$repo" "{allowTo: {tenants: [${other/--//}], ranges: [{cidr: 1.1.1.1/32, port: 443}]}}"
 list "${other/--//}" "{allowFrom: [$repo]}"
 cp -R "$tmp/out/$path/$ns" "$tenants/"

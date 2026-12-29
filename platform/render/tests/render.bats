@@ -358,6 +358,20 @@ EOF
   [ "$(attestors eks)" = keyless ]
 }
 
+@test "tenancy: an unsigned image is refused in production, and on kind clusters where we can sign; elsewhere reported" {
+  unsigned() { # <provider>/<env>: the policy's action, what happens when Kyverno can't answer, and the label image-build goes by
+    yq -N '(select(.kind == "NamespacedImageValidatingPolicy") | .spec | .validationActions[] + " " + .failurePolicy), (select(.kind == "Namespace") | .metadata.labels."stonekey.xyz/unsigned-images")' \
+      "$GITOPS_DIR"/clusters/$1/*/*/_cluster/tenants/team--a/_tenant.yaml | sort -u | xargs; }
+  render
+  [ "$(unsigned eks/production)" = "Deny Fail refused" ]
+  [ "$(unsigned eks/development)" = "Audit Ignore reported" ]
+  [ "$(unsigned kind/production)" = "Audit Ignore reported" ]
+  mkdir -p "$T/signing"; echo local-key >"$T/signing/cosign.pub"
+  render
+  [ "$(unsigned kind/production)" = "Deny Fail refused" ]
+  [ "$(unsigned eks/development)" = "Audit Ignore reported" ]
+}
+
 @test "tenancy: workload cluster gets the Namespace and its network rules; the hub gets Namespace + AppProjects" {
   render
   t="$GITOPS_DIR/clusters/kind/production/us-east/loc-us/_cluster/tenants/team--a/_tenant.yaml"

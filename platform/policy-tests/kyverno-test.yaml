@@ -5,11 +5,14 @@ kind: Test
 metadata:
   name: policies
 policies:
+  - ../workload/policies/image-build.yaml
   - ../workload/policies/image-digest.yaml
   - ../workload/policies/platform-owned.yaml
 clusterResources: [namespaces.yaml]
 resources: [resources.yaml]
 results:
+  # Only without a digest: looking up a signature needs a registry, so the cluster test does that (tenant-e2e.sh).
+  - { policy: image-build, isImageValidatingPolicy: true, kind: Pod, resources: [no-digest], result: fail }
   - { policy: image-digest, isValidatingPolicy: true, kind: Pod, resources: [good], result: pass }
   - { policy: image-digest, isValidatingPolicy: true, kind: Pod, resources: [no-digest, init-container], result: fail }
   - { policy: image-digest, isValidatingPolicy: true, kind: Pod, resources: [platform-pod], result: skip }

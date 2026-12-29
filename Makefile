@@ -288,7 +288,7 @@ test-manifests: ## Schema-check every target's rendered manifests and the plain 
 	@$(KUBECONFORM) platform/workload
 
 # The CLI also passes an object that no policy looked at, so count the results a policy did give ("Ok").
-POLICY_RESULTS := 9
+POLICY_RESULTS := 10
 test-policies: ## Check every Kyverno policy against good and bad objects (no cluster)
 	@out="$$($(MISE) kyverno test platform/policy-tests --detailed-results --remove-color)" || { echo "$$out"; exit 1; }; \
 	 n="$$(grep -c '│ Ok ' <<<"$$out" || true)"; \

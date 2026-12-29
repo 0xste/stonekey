@@ -195,6 +195,12 @@ while IFS= read -r f; do
   [ -z "$bad" ] || die "platform/$rel: package metadata ($bad) is not a cluster object"
   bad="$(yq -N '.. | select(tag == "!!str" and test("\\$\\{[A-Z_]+\\}")) ' "$f" | head -1)"
   [ -z "$bad" ] || die "platform/$rel: unsubstituted placeholder: $bad"
+  # Most apps read their settings only when they start. A fingerprint of the ConfigMaps in the same file restarts them
+  # when those change, and only then.
+  if grep -q '^kind: ConfigMap$' "$f" && grep -q '^kind: Deployment$' "$f"; then
+    H="$(yq -N 'select(.kind == "ConfigMap") | .data' "$f" | git hash-object --stdin | cut -c1-12)" \
+      yq -i '(select(.kind == "Deployment") | .spec.template.metadata.annotations."stonekey.xyz/settings") = strenv(H)' "$f"
+  fi
 done < <(find "$stage" -type f -name '*.yaml')
 
 envdir="$stage/hub/environments"

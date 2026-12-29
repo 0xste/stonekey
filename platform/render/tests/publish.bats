@@ -66,6 +66,16 @@ refuses() {
   for bad in 0h 1d '""'; do printf "keep: { logs: 24h, traces: $bad, metrics: 24h }\n" >"$keep"; rm -rf "$GITOPS_DIR"; refuses "telemetry.yaml: keep.traces must be whole hours"; done
 }
 
+@test "publish: an app restarts when its settings change, and only then" {
+  mark() { yq -N 'select(.kind == "Deployment") | .spec.template.metadata.annotations."stonekey.xyz/settings"' "$GITOPS_DIR/platform/$1"; }
+  export NO_COMMIT=1; dex=hub/emulators/dex/dex.yaml; loki=telemetry/loki.yaml
+  publish; [ "$status" -eq 0 ]; d="$(mark $dex)"; l="$(mark $loki)"; [ "${#d}" = 12 ]; [ "${#l}" = 12 ]
+  sed -i.bak 's/skipApprovalScreen: true/skipApprovalScreen: false/' "$R/local/emulators/dex/dex.yaml"; rm "$R/local/emulators/dex/dex.yaml.bak"
+  publish; [ "$status" -eq 0 ]; [ "$(mark $dex)" != "$d" ]; [ "$(mark $loki)" = "$l" ]
+  # Nothing but the mark is added.
+  [ "$(yq -N 'del(.spec.template.metadata.annotations)' "$GITOPS_DIR/platform/$dex" | diff - <(yq -N . "$R/local/emulators/dex/dex.yaml") | wc -l)" -eq 0 ]
+}
+
 @test "publish: site values win over the defaults" {
   echo 'server: { replicas: 1, extra: a }' >"$BATS_TEST_TMPDIR/a.yaml"
   echo 'server: { replicas: 2 }' >"$BATS_TEST_TMPDIR/b.yaml"

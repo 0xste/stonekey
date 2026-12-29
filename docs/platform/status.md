@@ -51,7 +51,7 @@ details are in the [spec](spec.md).
 | Recovery drills | Our own scripts | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
 | Dashboards | Ours, and the vendors' own ([list](observability.md#built-so-far)) | ✅ | ⛔️ | ⛔️ | ⛔️ |
 | Alerts | Grafana ([list](alerts.md)) | 🟡 | ⛔️ | ⛔️ | ⛔️ |
-| Platform upgrades, in steps | Not decided | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
+| Platform upgrades, in steps | Agreed ([design](upgrades.md)), not built | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
 
 [^geo]: Tested before Cilium became the network, and not since.
 [^gke]: The only GKE cluster in the inventory is a production one, so nothing is delivered there yet.

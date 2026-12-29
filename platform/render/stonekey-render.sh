@@ -67,6 +67,7 @@ read_service() {
     || die "service name '$name' must start with a letter, with only letters, digits and single dashes, at most 53 characters"
   # Namespace <org>--<repo>. Neither part may contain "--", so two repositories never share one,
   # and no platform namespace looks like it.
+  source_repository="$repository"   # a signature has the name as GitHub writes it
   repository="$(tr '[:upper:]' '[:lower:]' <<<"$repository")"
   id="${REPOSITORY_ID:-}"; [[ "$id" =~ ^[0-9]*$ ]] || die "REPOSITORY_ID '$id' must be a number"
   if [ -n "$id" ]; then
@@ -278,6 +279,18 @@ render_info() {
   } >"$out/RENDER_INFO"
 }
 
+signed_from() { # <name> <repository>: images the platform's build made from it
+  cat <<EOF
+    - name: $1
+      cosign:
+        keyless:
+          identities:
+            - issuer: https://token.actions.githubusercontent.com
+              subject: https://github.com/0xste/stonekey/.github/workflows/build.yml@refs/heads/main
+          additionalExtensions: { githubWorkflowRepository: "$2" }
+EOF
+}
+
 cluster_tenancy() {
   # Tenancy on the workload cluster: the Namespace (restricted Pod Security) and its network rules. Its
   # AppProject lives on the hub, where Argo CD runs. Generated here because nobody else writes to the repo.
@@ -314,6 +327,32 @@ spec:
         - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
           podSelector: { matchLabels: { k8s-app: kube-dns } }
       ports: [{ protocol: UDP, port: 53 }, { protocol: TCP, port: 53 }]
+---
+# Every image was built by the platform's workflow, from this tenant's repository or the platform's own. Report-only for
+# now (docs/platform/kyverno.md). One per tenant, because Kyverno takes only a fixed repository name.
+apiVersion: policies.kyverno.io/v1
+kind: NamespacedImageValidatingPolicy
+metadata:
+  name: image-signature
+  namespace: $ns
+  annotations: { argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true } # a new cluster may not have Kyverno yet
+spec:
+  validationActions: [Audit]
+  failurePolicy: Ignore # shortcut: while it only reports, a registry that doesn't answer stops nothing. Fail once it refuses.
+  webhookConfiguration: { timeoutSeconds: 10 }
+  matchConstraints:
+    resourceRules:
+      - { apiGroups: [""], apiVersions: [v1], operations: [CREATE, UPDATE], resources: [pods] }
+  validationConfigurations: { mutateDigest: false } # policies only refuse, they never change a pod
+  matchImageReferences: [{ glob: "*" }]
+  attestors:
+$(signed_from tenant "$source_repository")
+$(signed_from platform 0xste/stonekey)
+  validations:
+    - expression: >-
+        (images.containers + images.initContainers + images.ephemeralContainers)
+        .all(i, verifyImageSignatures(i, [attestors.tenant, attestors.platform]) > 0)
+      message: Images must be signed by the platform's build, from this repository or the platform's own.
 EOF
   echo "rendered $provider/$env/$region/$cluster/$repository/$name ($target, $mode)"
 }

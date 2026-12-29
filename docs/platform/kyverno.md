@@ -8,7 +8,7 @@ Status: **step 1 built**, and the first part of step 2: a change to a platform-o
 | The renderer checks the same policies | not built |
 | Blocking | `platform-owned` built; images [agreed](#step-2-refuse), not built |
 | Exceptions with an end date | not built |
-| Signature checks | [agreed](#step-2-refuse), not built |
+| Signature checks | built, report-only |
 
 ## Goal
 A cluster refuses what the platform doesn't allow, even if it got past the renderer.
@@ -40,6 +40,7 @@ a public repository or a paid plan.
 | --- | --- |
 | `image-registry` | an image from any registry but the platform's |
 | `image-digest` | an image without a digest |
+| `image-signature`, one per tenant | an image our build didn't make from the tenant's repository or the platform's |
 | `platform-owned`, refuses | a tenant's deploy that creates or changes a quota, limit range, network policy, role, role binding, or a ConfigMap labelled `stonekey.xyz/managed-by` |
 
 **If Kyverno is down,** the rule under Decided already applies, even in report-only mode. In tenant namespaces it
@@ -86,13 +87,14 @@ and for updates apply to it too.
 
 **Order,** each its own PR:
 1. `platform-owned` refuses. **Built.**
-2. The signature policy, reporting only, with the local key. The renderer always writes it with the namespace.
+2. The signature policy, reporting only. The renderer always writes it with the namespace. **Built.** Next, the local key:
+   until then every image on a local cluster is reported.
 3. It refuses, as answered in 1, with three Kyverno replicas on real clusters.
 4. The platform's own nginx, with its provenance. It doesn't depend on the others. **Built,** not run on GitHub yet, and
    not scanned.
 
-**To find out in 2:** whether Kyverno can reach the local registry under the name the nodes use, and which credential it
-reads private images with.
+**Found out:** Kyverno reads a signature over plain HTTP only from a private IP address or a `*.localhost` name, so the
+local registry needs a fixed address. **To find out before 3:** which credential it reads private images with.
 
 ## Decided
 - **If Kyverno is down,** new pods are refused in tenant namespaces and allowed in platform ones, so the

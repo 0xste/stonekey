@@ -190,8 +190,8 @@ reported() { # <object> <policy>=<result>...: these results and no others
     B="$1" yq -r '[.items[] | select(.scope.name == strenv(B)) | .results[] | .policy + "=" + .result] | sort | join(" ")')" = "${*:2}" ]
 }
 report() { if wait_for 180 reported "$@"; then ok "$1: ${*:2}"; else bad "$1: want ${*:2}"; fi; }
-report "$bad-registry" image-digest=pass image-registry=fail
-report "$bad-digest" image-digest=fail image-registry=pass
+report "$bad-registry" "$ns/image-signature=fail" image-digest=pass image-registry=fail
+report "$bad-digest" "$ns/image-signature=fail" image-digest=fail image-registry=pass
 }
 # Kubernetes tries a waiting pod less and less often, up to two minutes apart. New pods start at once.
 recovers() { if wait_for 240 k -n "$ns" wait pod "$bad" --for=condition=Ready --timeout=1s; then ok "a pod that was waiting for the value starts by itself"; else bad "a pod that was waiting for the value never started"; fi; }

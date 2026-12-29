@@ -63,7 +63,7 @@ running = grep -qx $(1) <<<"$$(kind get clusters 2>/dev/null)"
 
 .PHONY: help check-cluster up up-hub ensure-hub up-all up-prod up-preprod down down-hub down-all down-prod down-preprod \
         reset podman-up podman-resize gitops limits hub-cluster cluster register registry images emulator-image \
-        publish-platform bootstrap-hub sync wait wait-hub status github-sign-in ui telemetry-ui check-dashboards secrets-ui secrets-restore kubeconfig \
+        publish-platform bootstrap-hub hub-sign-in sync wait wait-hub status github-sign-in ui telemetry-ui check-dashboards secrets-ui secrets-restore kubeconfig \
         edge-up edge-down test test-render test-crossplane test-chart test-manifests test-policies test-edge test-openbao test-geo test-all clean
 
 help: ## Show targets
@@ -75,7 +75,7 @@ check-cluster:
 
 # --- Lifecycle --------------------------------------------------------------
 
-up-hub: podman-up gitops images publish-platform hub-cluster bootstrap-hub wait-hub ## Create the hub (Argo CD, Crossplane, AWS Emulator) and wait until it's Healthy
+up-hub: podman-up gitops images publish-platform hub-cluster bootstrap-hub hub-sign-in wait-hub ## Create the hub (Argo CD, Crossplane, AWS Emulator) and wait until it's Healthy
 	@echo; echo "hub $(HUB) is up.  make up CLUSTER=<workload cluster> | make ui"
 
 ensure-hub: ## Bring the hub up unless it's already running
@@ -217,6 +217,9 @@ define wait_apps
 	   echo "waiting: $$(echo $$bad | tr '\n' ' ')"; sleep 15; \
 	 done
 endef
+
+hub-sign-in: ## Let people sign in to the hub's OpenBao, which tenants' setup needs
+	@local/scripts/openbao-sign-in.sh
 
 wait-hub: ## Block until the hub's own Applications (platform-mgmt, argocd, crossplane) and tenants are Synced + Healthy
 	$(call wait_apps,stonekey.xyz/cluster=$(HUB),3,$(HUB))

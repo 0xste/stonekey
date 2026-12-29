@@ -6,7 +6,7 @@
 #
 # On the hub: an Argo CD cluster Secret, whose labels the ApplicationSets select on, and a kubeconfig for
 # Crossplane's provider-kubernetes.
-# In OpenBao on the hub: the cluster's public key, to check who asks for a secret, and the sign-in for people.
+# In OpenBao on the hub: the cluster's public key, to check who asks for a secret.
 # On the workload cluster: Services pointing at OpenBao and the hub's storage emulators, so workloads use the
 # same address as the hub. Both emulators are always there; the cluster's storage decides which one is used.
 #
@@ -70,11 +70,6 @@ $RUNTIME exec "$cluster-control-plane" cat /etc/kubernetes/pki/sa.pub |
   hk -n openbao exec -i deploy/openbao -- env C="$cluster" sh -ec '
     bao auth list -format=json | grep -q "\"$C/\"" || bao auth enable -path="$C" jwt
     bao write "auth/$C/config" jwt_validation_pubkeys=-' >/dev/null
-
-# People sign in through Dex (local/emulators/dex). This opens nothing either: each tenant adds its own roles.
-hk -n openbao exec deploy/openbao -- sh -ec '
-  bao auth list -format=json | grep -q "\"oidc/\"" || bao auth enable -listing-visibility=unauth oidc
-  bao write auth/oidc/config oidc_discovery_url=http://dex.localhost:5556 oidc_client_id=openbao oidc_client_secret=local-only' >/dev/null
 
 # Servers on the hub for workloads on this cluster: same Service name and port as on the hub, backed
 # by the hub node's NodePort. The hub's IP is re-read each time this runs (it can change on restart).

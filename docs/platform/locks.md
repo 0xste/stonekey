@@ -1,6 +1,7 @@
 # Spec: locking part of the GitOps repo
 
-Status: questions answered, not built yet.
+Status: **built**, in the renderer, the delivery script and the local GitOps repo. Not yet: the required check that lets
+people commit only `LOCK` files to a hosted repo.
 
 ## Rule
 A `LOCK` file stops **tenant changes**: nothing a tenant's repository deploys can change files in that
@@ -26,9 +27,9 @@ changed or removed:
 
 1. That environment is held: none of its clusters are updated, so its regions stay on one version.
 2. Environments without a locked change are deployed as usual.
-3. The run ends as failed and names each lock: `production held: locked at clusters/eks/production (incident 42, ask Dana)`.
+3. The run ends as failed and names each lock: `production held: locked at clusters/eks/production/LOCK (incident 42, ask Dana)`.
 
-A deploy that changes nothing under the lock is not affected. `publish-platform.sh` ignores locks.
+A lock added while a deploy is running stops it before it writes. A deploy that changes nothing under the lock is not affected. `publish-platform.sh` ignores locks.
 
 ## Who can lock
 - **Only the platform team** adds and removes locks. Tenants have no write access to the GitOps repo, and the

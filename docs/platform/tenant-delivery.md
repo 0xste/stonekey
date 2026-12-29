@@ -102,7 +102,7 @@ checks decide whether it is safe. The bot commits production by itself once, for
 Production regions update one after another, and stop at the first unhealthy one. Nothing rolls back by itself at first: the
 old pods keep serving while new ones fail to start, and the tenant is told.
 
-To stop production, the platform team locks it. A newer commit replaces one that is still waiting.
+To stop production, the platform team [locks it](locks.md). A newer commit replaces one that is still waiting.
 
 ## What tenants see
 Sync and health in the Argo CD UI, limited to their own project; metrics and logs in Grafana. A deployment

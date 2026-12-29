@@ -85,3 +85,11 @@ refuses() {
 @test "refuses: no pinned emulator image" {
   rm "$R/local/images/aws-emulator/VERSION.lock"; refuses "VERSION.lock missing"
 }
+
+@test "publish: a LOCK doesn't stop the platform's own updates" {
+  publish; [ "$status" -eq 0 ]
+  echo why >"$GITOPS_DIR/LOCK"
+  echo '{ apiVersion: v1, kind: ConfigMap, metadata: { name: new } }' >"$R/platform/workload/new.yaml"
+  publish; [ "$status" -eq 0 ]
+  [ -f "$GITOPS_DIR/platform/workload/new.yaml" ]; [ -f "$GITOPS_DIR/LOCK" ]
+}

@@ -46,6 +46,7 @@ These shape every item below.
 | SK-2.10 | Rendering can be limited to some providers (`PROVIDERS=kind`) without touching other providers' output, and still fails on a region nothing in the inventory can host. | Implemented | `platform/render/stonekey-render.sh`, `platform/render/tests/render.bats` |
 | SK-2.11 | The same renderer writes either to a separate bot-only GitOps repo (local `build/gitops/`) or into a directory of this monorepo (`GITOPS_MODE=monorepo`, `deploy/` in CI), with the same layout. | Implemented (in CI: the example service, outside production) | `platform/render/stonekey-render.sh`, `platform/render/tests/render.bats` |
 | SK-2.12 | This repo is split by audience. `tenant/` is the contract service teams build against (the workload chart, claim APIs, draft claim schemas, an example service repo), and a change there is a tenant-facing API change. `platform/` is what the platform team operates (inventory, target overlays, renderer, bootstrap, hub and workload platform layers), and changes there never require a service repo change. `local/` is the laptop rig both sides use (KIND configs, local values, emulators, edge, images, scripts) and never ships to a real target. | Implemented | `tenant/`, `platform/`, `local/`, [tenant guide](../tenant/README.md) |
+| SK-2.13 | A `LOCK` file stops tenant deploys below it: its environment is held, the others go ahead, and the run fails naming the lock. | Implemented ([design](locks.md)) | `platform/render/`, `platform/render/tests/locks.bats` |
 
 ## SK-3 Infrastructure claims
 

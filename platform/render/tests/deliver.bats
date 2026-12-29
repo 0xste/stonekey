@@ -102,3 +102,22 @@ EOF
   deliver copy "$PATCH"; [ "$status" -eq 0 ]
   [ "$(on_main rev-parse main)" = "$before" ]
 }
+
+@test "a locked environment is held, the rest is delivered, and the run fails at the end" {
+  add deploy/clusters/eks/beta/LOCK; git -C "$R" push -q origin main
+  deliver render "$R/tenant/example-service" "$PATCH"; [ "$status" -eq 0 ]
+  git -C "$R" reset -q --hard
+  deliver copy "$PATCH"; [ "$status" -eq 1 ]
+  [[ "$output" == *"deployed org/repo@abc123"*"beta held: locked at clusters/eks/beta/LOCK (old)" ]]
+  files="$(on_main ls-tree -r --name-only main deploy)"
+  grep -q eks/development/eu-west/eks-dev-euw1/org/repo <<<"$files"
+  [ -z "$(grep -E '/beta/.*(org/repo|org--repo)|org--repo/.*/beta/' <<<"$files")" ]
+}
+
+@test "copy: refuses what was locked since the render" {
+  patch_adding deploy/clusters/eks/development/eu-west/eks-dev-euw1/org/repo/api/workload.yaml
+  add deploy/clusters/eks/development/LOCK; git -C "$R" push -q origin main; before="$(on_main rev-parse main)"
+  deliver copy "$PATCH"; [ "$status" -ne 0 ]
+  [[ "$output" == *"locked since the render, at clusters/eks/development/LOCK (old)"* ]]
+  [ "$(on_main rev-parse main)" = "$before" ]
+}

@@ -3,7 +3,7 @@
 # post-commit hook that triggers Argo CD. Idempotent.
 #
 #   gitops-init.sh
-#   commit_as_bot <repo> <message>   (sourced by the other scripts)
+#   commit_as_bot <repo> <message>, lock_over <gitops dir> <path>   (sourced by the other scripts)
 set -euo pipefail
 infra="$(cd "$(dirname "$0")/../.." && pwd)"
 GITOPS_DIR="${GITOPS_DIR:-$infra/build/gitops}"
@@ -22,6 +22,15 @@ commit_as_bot() {
   echo "gitops: committed $(git -C "$repo" rev-parse --short HEAD) - $msg"
 }
 
+# The LOCK file that covers a path in the GitOps repo, if any (docs/platform/locks.md).
+lock_over() { # <gitops dir> <path inside it>
+  local d="$2"
+  while [ "$d" != . ]; do
+    d="$(dirname "$d")"
+    if [ -f "$1/$d/LOCK" ]; then echo "$d/LOCK" | sed 's/^\.\///'; return; fi
+  done
+}
+
 init() {
   mkdir -p "$GITOPS_DIR"
   if [ ! -d "$GITOPS_DIR/.git" ]; then
@@ -29,8 +38,8 @@ init() {
     cat >"$GITOPS_DIR/README.md" <<'EOF'
 # gitops (local)
 
-The repo the local clusters reconcile from. **Don't edit or commit by hand.** Only the platform
-scripts write here, the same way only the render bot writes to deploy/ in the monorepo:
+The repo the local clusters reconcile from. **Don't edit or commit by hand,** except a `LOCK`
+(`stonekey/docs/platform/locks.md`). Only the platform scripts write here, the same way only the render bot writes to deploy/ in the monorepo:
 
 - `stonekey/platform/render/stonekey-render.sh` (called by each tenant's `scripts/render.sh`) writes
   `clusters/<provider>/<env>/<region>/<cluster>/<org>/<repo>/<service>/` and the tenancy files in
@@ -42,10 +51,11 @@ EOF
     commit_as_bot "$GITOPS_DIR" "init gitops repo"
   fi
   install -m 0755 "$infra/local/scripts/hooks/post-commit" "$GITOPS_DIR/.git/hooks/post-commit"
-  # Guard against hand commits: anything not authored by the bot is refused.
+  # Guard against hand commits: anything not authored by the bot is refused, except a LOCK.
   cat >"$GITOPS_DIR/.git/hooks/pre-commit" <<EOF
 #!/usr/bin/env bash
 [ "\$(git var GIT_AUTHOR_IDENT | sed 's/ <.*//')" = "$BOT_NAME" ] && exit 0
+git diff --cached --name-only --no-renames | grep -qvE '(^|/)LOCK\$' || exit 0
 echo "gitops: hand commits are not allowed; re-render with the tenant's scripts/render.sh or make publish-platform" >&2
 exit 1
 EOF

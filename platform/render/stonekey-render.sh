@@ -18,7 +18,8 @@
 #   <env>/<region>/<cluster>/_cluster/tenants/                the tenant's Namespace on that cluster
 #   _hub/tenants/                                             its Namespace and Argo CD projects on the hub,
 #                                                             and <org>--<repo>/<service>/<env>/: its AWS roles
-# Anything invalid fails the whole render before the repo is touched.
+# Anything invalid fails the whole render before the repo is touched. Exit 3: a LOCK held part of it, the rest is
+# written (docs/platform/locks.md).
 #
 # Placement: docs/platform/geo.md. Delivery and naming: docs/platform/tenant-delivery.md.
 #
@@ -529,27 +530,59 @@ EOF
 }
 
 # Replace this service's output (rendered providers only), and drop tenancy nobody uses any more.
+# Leave out what a LOCK covers (docs/platform/locks.md). One locked change holds its whole environment, everywhere, so
+# its regions stay on one version. Sets $held, one line per lock.
+hold_locked() { # <the new state>
+  local path lock env line envs_held="" e
+  held=""
+  [ -n "$(find "$GITOPS_DIR" -name LOCK -not -path '*/.git/*' | head -1)" ] || return 0
+  while read -r path; do
+    lock="$(lock_over "$GITOPS_DIR" "$path")"; [ -n "$lock" ] || continue
+    case "$path" in
+      clusters/*/_hub/tenants/*/*/*/*) env="$(cut -d/ -f7 <<<"$path")" ;;
+      clusters/*/_hub/*) env="everything" ;;   # shared by all environments
+      *) env="$(cut -d/ -f3 <<<"$path")" ;;
+    esac
+    line="$env held: locked at $lock ($(tr '\n' ' ' <"$GITOPS_DIR/$lock" | sed 's/ *$//'))"
+    grep -qxF "$line" <<<"$held" || held="$held$line"$'\n'
+    envs_held="$envs_held $env"
+  done < <(cd "$work" && mkdir -p old && cp -R "$GITOPS_DIR/clusters" old/ && { diff -rqN old new || true; } | sed -nE 's/^Files old\/(.*) and new\/.* differ$/\1/p')
+  case "$envs_held " in *" everything "*) rm -rf "$1/clusters"; cp -R "$GITOPS_DIR/clusters" "$1/"; return ;; esac
+  for e in $(tr ' ' '\n' <<<"$envs_held" | sort -u); do
+    for path in "$1"/clusters/*/"$e" "$1"/clusters/*/_hub/tenants/"$ns/$name/$e"; do rm -rf "$path"; done
+    for path in "$GITOPS_DIR"/clusters/*/"$e" "$GITOPS_DIR"/clusters/*/_hub/tenants/"$ns/$name/$e"; do
+      line="$1/${path#"$GITOPS_DIR/"}"; mkdir -p "$(dirname "$line")"; cp -R "$path" "$line"
+    done
+  done
+}
+
 write_output() {
   if [ "${GITOPS_MODE:-repo}" = monorepo ]; then mkdir -p "$GITOPS_DIR"
   else [ -d "$GITOPS_DIR/.git" ] || GITOPS_DIR="$GITOPS_DIR" init >/dev/null; fi
+  # The new state is made next to the old one, so locked changes can be left out before anything is written.
+  local new="$work/new"; mkdir -p "$new" "$GITOPS_DIR/clusters"; cp -R "$GITOPS_DIR/clusters" "$new/"
   for p in $providers; do
-    rm -rf "$GITOPS_DIR/clusters/$p/_hub/tenants/$ns/$name"
-    for old in "$GITOPS_DIR"/clusters/"$p"/*/*/*/{"$repository/$name","_cluster/tenants/$ns/$name.yaml"}; do rm -rf "$old"; done
+    for old in "$new/clusters/$p/_hub/tenants/$ns/$name" "$new"/clusters/"$p"/*/*/*/{"$repository/$name","_cluster/tenants/$ns/$name.yaml"}; do
+      [ ! -e "$old" ] || find "$old" -type f ! -name LOCK -delete
+    done
   done
-  cp -R "$work/out/clusters" "$GITOPS_DIR/"
+  cp -R "$work/out/clusters" "$new/"
   # Drop tenancy for namespaces that no longer have any service on a cluster.
-  for t in "$GITOPS_DIR"/clusters/*/*/*/*/_cluster/tenants/*.yaml; do
+  for t in "$new"/clusters/*/*/*/*/_cluster/tenants/*.yaml; do
     cdir="$(dirname "$(dirname "$(dirname "$t")")")"; tns="$(basename "$t" .yaml)"
-    [ -n "$(ls -A "$cdir/${tns/--//}" 2>/dev/null)" ] || rm -rf "$t" "${t%.yaml}"
+    [ -n "$(find "$cdir/${tns/--//}" -type f ! -name LOCK 2>/dev/null)" ] || rm -rf "$t" "${t%.yaml}"
   done
+  hold_locked "$new"
   # Drop hub tenancy for namespaces with no service left on any cluster of that provider. One with a
   # repository ID stays, so nobody else can take the name and whatever data is left under it.
-  for t in "$GITOPS_DIR"/clusters/*/_hub/tenants/*.yaml; do
+  for t in "$new"/clusters/*/_hub/tenants/*.yaml; do
     pdir="$(dirname "$(dirname "$(dirname "$t")")")"; tns="$(basename "$t" .yaml)"
     left=("$pdir"/*/*/*/"${tns/--//}"/*)
     [ "${#left[@]}" -gt 0 ] || grep -q '^    stonekey.xyz/repository-id: "[0-9]' "$t" || rm -f "$t"
   done
-  find "$GITOPS_DIR/clusters" -type d -empty -delete 2>/dev/null || true
+  find "$new/clusters" -type d -empty -delete 2>/dev/null || true
+  rm -rf "$GITOPS_DIR/clusters"
+  [ ! -d "$new/clusters" ] || cp -R "$new/clusters" "$GITOPS_DIR/"
 
   if [ -z "${NO_COMMIT:-}" ] && [ "${GITOPS_MODE:-repo}" != monorepo ]; then
     commit_as_bot "$GITOPS_DIR" "render $repository/$name (workload $chart_version @ $chart_commit$chart_dirty)"
@@ -575,3 +608,5 @@ while read -r provider env region cluster target storage mode placed unlock_b64;
 done <"$work/plan"
 hub_tenancy
 write_output
+# 3: the rest is written, so the caller can still deploy it.
+[ -z "$held" ] || { printf '%s' "$held" >&2; exit 3; }

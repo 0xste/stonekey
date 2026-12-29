@@ -22,7 +22,7 @@ details are in the [spec](spec.md).
 | **Delivery** | | | | | |
 | Automatic delivery, outside production | GitHub Actions | ➖ | 🟡 [^gke] | 🟡 | 🟡 |
 | Automatic delivery to production | GitHub Actions | ➖ | ⛔️ | ⛔️ | ⛔️ |
-| Freezing a tenant, region or cluster | Lock files | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
+| Freezing a tenant, region or cluster | Lock files | 🟡 | 🟡 | 🟡 | 🟡 |
 | Signed tenant images | Cosign | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
 | Our own checked copies of others' images | Cosign, Trivy, Grype | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
 | **What a service can ask for** | | | | | |

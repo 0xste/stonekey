@@ -18,6 +18,7 @@ metadata:
 data:
   openbao.hcl: |
     ui = true
+    log_level = "warn" # who read or changed what is the audit log below, and always there
     api_addr = "http://openbao.openbao.svc.cluster.local:8200"
     cluster_addr = "http://127.0.0.1:8201" # one copy: it only ever talks to itself
     listener "tcp" {

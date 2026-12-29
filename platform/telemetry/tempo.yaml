@@ -7,7 +7,7 @@ metadata: { name: tempo, namespace: telemetry }
 data:
   tempo.yaml: |
     multitenancy_enabled: true
-    server: { http_listen_port: 3200 }
+    server: { http_listen_port: 3200, log_level: error }
     distributor:
       receivers: { otlp: { protocols: { http: { endpoint: "0.0.0.0:4318" } } } }
     storage:

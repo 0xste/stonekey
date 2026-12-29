@@ -45,12 +45,14 @@ spec:
         targetRevision: v1.10.1
         helm:
           valuesObject:
+            config: { envoyGateway: { logging: { level: { default: warn } } } }
             deployment:
               envoyGateway:
                 resources:
                   requests: { cpu: 50m, memory: 128Mi }
               # Platform pool only (local/kind/workload.yaml).
               pod:
+                annotations: { stonekey.xyz/log-level: warn } # it reads its level only when it starts
                 nodeSelector: { stonekey.xyz/node-pool: platform }
                 tolerations:
                   - { key: stonekey.xyz/platform, operator: Equal, value: "true", effect: NoSchedule }

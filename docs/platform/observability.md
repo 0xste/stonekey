@@ -60,6 +60,10 @@ asks for 96 MiB and may use 256:
   in Grafana can search all of them.
 - **Grafana:** `make telemetry-ui`, then <http://localhost:3000>. One [workspace per tenant](sign-in.md#decided), for
   everyone in its `CODEOWNERS`. What people save there goes when the pod restarts; dashboards to keep belong in git.
+- **The platform logs only what is wrong.** What tenants depend on (sign-in, secrets, the network, incoming requests, Argo CD)
+  logs warnings and errors, the rest errors only. Of the incoming requests, only those that failed on our side (5xx) are logged. A
+  [test](../../platform/render/tests/log-levels.bats) fails for a part that logs more, or a new one without a level.
+  OpenBao's audit log is always on. Crossplane can't be set lower than it is. Tenants choose for their own apps.
 - **Data is on the pod's own disk,** at most 2 GiB each, and a new pod starts empty. Real hubs need object storage first.
 - **To leave it out:** `TELEMETRY=off make publish-platform`. The next publish without it puts it back.
 

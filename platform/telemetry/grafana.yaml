@@ -97,6 +97,7 @@ spec:
           image: docker.io/grafana/grafana:13.4.1
           env:
             - { name: GOMEMLIMIT, value: 409MiB }
+            - { name: GF_LOG_LEVEL, value: error }
             - { name: GF_PATHS_DATA, value: /data }
             - { name: GF_SECURITY_ADMIN_PASSWORD__FILE, value: /admin/password }
             - { name: GF_SERVER_ROOT_URL, value: "http://localhost:3000" }

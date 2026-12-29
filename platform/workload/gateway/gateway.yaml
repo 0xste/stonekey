@@ -18,6 +18,13 @@ metadata:
   namespace: envoy-gateway-system
   annotations: { argocd.argoproj.io/sync-wave: "1" }
 spec:
+  logging: { level: { default: warn } }
+  # Of the requests, only the ones that failed on our side.
+  telemetry:
+    accessLog:
+      settings:
+        - matches: ["response.code >= 500"]
+          sinks: [{ type: File, file: { path: /dev/stdout } }]
   provider:
     type: Kubernetes
     kubernetes:

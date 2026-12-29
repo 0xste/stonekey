@@ -121,6 +121,7 @@ spec:
                   retry_on_failure: { max_elapsed_time: 24h }
                   sending_queue: { storage: file_storage, sizer: bytes, queue_size: 268435456, batch: { sizer: bytes, min_size: 262144, max_size: 1048576, flush_timeout: 5s, partition: { metadata_keys: [tenant_id] } } }
               service:
+                telemetry: { logs: { level: error } }
                 extensions: [health_check, headers_setter]
                 pipelines:
                   traces: &apps

@@ -1,6 +1,7 @@
 # Argo CD chart 10.20.11 (app v3.6.6), on the hub only. It syncs the hub itself and every registered
 # workload cluster (local/scripts/register-cluster.sh). Kept small for a laptop.
 global:
+  logging: { level: warn }
   hostAliases:
     - { ip: 10.96.55.56, hostnames: [dex.localhost] } # local/emulators/dex
 # Its own Dex stays off: everyone signs in through the platform's (docs/platform/sign-in.md).

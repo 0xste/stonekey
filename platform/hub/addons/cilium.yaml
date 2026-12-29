@@ -27,6 +27,9 @@ spec:
         helm:
           releaseName: cilium
           valuesObject:
+            rollOutCiliumPods: true # it reads its settings only when it starts
+            logOptions: { level: warn }
+            envoy: { log: { defaultLevel: warning } }
             # Pod addresses come from the cluster's own ranges. GKE and EKS need other settings here.
             ipam: { mode: kubernetes }
             # Traffic between nodes.
@@ -42,6 +45,8 @@ spec:
             hubble:
               relay:
                 enabled: true
+                rollOutPods: true
+                logOptions: { level: warn }
                 nodeSelector: { stonekey.xyz/node-pool: platform }
                 tolerations: *platform
               # Helm would make new certificates on every render, and Argo CD would never be in sync.

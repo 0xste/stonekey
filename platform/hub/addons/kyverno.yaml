@@ -27,6 +27,7 @@ spec:
         helm:
           releaseName: kyverno
           valuesObject:
+            features: { logging: { verbosity: 0 } } # the quietest it has
             # Platform pool only (local/kind/workload.yaml).
             global:
               nodeSelector: { stonekey.xyz/node-pool: platform }

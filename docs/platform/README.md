@@ -106,4 +106,5 @@ Teams never write to the GitOps repo or name a cluster or provider. The platform
 - [local.md](local.md): the local reference platform and its test layers.
 - [in-cluster.md](in-cluster.md): components, bootstrap order, tenancy, and how local maps to real targets.
 - [locks.md](locks.md): freezing part of the GitOps repo.
-- [disaster-recovery.md](disaster-recovery.md): failure modes and recovery.
+- [disaster-recovery.md](disaster-recovery.md): what stops in each kind of outage, and the order to bring it back.
+- [Decisions](../decisions/README.md): what we chose, what we didn't, and why.

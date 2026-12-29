@@ -1,59 +1,115 @@
-# Disaster recovery
+# Outages and recovery
 
-What the current design recovers from, and where it doesn't. RPO and RTO targets are open questions here, not commitments.
+What stops when something breaks, what keeps going, and in which order to bring it back. The targets are
+[decided](recovery-drills.md#decided): a hub is back within 1 hour, and at most 1 hour of secret values may be lost.
 
-The principles in [spec.md](spec.md) make the platform responsible for recovering supported capabilities, within data-locality rules. Tenant workloads must keep running when the management plane is down, and management must be restorable without the failed cluster.
+**Three rules:**
+1. **Users first.** A tenant's service in production runs in more than one region, and never needs a hub to answer a request. So
+   move traffic first, and repair second.
+2. **Repair in the order things depend on each other,** below. Most of what went wrong here was one step waiting for a later one.
+3. **Rebuild, don't repair by hand.** Everything is in git, and what is changed by hand is put back.
 
 ## The principle: clusters are disposable, git is the source of truth
 
 Every cluster's desired state is in the GitOps repo: the platform layer under `platform/`, per-cluster state under `_cluster/`, hub tenancy under `_hub/`, and tenant services and claims under `<org>/<repo>/<service>/`. Nothing applied by hand survives a rebuild, and nothing needs to. Self-heal reverts drift (`make test` checks it). Bucket names are derived, not stored, so a rebuilt platform re-attaches to existing cloud resources.
 
-## Failure modes
+## What stops, and what doesn't
 
-### A region goes down
+"Tried" is on the local clusters. Nothing has been tried on a cloud yet.
 
-Production is active/active. The global hostname moves a geography to the next region in its failover list only when the owning region is unhealthy; regional hostnames fail with their region. Locally this is tested end to end (`make test-geo`). On real targets, Route 53 or Cloud DNS geolocation alone can't do strict next-region failover, and a self-hosted RKE2 site needs a GSLB. Details and the data-locality trade-off are in [geo.md](geo.md).
+| Outage | Keeps going | Stops | What to do | Tried |
+| --- | --- | --- | --- | --- |
+| **A pod or a node** | The service's other copies | Nothing, with more than one copy | Nothing: Kubernetes replaces it | Pods |
+| **A whole region** | Other regions, which take its traffic | Services that run only there | Nothing for traffic. Then rebuild its clusters | Yes, `make test-geo` |
+| **A workload cluster** | Other regions, the hub | Services that run only there | [Rebuild it](#a-workload-cluster) | Yes |
+| **A hub** | Every service, on all its clusters | Deploys, cloud resources, new secret values, dashboards, alerts. New pods that read a secret as a file wait | [Rebuild it](#a-hub) | Rebuilt. Adopting existing buckets not yet |
+| **A hub and a workload cluster** | Other regions | Both of the above | The hub first: it installs everything on the cluster | Yes |
+| **OpenBao** | Running pods, with the values they have | New values, new pods that read a secret as a file | Kubernetes restarts it, and it unlocks by itself. Lost its data: `make secrets-restore` | Yes |
+| **Kyverno** | Running pods | Tenants' new pods are refused, so also scaling and moving | Argo CD puts it back. Never scale it to zero: that lets everything in | Yes |
+| **Telemetry** | Everything else | Dashboards, alerts | Nothing is urgent. Logs wait on the nodes for up to a day, metrics for a few minutes | Logs |
+| **Dex, or GitHub's sign-in** | Everything, and people already signed in | New sign-ins | Wait, or use the tool's emergency account | No |
+| **The GitOps repo** | Everything that runs | Deploys and rollbacks, as both are commits | Point the hub at the mirror (not built yet), or at any clone | No |
+| **The image registry** | Running pods | New pods on nodes that don't have the image | Wait. Don't restart things meanwhile | No |
+| **A bad change, everywhere at once** | What the change didn't touch | What it did | Revert the commit. Argo CD doesn't wait for the failed one | For a service |
 
-### A workload cluster is lost
+**More than one at a time:** go down this list, and stop at the first one that is broken.
+1. Traffic goes to a healthy region.
+2. The hub that installs the broken clusters.
+3. The broken clusters, production first, one region at a time.
+4. Telemetry. Nobody's service waits for it.
 
-1. Recreate it with the same inventory entry. Locally: `make reset CLUSTER=<name>`, which deregisters it, deletes it, recreates it and registers it again.
-2. The hub's ApplicationSets match the re-registered cluster by label and sync its platform components, tenancy and services.
-3. The hub's claims never left. Crossplane's provider-kubernetes re-delivers each `<logical>-bucket` ConfigMap into the new cluster.
+## The order to bring things back
 
-The cluster name is not part of the physical bucket name, so a replacement cluster with a different name in the same environment and region gets the same buckets. Its hub claims are new objects (`<cluster>--<logical>`), though, which is the open deletion decision below.
+Each needs the ones above it. The right column is what happens when it comes too late.
 
-### The management cluster (hub) is lost
+| | On a hub | Because |
+| --- | --- | --- |
+| 1 | The key that unlocks OpenBao, the GitOps repo, the image registry | They are outside the hub on purpose. Without the key, no secret can be read again |
+| 2 | Argo CD | It installs everything below |
+| 3 | Crossplane, OpenBao, Dex | Tenants' setup is made of these |
+| 4 | OpenBao's sign-in for people | Tenants' setup adds roles to it, and isn't healthy without it |
+| 5 | Tenants' setup and claims | Crossplane finds the existing buckets by name |
+| 6 | OpenBao's values, from the last backup | Clusters that are registered first find no values, so pods that need one wait |
+| 7 | The workload clusters, production first | They get everything from the hub |
+| 8 | Telemetry | Last: it reports on the others |
 
-```mermaid
-flowchart LR
-  hub[(hub down)] -.->|no deploys, no reconcile| wl[workload clusters]
-  wl -->|keep serving| users[clients]
-```
+| | On a workload cluster | Because |
+| --- | --- | --- |
+| 1 | Cilium | No other pod starts without a network |
+| 2 | Kyverno and its policies | Tenants' pods are refused until it answers |
+| 3 | The secrets driver, the gateway | A service that needs a secret or a route waits for these |
+| 4 | Tenants' services | |
+| 5 | The collector and the metrics tools | Last |
 
-- **Workloads keep serving.** Nothing in the request path depends on Argo CD or Crossplane. Deploys, rollbacks, drift correction and new cloud resources wait for the hub.
-- **Rebuild without the failed hub:** `make up-hub`, then re-register each workload cluster (`make register CLUSTER=<c>`, or `make up CLUSTER=<c>` which skips creating a cluster that exists). Argo CD syncs everything from git again.
-- **Claims and adoption:** Crossplane recomposes every claim. Physical names are deterministic and the external name is set to the derived name, so the provider observes existing buckets and adopts them instead of creating new ones. **Not yet verified** against real S3, GCS or a site's S3-compatible store; locally AWS Emulator and Garage live on the hub and their state dies with it.
-- **Secrets:** restore OpenBao's latest backup (`make secrets-restore`), with the key that unlocked it, before the clusters are registered again. Locally the backups are on the hub itself, so they are lost with it.
-- **On real targets:** one hub per environment tier limits a hub outage to that tier and keeps preproduction changes away from production. The hub's own state (registrations, Crossplane objects) is rebuildable from git plus cluster registration. Once Crossplane creates clusters (planned), a rebuilt hub must adopt the existing ones, not make new ones.
+Argo CD tries again until each step works, so on a workload cluster this order mostly makes itself. On a hub, `make up-hub` does it,
+up to step 5. Restoring the values is a person's decision.
 
-### The local storage restarts (local only)
+## Step by step
 
-AWS Emulator and Garage keep state in memory, so a restart deletes every bucket while the managed resources keep reporting Ready until the next poll. Locally providers poll every minute: about 54 s to recreate a bucket and about 62 s for its lifecycle configuration. This is the local equivalent of someone deleting a bucket out of band; with a provider's default 10-minute poll, that would go unnoticed for up to 10 minutes.
+### A workload cluster
+1. Recreate it with the same inventory entry. Locally: `make reset CLUSTER=<name>`.
+2. The hub recognises it by its labels, and installs the platform, tenants' setup and services.
+3. Its claims never left the hub. Crossplane sends each bucket's settings to the new cluster.
 
-### The GitOps repo is unavailable
+A bucket's name doesn't contain the cluster's, so a cluster with another name in the same environment and region gets the same
+buckets. Its claims are new objects on the hub, though, which is the open deletion decision below.
 
-- **Running clusters keep running.** Argo CD can't sync new changes, but it doesn't remove what it can't fetch.
-- **Recovery:** any clone has the full history. Restore it and point the repository Secret at it.
-- **No deploys or rollbacks meanwhile:** both are commits. Break-glass is a reviewed change to the repo, so it waits too.
+### A hub
+1. `make up-hub`. It needs nothing from the lost one but the key and the GitOps repo.
+2. `make secrets-restore FROM=<backup>`, before any cluster is registered. A restore is never forced: OpenBao refuses a backup made
+   with another key, and forcing one locks it for good.
+3. `make register CLUSTER=<name>` for each workload cluster, production first.
+4. Check that no bucket was made anew: names come from the claim, so Crossplane should find the existing ones. **Not tried** against a
+   real cloud. Locally the storage runs on the hub, and is lost with it.
 
-### The registry is unavailable
+### The local storage (local only)
+AWS Emulator and Garage keep buckets in memory, so a restart deletes them. Crossplane looks every minute, and has them back after
+about a minute. With a real provider's usual 10 minutes, a bucket someone deleted by hand would be gone for that long.
 
-Running pods are unaffected. New pods on nodes without the image cached fail to start (scale-ups, rescheduling, new clusters). Locally the registry's data is a named volume (`stonekey-registry-data`) that survives `make down-all` but not `make down-all PURGE=1`.
+## What has really gone wrong
+
+All on the local clusters. The pattern: **one part waits for another that comes later,** or **something is too busy and looks broken.**
+
+| What we saw | Why | Since then |
+| --- | --- | --- |
+| A new hub never became healthy | Tenants were in git already, and their setup waited for a sign-in that a later step turned on | Its own step, before the wait |
+| A fix wasn't deployed for up to 20 minutes | Argo CD kept trying the broken commit first | It gives up as soon as there is a new one |
+| Restoring secrets failed on every cluster | The server had no disk to unpack the backup on | The cluster test restores one each time |
+| Argo CD restarted over and over, and deploys were late | The machine was busy, so it answered slowly, and its health check gave up on it | More patience, and less memory for the API servers. Services were never affected |
+| A cluster's own network crashed after a restart | Restarting the machine reset a limit | `make up` sets it each time |
+| New clusters failed to start | An image registry kept timing out | The same images from another one |
+| Two apps ran on old settings after a change | They read them only when they start | They restart when their settings change |
+| A tenant removed and added back within minutes got stuck | Its project was still being deleted, and waited for the new applications to go | Not fixed. Remove it again, wait until its project is gone, then add it |
+| A service now and then couldn't reach another by name | Each lookup asked the internet provider's DNS server first, and that one failed | The chart tries a full name as it is first |
+| A removed tenant hung | Its access went before the things that needed it for cleaning up | The project now goes last |
+
+**So, for the next design:** ask what it waits for on an empty hub, and give a health check more time than a busy machine needs.
 
 ## Data
 
 The design recovers *placement and wiring*, not *data*:
-- **Buckets:** no replication, versioning or backup is composed. A bucket lost in a region is lost.
+- **Buckets:** no replication, versioning or backup is set up yet. A bucket lost in a region is lost. Decided for production: old
+  versions are kept for 30 days, and a copy elsewhere is up to the tenant.
 - **Production deletion:** `forceDestroy` is off in production, so deleting a non-empty production bucket fails.
 - **Elsewhere:** outside production, deleting a claim empties and deletes its bucket.
 - **Open decision (SK-4.9):** moving a service between clusters in the same region creates a new hub claim and deletes the old one, which deletes the bucket outside production. The proposed fix is that claim removal never deletes cloud resources (leave `Delete` out of the bucket's `managementPolicies`), with removal a deliberate platform step.
@@ -61,9 +117,7 @@ The design recovers *placement and wiring*, not *data*:
 
 ## Open questions
 
-- **RPO and RTO** per capability and environment. None are set.
-- **Data placement:** where primary data, replicas and backups live per capability, and which regions recovery may use.
-- **Bucket protection:** versioning, replication or backups for production buckets.
+- **Time and data targets for tenants' own data,** per environment. Those for the platform are decided.
 - **Bucket deletion policy** (SK-4.9).
-- **Geo failover per target:** Route 53 (EKS) and Cloud DNS (GKE) designs for strict next-region failover, and a GSLB for RKE2 sites.
-- **Restore drill:** a hub rebuild on a real target that proves bucket adoption.
+- **Region failover per target:** designs for Route 53 (EKS) and Cloud DNS (GKE), and something for RKE2 sites.
+- **Who decides** to move traffic or to restore, once there is more than one person.

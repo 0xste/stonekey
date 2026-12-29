@@ -4,7 +4,7 @@ Status: **questions answered.** Built so far: OpenBao's hourly backup and puttin
 
 ## Goal
 Know that we can rebuild, and how long it takes, because we have done it.
-[Disaster recovery](disaster-recovery.md) describes the steps; most of them have never been run as a test.
+[Outages and recovery](disaster-recovery.md) describes the steps and their order; most of them have never been run as a test.
 
 ## Proposal
 Three drills, each a script that times itself:

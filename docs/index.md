@@ -25,7 +25,8 @@ For service teams:
 For the platform:
 
 - [Architecture overview](platform/README.md): the process end to end.
+- [Decisions](decisions/README.md): what we chose, what we didn't, and why.
 - [Spec](platform/spec.md): the capabilities and their requirements.
 - [Geo placement and routing](platform/geo.md)
-- [Local platform](platform/local.md), [in-cluster platform](platform/in-cluster.md), [disaster recovery](platform/disaster-recovery.md)
+- [Local platform](platform/local.md), [in-cluster platform](platform/in-cluster.md), [outages and recovery](platform/disaster-recovery.md)
 - [Contributing](CONTRIBUTING.md)

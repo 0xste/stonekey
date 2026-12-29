@@ -47,6 +47,8 @@ server() { # <number> <key file>
   "$RUNTIME" start "$n-$1" >/dev/null; ready "$1"
 }
 bao() { "$RUNTIME" exec -i "$n-$1" bao "${@:2}"; }
+# The way openbao-restore.sh does it: never -force, which would leave a server with another key locked for good.
+restore() { chmod 644 "$2"; "$RUNTIME" cp "$2" "$n-$1:/tmp/in.snap"; bao "$1" operator raft snapshot restore /tmp/in.snap 2>&1 && ready "$1"; }
 ready() { for _ in $(seq 30); do ! bao "$1" token lookup >/dev/null 2>&1 || return 0; sleep 1; done; "$RUNTIME" logs "$n-$1" 2>&1 | tail -5; return 1; }
 
 @test "openbao: unlocks itself, and keeps its values and sign-ins when it restarts" {
@@ -55,5 +57,49 @@ ready() { for _ in $(seq 30); do ! bao "$1" token lookup >/dev/null 2>&1 || retu
   "$RUNTIME" restart "$n-1" >/dev/null; ready 1
   [ "$(bao 1 kv get -field=PASSWORD secret/t/db)" = first ]
   bao 1 auth list | grep -q "^cluster/"
-  ! "$RUNTIME" logs "$n-1" 2>&1 | grep -E "first|local-only"
+  run bash -c "'$RUNTIME' logs '$n-1' 2>&1 | grep -E 'first|local-only'"; [ "$status" -eq 1 ]
+}
+
+@test "openbao: a backup holds no readable value, and comes back on this server and on a new one with the same key" {
+  key; server 1 "$SECRET"; snap="$BATS_TEST_TMPDIR/one.snap"
+  bao 1 kv put secret/t/db PASSWORD=first >/dev/null
+  # With the backup's own rule, which must not read a value or restore.
+  token="$(bao 1 token create -policy=backup -field=token)"
+  limited() { "$RUNTIME" exec -e BAO_TOKEN="$token" "$n-1" bao "$@"; }
+  limited operator raft snapshot save /tmp/one.snap; "$RUNTIME" cp "$n-1:/tmp/one.snap" "$snap"
+  run grep -qa first "$snap"; [ "$status" -eq 1 ]
+  run limited kv get secret/t/db; grep -q 403 <<<"$output"
+  run limited operator raft snapshot restore /tmp/one.snap; grep -q "permission denied" <<<"$output"
+  bao 1 kv put secret/t/db PASSWORD=second >/dev/null
+  restore 1 "$snap"; [ "$(bao 1 kv get -field=PASSWORD secret/t/db)" = first ]
+  server 2 "$SECRET"; restore 2 "$snap"; [ "$(bao 2 kv get -field=PASSWORD secret/t/db)" = first ]
+}
+
+@test "openbao: a backup made with another key, or a damaged one, is refused and changes nothing" {
+  key; server 1 "$SECRET"; bao 1 operator raft snapshot save /tmp/one.snap; "$RUNTIME" cp "$n-1:/tmp/one.snap" "$BATS_TEST_TMPDIR/one.snap"
+  head -c 9000 "$BATS_TEST_TMPDIR/one.snap" >"$BATS_TEST_TMPDIR/cut.snap"
+  openssl rand -out "$BATS_TEST_TMPDIR/other.key" 32; server 2 "$BATS_TEST_TMPDIR/other.key"
+  bao 2 kv put secret/t/db PASSWORD=mine >/dev/null
+  run restore 2 "$BATS_TEST_TMPDIR/one.snap"; [ "$status" -ne 0 ]; grep -q "different autoseal key" <<<"$output"
+  run restore 2 "$BATS_TEST_TMPDIR/cut.snap"; [ "$status" -ne 0 ]; grep -q "unexpected EOF" <<<"$output"
+  [ "$(bao 2 kv get -field=PASSWORD secret/t/db)" = mine ]
+}
+
+@test "openbao: restoring lists the backups, and backs up first" {
+  # Stands in for the hub: it has the real CronJob, every job completes, and it writes down what it is asked.
+  export CRON="$BATS_TEST_TMPDIR/cron.yaml"; yq 'select(.kind == "CronJob")' "$INFRA/local/emulators/openbao/backup.yaml" >"$CRON"
+  cat >"$BATS_TEST_TMPDIR/bin/kubectl" <<'SH'
+#!/usr/bin/env bash
+echo "$*" >>"$SECRET.calls"
+case "$*" in
+  *"get cronjob"*) cat "$CRON" ;; *"get job"*) echo Complete ;; *"apply -f -"*) cat >>"$SECRET.calls" ;;
+  *" logs "*) echo 2026-12-29T10-00-00Z.snap ;;
+esac
+SH
+  export PATH="$BATS_TEST_TMPDIR/bin:$PATH"; restores() { run "$INFRA/local/scripts/openbao-restore.sh" "$@"; }
+  restores; [ "$status" -eq 0 ]; grep -q 2026-12-29T10-00-00Z.snap <<<"$output"; [ "$(grep -c "snapshot restore" "$SECRET.calls")" = 0 ]
+  restores '../x; rm'; [ "$status" -ne 0 ]; [ "$(grep -c "snapshot restore" "$SECRET.calls")" = 0 ]
+  restores 2026-12-29T10-00-00Z.snap; [ "$status" -eq 0 ]
+  first="$(grep -n "from=cronjob/openbao-backup" "$SECRET.calls" | head -1 | cut -d: -f1)"
+  [ "$first" -lt "$(grep -n "snapshot restore" "$SECRET.calls" | head -1 | cut -d: -f1)" ]
 }

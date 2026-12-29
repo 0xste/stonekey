@@ -62,7 +62,7 @@ running = grep -qx $(1) <<<"$$(kind get clusters 2>/dev/null)"
 
 .PHONY: help check-cluster up up-hub ensure-hub up-all up-prod up-preprod down down-hub down-all down-prod down-preprod \
         reset podman-up podman-resize gitops limits hub-cluster cluster register registry images emulator-image \
-        publish-platform bootstrap-hub sync wait wait-hub status ui secrets-ui kubeconfig \
+        publish-platform bootstrap-hub sync wait wait-hub status ui secrets-ui secrets-restore kubeconfig \
         edge-up edge-down test test-render test-crossplane test-chart test-manifests test-policies test-edge test-openbao test-geo test-all clean
 
 help: ## Show targets
@@ -237,6 +237,9 @@ secrets-ui: ## Port-forward OpenBao's page and its sign-in, to enter a tenant's 
 	@echo "people: {owner,member,stranger}@example.com  password: local-only"
 	@$(HKUBECTL) -n dex port-forward svc/dex 5556:5556 >/dev/null & trap "kill $$!" EXIT; \
 	  $(HKUBECTL) -n openbao port-forward svc/openbao 8200:8200
+
+secrets-restore: ## List the hub's OpenBao backups, or put one back: FROM=<backup>. Backs up what is there first
+	@local/scripts/openbao-restore.sh $(FROM)
 
 LOCAL_KUBECONFIG := $(CURDIR)/build/kubeconfig
 

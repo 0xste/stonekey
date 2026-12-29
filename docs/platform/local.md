@@ -111,6 +111,7 @@ Holds tenants' secrets on the hub ([secrets.md](secrets.md)), one copy without T
 
 - **Values are on disk,** in a volume on the hub. They survive a restart, and are lost with the hub cluster.
 - **It unlocks itself** with a key that `make bootstrap-hub` makes once, in `build/openbao/` (never in git), and puts on the hub. `make clean` deletes the file, and `local/scripts/openbao-key.sh` gets it back while the hub exists.
+- **Backed up every hour** to a bucket on AWS Emulator, for 30 days. `make secrets-restore` lists the backups, and with `FROM=<backup>` it puts one back, after a backup of what is there now. The emulator keeps nothing after a restart, so this proves the steps, not that we survive losing the hub.
 - **First start:** the settings under `initialize` in `local/emulators/openbao/openbao.yaml` run once, on empty storage. Changing them later does nothing to a running hub.
 - **Entering a value:** `kubectl --context kind-local-mgmt-1 -n openbao exec deploy/openbao -- bao kv put secret/<org>--<repo>/<service>/<env>/<name> KEY=value`
 

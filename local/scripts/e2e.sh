@@ -95,6 +95,21 @@ for b in $buckets; do
   fi
 done
 
+echo "== hub: OpenBao keeps its values, and is backed up"
+bao() { h -n openbao exec deploy/openbao -- bao "$@"; }
+value="$RANDOM$RANDOM"; bao kv put secret/_hub/e2e VALUE="$value" >/dev/null
+h -n openbao delete pod -l app.kubernetes.io/name=openbao --wait >/dev/null; h -n openbao rollout status deploy/openbao --timeout=120s >/dev/null
+if [ "$(bao kv get -field=VALUE secret/_hub/e2e)" = "$value" ]; then ok "a restart loses nothing"; else bad "a restart lost its values"; fi
+backup="e2e-backup-$RANDOM"; h -n openbao create job "$backup" --from=cronjob/openbao-backup >/dev/null
+if h -n openbao wait job "$backup" --for=condition=Complete --timeout=120s >/dev/null; then ok "a backup reaches the bucket"
+else bad "no backup: $(h -n openbao logs "job/$backup" --all-containers --tail=5 2>&1)"; fi
+h -n openbao delete job "$backup" --wait=false >/dev/null
+restore="$infra/local/scripts/openbao-restore.sh"; newest="$("$restore" 2>/dev/null | awk '{ print $NF }' | sort | tail -1)"
+bao kv put secret/_hub/e2e VALUE=changed >/dev/null
+if got="$("$restore" "$newest" 2>&1)" && [ "$(bao kv get -field=VALUE secret/_hub/e2e)" = "$value" ]; then ok "restoring it brings the old value back"
+else bad "not restored: $got"; fi
+bao kv metadata delete secret/_hub/e2e >/dev/null
+
 echo "== workload: tenant workloads on $cluster"
 namespaces="$(h -n argocd get applications -l "stonekey.xyz/cluster=$cluster,stonekey.xyz/component=service" \
   -o jsonpath='{range .items[*]}{.metadata.labels.stonekey\.xyz/namespace}{"\n"}{end}' | sort -u)"

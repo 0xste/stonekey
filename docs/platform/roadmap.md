@@ -25,6 +25,7 @@ What comes next, in order. What works today is in [status.md](status.md). A phas
 | | Never deleting data by accident | [design](data-deletion.md) | |
 | **2. Safe and visible** | Kyverno policies | spec | |
 | | Metrics, logs and traces: OpenTelemetry and Grafana | spec | |
+| | TLS to OpenBao, and proof of which cluster sends telemetry | to write, one spec each | Before the first real hub |
 | **3. Day 2** | Finish the GitOps bridge, and create real clusters: GKE first, with Crossplane | spec | A Google Cloud project, for the last step |
 | | Audit trail | spec | #50, for searching |
 | | Recovery drills | spec | |

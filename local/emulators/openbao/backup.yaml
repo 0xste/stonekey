@@ -1,0 +1,93 @@
+# A backup of OpenBao every hour, kept for 30 days (docs/platform/recovery-drills.md). It is encrypted with the key that
+# unlocks OpenBao. LOCAL ONLY: the bucket is on this hub's emulator, which keeps nothing after a restart and lets anyone
+# in. A real one is in another region, and the hub may only add to it.
+---
+apiVersion: s3.aws.m.upbound.io/v1beta1
+kind: Bucket
+metadata:
+  name: openbao-backups
+  namespace: openbao
+  annotations:
+    argocd.argoproj.io/sync-wave: "2" # after the providers and their configs
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+    crossplane.io/external-name: stonekey-local-openbao-backups
+spec:
+  forProvider: { region: eu-west-1 }
+  providerConfigRef: { kind: ClusterProviderConfig, name: default }
+---
+apiVersion: s3.aws.m.upbound.io/v1beta1
+kind: BucketLifecycleConfiguration
+metadata:
+  name: openbao-backups
+  namespace: openbao
+  annotations: { argocd.argoproj.io/sync-wave: "2" }
+spec:
+  forProvider:
+    region: eu-west-1
+    bucketRef: { name: openbao-backups }
+    rule:
+      - { id: retention, status: Enabled, filter: [{ prefix: "" }], expiration: [{ days: 30 }] }
+  providerConfigRef: { kind: ClusterProviderConfig, name: default }
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: openbao-backup
+  namespace: openbao
+  annotations: { argocd.argoproj.io/sync-wave: "2" }
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: openbao-backup
+  namespace: openbao
+  annotations: { argocd.argoproj.io/sync-wave: "2" }
+spec:
+  schedule: "0 * * * *"
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 5
+      activeDeadlineSeconds: 900
+      template:
+        spec:
+          restartPolicy: Never
+          serviceAccountName: openbao-backup
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 100
+            runAsGroup: 1000
+            fsGroup: 1000
+            seccompProfile: { type: RuntimeDefault }
+          initContainers:
+            - name: snapshot
+              image: ghcr.io/openbao/openbao:2.7.4
+              command:
+                - sh
+                - -ec
+                - |
+                  BAO_TOKEN="$(bao write -field=token auth/kubernetes/login role=backup jwt=@/token/token)"; export BAO_TOKEN
+                  bao operator raft snapshot save /work/openbao.snap
+              env: [{ name: BAO_ADDR, value: "http://openbao:8200" }, { name: HOME, value: /work }]
+              volumeMounts: [{ name: work, mountPath: /work }, { name: token, mountPath: /token, readOnly: true }]
+              resources: &resources { requests: { cpu: 10m, memory: 64Mi }, limits: { memory: 256Mi } }
+              securityContext: &locked { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          containers:
+            - name: upload
+              image: docker.io/amazon/aws-cli:2.43.7
+              # Its name is the time, so it never replaces another one.
+              command: [sh, -ec, 'aws s3 cp --no-progress /work/openbao.snap "s3://stonekey-local-openbao-backups/$(date -u +%Y-%m-%dT%H-%M-%SZ).snap"']
+              env: # the emulator takes any key
+                - { name: AWS_ENDPOINT_URL, value: "http://aws-emulator.aws-emulator.svc.cluster.local:4566" }
+                - { name: AWS_DEFAULT_REGION, value: eu-west-1 }
+                - { name: AWS_ACCESS_KEY_ID, value: backup }
+                - { name: AWS_SECRET_ACCESS_KEY, value: local-only }
+                - { name: HOME, value: /work }
+              volumeMounts: [{ name: work, mountPath: /work }]
+              resources: *resources
+              securityContext: *locked
+          volumes:
+            - { name: work, emptyDir: {} }
+            - name: token # only OpenBao accepts it
+              projected: { sources: [{ serviceAccountToken: { audience: openbao, expirationSeconds: 600, path: token } }] }

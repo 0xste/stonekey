@@ -152,9 +152,11 @@ spec:
             - { name: config, mountPath: /etc/openbao, readOnly: true }
             - { name: values, mountPath: /openbao/file }
             - { name: unlock, mountPath: /openbao/unlock, readOnly: true }
+            - { name: tmp, mountPath: /tmp } # a restore is unpacked here
       volumes:
         - { name: config, configMap: { name: openbao } }
         - { name: values, persistentVolumeClaim: { claimName: openbao } }
+        - { name: tmp, emptyDir: {} }
         - { name: unlock, secret: { secretName: openbao-unlock, defaultMode: 0440 } } # not in git: openbao-key.sh
 ---
 # On every hub node at :30820, for the workload clusters.

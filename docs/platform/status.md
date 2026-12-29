@@ -46,13 +46,14 @@ details are in the [spec](spec.md).
 | **Operating it** | | | | | |
 | Creating clusters | Scripts on KIND; Crossplane | ✅ | ⛔️ | ⛔️ | ⛔️ |
 | Metrics, logs and traces | OpenTelemetry, Grafana | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
-| Backups and recovery drills | Not decided | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
+| Hourly backups of secrets, and putting one back | OpenBao | 🟡 [^bao] | ⛔️ | ⛔️ | ⛔️ |
+| Recovery drills | Our own scripts | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
 | Upgrades and alerts | Not decided | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
 
 [^geo]: Tested before Cilium became the network, and not since.
 [^gke]: The only GKE cluster in the inventory is a production one, so nothing is delivered there yet.
 [^access]: On AWS-like storage. On the self-hosted kind (Garage) it isn't built.
-[^bao]: The claim is the same everywhere, but OpenBao only runs on a local hub so far: one copy, no TLS, no backups, and unlocked by a key made on the machine.
+[^bao]: The claim is the same everywhere, but OpenBao only runs on a local hub so far: one copy, no TLS, and unlocked by a key made on the machine. Its hourly backups go to a bucket on the same hub.
 [^github]: With made-up people instead of GitHub, which needs an OAuth app. Someone removed from `CODEOWNERS` keeps access until the next deploy; the daily check is not built.
 [^rollout]: Tried on KIND with acceptance and two production regions. No workflow runs it yet: that needs a hub GitHub can ask.
 [^sign]: Not tested on GitHub: the signing identity only exists there. Locally the images are signed with a key made on the machine.

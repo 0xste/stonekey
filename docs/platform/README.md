@@ -99,6 +99,7 @@ Teams never write to the GitOps repo or name a cluster or provider. The platform
 
 ## Further reading
 
+- [status.md](status.md): what works, and on which kind of cluster.
 - [roadmap.md](roadmap.md): what comes next, and how it gets built.
 - [spec.md](spec.md): the numbered requirements and their status.
 - [geo.md](geo.md): placement, hostnames, routing and failover.

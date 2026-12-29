@@ -1,6 +1,6 @@
 # Roadmap
 
-What comes next, in order. A phase starts when the one before it is done.
+What comes next, in order. What works today is in [status.md](status.md). A phase starts when the one before it is done.
 
 ## How each item gets built
 1. **Spec:** a draft PR with the goal, a proposal and the open questions, each with a suggested answer.

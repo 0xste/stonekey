@@ -1,0 +1,51 @@
+# What works where
+
+Every PR that changes a capability updates its row here. The order of work is in the [roadmap](roadmap.md), and the
+details are in the [spec](spec.md).
+
+- ✅ built, and tested there
+- 🟡 built, but only checked without a cluster of that kind
+- ⛔️ not built
+- ➖ not needed there
+
+**No real cloud or RKE2 cluster has been tried yet,** so only KIND has a ✅.
+
+| Capability | Implementation | KIND | GCP (GKE) | RKE2 | AWS (EKS) |
+| --- | --- | --- | --- | --- | --- |
+| **Running services** | | | | | |
+| Deployments with safe defaults | `workload` Helm chart | ✅ | 🟡 | 🟡 | 🟡 |
+| Continuous deployment from Git | Argo CD | ✅ | ⛔️ | ⛔️ | ⛔️ |
+| Requests from outside | Envoy Gateway | ✅ | ⛔️ | ⛔️ | ⛔️ |
+| Regional failover for the global hostname | Local edge; Route 53 on AWS | 🟡 [^geo] | ⛔️ | ⛔️ | 🟡 |
+| Scheduled and one-off jobs | Workload chart | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
+| Scaling on events | KEDA | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
+| **Delivery** | | | | | |
+| Automatic delivery, outside production | GitHub Actions | ➖ | 🟡 [^gke] | 🟡 | 🟡 |
+| Automatic delivery to production | GitHub Actions | ➖ | ⛔️ | ⛔️ | ⛔️ |
+| Freezing a tenant, region or cluster | Lock files | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
+| Signed tenant images | Cosign | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
+| Our own checked copies of others' images | Cosign, Trivy, Grype | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
+| **What a service can ask for** | | | | | |
+| Buckets | Crossplane | ✅ | 🟡 | 🟡 | 🟡 |
+| Only its own service can use a bucket | Workload identity | ✅ [^access] | 🟡 | ⛔️ | 🟡 |
+| Encrypted, never public, old versions kept in production | Crossplane | ✅ [^access] | 🟡 | ⛔️ | 🟡 |
+| Secrets | OpenBao, External Secrets | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
+| Postgres | Flyway for schema changes | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
+| Removing a claim never deletes data | Crossplane | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
+| **Safety** | | | | | |
+| Tenants kept apart in the cluster and on the hub | Argo CD projects, namespaces | ✅ | 🟡 | 🟡 | 🟡 |
+| Network closed by default, encrypted between nodes | Cilium | ✅ | ⛔️ | 🟡 | ⛔️ |
+| Policies that report | Kyverno | ✅ | 🟡 | 🟡 | 🟡 |
+| Policies that refuse | Kyverno | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
+| One sign-in for the platform's tools | Dex, with GitHub | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
+| Watching what runs | Tetragon | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
+| Audit trail | Not decided | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
+| **Operating it** | | | | | |
+| Creating clusters | Scripts on KIND; Crossplane | ✅ | ⛔️ | ⛔️ | ⛔️ |
+| Metrics, logs and traces | OpenTelemetry, Grafana | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
+| Backups and recovery drills | Not decided | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
+| Upgrades and alerts | Not decided | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
+
+[^geo]: Tested before Cilium became the network, and not since.
+[^gke]: The only GKE cluster in the inventory is a production one, so nothing is delivered there yet.
+[^access]: On AWS-like storage. On the self-hosted kind (Garage) it isn't built.

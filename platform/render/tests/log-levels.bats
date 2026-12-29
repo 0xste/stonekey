@@ -13,6 +13,7 @@ platform/hub/addons/telemetry-collector.yaml  telemetry: { logs: { level: error 
 platform/workload/gateway/gateway.yaml        logging: { level: { default: warn } }
 platform/telemetry/gateway.yaml               access_log off;
 platform/telemetry/grafana.yaml               { name: GF_LOG_LEVEL, value: error }
+platform/telemetry/hub-metrics.yaml           telemetry: { logs: { level: error }
 platform/telemetry/loki.yaml                  log_level: error
 platform/telemetry/mimir.yaml                 log_level: error
 platform/telemetry/tempo.yaml                 log_level: error

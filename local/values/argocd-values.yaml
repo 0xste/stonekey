@@ -12,6 +12,8 @@ notifications:
 # On a busy laptop it can take over a second to answer. Restarting it for that only delays every change.
 repoServer:
   livenessProbe: { timeoutSeconds: 10 }
+controller:
+  metrics: { enabled: true } # read by platform/telemetry/hub-metrics.yaml
 applicationSet:
   replicas: 1
 configs:

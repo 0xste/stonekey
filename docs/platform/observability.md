@@ -43,10 +43,12 @@ On the hub, in namespace `telemetry` (`platform/telemetry/`), as one Argo CD app
 | Tempo | Traces | 128 MiB | 512 MiB |
 | Mimir | Metrics | 256 MiB | 768 MiB |
 | Grafana | Screens | 160 MiB | 512 MiB |
+| Hub metrics | Reads the state of every application from Argo CD | 64 MiB | 128 MiB |
 
 On every node of a workload cluster, the OpenTelemetry collector (`platform/hub/addons/telemetry-collector.yaml`), which
 asks for 96 MiB and may use 256:
-- **What it takes:** what apps send to port 4317 on their own node, containers' logs, and node and pod metrics.
+- **What it takes:** what apps send to port 4317 on their own node, containers' logs, and node and pod metrics. For alerts, also
+  whether services are up and how their requests end, the second from Envoy.
 - **Whose it is:** it removes what an app says about its cluster, namespace or pod, then looks up the pod by the address the
   data came from. Data that isn't from a pod on that node is dropped.
 - **Tenant:** the pod's namespace, or `platform` for the platform's own. The service is the Deployment's name.
@@ -67,7 +69,7 @@ asks for 96 MiB and may use 256:
 - **Data is on the pod's own disk,** at most 2 GiB each, and a new pod starts empty. Real hubs need object storage first.
 - **To leave it out:** `TELEMETRY=off make publish-platform`. The next publish without it puts it back.
 
-**Not built yet:** alerts, dashboards, metrics from Argo CD, Crossplane and Envoy Gateway, and letting
+**Not built yet:** alerts, dashboards, metrics from Crossplane, and letting
 only registered clusters send. Today anything that reaches the hub's port 30318 can, under any tenant's name.
 
 ## Limits

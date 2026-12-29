@@ -49,6 +49,11 @@ spec:
               create: true
               rules:
                 - { apiGroups: [""], resources: [pods], verbs: [get, list, watch] }
+                # For k8s_cluster, which starts only when it can list all of these.
+                - { apiGroups: [""], resources: [events, namespaces, namespaces/status, nodes, nodes/spec, pods/status, replicationcontrollers, replicationcontrollers/status, resourcequotas, services], verbs: [get, list, watch] }
+                - { apiGroups: [apps], resources: [daemonsets, deployments, replicasets, statefulsets], verbs: [get, list, watch] }
+                - { apiGroups: [batch], resources: [cronjobs, jobs], verbs: [get, list, watch] }
+                - { apiGroups: [autoscaling], resources: [horizontalpodautoscalers], verbs: [get, list, watch] }
             ports:
               otlp-http: { enabled: false }
               jaeger-compact: { enabled: false }
@@ -65,6 +70,23 @@ spec:
                   collection_interval: 60s
                   metric_groups: [node, pod, container]
                   insecure_skip_verify: true # shortcut: KIND's kubelets sign their own. Check them on real clusters.
+                # Whether services are up, from the Kubernetes API. One collector of the cluster does it, chosen by lease.
+                k8s_cluster:
+                  collection_interval: 60s
+                  k8s_leader_elector: k8s_leader_elector
+                # How each service's requests end, from the Envoy on this node.
+                prometheus/edge:
+                  config:
+                    scrape_configs:
+                      - job_name: edge
+                        scrape_interval: 60s
+                        metrics_path: /stats/prometheus
+                        kubernetes_sd_configs:
+                          - role: pod
+                            namespaces: { names: [envoy-gateway-system] }
+                            selectors: [{ role: pod, label: app.kubernetes.io/component=proxy, field: "spec.nodeName=${env:K8S_NODE_NAME}" }]
+                        relabel_configs: [{ source_labels: [__meta_kubernetes_pod_container_port_number], regex: "19001", action: keep }]
+                        metric_relabel_configs: [{ source_labels: [__name__], regex: envoy_cluster_upstream_rq_xx, action: keep }]
               processors:
                 batch: null
                 memory_limiter: { check_interval: 1s, limit_percentage: 75, spike_limit_percentage: 20 }
@@ -103,8 +125,22 @@ spec:
                     - set(resource.attributes["tenant.id"], resource.attributes["k8s.namespace.name"]) where resource.attributes["k8s.namespace.name"] != nil and IsMatch(resource.attributes["k8s.namespace.name"], ".--.")
                   metric_statements: *identity
                   log_statements: *identity
+                # Only what alerts use.
+                filter/state:
+                  error_mode: propagate
+                  metric_conditions: ['not IsMatch(metric.name, "^k8s[.](deployment[.](available|desired)|container[.](restarts|ready))$")']
+                # Envoy names a service's route httproute/<namespace>/<service>/rule/<n>. The rest of its numbers stay the platform's.
+                transform/edge:
+                  error_mode: propagate
+                  metric_statements:
+                    - merge_maps(datapoint.attributes, ExtractPatterns(datapoint.attributes["envoy_cluster_name"], "^httproute/(?P<route_namespace>[^/]+)/(?P<route_service>[^/]+)/"), "upsert") where IsMatch(datapoint.attributes["envoy_cluster_name"], "^httproute/[^/]+/[^/]+/")
+                    - set(datapoint.attributes["k8s.namespace.name"], datapoint.attributes["route_namespace"]) where datapoint.attributes["route_namespace"] != nil
+                    - set(datapoint.attributes["k8s.deployment.name"], datapoint.attributes["route_service"]) where datapoint.attributes["route_service"] != nil
+                    - keep_keys(datapoint.attributes, ["k8s.namespace.name", "k8s.deployment.name", "envoy_cluster_name", "envoy_response_code_class"])
+                groupbyattrs/edge: { keys: [k8s.namespace.name, k8s.deployment.name] }
                 partitioning: { keys: { tenant_id: 'resource.attributes["tenant.id"]' } }
               extensions:
+                k8s_leader_elector: { auth_type: serviceAccount, lease_name: collector, lease_namespace: telemetry }
                 headers_setter: { headers: [{ action: upsert, key: X-Scope-OrgID, from_context: tenant_id }] }
               exporters:
                 debug: null
@@ -122,7 +158,7 @@ spec:
                   sending_queue: { storage: file_storage, sizer: bytes, queue_size: 268435456, batch: { sizer: bytes, min_size: 262144, max_size: 1048576, flush_timeout: 5s, partition: { metadata_keys: [tenant_id] } } }
               service:
                 telemetry: { logs: { level: error } }
-                extensions: [health_check, headers_setter]
+                extensions: [health_check, headers_setter, k8s_leader_elector]
                 pipelines:
                   traces: &apps
                     receivers: [otlp]
@@ -135,8 +171,22 @@ spec:
                     receivers: [kubelet_stats]
                     processors: [memory_limiter, k8s_attributes/read, transform/identity, partitioning]
                     exporters: [otlp_http]
+                  metrics/state: { receivers: [k8s_cluster], processors: [memory_limiter, filter/state, transform/identity, partitioning], exporters: [otlp_http] }
+                  metrics/edge:
+                    receivers: [prometheus/edge]
+                    processors: [memory_limiter, transform/edge, groupbyattrs/edge, filter/unknown, transform/identity, partitioning]
+                    exporters: [otlp_http]
                   logs: { receivers: [file_log], processors: [memory_limiter, k8s_attributes/read, transform/identity, partitioning], exporters: [otlp_http/logs] }
             extraManifests:
+              - apiVersion: rbac.authorization.k8s.io/v1
+                kind: Role
+                metadata: { name: collector-lease, namespace: telemetry }
+                rules: [{ apiGroups: [coordination.k8s.io], resources: [leases], verbs: [get, list, watch, create, update, patch] }]
+              - apiVersion: rbac.authorization.k8s.io/v1
+                kind: RoleBinding
+                metadata: { name: collector-lease, namespace: telemetry }
+                roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: collector-lease }
+                subjects: [{ kind: ServiceAccount, name: collector, namespace: telemetry }]
               # Tenants' pods are closed by default. This opens the collector on their own node, and nothing else there.
               - apiVersion: cilium.io/v2
                 kind: CiliumClusterwideNetworkPolicy

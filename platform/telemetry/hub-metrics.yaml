@@ -1,0 +1,67 @@
+# Reads the state of every application from the hub's Argo CD, and keeps it under the tenant it belongs to. It covers deploys,
+# setup and claims, on all of the hub's clusters.
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: hub-metrics, namespace: telemetry }
+data:
+  config.yaml: |
+    receivers:
+      prometheus:
+        config:
+          scrape_configs:
+            - job_name: argocd
+              scrape_interval: 60s
+              static_configs: [{ targets: ["argocd-application-controller-metrics.argocd.svc:8082"] }]
+              metric_relabel_configs:
+                - { source_labels: [__name__], regex: argocd_app_info, action: keep }
+                - { regex: "dest_.*|repo|autosync_enabled|hydrator_status|operation|namespace", action: labeldrop }
+    processors:
+      memory_limiter: { check_interval: 1s, limit_percentage: 75, spike_limit_percentage: 20 }
+      # A tenant's applications are in its own project, <org>--<repo> or <org>--<repo>.claims. The rest is the platform's.
+      transform:
+        error_mode: propagate
+        metric_statements:
+          - set(datapoint.attributes["tenant.id"], "platform")
+          - set(datapoint.attributes["tenant.id"], datapoint.attributes["project"]) where IsMatch(datapoint.attributes["project"], ".--.")
+          - replace_pattern(datapoint.attributes["tenant.id"], "[.]claims$", "")
+      groupbyattrs: { keys: [tenant.id] }
+      partitioning: { keys: { tenant_id: 'resource.attributes["tenant.id"]' } }
+    extensions:
+      health_check: { endpoint: "0.0.0.0:13133" }
+      headers_setter: { headers: [{ action: upsert, key: X-Scope-OrgID, from_context: tenant_id }] }
+    exporters:
+      otlp_http:
+        endpoint: http://telemetry:4318
+        auth: { authenticator: headers_setter }
+        sending_queue: { queue_size: 200, batch: { flush_timeout: 5s, partition: { metadata_keys: [tenant_id] } } }
+    service:
+      telemetry: { logs: { level: error }, metrics: { level: none } }
+      extensions: [health_check, headers_setter]
+      pipelines:
+        metrics: { receivers: [prometheus], processors: [memory_limiter, transform, groupbyattrs, partitioning], exporters: [otlp_http] }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: hub-metrics, namespace: telemetry }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app.kubernetes.io/name: hub-metrics } }
+  template:
+    metadata: { labels: { app.kubernetes.io/name: hub-metrics } }
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: { runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: collector
+          image: docker.io/otel/opentelemetry-collector-contrib:0.167.0
+          args: [--config=/etc/otelcol/config.yaml]
+          env: [{ name: GOMEMLIMIT, value: 102MiB }]
+          ports: [{ name: health, containerPort: 13133 }]
+          readinessProbe: { httpGet: { path: /, port: health } }
+          resources: { requests: { cpu: 10m, memory: 64Mi }, limits: { memory: 128Mi } }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          volumeMounts: [{ name: config, mountPath: /etc/otelcol }]
+      volumes: [{ name: config, configMap: { name: hub-metrics } }]

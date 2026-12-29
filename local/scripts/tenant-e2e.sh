@@ -386,7 +386,8 @@ if wait_for 120 both_broken; then ok "Argo CD can't apply it, on the hub and on 
 for d in $setups; do echo "{ apiVersion: v1, kind: ConfigMap, metadata: { name: $bad, namespace: $other } }" >"$d/$other/$bad.yaml"; done
 commit_as_bot "$GITOPS_DIR" "e2e: a change to the setup of $other" >/dev/null
 arrived() { k -n "$other" get configmap "$bad" && h -n "$other" get configmap "$bad"; }
-if wait_for 120 arrived && both_broken; then ok "another tenant's setup still changes, on both"; else bad "it holds up another tenant"; fi
+# Each retry hides the error for a moment, so wait for that too.
+if wait_for 120 arrived && wait_for 60 both_broken; then ok "another tenant's setup still changes, on both"; else bad "it holds up another tenant"; fi
 for d in $setups; do rm "$d/$ns/$bad.yaml" "$d/$other/$bad.yaml"; done
 commit_as_bot "$GITOPS_DIR" "e2e: the setup of $repo is fixed" >/dev/null
 undone() { absent k -n "$other" get configmap "$bad" && absent h -n "$other" get configmap "$bad" && healthy; }

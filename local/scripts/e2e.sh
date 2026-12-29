@@ -80,12 +80,16 @@ for b in $buckets; do
   fi
   # Garage has none of these settings.
   if [ "$storage" = s3 ]; then
-    got="$(h -n "$s3ns" run "e2e-safety-$RANDOM" --rm -i --quiet --restart=Never --image="$AWSCLI_IMAGE" \
+    # Its log, not `run -i`: attaching late loses the first lines.
+    pod="e2e-safety-$RANDOM"
+    h -n "$s3ns" run "$pod" --restart=Never --image="$AWSCLI_IMAGE" \
       --env AWS_ACCESS_KEY_ID="$s3key" --env AWS_SECRET_ACCESS_KEY="$s3secret" --env AWS_DEFAULT_REGION="${preg:-us-east-1}" \
       --env B="$physical" --env AWS_ENDPOINT_URL="$endpoint" --command -- sh -c '
         aws s3api get-public-access-block --bucket "$B" --query "PublicAccessBlockConfiguration.*" --output text
         aws s3api get-bucket-encryption --bucket "$B" --query "ServerSideEncryptionConfiguration.Rules[].ApplyServerSideEncryptionByDefault.SSEAlgorithm" --output text
-        aws s3api get-bucket-versioning --bucket "$B" --query Status --output text' 2>/dev/null | tr -s '\t\n' '  ')"
+        aws s3api get-bucket-versioning --bucket "$B" --query Status --output text' >/dev/null
+    h -n "$s3ns" wait pod "$pod" --for=jsonpath='{.status.phase}'=Succeeded --timeout=60s >/dev/null || true
+    got="$(h -n "$s3ns" logs "$pod" | tr -s '\t\n' '  ')"; h -n "$s3ns" delete pod "$pod" --wait=false >/dev/null
     want="True True True True AES256 $([ "$env" = production ] && echo Enabled || echo None) "
     if [ "$got" = "$want" ]; then ok "$b is encrypted and never public"; else bad "$b safety settings: got '$got', want '$want'"; fi
   fi

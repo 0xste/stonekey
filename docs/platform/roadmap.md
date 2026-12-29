@@ -21,7 +21,7 @@ What comes next, in order. A phase starts when the one before it is done.
 | | Cilium as the network, before the first tenant that calls the internet | [design](network-isolation.md) | Network isolation; tried on a real GKE cluster before one that matters |
 | | One sign-in for Argo CD, Grafana and OpenBao | spec | |
 | | Secrets, with OpenBao | spec | |
-| | Bucket access and safety | spec | |
+| | Bucket access and safety | [design](claims-next.md) | A Google Cloud project, for the last step |
 | | Never deleting data by accident | [design](data-deletion.md) | |
 | **2. Safe and visible** | Kyverno policies | spec | |
 | | Metrics, logs and traces: OpenTelemetry and Grafana | spec | |
@@ -31,11 +31,13 @@ What comes next, in order. A phase starts when the one before it is done.
 | | Platform upgrades and alerts | spec | #50, for alerts |
 | **4. More for tenants** | Several workloads in one service, config files | spec | |
 | | Scheduled and one-off jobs | spec | |
-| | Kafka topics, then databases, as claims | spec | |
+| | Sharing a claim between services, and read-only access | to write | Bucket access |
+| | Postgres as a claim, with Flyway for schema changes, once a tenant needs it | to write, from this [design](claims-next.md) | Bucket access, secrets |
 | | KEDA | spec | #50, to scale on metrics |
 
 ## Later
 - **Runtime security,** with Tetragon ([design](runtime-security.md)), after Cilium.
+- **Kafka topics as a claim.**
 - **Tenant quotas**, before there are many tenants.
 - **Custom hostnames**, `statefulset`, and building RKE2 clusters on bare metal.
 - **Making this repository public.**

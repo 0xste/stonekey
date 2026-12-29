@@ -129,20 +129,15 @@
     "tolerations": { "$ref": "#/definitions/rawList" },
     "affinity": { "$ref": "#/definitions/raw" },
     "env": { "type": "object", "additionalProperties": { "type": ["string", "number", "boolean"] } },
-    "secretEnv": {
+    "envFrom": {
       "type": "array",
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["name", "secretName", "key"],
-        "properties": {
-          "name": { "type": "string" },
-          "secretName": { "type": "string" },
-          "key": { "type": "string" }
-        }
+        "required": ["configMapRef"],
+        "properties": { "configMapRef": { "type": "object" }, "prefix": { "type": "string" } }
       }
     },
-    "envFrom": { "$ref": "#/definitions/rawList" },
     "probes": {
       "type": "object",
       "additionalProperties": false,

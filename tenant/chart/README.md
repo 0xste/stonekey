@@ -184,8 +184,7 @@ namespace; the platform provisions it per target.
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | env | object | `{}` | Plain environment variables as key-value pairs. |
-| secretEnv | list | `[]` | Environment variables from secrets. Each entry: `{ name, secretName, key }`. |
-| envFrom | list | `[]` | envFrom sources (configMapRef, secretRef). |
+| envFrom | list | `[]` | envFrom sources, `configMapRef` only. Secrets are never environment variables: use a Secret claim. |
 
 ### Probes
 

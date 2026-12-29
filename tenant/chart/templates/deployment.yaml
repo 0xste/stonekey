@@ -71,7 +71,7 @@ spec:
           ports:
             {{- toYaml .Values.ports | nindent 12 }}
           {{- $env := include "workload.otelEnv" . }}
-          {{- if or $env .Values.env .Values.secretEnv }}
+          {{- if or $env .Values.env }}
           env:
             {{- with $env }}
             {{- . | trim | nindent 12 }}
@@ -79,13 +79,6 @@ spec:
             {{- range $key, $val := .Values.env }}
             - name: {{ $key }}
               value: {{ $val | quote }}
-            {{- end }}
-            {{- range .Values.secretEnv }}
-            - name: {{ .name }}
-              valueFrom:
-                secretKeyRef:
-                  name: {{ .secretName }}
-                  key: {{ .key }}
             {{- end }}
           {{- end }}
           {{- with .Values.envFrom }}

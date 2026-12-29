@@ -269,11 +269,7 @@ affinity: {}
 # @section -- Environment
 env: {}
 
-# -- Environment variables from secrets. Each entry: `{ name, secretName, key }`.
-# @section -- Environment
-secretEnv: []
-
-# -- envFrom sources (configMapRef, secretRef).
+# -- envFrom sources, `configMapRef` only. Secrets are never environment variables: use a Secret claim.
 # @section -- Environment
 envFrom: []
 

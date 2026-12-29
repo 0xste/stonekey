@@ -48,6 +48,7 @@ production deploys before anything is public.
 - **Two scanners, not one:** [Trivy](https://github.com/aquasecurity/trivy) and [Grype](https://github.com/anchore/grype),
   because each misses things the other finds. If either finds a serious problem, the new version is blocked.
 - **Running images are scanned again every day,** because problems are often found after an image ships.
+  [How](image-scanning.md).
 - **Copies live in GitHub's registry,** next to the tenants' images.
 
 ## Done when

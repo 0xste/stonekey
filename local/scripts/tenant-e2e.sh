@@ -32,7 +32,7 @@ trap remove EXIT
 
 echo "== a new tenant, $repo, on $cluster"
 REPOSITORY="$repo" PROVIDERS=kind "$infra/platform/render/stonekey-render.sh" "$infra/tenant/example-service" >/dev/null
-healthy() { [ "$(apps -o jsonpath='{range .items[*]}{.status.sync.status}/{.status.health.status} {end}')" = "Synced/Healthy Synced/Healthy " ]; }
+healthy() { [ "$(apps -o jsonpath='{range .items[*]}{.status.sync.status}/{.status.health.status}/{.status.operationState.phase} {end}')" = "Synced/Healthy/Succeeded Synced/Healthy/Succeeded " ]; }
 if wait_for 420 healthy; then ok "its service and claims are deployed"
 else bad "not deployed: $(apps --no-headers)"; exit 1; fi
 

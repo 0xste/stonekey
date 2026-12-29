@@ -184,7 +184,9 @@ spec:
         automated: { prune: true, selfHeal: true }
         syncOptions: [ServerSideApply=true, SkipDryRunOnMissingResource=true]
         # The tenant Namespace comes from cluster-config, so the first syncs can fail until it exists.
-        retry: { limit: 10, refresh: true, backoff: { duration: 15s, factor: 2, maxDuration: 3m } }
+        # A fix waits for the next try, and Argo CD deletes nothing while tries are left. So try often,
+        # and give up after 10 minutes: a new cluster needs a few for its add-ons.
+        retry: { limit: 20, refresh: true, backoff: { duration: 15s, factor: 2, maxDuration: 30s } }
 ---
 # Claims (Bucket XRs, ...) for one service on one cluster, applied on the hub where Crossplane runs.
 # The composition picks the target cluster's EnvironmentConfig and delivers outputs (the
@@ -231,4 +233,6 @@ spec:
       syncPolicy:
         automated: { prune: true, selfHeal: true }
         syncOptions: [ServerSideApply=true, SkipDryRunOnMissingResource=true]
-        retry: { limit: 10, refresh: true, backoff: { duration: 15s, factor: 2, maxDuration: 3m } }
+        # A fix waits for the next try, and Argo CD deletes nothing while tries are left. So try often,
+        # and give up after 5 minutes.
+        retry: { limit: 10, refresh: true, backoff: { duration: 15s, factor: 2, maxDuration: 30s } }

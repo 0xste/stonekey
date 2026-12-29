@@ -95,12 +95,23 @@ delivery, for example [Kargo](https://kargo.io), later.
 ## Production
 Nobody on the platform team approves a deploy. The tenant decides by merging to its own repository, and the platform's
 checks decide whether it is safe. The bot commits production by itself once, for the same commit:
-- every check passes, and the images are signed;
-- it has been healthy in acceptance for 10 minutes. Argo CD reports health as a commit status, so the workflow needs no access to a
-  cluster.
+- every check passes, and the images are [signed](image-trust.md). An image without a digest, or without our signature, stops it;
+- it is healthy in acceptance.
 
-Production regions update one after another, and stop at the first unhealthy one. Nothing rolls back by itself at first: the
-old pods keep serving while new ones fail to start, and the tenant is told.
+Production regions then update one after another, in the order of the inventory. The workflow goes on as soon as
+one is healthy, and stops if it isn't within 15 minutes. Nothing rolls back by itself: the old pods keep serving while
+new ones fail to start, and the tenant is told.
+
+**Healthy is one question to Argo CD on the hub:** are the service's applications in that region synced to this commit, and
+healthy? That covers its setup, its claims and the rollout of its pods, on every cluster, without access to any of them.
+No answer counts as unhealthy.
+
+**The workflow may only read Argo CD's applications on the hub,** nothing else. On GKE it signs in with GitHub's identity,
+so no key is stored. A hub that GitHub can't reach, such as one on bare metal, needs it the other way round: Argo CD
+reports to GitHub. Not built until there is one.
+
+**What it doesn't see:** a version that starts and passes its health checks, but answers wrongly. That reaches every
+region within minutes, unless someone stops it with a lock or by cancelling the run.
 
 To stop production, the platform team [locks it](locks.md). A newer commit replaces one that is still waiting.
 
@@ -147,8 +158,9 @@ Each step is its own PR and is useful by itself:
 1. **The example service, non-production.** A change to it on `main` is checked and committed to `deploy/`. The workflow's
    own token is enough, and its commits don't start other workflows. **Built:** [`deliver.yml`](../../.github/workflows/deliver.yml)
    and `platform/render/deliver.sh`. Images are not required to have a digest yet: the example service has none.
-2. **Signed images, then production.** Health comes from Argo CD, so this needs a hub that reads `deploy/`.
-3. **Tenants in other repositories,** private ones included. This needs a GitHub App, which the owner creates.
+2. **Check the signature** of every image before production. Outside production a missing one is only reported.
+3. **Production,** one region at a time, with the check in Argo CD. It runs for real once there is a hub that reads `deploy/`.
+4. **Tenants in other repositories,** private ones included. This needs a GitHub App, which the owner creates.
 
 ## Keep in mind
 - `deploy/` shows every tenant's settings. Before this repository becomes public, it has to move or tenants have to agree.

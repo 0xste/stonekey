@@ -1,6 +1,6 @@
 # Spec: policies with Kyverno
 
-Status: **step 1 built**, and the first part of step 2: a change to a platform-owned object is refused. The image policies only report.
+Status: **steps 1 and 2 built.** Changes to platform-owned objects are refused, and so are unsigned images, in production and on local clusters.
 
 | Step | State |
 | --- | --- |
@@ -102,6 +102,8 @@ cluster:** which credential it reads private images with. Without one it refuses
 ## Decided
 - **If Kyverno is down,** new pods are refused in tenant namespaces and allowed in platform ones, so the
   cluster can repair itself. Running pods are not affected.
+- **Never scale Kyverno to zero.** It then removes its own rules and lets everything in. A crash or a restart keeps them, and
+  tenants' new pods are refused until it is back. Tried on a local cluster; Argo CD scales it up again by itself.
 - **Exceptions** are rare and need strong reasoning. Each is a file in this repo, approved by the platform
   team, for one service and one policy. It says why the service can't comply, what the risk is, and when it
   ends. After that date the policy applies again.

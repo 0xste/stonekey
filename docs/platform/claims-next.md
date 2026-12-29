@@ -8,8 +8,8 @@ sign-in addresses in the network, and Postgres.
 A tenant can ask for what a normal service needs, and gets it with access already set up.
 
 ## Today
-`Bucket` is the only claim, and its only setting is `retentionDays`. A service with a claim reaches the storage
-([network-isolation.md](network-isolation.md)), but on a real cloud it has no right to use its bucket.
+`Bucket` and `Secret` are built. `Bucket`'s only setting is `retentionDays`. The rights to use a bucket are written for S3 and Google
+Cloud, but a pod there can't reach the address that gives it its identity ([network](network-isolation.md)).
 
 ## 1. Bucket access
 The service that claims a bucket can read, write and delete objects in it. No other service can, in the same repository or

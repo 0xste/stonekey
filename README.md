@@ -8,12 +8,16 @@ The platform ships overlays for three deployment targets: `eks` (AWS), `gke` (Go
 
 - **For service teams:** [docs/tenant/](docs/tenant/README.md)
 - **Design:** [docs/platform/](docs/platform/README.md)
-- **Requirements and status:** [docs/platform/spec.md](docs/platform/spec.md)
+- **What works, and where:** [docs/platform/status.md](docs/platform/status.md)
+- **Requirements:** [docs/platform/spec.md](docs/platform/spec.md)
 - **Geography:** [docs/platform/geo.md](docs/platform/geo.md)
 
 ## Quickstart
 
 Needs Podman (a rootful machine with 8 CPUs and 14 GiB; `make podman-up` creates one) and the tools in `.mise.toml` (`mise install`). `make test-chart` also needs the helm-unittest plugin.
+
+Tried on ARM only. If `make up-prod` stops with "LTS/latest changed", run `REFRESH=1 make emulator-image` and start again.
+`make up-prod` deletes the local development and acceptance clusters first.
 
 ```sh
 make up-prod                      # hub (local-mgmt-1) + the production pair
@@ -67,20 +71,20 @@ The repo is split by who it's for:
 | Path | What it holds |
 | --- | --- |
 | `tenant/chart/` | The workload Helm chart: the only chart tenants use ([values reference](tenant/chart/README.md)) |
-| `tenant/apis/bucket/` | The Bucket claim API (Crossplane XRD) |
-| `tenant/crds/` | Draft schemas for planned claims (Kafka topics, secrets) |
+| `tenant/apis/` | The claim APIs: Bucket and Secret (Crossplane XRDs) |
+| `tenant/crds/` | A draft for Kafka topics, not built |
 | `tenant/example-service/` | A complete service repo ([README](tenant/example-service/README.md)) |
 | `platform/inventory/` | `clusters.yaml` (clusters with their provider, target, storage and DNS target) and `regions.yaml` (logical regions, provider mapping, domains, geo routing) |
 | `platform/targets/` | Target overlays `eks`, `gke`, `rke2` and `local`, with their tests |
 | `platform/render/` | The renderer (`stonekey-render.sh`: placement, values layers, claims, tenancy, bot commit), `publish-platform.sh` and the renderer tests |
 | `platform/bootstrap/` | The root Applications and ApplicationSets on the hub |
 | `platform/hub/` | What the hub runs: Crossplane packages, provider configs, compositions and their tests, add-on ApplicationSets |
-| `platform/workload/` | What every workload cluster runs on its platform nodes (gateway today) |
+| `platform/workload/` | What every workload cluster runs on its platform nodes (gateway, Kyverno policies, the traffic map's sign-in) |
 | `local/kind/` | KIND configs for the hub and the workload clusters |
 | `local/values/` | Argo CD and Crossplane Helm values for the local hub |
 | `local/manifests/` | The local git-server that serves `build/gitops/` to the hub |
 | `local/images/` | git-server and AWS Emulator images |
-| `local/emulators/` | AWS Emulator and Garage, the local stand-ins for S3 and an S3-compatible store |
+| `local/emulators/` | AWS Emulator and Garage, the local stand-ins for storage, and Dex and OpenBao |
 | `local/edge/` | The local geo edge (Envoy) |
 | `local/scripts/` | Cluster registration, registry, GitOps repo setup, image builds, end-to-end and geo tests |
 | `docs/` | [Tenant guide](docs/tenant/README.md) and [platform docs](docs/platform/README.md) |
@@ -89,19 +93,12 @@ The repo is split by who it's for:
 
 ## Tests
 
-| Target | Needs | What it checks |
-| --- | --- | --- |
-| `make test-render` | nothing | Renderer contract: placement, overlays, identity, claims, tenancy, bot-only repo |
-| `make test-crossplane` | A Docker-API runtime | `crossplane render` and `resource validate` for the Bucket XRD, its three compositions (s3, s3-compatible, gcs) and real tenant claims for every provider |
-| `make test-chart` | helm-unittest | Chart unit tests and `helm lint` for every target |
-| `make test-edge` | A Docker-API runtime | Generated edge config passes `envoy --mode validate` |
-| `make test-all` | | All four above, no cluster |
-| `make test CLUSTER=…` | Hub + cluster | Buckets in the cluster's storage (AWS Emulator or Garage), ConfigMap delivered from the hub, tenant pods on tenant nodes, self-heal, commit to apply to prune |
-| `make test-geo` | Hub + prod pair + edge | Regional hostnames, routing by geography, failover and recovery |
+`make test-all` runs everything that needs no cluster, and `make test CLUSTER=<c>` tests a running one. All of them are in
+[testing.md](docs/testing.md).
 
 ## Known limitations
 
-- **IAM isn't tested.** AWS Emulator doesn't evaluate IAM policies.
+- **A pod's cloud identity isn't tested.** The permissions are, on an emulator that enforces them. How a pod gets them on EKS or GKE needs a real cluster.
 - **Local storage state is in memory.** Restarting AWS Emulator or Garage wipes its buckets until Crossplane's next poll (one minute locally).
 - **Garage doesn't support bucket tagging,** so `s3-compatible` buckets carry no ownership tags, and it serves one region (eu-central-1).
 - **GCS is offline only.** The `bucket-gcs` composition is rendered and schema-validated, never run.

@@ -123,10 +123,19 @@ provider-aws-s3 (hub) --> s3-compatible Service (hub, headless)
 Holds tenants' secrets on the hub ([secrets.md](secrets.md)), one copy without TLS, with the root token `local-only`. The same URL works on every cluster, like the emulators.
 
 - **Values are on disk,** in a volume on the hub. They survive a restart, and are lost with the hub cluster.
-- **It unlocks itself** with a key that `make bootstrap-hub` makes once, in `build/openbao/` (never in git), and puts on the hub. `make clean` deletes the file, and `local/scripts/openbao-key.sh` gets it back while the hub exists.
+- **It unlocks itself** with a key that `make bootstrap-hub` makes once, in `build/openbao/` (never in git), and puts on the hub.
+- **`make clean` and `make down-all` delete all of `build/`:** OpenBao's key, the image signing key, and the GitOps repo with its history. Never run `make clean` while a hub is up. If only the key is gone, `local/scripts/openbao-key.sh` gets it back from a running hub.
 - **Backed up every hour** to a bucket on AWS Emulator, for 30 days. `make secrets-restore` lists the backups, and with `FROM=<backup>` it puts one back, after a backup of what is there now. The emulator keeps nothing after a restart, so this proves the steps, not that we survive losing the hub.
 - **First start:** the settings under `initialize` in `local/emulators/openbao/openbao.yaml` run once, on empty storage. Changing them later does nothing to a running hub.
-- **Entering a value:** `kubectl --context kind-local-mgmt-1 -n openbao exec deploy/openbao -- bao kv put secret/<org>--<repo>/<service>/<env>/<name> KEY=value`
+- **People:** all four have the password `local-only`, and any sign-in page takes them. The first page offers GitHub too, once `make github-sign-in` has run.
+
+  | Sign in as | Who it is |
+  | --- | --- |
+  | `admin@example.com` | A platform admin |
+  | `owner@example.com` | Owns the example service's whole repository |
+  | `member@example.com` | Owns it too, through a team |
+  | `stranger@example.com` | Nobody we know, so nearly everything is refused |
+- **Entering a value:** `make secrets-ui`, as a tenant does ([steps](../tenant/claims.md#entering-the-values)). Not with a command in the pod: the audit log records those.
 
 ## Ingress and the global edge
 
@@ -146,33 +155,21 @@ make traffic-map CLUSTER=local-dev-1            # which service talks to which, 
 TETRAGON=on make publish-platform              # report suspicious programs in tenants' pods; without it, publishing turns that off
 make kubeconfig                                # build/kubeconfig with only the local clusters
 make edge-up                                   # global edge
-make down CLUSTER=<c> | down-prod | down-preprod | down-hub | down-all
+make down CLUSTER=<c> | down-prod | down-preprod | down-hub
+make down-all                                  # everything, and build/ with its keys and the GitOps history
 ```
 
 Without `PROVIDERS`, the render also writes output for the example `eks`, `gke` and `rke2` clusters under `build/gitops/clusters/<provider>/`, for review only; nothing local syncs it.
 
 ## Test layers
 
-From fastest to slowest:
-
-| Target | Needs | Checks |
-| --- | --- | --- |
-| `make test-render` | Nothing | Renderer contract (bats) with a fixture chart: placement and regional unlock, overlay precedence, identity can't be spoofed (including `fullnameOverride` and claim labels), hub claim names and tenancy, pruning, `PROVIDERS` filtering, region-to-provider mapping, storage labels and composition selector, `dnsTarget`, monorepo mode, bot-only repo |
-| `make test-crossplane` | A Docker-API runtime | `crossplane render` and `crossplane resource validate` for every XRD, all three bucket compositions (`s3`, `s3-compatible`, `gcs`) and real tenant claims for every provider; naming and collision checks; invalid claims rejected; missing environment data fails ([platform/hub/crossplane/tests/README.md](../../platform/hub/crossplane/tests/README.md)) |
-| `make test-chart` | helm-unittest plugin | Chart unit tests and `helm lint` for every target |
-| `make test-policies` | Nothing | Each Kyverno policy against good and bad objects |
-| `make test-edge` | A Docker-API runtime | `envoy --mode validate` on the generated edge config |
-| `make test-all` | | All of the above, and `make test-manifests` |
-| `make test CLUSTER=…` | Hub + that cluster | Hub apps Synced and Healthy; every Bucket Ready and present in the cluster's storage (AWS Emulator or Garage); tenant Deployments rolled out on tenant nodes only; the ConfigMap delivered from the hub with the right `BUCKET_NAME` and `STORAGE_PROVIDER`; a manual scale reverted by self-heal; a bot commit applied and its revert pruned, both timed. Then a throwaway tenant: what it is refused, what it can reach, and that removing it leaves nothing |
-| `make test-geo` | Hub + prod pair + edge | See [geo.md](geo.md) |
+They are in [testing.md](../testing.md).
 
 ## What local can't tell you
 
-- **IAM:** AWS Emulator doesn't evaluate IAM policies, so access binding (SK-4.7) needs a real AWS account.
+- **A pod's cloud identity:** what a service may do to a bucket is tested, on an emulator that enforces it. How a pod gets that identity on EKS or GKE needs a real cluster.
 - **DNS:** Route 53, Cloud DNS and external-dns aren't exercised. The edge models the routing intent, not a DNS provider's fallback behaviour.
 - **GCS:** the `bucket-gcs` composition is rendered and validated, never run.
-- **Workload identity:** EKS Pod Identity and GKE Workload Identity can't be reproduced locally.
 - **Multi-AZ:** zone spread and PDBs apply but there's one tenant node, so zone behaviour isn't shown.
-- **Observability:** OTel injection is off until the agent lands.
 - **Storage beyond buckets** hasn't been exercised through the providers.
 - **x86_64:** the emulator image has only been built for aarch64.

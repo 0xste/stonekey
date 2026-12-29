@@ -17,8 +17,8 @@ Test at the lowest layer that can catch the failure.
 | Schema | `make test-manifests` | rendered objects the API server would reject | every PR and `main` |
 | Unit: policies | `make test-policies` | a policy that misses a bad object or reports a good one | every PR and `main` |
 | Config | `make test-edge` | invalid edge proxy config | every PR and `main` |
-| Unit: OpenBao | `make test-openbao` | settings that lose values or stay locked after a restart | every PR and `main` |
-| End to end | `make up`, render, `make test` | hub sync, bucket delivery, node pools, self-heal, tenant isolation, what its pods can reach, encryption between nodes, the traffic map, policy reports, a fix after a bad deploy, removing a tenant | every PR and `main` |
+| Unit: hub services | `make test-openbao` | OpenBao, sign-in, workspaces, telemetry, audit, Tetragon's events: each in a container | every PR and `main` |
+| End to end | `make up`, render, `make test` | hub sync, bucket delivery, node pools, self-heal, tenant isolation, what its pods can reach, encryption between nodes, the traffic map, refused images, secrets (enter, read, refuse), OpenBao's restart and restore, the audit trail, who may use a bucket, a fix after a bad deploy, one tenant's broken setup, removing a tenant | every PR and `main` |
 | Geo | `make up-prod`, `make test-geo` | regional routing, failover and recovery | Mondays, or on demand |
 
 `make test-all` runs everything that needs no cluster.
@@ -37,7 +37,7 @@ A change to only Markdown files runs just the static checks.
 A bug fix starts with a test that fails.
 
 ## Not covered
-- **Cloud behaviour:** IAM, DNS providers, workload identity, real GCS ([local.md](platform/local.md#what-local-cant-tell-you)).
+- **Cloud behaviour:** how a pod gets its identity, DNS providers, workload identity, real GCS ([local.md](platform/local.md#what-local-cant-tell-you)).
 - **Podman:** CI runs `kind` on Docker.
 - **Upgrades:** clusters are built fresh, so upgrading a running platform is untested.
 - **Custom resources** without a published schema are skipped by the schema check.

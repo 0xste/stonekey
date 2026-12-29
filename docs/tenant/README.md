@@ -2,12 +2,15 @@
 
 This guide is for service teams deploying on Stonekey. You keep a service repo with a few values files and claims. The platform renders them for every cluster your service belongs on, commits the output to a GitOps repo, and reconciles the workload and its infrastructure. You never run `helm install`, pick a cluster, or write to the GitOps repo.
 
+**What works today:** the whole flow on the local clusters, for the example service. No real cluster runs yet, and no other repository can
+deploy by itself. What works where is in the [checklist](../platform/status.md).
+
 Everything you build against lives under `tenant/` in the Stonekey repo:
 
 | Path | What it is |
 | --- | --- |
 | [`tenant/chart/`](../../tenant/chart/README.md) | The workload chart and its values reference |
-| [`tenant/apis/bucket/`](../../tenant/apis/bucket/definition.yaml) | The Bucket claim API |
+| [`tenant/apis/`](../../tenant/apis/) | The claim APIs: [Bucket](../../tenant/apis/bucket/definition.yaml) and [Secret](../../tenant/apis/secret/definition.yaml) |
 | [`tenant/crds/`](../../tenant/crds/) | Draft schemas for claims that aren't built yet |
 | [`tenant/example-service/`](../../tenant/example-service/README.md) | A complete service repo to copy from |
 
@@ -15,7 +18,7 @@ A change under `tenant/` changes what service teams see. Everything else in the 
 
 More on specific topics:
 
-- [Claims](claims.md): buckets, what lands in your namespace, and planned claim types.
+- [Claims](claims.md): buckets and secrets, what your service gets from them, and planned claims.
 - [Regions and hostnames](placement.md): global by default, regional unlock, hostnames and failover.
 
 ## The service repo
@@ -61,8 +64,10 @@ A minimal service:
 ```yaml
 # deploy/base/values.yaml
 image:
-  name: my-service
-  tag: v1.2.3
+  repositoryBase: my-org
+  name: my-repo
+  tag: <full commit>              # what the build tags it with
+  digest: sha256:...              # from the build, see "Your image"
 resources:
   requests:
     cpu: 100m
@@ -82,6 +87,41 @@ The target overlay supplies the image registry. The chart fills in hardened defa
 The full values reference, with every key and its default, is the [chart README](../../tenant/chart/README.md).
 
 Your pods can reach each other, and nothing else: no other tenant and no internet address, unless you list it under [`network`](../platform/network-isolation.md#what-a-tenant-writes). Your namespace runs with the `restricted` Pod Security Standard, your pods run on tenant nodes only, and your Argo CD project can deploy only into your namespace. Only the kinds the chart renders are allowed; anything else is refused.
+
+## Your image
+
+**Only images built by the platform's workflow run,** because it signs them. Production and the local clusters refuse any other; elsewhere it
+is reported. Call it from your own repository:
+
+```yaml
+jobs:
+  build:
+    permissions: { contents: read, packages: write, id-token: write }
+    uses: 0xste/stonekey/.github/workflows/build.yml@main
+```
+
+- **It signs only what is built from your default branch.** Copy the digest from the run's summary into `image.digest`.
+- **The names of your repository and workflow go into a public log, for good.** Your code and image don't.
+- **Third-party images are refused.** The platform has [its own versions](../platform/kyverno.md#step-2-refuse) of common ones.
+- **You can't run your own image on the local clusters yet.** They accept only images signed with a key made on that machine, and only the
+  platform's own images are.
+- **Not tried yet:** the workflow hasn't run on GitHub.
+
+## Is it working?
+
+| Look at | Shows | Locally |
+| --- | --- | --- |
+| Argo CD | What is deployed, and why a deploy fails | `make ui` |
+| Grafana | Logs, metrics, traces, and [alerts](../platform/alerts.md) you get without setting anything up | `make telemetry-ui` |
+| OpenBao | Your secrets' names. You enter the values here | `make secrets-ui` |
+
+You sign in to each with GitHub. What you may do comes from your repository's `CODEOWNERS`
+([who sees what](../platform/sign-in.md#who-sees-which-tenant)).
+
+**A bad deploy:** revert the commit in your repository. That is a new deploy of the old version.
+
+**A deploy that doesn't arrive** may be held by a [lock](../platform/locks.md): the platform has frozen that cluster or folder, for example
+during an outage. The render says which lock and why.
 
 ## Rendering
 
@@ -117,4 +157,4 @@ curl http://example-api.example-org--example-service.eu-central.prod.stonekey.lo
 curl -H 'x-client-geo: NA' http://example-api.example-org--example-service.global.prod.stonekey.localhost:8088/
 ```
 
-`make up-preprod` brings up development and acceptance instead. The [local platform](../platform/local.md) page covers prerequisites and what the harness can't show, such as IAM.
+`make up-preprod` brings up development and acceptance instead. The [local platform](../platform/local.md) page covers prerequisites and what the harness can't show.

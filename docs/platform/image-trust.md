@@ -1,15 +1,15 @@
 # Spec: only run images we can vouch for
 
-Status: **agreed**. The tenants' build signs with Cosign, not run on GitHub yet. Copies, scans and refusing unsigned
-images are not built.
+Status: **agreed, partly built.** The tenants' build signs with Cosign (not run on GitHub yet), and clusters refuse unsigned tenant
+images in production and on KIND ([Kyverno](kyverno.md)). Copies and scans of other people's images are not built.
 
 ## Goal
 A cluster runs an image only if the platform built it or checked it. That covers tenants' images and other people's, such
 as Grafana.
 
 ## Today
-Images are pinned to exact versions, and tenants' images to a digest. Nothing checks who made them. The build signs tenants'
-images, but no cluster checks that yet.
+Images are pinned to exact versions, and tenants' images to a digest. In tenants' namespaces Kyverno checks who built an image.
+Nothing checks the platform's own images.
 
 Signatures found on the images we use or plan to use (December 2026):
 

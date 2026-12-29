@@ -1,4 +1,4 @@
-# The platform's image build. Tenants call it from their own repository, pinned to a commit:
+# The platform's image build. Tenants call it from their own repository:
 #
 #   jobs:
 #     build:

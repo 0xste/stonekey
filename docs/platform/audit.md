@@ -38,8 +38,8 @@ retention later, without moving anything.
 
 - **They are not held to the platform's [quiet log levels](observability.md).** Dex records sign-ins as `info`, so it
   goes back to that level.
-- **The hub has a small collector of its own** ([`audit.yaml`](../../platform/telemetry/audit.yaml)), which reads only OpenBao's and Dex's
-  logs. It has its own namespace, because reading files on a node takes more rights than `telemetry` allows. Records wait on
+- **The hub has a small collector of its own** ([`audit.yaml`](../../platform/telemetry/audit.yaml)), which reads only OpenBao's, Dex's
+  and the hub's Kubernetes audit logs. It has its own namespace, because reading files on a node takes more rights than `telemetry` allows. Records wait on
   the node's disk while Loki is away.
 - **On GKE and EKS** the Kubernetes audit log comes from the cloud, not from a file on a node.
 

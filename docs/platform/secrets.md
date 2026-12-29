@@ -1,7 +1,7 @@
 # Spec: secrets
 
 Status: **agreed, partly built**, on the local clusters: OpenBao with its values on disk and hourly backups, the claim and its access, values in the pod's memory,
-and tenants entering them after signing in as made-up people. Not yet: GitHub itself, and everything a real hub needs
+and tenants entering them after signing in. Not yet: everything a real hub needs
 (the cloud's unlocking, three copies, TLS, backups in another region).
 
 ## Goal
@@ -85,9 +85,8 @@ No request to the platform team, and no command line:
 3. They enter the values. A new pod gets them at once, a running one within a few minutes.
 
 They can set and replace values, and see names and dates, but **not read a value back**, and not reach another tenant.
-The owner of a service's folder can't reach the repository's other services either. Whoever loses a value enters a new one, and a stolen sign-in can't collect production passwords. Tried on the local
-OpenBao from its command line, not yet on its page. Until this works, only the platform team can enter values, so secrets
-are not finished without it.
+The owner of a service's folder can't reach the repository's other services either. Whoever loses a value enters a new one, and a stolen sign-in can't collect production passwords. The cluster
+test signs in the way the page does, and tries what an owner may and may not do.
 
 **Production should need a second person.** For now one `*` owner can change a value, and OpenBao logs who did. The goal is
 that a production value counts only once another `*` owner approves it. Not designed yet: it needs its own spec, because
@@ -111,8 +110,8 @@ person can do it alone. In the cloud, the key service does it.
 
 ### Recovering
 1. **A workload cluster is lost:** create a new one and register it. Its secrets come back by themselves.
-2. **The hub is lost:** running pods keep their values, and new ones that need a secret wait. Create a hub,
-   unlock OpenBao, restore its backup, then let Argo CD do the rest. Unlock and restore come first, because the rest reads its secrets from there.
+2. **The hub is lost:** running pods keep their values, and new ones that need a secret wait. The steps and their order are in
+   [Outages and recovery](disaster-recovery.md#a-hub).
 3. **Hub and clusters are lost:** the same, hub first. Values entered since the last backup are lost.
 
 Backups are encrypted with the same key that unlocks OpenBao, so a backup without that key is useless. On bare metal the

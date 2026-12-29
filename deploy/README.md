@@ -1,6 +1,7 @@
 # deploy/
 
-Rendered GitOps output for real targets. Argo CD on each environment's hub syncs from here.
+Rendered GitOps output for real targets. Meant for the two real hubs (production, and
+everything else). No hub reads it yet.
 
 - **Written only by the bot**, `stonekey-bot`, in the [`deliver` workflow](../.github/workflows/deliver.yml). When
   the values or claims of `tenant/example-service` change on `main`, it checks and renders the service, then commits

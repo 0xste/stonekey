@@ -80,6 +80,6 @@ render before anything is written. More in [docs/platform/geo.md](../../docs/pla
 
 ## Known limits (local sandbox)
 
-- The Bucket is real S3 *API* behaviour: AWS Emulator on EKS-like clusters, Garage on RKE2-like ones. IAM access binding isn't tested; the emulator doesn't evaluate IAM policies.
+- The Bucket is real S3 *API* behaviour: AWS Emulator on EKS-like clusters, Garage on RKE2-like ones. What it can't show is in [local.md](../../docs/platform/local.md#what-local-cant-tell-you).
 - Your code reads the bucket from ConfigMap `<logical>-bucket` (`BUCKET_NAME`, `STORAGE_PROVIDER`, `BUCKET_REGION`, plus `AWS_REGION` and `AWS_ENDPOINT_URL` for S3 and S3-compatible storage). Which storage backs it depends on the cluster, never on your repo.
 - Each region gets its own bucket, and there's no cross-region replication. A request that fails over sees the other region's data.

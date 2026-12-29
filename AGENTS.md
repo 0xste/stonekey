@@ -23,10 +23,10 @@ Stonekey is a platform pattern for declarative services, in one monorepo split b
 | `platform/policy-tests/` | Good and bad objects for the Kyverno policies (`make test-policies`). |
 | `docs/decisions/` | Decision records: why the platform works the way it does. |
 | `platform/hub/` | What the hub (management cluster) runs: Crossplane packages, provider configs, compositions and their tests (`crossplane/tests/`), add-on ApplicationSets. |
-| `platform/workload/` | What every workload cluster runs (gateway, Kyverno policies; later KEDA, OTel agent), on the tainted platform node pool. |
+| `platform/workload/` | What every workload cluster runs (gateway, Kyverno policies, the traffic map's sign-in), on the tainted platform node pool. |
 | `local/kind/` | KIND configs: `mgmt.yaml` (hub), `workload.yaml` (control plane + platform node + tenant node). |
 | `local/values/`, `local/manifests/` | Argo CD and Crossplane values, and the git-server manifest, for the local hub. |
-| `local/emulators/` | AWS Emulator and Garage, the local stand-ins for S3 and an S3-compatible store, and a single OpenBao. |
+| `local/emulators/` | AWS Emulator and Garage, the local stand-ins for S3 and an S3-compatible store, and Dex and OpenBao. |
 | `local/images/`, `local/edge/`, `local/scripts/` | Local images, the geo edge, and scripts (register-cluster, registry, gitops-init, e2e, geo-e2e, image builds). |
 | `docs/` | `docs/tenant/` (guide for service teams) and `docs/platform/` (architecture, spec, geo, local, in-cluster, DR). |
 | `deploy/` | Rendered output for real targets, written only by the render bot. Never edit by hand. |
@@ -47,7 +47,7 @@ Stonekey is a platform pattern for declarative services, in one monorepo split b
 
 ```sh
 make help                 # every target
-make test-all             # offline: renderer, chart, Crossplane render + validate, edge config
+make test-all             # everything that needs no cluster (docs/testing.md)
 make up-prod              # hub + the prod pair (local-prod-us1, local-prod-eu1)
 make test CLUSTER=<c>     # end to end on one workload cluster, via the hub
 make edge-up && make test-geo   # geo routing and failover through the local edge

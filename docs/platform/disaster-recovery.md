@@ -77,7 +77,8 @@ buckets. Its claims are new objects on the hub, though, which is the open deleti
 ### A hub
 1. `make up-hub`. It needs nothing from the lost one but the key and the GitOps repo.
 2. `make secrets-restore FROM=<backup>`, before any cluster is registered. A restore is never forced: OpenBao refuses a backup made
-   with another key, and forcing one locks it for good.
+   with another key, and forcing one locks it for good. Locally the backups are lost with the hub, so there is nothing to restore: enter
+   the values again.
 3. `make register CLUSTER=<name>` for each workload cluster, production first.
 4. Check that no bucket was made anew: names come from the claim, so Crossplane should find the existing ones. **Not tried** against a
    real cloud. Locally the storage runs on the hub, and is lost with it.
@@ -108,8 +109,8 @@ All on the local clusters. The pattern: **one part waits for another that comes 
 ## Data
 
 The design recovers *placement and wiring*, not *data*:
-- **Buckets:** no replication, versioning or backup is set up yet. A bucket lost in a region is lost. Decided for production: old
-  versions are kept for 30 days, and a copy elsewhere is up to the tenant.
+- **Buckets:** in production, S3 and GCS keep old versions for 30 days. Nothing is copied to another region, so a bucket lost with its
+  region is lost. A copy elsewhere is up to the tenant.
 - **Removing a claim deletes the bucket and everything in it,** in production too ([data deletion](data-deletion.md)). Old versions go with it.
 - **Don't move a service to another cluster in the same region yet.** The old claim goes away, and takes the bucket the new one is using with it.
 - **Other capabilities:** no database or Kafka capability exists yet.

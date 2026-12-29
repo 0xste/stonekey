@@ -14,11 +14,13 @@ The local parts are built and tested in this repo. Parts marked **not built** de
 | EnvironmentConfig and provider-kubernetes ClusterProviderConfig per workload cluster | cluster-scoped | Argo CD (`platform/hub/environments/<cluster>.yaml`, written by `publish-platform.sh`) | Cluster identity for compositions (`cluster`, `env`, `region` (logical), `provider`, `providerRegion`, `storage`, `storageEndpoint` (kind only), `storageProviderConfig`, `providerConfig`), and the credentials reference used to deliver objects into that cluster. |
 | XRD `Bucket` and Compositions `bucket-s3`, `bucket-s3-compatible`, `bucket-gcs` | cluster-scoped | Argo CD (XRD from `tenant/apis/bucket/`, Compositions from `platform/hub/crossplane/xrds/bucket/`) | Bucket claim schema and one composition per storage, picked by the XR's `stonekey.xyz/storage` selector (SK-4). |
 | XRD `Secret` and Composition `secret` | cluster-scoped | Argo CD (XRD from `tenant/apis/secret/`, Composition from `platform/hub/crossplane/xrds/secret/`) | Secret claim schema, and one composition for every kind of cluster: a rule and a role in OpenBao, and what to mount on the cluster (a `SecretProviderClass`). |
-| Add-on ApplicationSets | `argocd` | Argo CD (`platform/hub/addons`) | Install per-cluster add-ons into every workload cluster by label, Envoy Gateway v1.10.1, Kyverno v1.20.0, Cilium v1.20.6 and the Secrets Store CSI driver v1.6.2. |
+| Add-on ApplicationSets | `argocd` | Argo CD (`platform/hub/addons`) | Install what every workload cluster gets, by label: Cilium, Envoy Gateway, Kyverno, the Secrets Store CSI driver, the telemetry collector, kube-state-metrics and node-exporter, and Tetragon when it is on. Versions are in that folder. |
 | AWS Emulator | `aws-emulator` | Argo CD (`local/emulators/aws-emulator`) | **Local only.** Stands in for S3 (`storage: s3`), exposed on NodePort 30566. |
 | Garage v2.6.0 and an nginx shim | `s3-compatible` | Argo CD (`local/emulators/s3-compatible`) | **Local only.** Stands in for a self-hosted site's S3-compatible store (`storage: s3-compatible`), exposed on NodePort 30900. The shim answers S3 Control tag reads, which Garage lacks. |
-| Dex v2.46.1 | `dex` | Argo CD (`local/emulators/dex`) | People's sign-in ([sign-in.md](sign-in.md)). **Local only** as it is: three made-up people instead of GitHub. |
-| OpenBao v2.7.4 | `openbao` | Argo CD (`local/emulators/openbao`) | Tenants' secrets ([secrets.md](secrets.md)). **Local only** as it is: development mode, in memory, exposed on NodePort 30820. |
+| Dex v2.46.1 | `dex` | Argo CD (`local/emulators/dex`) | People's sign-in ([sign-in.md](sign-in.md)). **Local only** as it is: four made-up people, and real GitHub accounts after `make github-sign-in`. |
+| OpenBao v2.7.4 | `openbao` | Argo CD (`local/emulators/openbao`) | Tenants' secrets ([secrets.md](secrets.md)). **Local only** as it is: one copy, no TLS, a fixed root token, values on the hub's disk. On NodePort 30820. |
+| Loki, Tempo, Mimir, Grafana | `telemetry` | Argo CD (`platform/telemetry`) | Logs, traces, metrics, dashboards and alerts ([observability.md](observability.md)).  |
+| Audit collector | `audit` | Argo CD (`platform/telemetry/audit.yaml`) | Who did what ([audit.md](audit.md)). |
 
 ## Workload clusters
 
@@ -28,28 +30,30 @@ The local parts are built and tested in this repo. Parts marked **not built** de
 | Envoy Gateway controller and proxy | `envoy-gateway-system` | platform | Ingress for tenant HTTPRoutes and the `/healthz` route the edge uses for region health. |
 | Gateway `stonekey` and objects | `stonekey-gateway` | | Listener `http` on 8080 for `*.stonekey.localhost`, NodePort 30080. Only namespaces labelled `stonekey.xyz/gateway-access: "true"` may attach routes. |
 | Secrets Store CSI driver v1.6.2 and OpenBao's provider v2.0.3 | `secrets-store` | tenant nodes | Put values from OpenBao on the hub into a pod's memory, as files ([secrets.md](secrets.md)). |
-| `openbao`, `aws-emulator` and `s3-compatible` forwarding Services | the same names | | **Local only.** Selectorless Services to the hub's NodePorts (30820, 30566, 30900), so both sides use the same URL. Written by `register-cluster.sh`. |
+| Forwarding Services `openbao`, `aws-emulator`, `s3-compatible`, `telemetry` and `dex` | the same names | | **Local only.** Services without a selector, to the hub's NodePorts (30820, 30566, 30900, 30318, 30556), so both sides use the same URL. Written by `register-cluster.sh`. |
 | Traffic map | `kube-system`, `traffic-map` | platform | Cilium's page (Hubble), and the sign-in in front of it: platform admins only, as it can't show a tenant just its own traffic. `make traffic-map CLUSTER=<c>`. |
-| Kyverno | `kyverno` | platform | Refuses a tenant's change to a platform-owned object, and reports images that break a policy in `platform/workload/policies/` ([kyverno.md](kyverno.md)). |
+| Kyverno | `kyverno` | platform | Refuses a tenant's change to a platform-owned object, and an image our build didn't sign, by the policies in `platform/workload/policies/` ([kyverno.md](kyverno.md)). |
 | Tenant workloads | tenant namespaces | tenant | Rendered services. |
-| KEDA, OTel agent | | platform (agent on every node) | **Planned** (SK-6.3). |
+| Telemetry collector, kube-state-metrics, node-exporter | `telemetry` | collector and node-exporter on every node | Logs, metrics and traces to the hub ([observability.md](observability.md)). |
+| KEDA | | platform | **Planned.** |
 
 Platform components select `stonekey.xyz/node-pool=platform` and tolerate `stonekey.xyz/platform=true:NoSchedule`. Tenant pods don't tolerate the taint, so they land on tenant nodes; `make test` asserts it.
 
 ## Bootstrap order
 
 The imperative steps are small:
-1. `make up-hub`: create the hub, run the optional `LOCAL_HOOK` stages, apply git-server, install Argo CD, apply `platform/bootstrap/root-apps.yaml` (repository Secret, Application `platform-mgmt`, ApplicationSets `platform-workload`, `hub-tenants`, `tenants`, `services`, `claims`).
+1. `make up-hub`: create the hub, run the optional `LOCAL_HOOK` stages, apply git-server, install Argo CD, make OpenBao's key, apply `platform/bootstrap/root-apps.yaml` (repository Secret, Application `platform-mgmt`, ApplicationSets `platform-workload`, `hub-tenants`, `tenants`, `services`, `claims`), and turn on OpenBao's sign-in.
 2. `make up CLUSTER=<workload>`: create the workload cluster and run `register-cluster.sh`.
 
 From then on Argo CD on the hub drives everything, including its own upgrades and Crossplane ([why](../decisions/0001-gitops-bootstrap.md)). Sync waves inside `platform/` order dependencies:
 
 | Wave | Objects |
 | --- | --- |
-| -2 | Crossplane (Argo CD waits until it is healthy) |
+| -2 | Dex; Crossplane (Argo CD waits until it is healthy) |
 | -1 | AWS Emulator; Garage; OpenBao; DeploymentRuntimeConfig `local-fast-poll` |
 | 0 | Crossplane Providers and Functions (their CRDs must exist before configs) |
 | 1 | Provider credentials and ClusterProviderConfigs; Bucket XRD and Compositions; Gateway objects |
+| 2 | OpenBao's backup |
 
 Tenant claims carry wave -1, so a service's Bucket exists before its Deployment. Applications use `SkipDryRunOnMissingResource` and retry with backoff, so a CRD or Namespace that arrives late doesn't fail the sync.
 
@@ -71,12 +75,12 @@ The renderer picks the chart overlay from each cluster's `target` in the invento
 
 | Concern | `local` (KIND test harness) | `eks` | `gke` | `rke2` |
 | --- | --- | --- | --- | --- |
-| Registry | docker.io or `localhost:5050`, no pull secret | `registry.example.com` (placeholder), pull secret `regcred` | Artifact Registry (placeholder), nodes pull with their service account | Private or air-gapped mirror (`registry.example.local`), node-level auth |
+| Registry | `10.96.50.50:5000` for tenants' images, no pull secret | `registry.example.com` (placeholder), pull secret `regcred` | Artifact Registry (placeholder), nodes pull with their service account | Private or air-gapped mirror (`registry.example.local`), node-level auth |
 | Ingress | Gateway `stonekey`, listener `http` | Gateway `stonekey`, listener `https` (chart default) | Same as eks | Same as eks; the Gateway address comes from MetalLB or kube-vip |
 | DNS | Off; the edge stands in | external-dns `DNSEndpoint`: regional record plus Route 53 geolocation records; `dns.target` from inventory `dnsTarget` | `DNSEndpoint` with the regional record only (`dns.geoProvider: none`), same `dnsTarget`; global geo records owned outside the chart | Off by default; GSLB (k8gb) or an edge for the global hostname |
 | Availability | Chart defaults; tenant pods on one tenant node | Chart defaults: 2+ replicas, PDB, zone spread | Same | Same; single-node sites opt out per service |
-| Observability | OTel off until the agent lands | OTel collector per node (chart default) | Same | Same |
-| Storage | `s3` (AWS Emulator) or `s3-compatible` (Garage) on the hub, auth off | `s3` via workload identity, **not built** | `gcs`, render and schema only, **not built** | `s3-compatible` against the site's store, **not built** |
+| Observability | Chart default: OTel to the collector on the node | OTel collector per node (chart default) | Same | Same |
+| Storage | `s3` (AWS Emulator, any key works) or `s3-compatible` (Garage, one fixed key), on the hub | `s3` with Pod Identity, checked offline only | `gcs` with Workload Identity, checked offline only | `s3-compatible` against the site's store, **not built** |
 | Cluster registration | `register-cluster.sh` with KIND's admin certs (local only) | Scoped identity for Argo CD and provider-kubernetes, **not built** | **Not built** | **Not built** |
 
 ## CI hand-off (`deploy/`)
@@ -84,7 +88,7 @@ The renderer picks the chart overlay from each cluster's `target` in the invento
 Locally, rendering is a script that commits to a separate gitignored repo (`build/gitops/`). For real targets, rendered output lives in this monorepo under `deploy/`:
 - The [`deliver` workflow](../../.github/workflows/deliver.yml) (the example service, not production yet) renders a tenant repo with `GITOPS_MODE=monorepo GITOPS_DIR=deploy`, which writes the same `clusters/<provider>/<env>/<region>/<cluster>/...` layout without a nested repo, and commits it as `stonekey-bot`. Renders are serialised.
 - Only the bot writes `deploy/`. CODEOWNERS gates reviews on it, and a branch ruleset must block direct human pushes outside break-glass. CI and pre-commit ignore `deploy/**`.
-- Argo CD on each environment's hub reads this repo with the `deploy/` prefix. A webhook plus `manifest-generate-paths` replaces the local post-commit hook, so code commits don't refresh every Application.
+- It is meant for the two real hubs (production, and everything else). No hub reads it yet. A webhook plus `manifest-generate-paths` replaces the local post-commit hook, so code commits don't refresh every Application.
 - Trade-off, accepted: code and rendered output share one history, with a coarser permission boundary than a separate bot-only repo.
 
 `stonekey-render.sh` already renders the example `eks`, `gke` and `rke2` clusters in the inventory into `build/gitops/clusters/<provider>/` locally, so real-target output can be reviewed and diffed today. `PROVIDERS=kind` limits a render to the local clusters.

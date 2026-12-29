@@ -61,7 +61,7 @@ repositories too. For each image digest the platform checks that:
   a change to the workflow reaches every tenant at once
 - it ran on GitHub's runners, not a machine the tenant controls
 
-Third-party images need an entry on a platform allowlist. The same rule runs at admission (SK-6.3).
+Third-party images are refused. Use the platform's own version ([common images](kyverno.md#step-2-refuse)). The same rule runs at admission (SK-6.3).
 
 This proves where and how an image was built, not that its source is safe. An attacker who can merge to
 the tenant's default branch still gets a valid image; onboarding can check that branch is protected.
@@ -157,7 +157,7 @@ them: non-production first, then production.
 Each step is its own PR and is useful by itself:
 1. **The example service, non-production.** A change to it on `main` is checked and committed to `deploy/`. The workflow's
    own token is enough, and its commits don't start other workflows. **Built:** [`deliver.yml`](../../.github/workflows/deliver.yml)
-   and `platform/render/deliver.sh`. Images are not required to have a digest yet: the example service has none.
+   and `platform/render/deliver.sh`. Outside production a missing digest or signature is only reported.
 2. **Check the signature** of every image before production. Outside production a missing one is only reported. **Built.**
 3. **Production,** one region at a time, with the check in Argo CD: `deliver.sh rollout`. **Built, not connected:** the workflow
    runs it once there is a hub that reads `deploy/` and GitHub may ask it.

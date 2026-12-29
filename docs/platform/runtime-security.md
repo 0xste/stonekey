@@ -64,9 +64,9 @@ safe Kubernetes. It matters most for RKE2 on bare metal, where nobody else looks
 
 ## Costs and risks
 - **Tetragon can see every process on a node.** That is why other eBPF tooling
-  was dropped. Here it is the purpose, so only the platform team may change its rules, and its image is one we signed.
+  was dropped. Here it is the purpose, so only the platform team may change its rules. Its image should be a copy we signed,
+  which isn't built.
 - **Command lines can contain passwords.** They are hidden before events leave the node.
-- **Its pods need more rights than Kyverno allows,** so it needs a written exception.
 - **Memory** is measured in the first PR, before it goes on anywhere by default.
 - **On a laptop** all kind nodes share one kernel, so results there are less exact than on real nodes.
 - **GKE Autopilot** [blocks such tools](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/about-autopilot-privileged-workloads)
@@ -80,7 +80,8 @@ safe Kubernetes. It matters most for RKE2 on bare metal, where nobody else looks
 - **Tenants see the commands that were run,** in their own services only, with passwords hidden.
 - **Report only at first.** A rule may block after a month without a false alarm.
 - **Alerts go to the platform team.** Tenants see events from their own services in Grafana.
-- **Off by default on laptops.** One command turns it on, and the cluster test uses it.
+- **Off by default on laptops.** One command turns it on, and the cluster test then checks it. CI doesn't turn it on, so run that by
+  hand after a change.
 
 ## First version
 - **Tetragon on every node that runs tenants** in the workload clusters, off by default on a laptop, with the four rules, reporting only.

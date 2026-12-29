@@ -6,8 +6,8 @@ Status: questions answered. The stores and the collector run on the local hub an
 Follow one request from the edge to a service, and see which tenant, service and cluster is unhealthy.
 
 ## Today
-The chart already tells every app to send OpenTelemetry data to a collector on its own node
-(`http://$(HOST_IP):4317`). There is no collector, so the `local` target turns this off.
+The chart tells every app to send OpenTelemetry data to the collector on its own node (`http://$(HOST_IP):4317`). What runs is
+under [Built so far](#built-so-far).
 
 ## Proposal
 - **Collector:** an OpenTelemetry Collector on every node of every workload cluster, as an add-on. It

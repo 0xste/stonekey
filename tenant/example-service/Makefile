@@ -5,7 +5,7 @@ SHELL := /usr/bin/env bash
 STONEKEY_ROOT ?= $(abspath ../..)
 export STONEKEY_ROOT
 # Same default as the renderer; GITOPS_DIR overrides both.
-GITOPS := $(or $(GITOPS_DIR),$(STONEKEY_ROOT)/gitops)
+GITOPS := $(or $(GITOPS_DIR),$(STONEKEY_ROOT)/build/gitops)
 NAME := $(shell yq 'select(.kind == "Component") | .metadata.name' catalog-info.yaml)
 REPO := $(shell yq 'select(.kind == "Component") | .metadata.annotations."stonekey.xyz/repository" | downcase' catalog-info.yaml)
 
@@ -26,4 +26,4 @@ diff: ## What the last render changed for this service
 	@git -C $(GITOPS) show --stat --format='%h %an %s' HEAD -- 'clusters/*/$(REPO)/$(NAME)/*'
 
 log: ## Render history for this service
-	@git -C $(GITOPS) log --format='%h %ad %s' --date=short -- 'clusters/*/*/*/*/$(REPO)/$(NAME)'
+	@git -C $(GITOPS) log --format='%h %ad %s' --date=short -- 'clusters/*/*/*/*/$(REPO)/$(NAME)/*'

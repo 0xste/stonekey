@@ -13,7 +13,7 @@ flowchart LR
   end
   subgraph contract["tenant/ (the contract)"]
     chart["tenant/chart"]
-    apis["tenant/apis (Bucket XRD)"]
+    apis["tenant/apis (claims)"]
   end
   subgraph platform["platform/ (platform-operated)"]
     inv["platform/inventory/clusters.yaml + regions.yaml"]
@@ -24,7 +24,7 @@ flowchart LR
   gitops[("GitOps repo<br/>bot commits only")]
   subgraph hub["Management cluster (hub)"]
     argo["Argo CD<br/>ApplicationSets by cluster label"]
-    xr["Bucket XRs"]
+    xr["Claims"]
     xp["Crossplane + provider-kubernetes"]
   end
   subgraph wl["Workload cluster"]
@@ -59,14 +59,26 @@ flowchart LR
 7. **Reconcile.** Argo CD on the hub runs ApplicationSets that select workload clusters by label: platform components, tenant setup, services (sent to the workload cluster) and claims (kept on the hub). Tenant setup has one Application per tenant on the hub and on each cluster, so one tenant's mistake can't hold up another. Every Application syncs automatically with prune, self-heal and server-side apply. A commit triggers an immediate refresh.
 8. **Provision.** Crossplane on the hub composes each Bucket XR with the composition for its storage (`bucket-s3`, `bucket-s3-compatible` or `bucket-gcs`) into a bucket, an optional lifecycle configuration, and a provider-kubernetes `Object` that writes ConfigMap `<logical>-bucket` into the tenant namespace on the workload cluster. The workload reads it with `envFrom`.
 
+## Around it
+
+| | What it does |
+| --- | --- |
+| [Sign-in](sign-in.md) | Dex, with GitHub, for every page. A tenant's `CODEOWNERS` says who gets in |
+| [Secrets](secrets.md) | OpenBao on the hub. Values reach a pod's memory, and are never in git |
+| [Network](network-isolation.md) | Cilium. Everything is closed unless it is listed |
+| [Policies](kyverno.md) | Kyverno refuses what the platform doesn't allow, such as [unsigned images](image-trust.md) |
+| [Telemetry](observability.md) | Logs, metrics and traces from every cluster, in Grafana on the hub, with [alerts](alerts.md) and an [audit trail](audit.md) |
+| [Delivery](tenant-delivery.md) | From a merge in the tenant's repository to a running service, with [locks](locks.md) |
+| [When things break](disaster-recovery.md) | What stops, what keeps running, and how to get it back |
+
 ## The two kinds of cluster
 
 | | Management cluster (hub) | Workload cluster |
 | --- | --- | --- |
-| Runs | Argo CD, Crossplane and providers, git-server (local), AWS Emulator and Garage (local) | Envoy Gateway and its proxy, and Kyverno, on platform nodes; tenant workloads on tenant nodes |
+| Runs | Argo CD, Crossplane, OpenBao, Dex, telemetry and Grafana; locally also a git server and stand-ins for storage | Envoy Gateway and its proxy, and Kyverno, on platform nodes; tenant workloads on tenant nodes |
 | Nodes | One (locally) | Control plane, a platform node (tainted `stonekey.xyz/platform=true:NoSchedule`), a tenant node |
 | If it goes down | No deploys, no reconciliation, no new cloud resources. Running workloads keep serving. | Its region's traffic fails over (global hostname) or fails (regional hostname). |
-| Planned additions | Creating workload clusters with Crossplane | KEDA, OTel agent on platform nodes |
+| Planned additions | Creating workload clusters with Crossplane | KEDA |
 
 Clusters join the hub gitops-bridge style: `local/scripts/register-cluster.sh` writes an Argo CD cluster Secret labelled `stonekey.xyz/{role,env,region,provider,cluster}` plus a kubeconfig Secret for provider-kubernetes. Everything else a cluster gets comes from ApplicationSets matching those labels.
 
@@ -75,7 +87,7 @@ Clusters join the hub gitops-bridge style: `local/scripts/register-cluster.sh` w
 | Part | Owner | Holds |
 | --- | --- | --- |
 | Service repo (e.g. `tenant/example-service`) | Team | `catalog-info.yaml`, `deploy/` values and claims, a thin `scripts/render.sh` |
-| `tenant/` in this repo | Platform, reviewed as a tenant-facing API | The `workload` chart, the Bucket claim API, draft claim schemas, the example service repo |
+| `tenant/` in this repo | Platform, reviewed as a tenant-facing API | The `workload` chart, the claim APIs, draft claim schemas, the example service repo |
 | `platform/` in this repo | Platform | Inventory and region registry, target overlays, renderer, hub and workload platform layers, bootstrap Applications |
 | `local/` in this repo | Platform, used by both sides | KIND configs, local Helm values, emulators, the local edge, images and scripts for the laptop rig |
 | GitOps output (`build/gitops/` locally, `deploy/` in this repo for real targets) | Platform; the bot writes, humans only via break-glass | Rendered output and the published platform layer |
@@ -91,7 +103,7 @@ Teams never write to the GitOps repo or name a cluster or provider. The platform
 | Path | Argo CD object (on the hub) | Destination |
 | --- | --- | --- |
 | `platform/hub/` | Application `platform-mgmt` | Hub: Crossplane packages, provider configs, compositions and the XRDs from `tenant/apis/`, an EnvironmentConfig and ClusterProviderConfig per workload cluster, AWS Emulator and Garage from `local/emulators/` (local), the add-on ApplicationSets |
-| `platform/workload/` | ApplicationSet `platform-workload` | Every workload cluster: Gateway objects |
+| `platform/workload/` | ApplicationSet `platform-workload` | Every workload cluster: Gateway objects, policies, the traffic map's sign-in |
 | `clusters/<p>/_hub/tenants/<org>--<repo>/` | ApplicationSet `hub-tenants`, one Application per tenant | Hub: its Namespace, AppProjects, secret access and AWS roles |
 | `clusters/<p>/<env>/<region>/<cluster>/_cluster/tenants/<org>--<repo>/` | ApplicationSet `tenants`, one Application per tenant | That workload cluster: its Namespace and network rules |
 | `clusters/<p>/<env>/<region>/<cluster>/<org>/<repo>/<svc>/` | ApplicationSet `services` | That workload cluster: rendered workload |

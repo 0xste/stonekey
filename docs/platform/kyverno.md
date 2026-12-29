@@ -6,17 +6,17 @@ Status: **steps 1 and 2 built.** Changes to platform-owned objects are refused, 
 | --- | --- |
 | Kyverno and the first policies, report-only | built |
 | The renderer checks the same policies | not built |
-| Blocking | `platform-owned` built; images [agreed](#step-2-refuse), not built |
+| Blocking | built: `platform-owned` everywhere, unsigned images in production and on KIND |
 | Exceptions with an end date | not built |
-| Signature checks | built, report-only |
+| Signature checks | built |
 
 ## Goal
 A cluster refuses what the platform doesn't allow, even if it got past the renderer.
 
 ## Today
 The renderer validates its output, Argo CD projects limit each tenant to its namespace, and tenant
-namespaces enforce the `restricted` Pod Security level. Kyverno refuses a change to a platform-owned
-object and reports where images come from. Nothing checks who built an image.
+namespaces enforce the `restricted` Pod Security level. Kyverno refuses a change to a platform-owned object, and an
+image our build didn't sign ([where](#step-2-refuse)).
 
 ## Proposal
 - Kyverno on every workload cluster, on the platform nodes, as an add-on like Envoy Gateway.
@@ -26,8 +26,7 @@ object and reports where images come from. Nothing checks who built an image.
 - Only the current policy kinds (`ValidatingPolicy`, `ImageValidatingPolicy`). Kyverno 1.20 no longer runs
   the older `ClusterPolicy` ([migration guide](https://kyverno.io/docs/guides/migration-to-cel/)).
 
-First policies: images pinned by digest; no change to platform-owned objects in tenant namespaces. Signature
-checks follow once builds are signed, which needs a public repository or a paid plan.
+First policies: images pinned by digest; no change to platform-owned objects in tenant namespaces.
 
 ## Step 1, as built
 - **Kyverno** 1.20.0, from `platform/hub/addons/kyverno.yaml`. Only the parts that check and report are on.
@@ -46,8 +45,8 @@ checks follow once builds are signed, which needs a public repository or a paid 
 also stops new or changed Deployments, ConfigMaps and the platform-owned kinds above until Kyverno is back.
 
 Known limits, to settle before blocking:
-- **`platform-owned` only sees changes made through Argo CD,** which is a tenant's only way in. On local clusters
-  Argo CD and Crossplane share one admin identity, so the user can't tell them apart.
+- **`platform-owned` only sees changes made through Argo CD,** which is a tenant's only way in. Argo CD and
+  Crossplane now sign in under their own names, so the policy could go by user instead.
 
 ## Step 2: refuse
 Status: **built,** and never tried on a real cluster. Unsigned images are refused in production, and on local clusters once

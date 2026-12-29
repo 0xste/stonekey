@@ -5,7 +5,7 @@ with access from the tenant's `CODEOWNERS`. A laptop can [add real GitHub accoun
 access there for other owners, the daily check, and asking GitHub which owners are still valid.
 
 ## Goal
-People sign in once, with GitHub, to Argo CD, Grafana and OpenBao, and see only their own tenant.
+People sign in once, with GitHub, to Argo CD, Grafana and OpenBao, and see only their own tenant. Platform admins also get the traffic map.
 
 ## Proposal
 **[Dex](https://dexidp.io/)** on each hub, between GitHub and the three tools. They speak OpenID Connect (OIDC), the

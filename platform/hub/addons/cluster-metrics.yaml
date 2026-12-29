@@ -1,0 +1,54 @@
+# What Kubernetes knows about its objects (kube-state-metrics), and what each machine is doing (node-exporter), on every
+# workload cluster. The usual tools, under the names most dashboards expect. The telemetry collector reads both.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: cluster-metrics
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - clusters:
+        selector:
+          matchLabels: { stonekey.xyz/role: workload }
+  template:
+    metadata:
+      name: '{{ .name }}--cluster-metrics'
+      labels:
+        stonekey.xyz/cluster: '{{ .name }}'
+        stonekey.xyz/component: cluster-metrics
+    spec:
+      project: default
+      sources:
+        - repoURL: https://prometheus-community.github.io/helm-charts
+          chart: kube-state-metrics
+          targetRevision: 9.2.0 # kube-state-metrics v2.21.0
+          helm:
+            releaseName: kube-state-metrics
+            valuesObject:
+              fullnameOverride: kube-state-metrics
+              extraArgs: ["--v=0"]
+              # It may only list what is here. Never secrets or configmaps: nothing needs them, and listing a Secret is reading it.
+              collectors: [cronjobs, daemonsets, deployments, horizontalpodautoscalers, jobs, namespaces, nodes, persistentvolumeclaims, persistentvolumes, pods, replicasets, resourcequotas, services, statefulsets]
+              nodeSelector: { stonekey.xyz/node-pool: platform }
+              tolerations: [{ key: stonekey.xyz/platform, operator: Equal, value: "true", effect: NoSchedule }]
+              resources: { requests: { cpu: 10m, memory: 32Mi }, limits: { memory: 128Mi } }
+        - repoURL: https://prometheus-community.github.io/helm-charts
+          chart: prometheus-node-exporter
+          targetRevision: 6.0.1 # node-exporter v1.13.1
+          helm:
+            releaseName: node-exporter
+            valuesObject:
+              fullnameOverride: node-exporter
+              extraArgs: ["--log.level=error"]
+              hostPID: false
+              tolerations: [{ operator: Exists }]
+              resources: { requests: { cpu: 10m, memory: 16Mi }, limits: { memory: 64Mi } }
+      destination:
+        server: '{{ .server }}'
+        namespace: telemetry
+      syncPolicy:
+        automated: { prune: true, selfHeal: true }
+        syncOptions: [CreateNamespace=true, ServerSideApply=true]
+        retry: { limit: 10, backoff: { duration: 15s, factor: 2, maxDuration: 3m } }

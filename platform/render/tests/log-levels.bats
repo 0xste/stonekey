@@ -5,6 +5,7 @@
 levels='
 platform/hub/addons/argocd.yaml               -
 platform/hub/addons/cilium.yaml               logOptions: { level: warn }
+platform/hub/addons/cluster-metrics.yaml      extraArgs: ["--log.level=error"]
 platform/hub/addons/crossplane.yaml           -
 platform/hub/addons/envoy-gateway.yaml        logging: { level: { default: warn } }
 platform/hub/addons/kyverno.yaml              logging: { verbosity: 0 }

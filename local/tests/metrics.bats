@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # What alerts are measured with lands under the tenant it is about: how requests end, from Envoy
-# (platform/hub/addons/telemetry-collector.yaml), and the state of deploys and claims, from Argo CD (platform/telemetry/hub-metrics.yaml).
+# and the state of its objects, from Kubernetes (platform/hub/addons/telemetry-collector.yaml), and of deploys and claims, from Argo CD (platform/telemetry/hub-metrics.yaml).
 # The shipped settings in a real collector. Stand-ins: a page with each one's numbers, and a second collector as the hub.
 
 setup() {
@@ -55,6 +55,27 @@ P
 org--one: api 5
 org--two: web 5
 platform: healthz 2"
+}
+
+@test "metrics: what Kubernetes knows about an object is kept under the tenant it belongs to" {
+  yq '.config | {"receivers": {"prometheus": .receivers["prometheus/state"]}, "processors": (.processors | pick(["transform/state", "groupbyattrs/state", "transform/identity", "partitioning"])),
+    "extensions": {"headers_setter": .extensions.headers_setter}, "exporters": {"otlp_http": .exporters.otlp_http},
+    "service": {"extensions": ["headers_setter"], "pipelines": {"metrics": {"receivers": ["prometheus"], "processors": (.service.pipelines["metrics/state"].processors - ["memory_limiter"]), "exporters": ["otlp_http"]}}}}
+    | .receivers.prometheus.config.scrape_configs[0] |= (del(.kubernetes_sd_configs, .relabel_configs) | .static_configs = [{"targets": ["page:8080"], "labels": {"cluster": "here"}}] | .scrape_interval = "2s" | .scrape_timeout = "2s")' <<<"$values" |
+    sed -E 's#\{\{ .values.endpoint \}\}#http://hub:4318#; s#\{\{[^}]*\}\}#here#g' >"$T/node.yaml"
+  cat >"$T/page.txt" <<'P'
+# TYPE kube_deployment_spec_replicas gauge
+kube_deployment_spec_replicas{namespace="org--one",deployment="api"} 2
+kube_deployment_spec_replicas{namespace="org--two",deployment="web"} 1
+kube_deployment_spec_replicas{namespace="kyverno",deployment="kyverno"} 1
+# TYPE kube_pod_container_status_waiting_reason gauge
+kube_pod_container_status_waiting_reason{namespace="org--one",pod="api-1",container="app",reason="ImagePullBackOff"} 1
+P
+  run_with /metrics
+  until_got "namespace reason deployment cluster" "org--one: api org--one  api here
+org--one: kube-state-metrics org--one ImagePullBackOff  here
+org--two: web org--two  web here
+platform: kyverno kyverno  kyverno here"
 }
 
 @test "metrics: the state of deploys and claims is kept under the tenant they belong to" {

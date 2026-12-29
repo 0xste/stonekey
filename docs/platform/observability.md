@@ -47,12 +47,17 @@ On the hub, in namespace `telemetry` (`platform/telemetry/`), as one Argo CD app
 
 On every node of a workload cluster, the OpenTelemetry collector (`platform/hub/addons/telemetry-collector.yaml`), which
 asks for 96 MiB and may use 256:
-- **What it takes:** what apps send to port 4317 on their own node, containers' logs, and node and pod metrics. For alerts, also
-  whether services are up and how their requests end, the second from Envoy.
+- **What it takes:** what apps send to port 4317 on their own node, containers' logs, and node and pod metrics. Also how services'
+  requests end, from Envoy, and what the two tools below say.
 - **Whose it is:** it removes what an app says about its cluster, namespace or pod, then looks up the pod by the address the
   data came from. Data that isn't from a pod on that node is dropped.
 - **Tenant:** the pod's namespace, or `platform` for the platform's own. The service is the Deployment's name.
 - **Where it sends:** one OpenTelemetry address, by default the hub's. Another one has to accept `X-Scope-OrgID`.
+- **What Kubernetes knows,** such as a pod that can't start and why, comes from
+  [kube-state-metrics](https://github.com/kubernetes/kube-state-metrics), one per cluster. It can't list secrets or configmaps. Each
+  number goes to the tenant whose object it is about.
+- **The machines** come from [node-exporter](https://github.com/prometheus/node_exporter), one per node, for the platform team. Both are
+  in `platform/hub/addons/cluster-metrics.yaml`, and keep their usual names, which most ready-made dashboards expect.
 - **When the hub is down,** logs wait on the node's disk, up to 256 MiB a node and for a day, and outlast a restart of the
   collector. Metrics and traces wait a few minutes in memory and are then dropped. Apps are not held up.
 

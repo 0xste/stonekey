@@ -24,6 +24,7 @@ details are in the [spec](spec.md).
 | Automatic delivery to production, one region at a time | GitHub Actions, Argo CD | ➖ | 🟡 [^rollout] | 🟡 [^rollout] | 🟡 [^rollout] |
 | Freezing a tenant, region or cluster | Lock files | 🟡 | 🟡 | 🟡 | 🟡 |
 | Signed tenant images: production delivery refuses an unsigned one, the clusters don't yet | Cosign | 🟡 [^sign] | 🟡 [^sign] | 🟡 [^sign] | 🟡 [^sign] |
+| Our own nginx for tenants, signed and with its provenance | BuildKit, Cosign | 🟡 [^sign] | 🟡 [^sign] | 🟡 [^sign] | 🟡 [^sign] |
 | Our own checked copies of others' images | Cosign, Trivy, Grype | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
 | **What a service can ask for** | | | | | |
 | Buckets | Crossplane | ✅ | 🟡 | 🟡 | 🟡 |

@@ -56,7 +56,7 @@ steps. Because the signature belongs to the called workflow, a tenant's own work
 that passes. Signing uses Cosign without a key, which works for private
 repositories too. For each image digest the platform checks that:
 
-- the source is the repository being deployed, on its default branch
+- the source is the repository being deployed or the platform's own ([common images](kyverno.md#step-2-refuse)), on its default branch
 - the platform's workflow built it, from this repository's `main`. No other version counts, so there is no list to keep, and
   a change to the workflow reaches every tenant at once
 - it ran on GitHub's runners, not a machine the tenant controls

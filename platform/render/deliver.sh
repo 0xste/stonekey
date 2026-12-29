@@ -42,20 +42,24 @@ staged() { # <in|out> <region, or nothing> <args...>
   git -C "$infra" diff --cached --no-renames "${@:3}" -- "${paths[@]}"
 }
 
-# Built from this tenant's repository, by our build workflow on main, on GitHub's own machines. Says why not.
+# Built from this tenant's repository or the platform's own (platform/images), by our build workflow on main, on GitHub's own machines. Says why not.
 # One signature has to prove all of it, so each is checked by itself and its machine read from its own certificate:
 # a tenant can run our workflow on a machine it controls, and Cosign has no option for that.
 signed() { # <image>
-  local tmp bundle
+  local tmp bundle repo by
   [[ "$1" =~ ^[^@]+@sha256:[a-f0-9]{64}$ ]] || { echo "has no digest"; return 1; }
   tmp="$(mktemp -d)"
   cosign download signature "$1" >"$tmp/all" 2>"$tmp/err" || { echo "has no signature we can read ($(tail -1 "$tmp/err"))"; rm -r "$tmp"; return 1; }
   while IFS= read -r bundle; do
     printf '%s\n' "$bundle" >"$tmp/one"
-    cosign verify-blob-attestation --bundle "$tmp/one" --type https://sigstore.dev/cosign/sign/v1 \
-      --digest "${1##*:}" --digestAlg sha256 --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-      --certificate-identity https://github.com/0xste/stonekey/.github/workflows/build.yml@refs/heads/main \
-      --certificate-github-workflow-repository "$REPOSITORY" >/dev/null 2>&1 || continue
+    by=""
+    for repo in "$REPOSITORY" 0xste/stonekey; do
+      cosign verify-blob-attestation --bundle "$tmp/one" --type https://sigstore.dev/cosign/sign/v1 \
+        --digest "${1##*:}" --digestAlg sha256 --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+        --certificate-identity https://github.com/0xste/stonekey/.github/workflows/build.yml@refs/heads/main \
+        --certificate-github-workflow-repository "$repo" >/dev/null 2>&1 && { by="$repo"; break; }
+    done
+    [ -n "$by" ] || continue
     yq -p json -oy '.verificationMaterial.certificate.rawBytes' "$tmp/one" | base64 -d | openssl x509 -inform DER -noout -text |
       grep -A1 -F '1.3.6.1.4.1.57264.1.11:' | grep -c '[^-a-z]github-hosted$' >/dev/null || continue
     rm -r "$tmp"; return 0

@@ -88,7 +88,8 @@ and for updates apply to it too.
 1. `platform-owned` refuses. **Built.**
 2. The signature policy, reporting only, with the local key. The renderer always writes it with the namespace.
 3. It refuses, as answered in 1, with three Kyverno replicas on real clusters.
-4. The platform's own nginx, with its provenance. It doesn't depend on the others.
+4. The platform's own nginx, with its provenance. It doesn't depend on the others. **Built,** not run on GitHub yet, and
+   not scanned.
 
 **To find out in 2:** whether Kyverno can reach the local registry under the name the nodes use, and which credential it
 reads private images with.

@@ -16,6 +16,10 @@ on:
         description: Folder with the Dockerfile
         type: string
         default: .
+      name:
+        description: Added to the image's name, for a repository with more than one image
+        type: string
+        default: ""
     outputs:
       image:
         description: Image name, without tag or digest
@@ -33,7 +37,7 @@ jobs:
       packages: write
     outputs:
       image: ${{ steps.build.outputs.image }}
-      digest: ${{ steps.push.outputs.digest }}
+      digest: ${{ steps.build.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -41,21 +45,24 @@ jobs:
       - id: build
         env:
           CONTEXT: ${{ inputs.context }}
-        run: |
-          image="ghcr.io/${GITHUB_REPOSITORY,,}"
-          docker build --pull --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
-            --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$image:$GITHUB_SHA" -- "$CONTEXT"
-          echo "image=$image" >> "$GITHUB_OUTPUT"
-      - id: push
-        if: github.ref_name == github.event.repository.default_branch && github.ref_type == 'branch'
-        env:
-          IMAGE: ${{ steps.build.outputs.image }}
+          NAME: ${{ inputs.name }}
+          PUSH: ${{ github.ref_name == github.event.repository.default_branch && github.ref_type == 'branch' }}
           TOKEN: ${{ github.token }}
         run: |
-          docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<< "$TOKEN"
-          docker push "$IMAGE:$GITHUB_SHA"
-          digest="$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:$GITHUB_SHA")"
-          echo "digest=${digest##*@}" | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
+          image="ghcr.io/${GITHUB_REPOSITORY,,}${NAME:+/$NAME}"
+          push=()
+          if [ "$PUSH" = true ]; then
+            docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<< "$TOKEN"
+            push=(--push)
+          fi
+          # This builder records the provenance (the commit, and the images it started from) next to the image.
+          docker buildx create --use --driver-opt image=moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
+          docker buildx build --pull --provenance=mode=min "${push[@]}" --metadata-file "$RUNNER_TEMP/build.json" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$image:$GITHUB_SHA" -- "$CONTEXT"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          # It covers the provenance as well as the image, so the signature does too.
+          [ "$PUSH" != true ] || jq -er '"digest=" + ."containerimage.digest"' "$RUNNER_TEMP/build.json" | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
   # On its own, so the tenant's Dockerfile never runs next to the signing permission.
   sign:
     needs: build

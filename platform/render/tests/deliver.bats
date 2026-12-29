@@ -124,18 +124,19 @@ EOF
 }
 
 # One line of `cosign download signature`, made on that kind of machine.
-signature() { # <good|bad> <github-hosted|self-hosted>
+signature() { # <good|platform|bad> <github-hosted|self-hosted>
   openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -keyout /dev/null -subj /CN=t \
     -addext "1.3.6.1.4.1.57264.1.11=ASN1:UTF8String:$2" -outform DER 2>/dev/null | base64 | tr -d '\n' |
     sed 's/.*/{"by":"'"$1"'","verificationMaterial":{"certificate":{"rawBytes":"&"}}}/'; echo
 }
 
 fake_cosign() {
-  # Stands in for Cosign: "good" verifies. What it is asked is checked at the end.
+  # Stands in for Cosign: "good" is from the tenant's repository, "platform" from ours. What it is asked is checked at the end.
   mkdir -p "$T/bin"; cat >"$T/bin/cosign" <<EOF
 #!/usr/bin/env bash
 if [ "\$1" = download ]; then [ -s "$T/signatures" ] || { echo "no signatures" >&2; exit 1; }; cat "$T/signatures"; exit; fi
-echo "\$*" >>"$T/asked"; grep -q '"by":"good"' "\$3"
+echo "\$*" >>"$T/asked"
+case "\$*" in *0xste/stonekey) grep -q '"by":"platform"' "\$3" ;; *) grep -q '"by":"good"' "\$3" ;; esac
 EOF
   chmod +x "$T/bin/cosign"; PATH="$T/bin:$PATH"
   digest="sha256:$(printf 'a%.0s' $(seq 64))"
@@ -156,8 +157,10 @@ EOF
   # Two signatures that are each half right don't add up to one.
   { signature good self-hosted; signature bad github-hosted; } >"$T/signatures"; warned "is not signed by"
   { signature bad self-hosted; signature good github-hosted; } >"$T/signatures"; warned ""
+  signature platform self-hosted >"$T/signatures"; warned "is not signed by"
+  signature platform github-hosted >"$T/signatures"; warned ""
   want="--digest ${digest#*:} --digestAlg sha256 --certificate-oidc-issuer https://token.actions.githubusercontent.com --certificate-identity https://github.com/0xste/stonekey/.github/workflows/build.yml@refs/heads/main --certificate-github-workflow-repository Org/Repo"
-  [ "$(sed 's/.*--type [^ ]* //' "$T/asked" | sort -u)" = "$want" ]
+  [ "$(sed 's/.*--type [^ ]* //' "$T/asked" | sort -u)" = "$(printf '%s\n' "${want/Org\/Repo/0xste/stonekey}" "$want" | sort)" ]
 }
 
 # --- production ---

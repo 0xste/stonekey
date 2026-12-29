@@ -1,0 +1,16 @@
+# The platform's own versions of common images, built and signed like a tenant's (docs/platform/kyverno.md).
+name: images
+on:
+  pull_request:
+    paths: [platform/images/**, .github/workflows/images.yml]
+  push:
+    branches: [main]
+    paths: [platform/images/**, .github/workflows/images.yml]
+permissions: {}
+jobs:
+  nginx:
+    permissions: { contents: read, packages: write, id-token: write }
+    uses: ./.github/workflows/build.yml
+    with:
+      context: platform/images/nginx
+      name: nginx

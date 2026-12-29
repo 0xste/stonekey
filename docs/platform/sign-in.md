@@ -66,6 +66,8 @@ access to that one tenant.
   workspace as well as its own. Grafana can't share single dashboards between workspaces.
 - **The same dashboards are installed in every workspace,** from git. An alert can also notify another team's channel.
 - **Sharing a dashboard by public link is switched off:** it needs no sign-in.
+- **Argo CD shows owners the state of their applications, not their pods or logs.** It hides every kind of object a tenant may
+  not deploy, and that list stays short. Logs are in Grafana.
 - **If GitHub is down,** the platform team uses one emergency account per tool, kept offline. Using it raises an alert.
 
 ## Done when

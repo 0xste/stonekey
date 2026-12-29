@@ -43,7 +43,7 @@ spec:
             tolerations: [{ operator: Exists }]
             resources: { requests: { cpu: 20m, memory: 96Mi }, limits: { memory: 256Mi } }
             presets:
-              logsCollection: { enabled: true }
+              logsCollection: { enabled: true, storeCheckpoints: true } # its place on the node's disk also holds the queue of logs
               kubeletMetrics: { enabled: true }
             clusterRole:
               create: true
@@ -113,21 +113,28 @@ spec:
                   endpoint: '{{ .values.endpoint }}'
                   auth: { authenticator: headers_setter }
                   sending_queue: { queue_size: 200, batch: { flush_timeout: 5s, partition: { metadata_keys: [tenant_id] } } }
+                # Logs wait on the node's disk, so they outlast the hub and a restart here: at most 256 MiB, and a day, as
+                # the hub keeps no more. Once full, new ones are dropped.
+                otlp_http/logs:
+                  endpoint: '{{ .values.endpoint }}'
+                  auth: { authenticator: headers_setter }
+                  retry_on_failure: { max_elapsed_time: 24h }
+                  sending_queue: { storage: file_storage, sizer: bytes, queue_size: 268435456, batch: { sizer: bytes, min_size: 262144, max_size: 1048576, flush_timeout: 5s, partition: { metadata_keys: [tenant_id] } } }
               service:
                 extensions: [health_check, headers_setter]
                 pipelines:
                   traces: &apps
                     receivers: [otlp]
-                    processors: [memory_limiter, transform/untrusted, k8s_attributes/sender, filter/unknown, transform/identity, partitioning]
+                    processors: &from_apps [memory_limiter, transform/untrusted, k8s_attributes/sender, filter/unknown, transform/identity, partitioning]
                     exporters: [otlp_http]
                   metrics/apps: *apps
-                  logs/apps: *apps
+                  logs/apps: { receivers: [otlp], processors: *from_apps, exporters: [otlp_http/logs] }
                   # The chart's presets add their readers to these two.
                   metrics:
                     receivers: [kubelet_stats]
                     processors: [memory_limiter, k8s_attributes/read, transform/identity, partitioning]
                     exporters: [otlp_http]
-                  logs: { receivers: [file_log], processors: [memory_limiter, k8s_attributes/read, transform/identity, partitioning], exporters: [otlp_http] }
+                  logs: { receivers: [file_log], processors: [memory_limiter, k8s_attributes/read, transform/identity, partitioning], exporters: [otlp_http/logs] }
             extraManifests:
               # Tenants' pods are closed by default. This opens the collector on their own node, and nothing else there.
               - apiVersion: cilium.io/v2

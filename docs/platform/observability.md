@@ -51,7 +51,8 @@ asks for 96 MiB and may use 256:
   data came from. Data that isn't from a pod on that node is dropped.
 - **Tenant:** the pod's namespace, or `platform` for the platform's own. The service is the Deployment's name.
 - **Where it sends:** one OpenTelemetry address, by default the hub's. Another one has to accept `X-Scope-OrgID`.
-- **When the hub is down,** it waits a few minutes and then drops data. Apps are not held up.
+- **When the hub is down,** logs wait on the node's disk, up to 256 MiB a node and for a day, and outlast a restart of the
+  collector. Metrics and traces wait a few minutes in memory and are then dropped. Apps are not held up.
 
 - **Each store is one process,** in plain manifests. Mimir's only chart runs every part as its own pods, and the charts for
   the others bring options and pods we'd have to turn off.

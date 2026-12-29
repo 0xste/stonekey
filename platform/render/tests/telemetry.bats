@@ -14,6 +14,6 @@
     [ "$(config ".service.pipelines[\"$p\"].processors | join(\" \")")" = "memory_limiter k8s_attributes/read transform/identity partitioning" ]
   done
   # Batches must not mix tenants either, or one would be stored under another.
-  [ "$(config '.exporters.otlp_http.sending_queue.batch.partition.metadata_keys[]')" = tenant_id ]
+  for e in otlp_http otlp_http/logs; do [ "$(config ".exporters[\"$e\"] | .sending_queue.batch.partition.metadata_keys[0] + \" \" + .auth.authenticator")" = "tenant_id headers_setter" ]; done
   [ "$(config '.extensions.headers_setter.headers[0] | .key + " " + .from_context')" = "X-Scope-OrgID tenant_id" ]
 }

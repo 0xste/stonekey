@@ -158,7 +158,7 @@ hub-cluster: limits ## Create the hub KIND cluster (GitOps repo mounted) and wir
 cluster: check-cluster limits ## Create workload CLUSTER (control plane + platform node + tenant node) and wire the registry
 	@if ! $(call running,$(CLUSTER)); then \
 	   mkdir -p build/$(CLUSTER); cp local/kind/workload.yaml build/$(CLUSTER)/kind.yaml; \
-	   kind create cluster --name $(CLUSTER) --config build/$(CLUSTER)/kind.yaml --wait 120s; \
+	   kind create cluster --name $(CLUSTER) --config build/$(CLUSTER)/kind.yaml; \
 	 fi
 	@$(call hook,cluster-created $(CLUSTER))
 	@$(MAKE) --no-print-directory registry CLUSTER=$(CLUSTER)
@@ -216,7 +216,7 @@ wait-hub: ## Block until the hub's own Applications (platform-mgmt, hub-tenancy,
 	$(call wait_apps,stonekey.xyz/cluster=$(HUB),4,$(HUB))
 
 wait: check-cluster ## Block until CLUSTER's Applications on the hub are Synced + Healthy (WAIT_TIMEOUT seconds, default 900)
-	$(call wait_apps,stonekey.xyz/cluster=$(CLUSTER),3,$(CLUSTER))
+	$(call wait_apps,stonekey.xyz/cluster=$(CLUSTER),5,$(CLUSTER))
 
 status: check-cluster ## CLUSTER's Argo apps and Crossplane objects (hub), nodes and tenant pods (CLUSTER)
 	@$(HKUBECTL) -n argocd get applications -l stonekey.xyz/cluster=$(CLUSTER)

@@ -104,6 +104,30 @@ for ns in $namespaces; do
   done
 done
 
+echo "== workload: network on $cluster"
+want="$(k get nodes --no-headers | wc -l | tr -d ' ')"
+got="$(k -n kube-system get ds cilium -o jsonpath='{.status.numberReady}' 2>/dev/null || true)"
+[ "$got" = "$want" ] && ok "Cilium runs on all $want nodes" || bad "Cilium runs on '$got' of $want nodes"
+[ -z "$(k -n kube-system get ds kindnet --ignore-not-found -o name)" ] && ok "and is the only network" || bad "KIND's own network is still there"
+# The gateway and the service run on different nodes. What we send between them has to go through the
+# encrypted interface, so count the bytes there.
+agent() { # <pod's namespace> <label>: the Cilium pod on the same node
+  k -n kube-system get pods -l k8s-app=cilium -o name --field-selector "spec.nodeName=$(k -n "$1" get pods -l "$2" -o jsonpath='{.items[0].spec.nodeName}')"
+}
+encrypted() { k -n kube-system exec "$1" -c cilium-agent -- cat /sys/class/net/cilium_wg0/statistics/rx_bytes 2>/dev/null || echo 0; }
+for d in $(k get deploy -A -l app.kubernetes.io/instance=example-api -o jsonpath='{range .items[*]}{.metadata.namespace}{"\n"}{end}' | head -1); do
+  a="$(agent "$d" app.kubernetes.io/instance=example-api)"
+  host="$(k -n "$d" get httproute example-api -o jsonpath='{.spec.hostnames[0]}')"
+  kubectl --context "$ctx" -n envoy-gateway-system port-forward service/stonekey-gateway-nodeport 18081:8080 >/dev/null 2>&1 & forward=$!
+  for _ in $(seq 15); do curl -sf -o /dev/null --max-time 2 -H "Host: $host" http://127.0.0.1:18081/ && break; sleep 1; done
+  before="$(encrypted "$a")"
+  # 200 requests of 4 KB. In a header, because nginx drops the connection on an upload.
+  curl -s -o /dev/null --max-time 30 -H "Host: $host" -H "X-Fill: $(printf '%04000d' 0)" "http://127.0.0.1:18081/?[1-200]" || true
+  sent=$(( $(encrypted "$a") - before ))
+  kill "$forward"; wait "$forward" 2>/dev/null || true
+  [ "$sent" -gt 800000 ] && ok "traffic between nodes is encrypted ($sent bytes)" || bad "traffic between nodes is not encrypted (only $sent of 800000 bytes)"
+done
+
 echo "== gitops reconcile (hub Argo CD -> $cluster)"
 GITOPS_DIR="${GITOPS_DIR:-$infra/build/gitops}"
 svcdir=""

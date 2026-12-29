@@ -1,6 +1,6 @@
 # Spec: network isolation
 
-Status: **partly built**. Step 1 is, on KIND: tenants are closed by default, and list other tenants and IP ranges.
+Status: **partly built**. On KIND: step 1, and Cilium as the network. Not yet: `hosts`, and connections for claims. No real cluster has been tried.
 
 ## Goal
 Nothing is open unless it is listed: not another tenant, not an address on the internet. The same on every cluster.

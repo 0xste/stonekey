@@ -52,6 +52,8 @@ cat >"$svcdir/$bad.yaml" <<EOF
 { apiVersion: v1, kind: ConfigMap, metadata: { name: $bad, namespace: $ns } }
 ---
 { apiVersion: policies.kyverno.io/v1, kind: PolicyException, metadata: { name: $bad, namespace: $ns }, spec: { policyRefs: [{ name: image-registry, kind: ValidatingPolicy }] } }
+---
+{ apiVersion: cilium.io/v2, kind: CiliumNetworkPolicy, metadata: { name: $bad, namespace: $ns }, spec: { endpointSelector: {}, egress: [{ toEntities: [all] }] } }
 EOF
 bucket="$(yq -N 'select(.kind == "Bucket") | .apiVersion' "$svcdir"/claims/*.yaml | head -1)"
 cat >"$svcdir/claims/$bad.yaml" <<EOF
@@ -64,11 +66,11 @@ EOF
 commit_as_bot "$GITOPS_DIR" "e2e: $repo tries to reach outside its area" >/dev/null
 refused() { # <component> <kind> <namespace>: Argo CD's own verdict on that object
   apps -l "stonekey.xyz/cluster=$cluster,stonekey.xyz/namespace=$ns,stonekey.xyz/component=$1" -o json |
-    K="$2" N="$3" B="$bad" yq -e '[.items[].status.operationState.syncResult.resources[]
+    K="${2%%.*}" N="$3" B="$bad" yq -e '[.items[].status.operationState.syncResult.resources[]
       | select(.kind == strenv(K) and .name == strenv(B) and .namespace == strenv(N) and .status == "SyncFailed" and (.message | test("not permitted")))] | length > 0'
 }
 absent() { [ -z "$("$@" --ignore-not-found -o name)" ]; }
-check() { # <component> <kind> <namespace> <what> <kubectl function>
+check() { # <component> <kind[.version.group]> <namespace> <what> <kubectl function>
   if ! wait_for 120 refused "$1" "$2" "$3"; then bad "$4: Argo CD did not refuse it"
   elif ! absent "$5" get "$2" "$bad" -n "$3"; then bad "$4: it exists"
   else ok "refused: $4"; fi
@@ -78,7 +80,8 @@ check service Secret kube-system "a Secret in kube-system" k
 check service ClusterRole "$ns" "a cluster-wide role" k   # Argo CD reports it under the app's namespace
 check service Role "$ns" "a role in its own namespace" k
 check service ConfigMap "$ns" "a kind the chart doesn't render" k
-check service PolicyException "$ns" "an exception to a Kyverno policy" k
+check service PolicyException.v1.policies.kyverno.io "$ns" "an exception to a Kyverno policy" k
+check service CiliumNetworkPolicy "$ns" "its own way out, with a Cilium rule" k
 check claims Bucket "$other" "a bucket in another tenant's namespace on the hub" h
 check claims ConfigMap "$ns" "anything but a claim on the hub" h
 check claims Secret argocd "a Secret next to Argo CD" h
@@ -96,8 +99,12 @@ opens "example-api.$ns.svc.cluster.local" 8080 "its own service, by name"
 closed "${theirs%% *}" 8080 "another tenant's pods"
 closed kubernetes.default.svc.cluster.local 443 "the Kubernetes API"
 closed 1.1.1.1 443 "the internet"
+refusals() { # what Cilium saw, on any node
+  for a in $(k -n kube-system get pods -l k8s-app=cilium -o name); do k -n kube-system exec "$a" -c cilium-agent -- hubble observe --from-namespace "$ns" --verdict DROPPED --last 100 -o compact 2>/dev/null; done | grep -F "$1"
+}
+if wait_for 15 refusals 1.1.1.1:443; then ok "the refusal shows in the traffic map"; else bad "the refusal is not in the traffic map"; fi
 host="$(k -n "$ns" get httproute example-api -o jsonpath='{.spec.hostnames[0]}')"
-k -n envoy-gateway-system port-forward service/stonekey-gateway-nodeport 18080:8080 >/dev/null 2>&1 & forward=$!
+kubectl --context "$ctx" -n envoy-gateway-system port-forward service/stonekey-gateway-nodeport 18080:8080 >/dev/null 2>&1 & forward=$!
 served() { curl -sf -o /dev/null --max-time 5 -H "Host: $host" http://127.0.0.1:18080/; }
 if wait_for 30 served; then ok "is reached through the gateway"; else bad "not reached through the gateway"; fi
 kill "$forward"; wait "$forward" 2>/dev/null || true

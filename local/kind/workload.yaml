@@ -17,6 +17,8 @@
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
 # Cluster name comes from `kind create --name <cluster>`.
+# No network of its own: the hub installs Cilium (platform/hub/addons/cilium.yaml), and the nodes are not ready until then.
+networking: { disableDefaultCNI: true }
 nodes:
   - role: control-plane
     # Default node image for kind v0.31.0. Matches kubectl 1.35.

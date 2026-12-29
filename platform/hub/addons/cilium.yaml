@@ -1,0 +1,58 @@
+# Cilium, the network of every workload cluster (docs/platform/network-isolation.md). Clusters are created
+# without one, so nothing else starts there until this is in. It needs no network itself.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: cilium
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - clusters:
+        selector:
+          matchLabels: { stonekey.xyz/role: workload }
+  template:
+    metadata:
+      name: '{{ .name }}--cilium'
+      labels:
+        stonekey.xyz/cluster: '{{ .name }}'
+        stonekey.xyz/component: cilium
+    spec:
+      project: default
+      source:
+        repoURL: https://helm.cilium.io
+        chart: cilium
+        targetRevision: 1.20.6
+        helm:
+          releaseName: cilium
+          valuesObject:
+            # Pod addresses come from the cluster's own ranges. GKE and EKS need other settings here.
+            ipam: { mode: kubernetes }
+            # Traffic between nodes.
+            encryption: { enabled: true, type: wireguard }
+            operator:
+              # shortcut: one replica. Use 2 on real clusters.
+              replicas: 1
+              nodeSelector: { stonekey.xyz/node-pool: platform }
+              tolerations: &platform
+                - { key: stonekey.xyz/platform, operator: Equal, value: "true", effect: NoSchedule }
+                - { key: node.kubernetes.io/not-ready, operator: Exists } # as they all are, until Cilium runs
+            # The traffic map.
+            hubble:
+              relay:
+                enabled: true
+                nodeSelector: { stonekey.xyz/node-pool: platform }
+                tolerations: *platform
+              # Helm would make new certificates on every render, and Argo CD would never be in sync.
+              tls: { auto: { method: cronJob } }
+            certgen:
+              nodeSelector: { stonekey.xyz/node-pool: platform }
+              tolerations: *platform
+      destination:
+        server: '{{ .server }}'
+        namespace: kube-system
+      syncPolicy:
+        automated: { prune: true, selfHeal: true }
+        syncOptions: [ServerSideApply=true]
+        retry: { limit: 10, backoff: { duration: 15s, factor: 2, maxDuration: 3m } }

@@ -21,6 +21,7 @@ The local parts are built and tested in this repo. Parts marked **not built** de
 
 | Component | Namespace | Node pool | Role |
 | --- | --- | --- | --- |
+| Cilium | `kube-system` | every node; operator and Hubble relay on platform | The cluster's network: rules, encryption between nodes, and a map of traffic ([network-isolation.md](network-isolation.md)). Nothing else starts before it. |
 | Envoy Gateway controller and proxy | `envoy-gateway-system` | platform | Ingress for tenant HTTPRoutes and the `/healthz` route the edge uses for region health. |
 | Gateway `stonekey` and objects | `stonekey-gateway` | | Listener `http` on 8080 for `*.stonekey.localhost`, NodePort 30080. Only namespaces labelled `stonekey.xyz/gateway-access: "true"` may attach routes. |
 | `aws-emulator` and `s3-compatible` forwarding Services | `aws-emulator`, `s3-compatible` | | **Local only.** Selectorless Services to the hub's NodePorts (30566, 30900), so workloads and the hub use the same storage URL. Written by `register-cluster.sh`. |

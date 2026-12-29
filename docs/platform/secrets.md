@@ -1,8 +1,8 @@
 # Spec: secrets
 
-Status: **agreed, partly built**, on the local clusters: OpenBao, the claim and its access, values in the pod's memory,
+Status: **agreed, partly built**, on the local clusters: OpenBao with its values on disk, the claim and its access, values in the pod's memory,
 and tenants entering them after signing in as made-up people. Not yet: GitHub itself, and everything a real hub needs
-(unlocking, TLS, backups).
+(the cloud's unlocking, three copies, TLS, backups).
 
 ## Goal
 A tenant can give its service a password or key without it ever being in git, the same way on every cluster.
@@ -16,7 +16,8 @@ A tenant can give its service a password or key without it ever being in git, th
 4. **The pod gets them as files, only in its memory,** at `/secrets/<name>/<KEY>`. The service does nothing but read them.
 
 **Kept simple:** OpenBao's built-in storage, unlocked by the cloud's key service, and only stored values: no generated
-database passwords or certificates. Locally it runs in development mode.
+database passwords or certificates. Locally it is one copy, unlocked by a key made on the
+machine.
 
 **A backup every hour,** and how often is a setting. In a disaster, up to an hour of new values can be lost, so production
 may want it more often. Recovery drills test it.

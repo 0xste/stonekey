@@ -1,6 +1,6 @@
-# OpenBao on the hub, where tenants' secrets live (docs/platform/secrets.md). LOCAL ONLY: development mode, so it
-# is unlocked, keeps everything in memory and has a fixed root token. A restart loses every value and every
-# cluster's sign-in: run `make register CLUSTER=<cluster>` again.
+# OpenBao on the hub, where tenants' secrets live (docs/platform/secrets.md). A normal server
+# with its values on disk. LOCAL ONLY: one copy, no TLS, a fixed root token, and a key made on this machine
+# (local/scripts/openbao-key.sh) that unlocks it. A real hub is unlocked by the cloud's key service.
 ---
 apiVersion: v1
 kind: Namespace
@@ -16,10 +16,93 @@ metadata:
   namespace: openbao
   annotations: { argocd.argoproj.io/sync-wave: "-1" }
 data:
-  audit.hcl: |
+  openbao.hcl: |
+    ui = true
+    api_addr = "http://openbao.openbao.svc.cluster.local:8200"
+    cluster_addr = "http://127.0.0.1:8201" # one copy: it only ever talks to itself
+    listener "tcp" {
+      address = "0.0.0.0:8200"
+      tls_disable = true
+    }
+    storage "raft" {
+      path = "/openbao/file"
+      node_id = "openbao"
+    }
+    seal "static" {
+      current_key_id = "local"
+      current_key = "file:///openbao/unlock/unlock.key"
+    }
     audit "file" "log" {
       options = { file_path = "stdout" }
     }
+    # Runs once, on empty storage. A change here does nothing to a server that already has values.
+    initialize "setup" {
+      request "values" {
+        operation = "update"
+        path = "sys/mounts/secret"
+        data = { type = "kv", options = { version = "2" } }
+      }
+      request "root-token" {
+        operation = "update"
+        path = "auth/token/create-orphan"
+        data = { id = "local-only", policies = ["root"] }
+      }
+      # Pods on this hub sign in with their own token. So far only the backup, which may do nothing else.
+      request "hub-sign-in" {
+        operation = "update"
+        path = "sys/auth/kubernetes"
+        data = { type = "kubernetes" }
+      }
+      request "hub-api" {
+        operation = "update"
+        path = "auth/kubernetes/config"
+        data = { kubernetes_host = "https://kubernetes.default.svc" }
+      }
+      request "backup-rule" {
+        operation = "update"
+        path = "sys/policies/acl/backup"
+        data = { policy = "path \"sys/storage/raft/snapshot\" { capabilities = [\"read\"] }" }
+      }
+      request "backup-role" {
+        operation = "update"
+        path = "auth/kubernetes/role/backup"
+        data = {
+          bound_service_account_names = ["openbao-backup"]
+          bound_service_account_namespaces = ["openbao"]
+          audience = "openbao"
+          token_policies = ["backup"]
+          token_ttl = "10m"
+        }
+      }
+    }
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: openbao
+  namespace: openbao
+  annotations: { argocd.argoproj.io/sync-wave: "-1" }
+---
+# Asks this hub's API whether a pod's token is real.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: openbao-token-review
+  annotations: { argocd.argoproj.io/sync-wave: "-1" }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: "system:auth-delegator" }
+subjects: [{ kind: ServiceAccount, name: openbao, namespace: openbao }]
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: openbao
+  namespace: openbao
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false # removing it from git must not lose every secret
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: 1Gi } }
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -36,20 +119,20 @@ spec:
     metadata:
       labels: { app.kubernetes.io/name: openbao }
     spec:
-      automountServiceAccountToken: false
+      serviceAccountName: openbao
       securityContext:
         runAsNonRoot: true
         runAsUser: 100
         runAsGroup: 1000
+        fsGroup: 1000
         seccompProfile: { type: RuntimeDefault }
       hostAliases:
         - { ip: 10.96.55.56, hostnames: [dex.localhost] } # local/emulators/dex
       containers:
         - name: openbao
           image: ghcr.io/openbao/openbao:2.7.4
-          command: [bao, server, -dev, -dev-no-store-token, -dev-listen-address=0.0.0.0:8200, -config=/etc/openbao]
+          command: [bao, server, -config=/etc/openbao]
           env:
-            - { name: BAO_DEV_ROOT_TOKEN_ID, value: local-only }
             # For `bao` inside the pod (local/scripts/register-cluster.sh, tenant-e2e.sh).
             - { name: BAO_ADDR, value: "http://127.0.0.1:8200" }
             - { name: BAO_TOKEN, value: local-only }
@@ -67,8 +150,12 @@ spec:
             capabilities: { drop: [ALL] }
           volumeMounts:
             - { name: config, mountPath: /etc/openbao, readOnly: true }
+            - { name: values, mountPath: /openbao/file }
+            - { name: unlock, mountPath: /openbao/unlock, readOnly: true }
       volumes:
         - { name: config, configMap: { name: openbao } }
+        - { name: values, persistentVolumeClaim: { claimName: openbao } }
+        - { name: unlock, secret: { secretName: openbao-unlock, defaultMode: 0440 } } # not in git: openbao-key.sh
 ---
 # On every hub node at :30820, for the workload clusters.
 apiVersion: v1

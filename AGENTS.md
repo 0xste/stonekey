@@ -26,7 +26,7 @@ Stonekey is a platform pattern for declarative services, in one monorepo split b
 | `platform/workload/` | What every workload cluster runs (gateway, Kyverno policies; later KEDA, OTel agent), on the tainted platform node pool. |
 | `local/kind/` | KIND configs: `mgmt.yaml` (hub), `workload.yaml` (control plane + platform node + tenant node). |
 | `local/values/`, `local/manifests/` | Argo CD and Crossplane values, and the git-server manifest, for the local hub. |
-| `local/emulators/` | AWS Emulator and Garage, the local stand-ins for S3 and an S3-compatible store, and OpenBao in development mode. |
+| `local/emulators/` | AWS Emulator and Garage, the local stand-ins for S3 and an S3-compatible store, and a single OpenBao. |
 | `local/images/`, `local/edge/`, `local/scripts/` | Local images, the geo edge, and scripts (register-cluster, registry, gitops-init, e2e, geo-e2e, image builds). |
 | `docs/` | `docs/tenant/` (guide for service teams) and `docs/platform/` (architecture, spec, geo, local, in-cluster, DR). |
 | `deploy/` | Rendered output for real targets, written only by the render bot. Never edit by hand. |

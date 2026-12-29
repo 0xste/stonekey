@@ -63,7 +63,7 @@ running = grep -qx $(1) <<<"$$(kind get clusters 2>/dev/null)"
 .PHONY: help check-cluster up up-hub ensure-hub up-all up-prod up-preprod down down-hub down-all down-prod down-preprod \
         reset podman-up podman-resize gitops limits hub-cluster cluster register registry images emulator-image \
         publish-platform bootstrap-hub sync wait wait-hub status ui secrets-ui kubeconfig \
-        edge-up edge-down test test-render test-crossplane test-chart test-manifests test-policies test-edge test-geo test-all clean
+        edge-up edge-down test test-render test-crossplane test-chart test-manifests test-policies test-edge test-openbao test-geo test-all clean
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
@@ -186,6 +186,7 @@ publish-platform: gitops ## Assemble the hub tree (platform/hub + tenant/apis + 
 bootstrap-hub: ## git-server, Argo CD and the root Applications, on the hub. Argo CD installs the rest
 	@$(call hook,pre-bootstrap $(HUB))
 	@[ -s build/git-server.image ] || $(MAKE) --no-print-directory images
+	@local/scripts/openbao-key.sh
 	@sed "s#\$${GIT_SERVER_IMAGE}#$$(cat build/git-server.image)#" local/manifests/git-server.yaml | $(HKUBECTL) apply -f - >/dev/null
 	@# Once, at the version and with the values Argo CD then manages itself with.
 	@$(HHELM) upgrade --install argocd argo-cd --repo https://argoproj.github.io/argo-helm \
@@ -298,10 +299,13 @@ test-policies: ## Check every Kyverno policy against good and bad objects (no cl
 test-edge: ## Validate the generated edge config with envoy (no cluster)
 	@local/edge/edge.sh check
 
+test-openbao: ## OpenBao with the local hub's settings, in a container: unlocks itself and keeps its values (no cluster)
+	@$(MISE) bats local/tests
+
 test-geo: ## Geo e2e through the edge: regional, global by geography, failover + recovery (prod pair up)
 	@local/scripts/geo-e2e.sh
 
-test-all: test-render test-crossplane test-chart test-manifests test-policies test-edge ## Every offline test
+test-all: test-render test-crossplane test-chart test-manifests test-policies test-edge test-openbao ## Every offline test
 	@echo "all offline tests passed"
 
 clean: ## Remove build output

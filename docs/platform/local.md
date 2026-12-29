@@ -107,9 +107,11 @@ provider-aws-s3 (hub) --> s3-compatible Service (hub, headless)
 
 ## OpenBao
 
-Holds tenants' secrets on the hub ([secrets.md](secrets.md)), in development mode: unlocked, with the root token `local-only`. The same URL works on every cluster, like the emulators.
+Holds tenants' secrets on the hub ([secrets.md](secrets.md)), one copy without TLS, with the root token `local-only`. The same URL works on every cluster, like the emulators.
 
-- **State is in memory.** A restart loses every value, and every cluster's sign-in too. Run `make register CLUSTER=<cluster>` again, then enter the values again.
+- **Values are on disk,** in a volume on the hub. They survive a restart, and are lost with the hub cluster.
+- **It unlocks itself** with a key that `make bootstrap-hub` makes once, in `build/openbao/` (never in git), and puts on the hub. `make clean` deletes the file, and `local/scripts/openbao-key.sh` gets it back while the hub exists.
+- **First start:** the settings under `initialize` in `local/emulators/openbao/openbao.yaml` run once, on empty storage. Changing them later does nothing to a running hub.
 - **Entering a value:** `kubectl --context kind-local-mgmt-1 -n openbao exec deploy/openbao -- bao kv put secret/<org>--<repo>/<service>/<env>/<name> KEY=value`
 
 ## Ingress and the global edge

@@ -18,6 +18,7 @@ details are in the [spec](spec.md).
 | Requests from outside | Envoy Gateway | ✅ | ⛔️ | ⛔️ | ⛔️ |
 | Regional failover for the global hostname | Local edge; Route 53 on AWS | 🟡 [^geo] | ⛔️ | ⛔️ | 🟡 |
 | Scheduled and one-off jobs | Workload chart | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
+| Canaries | Not decided | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
 | Scaling on events | KEDA | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
 | **Delivery** | | | | | |
 | Automatic delivery, outside production | GitHub Actions | ➖ | 🟡 [^gke] | 🟡 | 🟡 |

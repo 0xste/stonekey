@@ -27,20 +27,21 @@ What comes next, in order. What works today is in [status.md](status.md). A phas
 | | Metrics, logs and traces: OpenTelemetry and Grafana | spec | |
 | | Telemetry: a queue on each node's disk for when the hub is away, and a limit per tenant | [design](observability.md) | Before the first real hub |
 | | TLS to OpenBao, and proof of which cluster sends telemetry | to write, one spec each | Before the first real hub |
+| | Alerts, written to a log at first | [design](alerts.md) | #50 |
+| | Watching what runs, with Tetragon | [design](runtime-security.md) | |
+| | Canaries: a new version gets a little traffic first, and goes back by itself if requests fail | to write | Alerts, for the same measurements |
+| | KEDA | spec | #50, to scale on metrics |
 | **3. Day 2** | Finish the GitOps bridge, and create real clusters: GKE first, with Crossplane | spec | A Google Cloud project, for the last step |
 | | Audit trail | spec | #50, for searching |
 | | Recovery drills | spec | |
-| | Alerts, written to a log at first | [design](alerts.md) | #50 |
 | | Platform upgrades, in steps | spec | |
 | **4. More for tenants** | Several workloads in one service, config files | spec | |
 | | Scheduled and one-off jobs | spec | |
 | | Sharing a claim between services, and read-only access | to write | Bucket access |
 | | A second person approves changes to production secrets | to write, from this [goal](secrets.md#how-a-tenant-enters-a-value) | Tenants enter their own secrets |
 | | Postgres as a claim, with Flyway for schema changes, once a tenant needs it | to write, from this [design](claims-next.md) | Bucket access, secrets |
-| | KEDA | spec | #50, to scale on metrics |
 
 ## Later
-- **Runtime security,** with Tetragon ([design](runtime-security.md)), after Cilium.
 - **Kafka, one technology for both uses:** topics as a claim for tenants, and a queue in front of the telemetry stores once
   many clusters send. Separate clusters, so a flood of logs can't slow a tenant down, and tenants' Kafka runs beside their
   services, not on the hub. Data in object storage: compare [AutoMQ](https://github.com/AutoMQ/automq) with Kafka's own
@@ -52,6 +53,8 @@ What comes next, in order. What works today is in [status.md](status.md). A phas
 - **Rollouts and manual approval with Argo's own features,** in place of our workflow's one region at a time. Today
   [Progressive Syncs](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Progressive-Syncs/) turns
   off reverting manual changes, and one unhealthy service would hold up the others.
+- **More machines when pods don't fit:** GKE's own autoscaling there, [Karpenter](https://karpenter.sh) on EKS.
+- **A preview for each pull request,** once a tenant asks. It needs its own, weaker image rule that production never accepts.
 - **Custom hostnames**, `statefulset`, and building RKE2 clusters on bare metal.
 - **Making this repository public.**
 

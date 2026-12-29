@@ -36,8 +36,9 @@ details are in the [spec](spec.md).
 | **Safety** | | | | | |
 | Tenants kept apart in the cluster and on the hub; one's broken setup doesn't hold up another | Argo CD projects, namespaces | ✅ | 🟡 | 🟡 | 🟡 |
 | Network closed by default, encrypted between nodes | Cilium | ✅ | ⛔️ | 🟡 | ⛔️ |
-| Policies that report | Kyverno | ✅ | 🟡 | 🟡 | 🟡 |
-| Policies that refuse | Kyverno | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
+| Image policies, report only | Kyverno | ✅ | 🟡 | 🟡 | 🟡 |
+| Refusing a tenant's change to a platform-owned object | Kyverno | ✅ | 🟡 | 🟡 | 🟡 |
+| Refusing unsigned images | Kyverno | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
 | One sign-in for the platform's tools (so far only OpenBao) | Dex, with GitHub | 🟡 [^github] | ⛔️ | ⛔️ | ⛔️ |
 | Watching what runs | Tetragon | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
 | Audit trail | Not decided | ⛔️ | ⛔️ | ⛔️ | ⛔️ |

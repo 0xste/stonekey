@@ -1,12 +1,12 @@
 # Spec: policies with Kyverno
 
-Status: **step 1 built**, report-only. Kyverno is on every workload cluster and reports; it refuses nothing yet.
+Status: **step 1 built**, and the first part of step 2: a change to a platform-owned object is refused. The image policies only report.
 
 | Step | State |
 | --- | --- |
 | Kyverno and the first policies, report-only | built |
 | The renderer checks the same policies | not built |
-| Blocking | [agreed](#step-2-refuse), not built |
+| Blocking | `platform-owned` built; images [agreed](#step-2-refuse), not built |
 | Exceptions with an end date | not built |
 | Signature checks | [agreed](#step-2-refuse), not built |
 
@@ -15,8 +15,8 @@ A cluster refuses what the platform doesn't allow, even if it got past the rende
 
 ## Today
 The renderer validates its output, Argo CD projects limit each tenant to its namespace, and tenant
-namespaces enforce the `restricted` Pod Security level. Kyverno reports where images come from, but refuses
-nothing, and nothing checks who built an image.
+namespaces enforce the `restricted` Pod Security level. Kyverno refuses a change to a platform-owned
+object and reports where images come from. Nothing checks who built an image.
 
 ## Proposal
 - Kyverno on every workload cluster, on the platform nodes, as an add-on like Envoy Gateway.
@@ -36,11 +36,11 @@ a public repository or a paid plan.
 - **Reports:** `kubectl --context <cluster> -n <namespace> get policyreports`.
 - **Tests:** `make test-policies` offline, and one bad object per policy in `make test`.
 
-| Policy | Reports |
+| Policy | What it finds |
 | --- | --- |
 | `image-registry` | an image from any registry but the platform's |
 | `image-digest` | an image without a digest |
-| `platform-owned` | a tenant's deploy that creates or changes a quota, limit range, network policy, role, role binding, or a ConfigMap labelled `stonekey.xyz/managed-by` |
+| `platform-owned`, refuses | a tenant's deploy that creates or changes a quota, limit range, network policy, role, role binding, or a ConfigMap labelled `stonekey.xyz/managed-by` |
 
 **If Kyverno is down,** the rule under Decided already applies, even in report-only mode. In tenant namespaces it
 also stops new or changed Deployments, ConfigMaps and the platform-owned kinds above until Kyverno is back.
@@ -49,8 +49,6 @@ Known limits, to settle before blocking:
 - **The example service breaks both image policies.** Locally it runs a Docker Hub image by tag.
 - **`platform-owned` only sees changes made through Argo CD,** which is a tenant's only way in. On local clusters
   Argo CD and Crossplane share one admin identity, so the user can't tell them apart.
-- **A report can fade.** If a change also strips the platform's label, the report says `fail` until the next
-  background scan. The event stays longer. Blocking refuses the change itself.
 - **The registries are placeholders,** repeated from the chart and target overlays.
 - **One replica.** Real clusters need three.
 
@@ -87,7 +85,7 @@ record next to the image says which commit and which original it came from. The 
 and for updates apply to it too.
 
 **Order,** each its own PR:
-1. `platform-owned` refuses. The cluster test expects a refusal instead of a report.
+1. `platform-owned` refuses. **Built.**
 2. The signature policy, reporting only, with the local key. The renderer always writes it with the namespace.
 3. It refuses, as answered in 1, with three Kyverno replicas on real clusters.
 4. The platform's own nginx, with its provenance. It doesn't depend on the others.

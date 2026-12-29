@@ -1,5 +1,4 @@
-# A tenant's deploy doesn't touch platform-owned objects in its namespace. Report-only for now
-# (docs/platform/kyverno.md).
+# A tenant's deploy can't touch platform-owned objects in its namespace: refused (docs/platform/kyverno.md).
 #
 # Argo CD writes its application's name on every object it applies, and a tenant can't change that. A
 # tenant's applications are named <cluster>--<namespace>--<service> (platform/bootstrap/root-apps.yaml).
@@ -9,7 +8,7 @@ kind: ValidatingPolicy
 metadata:
   name: platform-owned
 spec:
-  validationActions: [Audit]
+  validationActions: [Deny]
   failurePolicy: Fail
   matchConstraints:
     namespaceSelector:

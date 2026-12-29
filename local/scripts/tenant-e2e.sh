@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # A throwaway tenant on one local cluster: it can't reach outside its own area, even with files the
-# renderer would never write, Kyverno reports what breaks a policy, and removing it leaves nothing behind.
+# renderer would never write, Kyverno refuses or reports what breaks a policy, and removing it leaves nothing behind.
 #
 #   tenant-e2e.sh <workload-context> <hub-context>
 set -euo pipefail
@@ -333,10 +333,9 @@ commit_as_bot "$GITOPS_DIR" "e2e: the setup of $repo is fixed" >/dev/null
 undone() { absent k -n "$other" get configmap "$bad" && absent h -n "$other" get configmap "$bad" && healthy; }
 if wait_for 300 undone; then ok "fixed, and nothing is left of it"; else bad "not fixed: $(apps --no-headers)"; fi
 
-echo "== what Kyverno reports"
-# Report-only for now, so all three are created. The pods never start: no node matches.
+echo "== what Kyverno refuses and reports"
 # Argo CD already refuses the ConfigMap, so write it here the way Argo CD would for this tenant.
-k apply -f - >/dev/null <<EOF
+owned="$(k apply -f - 2>&1 <<EOF || true
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -345,6 +344,9 @@ metadata:
   labels: { stonekey.xyz/managed-by: crossplane }
   annotations: { argocd.argoproj.io/tracking-id: "$cluster--$ns--example-api:/ConfigMap:$ns/$bad-owned" }
 EOF
+)"
+if grep -q "This object belongs to the platform" <<<"$owned" && absent k -n "$ns" get configmap "$bad-owned"; then ok "refused: a platform object, from the tenant's deploy"; else bad "a tenant's deploy can write a platform object: $owned"; fi
+# The image policies only report, so these pods are created. They never start: no node matches.
 pod() { # <name> <image>
   k apply -f - >/dev/null <<EOF
 apiVersion: v1
@@ -366,7 +368,6 @@ reported() { # <object> <policy>=<result>...: these results and no others
 report() { if wait_for 180 reported "$@"; then ok "$1: ${*:2}"; else bad "$1: want ${*:2}"; fi; }
 report "$bad-registry" image-digest=pass image-registry=fail
 report "$bad-digest" image-digest=fail image-registry=pass
-report "$bad-owned" platform-owned=fail
 if wait_for 60 healthy; then ok "its service is still healthy"; else bad "its service is not healthy: $(apps --no-headers)"; fi
 
 echo "== removing it"

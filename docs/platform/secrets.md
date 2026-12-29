@@ -18,7 +18,7 @@ A tenant can give its service a password or key without it ever being in git, th
 **Kept simple:** OpenBao's built-in storage, unlocked by the cloud's key service, and only stored values: no generated
 database passwords or certificates. Locally it runs in development mode.
 
-**A backup every day,** and how often is a setting. In a disaster, up to a day of new values can be lost, so production
+**A backup every hour,** and how often is a setting. In a disaster, up to an hour of new values can be lost, so production
 may want it more often. Recovery drills test it.
 
 **Why not each cloud's own store?** Nothing to run, but bare metal has none, tenants would have a different one per cloud,

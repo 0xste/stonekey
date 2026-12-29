@@ -56,6 +56,7 @@ The physical name is `<namespace>-<logical name>` plus a short hash of the envir
 ### Current gaps
 
 - On AWS and Google Cloud your service can read, write and delete objects in its own bucket, with no key and nothing to set up. That hasn't been tried on a real cluster. On self-hosted sites the permission isn't built yet.
+- **Your data is not copied to another region.** If a region's storage is lost, so is what was in it. Production keeps old versions for 30 days, against mistakes. If you need a copy elsewhere, ask the platform team; there is no setting for it yet.
 - Removing a claim outside production deletes the bucket. Whether that should ever happen is an open decision (SK-4.9 in the [spec](../platform/spec.md)).
 - There's no replication or backup.
 

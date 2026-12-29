@@ -30,7 +30,8 @@ What comes next, in order. What works today is in [status.md](status.md). A phas
 | **3. Day 2** | Finish the GitOps bridge, and create real clusters: GKE first, with Crossplane | spec | A Google Cloud project, for the last step |
 | | Audit trail | spec | #50, for searching |
 | | Recovery drills | spec | |
-| | Platform upgrades and alerts | spec | #50, for alerts |
+| | Alerts, written to a log at first | [design](alerts.md) | #50 |
+| | Platform upgrades, in steps | spec | |
 | **4. More for tenants** | Several workloads in one service, config files | spec | |
 | | Scheduled and one-off jobs | spec | |
 | | Sharing a claim between services, and read-only access | to write | Bucket access |

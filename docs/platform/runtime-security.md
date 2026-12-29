@@ -54,8 +54,6 @@ safe Kubernetes. It matters most for RKE2 on bare metal, where nobody else looks
   unless they are on an approved list. We plan normal GKE clusters. Still to be tested there.
 
 ## Decided
-- **Later, together with [Cilium](https://cilium.io/),** when traffic between services gets encrypted. Tetragon doesn't
-  need Cilium, so if we choose something else, or a provider brings its own network as GKE does, it still goes ahead.
 - **Tetragon,** not Falco.
 - **It is built before there are alerts.** Events show in Grafana first, and the rules get tuned before they can wake anyone.
 - **The four rules above** to start with.
@@ -72,5 +70,5 @@ safe Kubernetes. It matters most for RKE2 on bare metal, where nobody else looks
 - **Not in it:** blocking, the hub's own nodes, and the weekly cluster check. Each comes after this has run for a while.
 
 ## Done when
-In the cluster test, a shell started in the throwaway tenant's pod raises an alert with the tenant, pod and command, and
-normal traffic to the example service raises none.
+In the cluster test, a shell started in the throwaway tenant's pod shows in Grafana with the tenant, pod and command, in
+that tenant's workspace and the platform's only. Normal traffic to the example service shows nothing.

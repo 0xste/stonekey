@@ -48,7 +48,8 @@ details are in the [spec](spec.md).
 | Metrics, logs and traces | OpenTelemetry, Grafana | ✅ [^telemetry] | ⛔️ | ⛔️ | ⛔️ |
 | Hourly backups of secrets, and putting one back | OpenBao | 🟡 [^bao] | ⛔️ | ⛔️ | ⛔️ |
 | Recovery drills | Our own scripts | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
-| Upgrades and alerts | Not decided | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
+| Alerts | Grafana ([design](alerts.md)) | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
+| Platform upgrades, in steps | Not decided | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
 
 [^geo]: Tested before Cilium became the network, and not since.
 [^gke]: The only GKE cluster in the inventory is a production one, so nothing is delivered there yet.

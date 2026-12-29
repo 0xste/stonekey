@@ -45,7 +45,8 @@ data:
         data_source "$1" Metrics prometheus mimir http://mimir:8080/prometheus "$2"
     }
     sync() {
-      all=platform members="$ADMINS:1:Admin"
+      all=platform members=
+      for who in $(echo "$ADMINS" | tr , ' '); do members="$members,$who:1:Admin"; done; members="${members#,}"
       grafana -o /dev/null -X PUT -d '{"name":"platform"}' "$G/api/orgs/1" || return 1
       while read -r tenant viewers; do
         [ -n "$tenant" ] || continue

@@ -83,6 +83,20 @@ refuses() {
   [ "$(yq -o=json -I=0 "$GITOPS_DIR/platform/values/argocd-site.yaml")" = '{"server":{"replicas":2,"extra":"a"}}' ]
 }
 
+@test "publish: real GitHub sign-in is added only when set up, with its admins and without the secret" {
+  dex() { yq 'select(.kind == "ConfigMap") | .data."config.yaml"' "$GITOPS_DIR/platform/hub/emulators/dex/dex.yaml" | yq "$1"; }
+  admins() { yq 'select(.kind == "Deployment") | .spec.template.spec.containers[] | select(.name == "workspaces") | .env[] | select(.name == "ADMINS") | .value' "$GITOPS_DIR/platform/telemetry/grafana.yaml"; }
+  NO_COMMIT=1 publish; [ "$status" -eq 0 ]; [ "$(dex '.connectors')" = null ]; [ "$(admins)" = example-admin ]
+  GITHUB_CLIENT_ID=Iv1.abc PLATFORM_ADMINS=alice,bob NO_COMMIT=1 publish; echo "$output"; [ "$status" -eq 0 ]
+  [ "$(dex '.connectors[0].config | .clientID + " " + .clientSecret + " " + .redirectURI')" = 'Iv1.abc $GITHUB_CLIENT_SECRET http://dex.localhost:5556/callback' ]
+  [ "$(dex '.staticPasswords | length')" = 4 ]
+  [ "$(admins)" = example-admin,alice,bob ]
+  [ "$(yq '.configs.rbac."policy.csv"' "$GITOPS_DIR/platform/values/argocd-values.yaml" | grep -v '^$')" = "g, example-admin, role:admin
+g, alice, role:admin
+g, bob, role:admin" ]
+  for names in "" "alice, role:x" 'a;b'; do GITHUB_CLIENT_ID=Iv1.abc PLATFORM_ADMINS="$names" NO_COMMIT=1 publish; [ "$status" -ne 0 ]; [[ "$output" == *PLATFORM_ADMINS* ]]; done
+}
+
 @test "publish: the policy for unsigned images refuses, and trusts this machine's key" {
   mkdir -p "$BATS_TEST_TMPDIR/signing"; echo local-key >"$BATS_TEST_TMPDIR/signing/cosign.pub"
   NO_COMMIT=1 publish; [ "$status" -eq 0 ]

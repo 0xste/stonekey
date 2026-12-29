@@ -28,6 +28,7 @@ ARGOCD_EXTRA_VALUES     ?=
 CROSSPLANE_EXTRA_VALUES ?=
 IMAGE_BUILD_ARGS        ?=
 -include .local/local.mk
+-include .local/github.mk
 export IMAGE_BUILD_ARGS ARGOCD_EXTRA_VALUES CROSSPLANE_EXTRA_VALUES
 hook = $(if $(LOCAL_HOOK),$(LOCAL_HOOK) $(1),true)
 CLUSTER        ?= local-dev-1
@@ -62,7 +63,7 @@ running = grep -qx $(1) <<<"$$(kind get clusters 2>/dev/null)"
 
 .PHONY: help check-cluster up up-hub ensure-hub up-all up-prod up-preprod down down-hub down-all down-prod down-preprod \
         reset podman-up podman-resize gitops limits hub-cluster cluster register registry images emulator-image \
-        publish-platform bootstrap-hub sync wait wait-hub status ui telemetry-ui secrets-ui secrets-restore kubeconfig \
+        publish-platform bootstrap-hub sync wait wait-hub status github-sign-in ui telemetry-ui secrets-ui secrets-restore kubeconfig \
         edge-up edge-down test test-render test-crossplane test-chart test-manifests test-policies test-edge test-openbao test-geo test-all clean
 
 help: ## Show targets
@@ -189,6 +190,7 @@ bootstrap-hub: ## git-server, Argo CD and the root Applications, on the hub. Arg
 	@$(call hook,pre-bootstrap $(HUB))
 	@[ -s build/git-server.image ] || $(MAKE) --no-print-directory images
 	@local/scripts/openbao-key.sh
+	@local/scripts/github-sign-in.sh --apply
 	@sed "s#\$${GIT_SERVER_IMAGE}#$$(cat build/git-server.image)#" local/manifests/git-server.yaml | $(HKUBECTL) apply -f - >/dev/null
 	@# Once, at the version and with the values Argo CD then manages itself with.
 	@$(HHELM) upgrade --install argocd argo-cd --repo https://argoproj.github.io/argo-helm \
@@ -229,6 +231,10 @@ status: check-cluster ## CLUSTER's Argo apps and Crossplane objects (hub), nodes
 	@echo; $(HKUBECTL) get managed -A 2>/dev/null || true
 	@echo; $(KUBECTL) get nodes -L stonekey.xyz/node-pool
 	@echo; $(KUBECTL) get pods -A -o wide --field-selector=metadata.namespace!=kube-system
+
+github-sign-in: ## Sign in with the real GitHub: asks for an OAuth app's ID and secret, keeps them in .local/, and publishes
+	@local/scripts/github-sign-in.sh
+	@$(MAKE) --no-print-directory publish-platform
 
 ui: ## Port-forward Argo CD on the hub to http://localhost:UI_PORT, with its sign-in, and print the admin password
 	@echo "sign in as admin@example.com (everything) or owner@example.com (their tenant)  password: local-only"

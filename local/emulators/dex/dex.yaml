@@ -1,5 +1,6 @@
 # Dex: the sign-in for people (docs/platform/sign-in.md). LOCAL ONLY as it is: four made-up people stand in for
 # GitHub, all with the password "local-only". With the real GitHub, Dex sends the same: the name and the teams.
+# `make github-sign-in` adds the real one next to them (publish-platform.sh).
 # Its address must be the same for a browser and for OpenBao: `make secrets-ui` forwards it, and OpenBao's pod maps it.
 ---
 apiVersion: v1
@@ -65,6 +66,8 @@ spec:
         - name: dex
           image: ghcr.io/dexidp/dex:v2.46.1
           command: [dex, serve, /etc/dex/config.yaml]
+          env: # only there after `make github-sign-in`
+            - { name: GITHUB_CLIENT_SECRET, valueFrom: { secretKeyRef: { name: github, key: client-secret, optional: true } } }
           ports:
             - { name: http, containerPort: 5556 }
           readinessProbe:

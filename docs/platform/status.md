@@ -56,7 +56,7 @@ details are in the [spec](spec.md).
 [^gke]: The only GKE cluster in the inventory is a production one, so nothing is delivered there yet.
 [^access]: On AWS-like storage. On the self-hosted kind (Garage) it isn't built.
 [^bao]: The claim is the same everywhere, but OpenBao only runs on a local hub so far: one copy, no TLS, and unlocked by a key made on the machine. Its hourly backups go to a bucket on the same hub.
-[^github]: With made-up people instead of GitHub, which needs an OAuth app. Someone removed from `CODEOWNERS` keeps access until the next deploy; the daily check is not built.
+[^github]: With made-up people, and on a laptop [real GitHub accounts](local.md#signing-in-with-the-real-github) too; tried with one person in Grafana. Someone removed from `CODEOWNERS` keeps access until the next deploy; the daily check is not built.
 [^rollout]: Tried on KIND with acceptance and two production regions. No workflow runs it yet: that needs a hub GitHub can ask.
 [^telemetry]: Real hubs need object storage, and a check of which cluster is sending.
 [^sign]: Not tested on GitHub: the signing identity only exists there. Locally the images are signed with a key made on the machine.

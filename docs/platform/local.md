@@ -57,6 +57,19 @@ The repo assumes a plain network. Anything a particular machine or site needs (a
 
 Without `.local/local.mk`, none of these run.
 
+### Signing in with the real GitHub
+Four made-up people can sign in to Argo CD, Grafana and OpenBao. To add real GitHub accounts next to them:
+1. Create an [OAuth app](https://github.com/settings/applications/new). Homepage `http://localhost:3000`, callback
+   `http://dex.localhost:5556/callback`. Generate a client secret.
+2. Run `make github-sign-in` and enter its ID, the secret, and the GitHub names of the platform's admins.
+
+Finish signing in within 10 minutes, in one tab. Safari failed with "Missing saved oauth state"; Brave worked.
+
+The details stay in `.local/`, which git ignores, and the secret goes to the hub as a Secret. It asks GitHub for your name, email
+address, organisations and teams. An organisation may have to approve the app before its teams show up. Anyone with a GitHub account
+can sign in, but sees nothing until an admin or a tenant's `CODEOWNERS` lists them. To undo it, remove
+`.local/github.mk` and `.local/github-client-secret`, and run `make publish-platform`.
+
 ## The GitOps repo
 
 - **Where:** `build/gitops/` is a plain git repo on branch `main`, created by `make gitops` and gitignored by this repo.

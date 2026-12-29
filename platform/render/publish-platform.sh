@@ -184,6 +184,17 @@ done
   sed -i.bak "s#\${AWS_EMULATOR_IMAGE}#$REGISTRY/stonekey/aws-emulator:$tag#g" "$f" && rm -f "$f.bak"
 done
 
+# Real GitHub sign-in next to the made-up people, and the platform's own admins (local/scripts/github-sign-in.sh).
+if [ -n "${GITHUB_CLIENT_ID:-}" ]; then
+  [[ "$GITHUB_CLIENT_ID" =~ ^[A-Za-z0-9._-]+$ ]] || die "GITHUB_CLIENT_ID: not a client ID"
+  [[ "${PLATFORM_ADMINS:-}" =~ ^[A-Za-z0-9-]+(,[A-Za-z0-9-]+)*$ ]] || die "PLATFORM_ADMINS: want GitHub names, like alice,bob"
+  # With every organisation and team, as people's access comes from the names in CODEOWNERS.
+  yq -i '(select(.kind == "ConfigMap") | .data."config.yaml") |= (from_yaml | .connectors = [{"type": "github", "id": "github", "name": "GitHub",
+    "config": {"clientID": strenv(GITHUB_CLIENT_ID), "clientSecret": "$GITHUB_CLIENT_SECRET", "redirectURI": .issuer + "/callback", "loadAllGroups": true, "teamNameField": "slug"}}] | to_yaml)' "$stage/hub/emulators/dex/dex.yaml"
+  [ ! -f "$stage/telemetry/grafana.yaml" ] ||
+    yq -i '(select(.kind == "Deployment") | .spec.template.spec.containers[] | select(.name == "workspaces") | .env[] | select(.name == "ADMINS") | .value) += "," + strenv(PLATFORM_ADMINS)' "$stage/telemetry/grafana.yaml"
+fi
+
 # Everything Argo will apply must be a cluster object: no leftover placeholders, no fixtures or
 # package metadata (meta.pkg.crossplane.io, which is not a cluster API).
 while IFS= read -r f; do
@@ -212,6 +223,8 @@ for c in $kind_clusters; do cp "$tmp/envs/$c.yaml" "$envdir/$c.yaml"; done
 # file, or Argo CD would revert them.
 mkdir -p "$stage/values"
 cp "$infra"/local/values/*.yaml "$stage/values/"
+[ -z "${GITHUB_CLIENT_ID:-}" ] || ROLES="$(tr , '\n' <<<"$PLATFORM_ADMINS" | sed 's/.*/g, &, role:admin/')" \
+  yq -i '.configs.rbac."policy.csv" += strenv(ROLES) + "\n"' "$stage/values/argocd-values.yaml"
 for pair in "argocd:${ARGOCD_EXTRA_VALUES:-}" "crossplane:${CROSSPLANE_EXTRA_VALUES:-}"; do
   files="${pair#*:}"
   [ -n "$files" ] || continue

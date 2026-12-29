@@ -19,7 +19,7 @@ render() { # <service-dir> <patch>
     | unique | join(" ")' "$infra/platform/inventory/clusters.yaml")"
   [ -n "$PROVIDERS" ] || die "the inventory has no real cluster outside production"
   local r=0; rm -f "$2.held"
-  PROVIDERS="$PROVIDERS" GITOPS_MODE=monorepo GITOPS_DIR="$infra/deploy" "$infra/platform/render/stonekey-render.sh" "$1" 2>"$2.log" || r=$?
+  PROVIDERS="$PROVIDERS" GITOPS_MODE=monorepo GITOPS_DIR="$infra/deploy" REPO_DIR="${REPO_DIR:-$infra}" "$infra/platform/render/stonekey-render.sh" "$1" 2>"$2.log" || r=$?
   cat "$2.log" >&2
   # What a LOCK held is reported at the end, by copy, after the rest is deployed.
   case $r in 0) ;; 3) grep " held: locked at " "$2.log" | grep -v '^production ' >"$2.held" || rm "$2.held" ;; *) exit "$r" ;; esac

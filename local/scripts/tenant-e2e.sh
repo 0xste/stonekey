@@ -25,7 +25,7 @@ wait_for() { # <seconds> <command...>
 apps() { h -n argocd get applications -l "stonekey.xyz/cluster=$cluster,stonekey.xyz/namespace=$ns" "$@"; }
 remove() {
   rm -rf "$GITOPS_DIR"/clusters/kind/*/*/*/"$repo" "$GITOPS_DIR"/clusters/kind/*/*/*/_cluster/tenants/{"$ns","$ns.yaml"} \
-    "$GITOPS_DIR/clusters/kind/_hub/tenants/$ns.yaml"
+    "$GITOPS_DIR"/clusters/kind/_hub/tenants/{"$ns","$ns.yaml"}
   [ -z "${opened:-}" ] || cp "$original" "$opened"
   h -n kube-system delete pod "$bad" --ignore-not-found --wait=false >/dev/null
   h -n aws-emulator delete pod "$bad" --ignore-not-found --wait=false >/dev/null
@@ -48,7 +48,38 @@ waits() { # the claim is ready, and its pods can't start: there is no value yet
     grep -q DB_PASSWORD <<<"$(k -n "$ns" get events --field-selector reason=FailedMount -o jsonpath='{.items[*].message}')"
 }
 if wait_for 180 waits; then ok "its secret claim says where to enter the value, and its pods wait for it"; else bad "the secret claim: $(claim '{.status}'), $(k -n "$ns" get pods --no-headers)"; fi
-bao kv put "secret/$ns/$env/db" DB_PASSWORD=first >/dev/null
+
+echo "== who can enter it"
+# The way a person does it: OpenBao's page sends them to Dex, they sign in, and come back with a code.
+h -n dex port-forward svc/dex 15556:5556 >/dev/null 2>&1 & dex=$!
+signs_in() { # <person> <role>: their OpenBao token, or nothing
+  local jar url page back
+  jar="$(mktemp)"
+  url="$(bao write -field=auth_url auth/oidc/oidc/auth_url role="$2" redirect_uri=http://localhost:8200/ui/vault/auth/oidc/oidc/callback 2>/dev/null)"
+  web() { curl -s -L -m 10 -c "$jar" -b "$jar" --connect-to dex.localhost:5556:127.0.0.1:15556 "$@"; }
+  page="$(web -o /dev/null -w '%{url_effective}' "$url")"
+  back="$(web -o /dev/null -w '%{url_effective}' --connect-to localhost:8200:127.0.0.1:1 --data-urlencode "login=$1@example.com" --data-urlencode password=local-only "$page" || true)"
+  rm -f "$jar"
+  bao read -field=token auth/oidc/oidc/callback "state=$(sed -n 's/.*[?&]state=\([^&]*\).*/\1/p' <<<"$back")" "code=$(sed -n 's/.*[?&]code=\([^&]*\).*/\1/p' <<<"$back")" 2>/dev/null || true
+}
+as() { h -n openbao exec deploy/openbao -- env BAO_TOKEN="$1" bao "${@:2}" 2>&1 || true; }
+roles() { h -n "$ns" wait authbackendroles.jwt.vault.m.upbound.io --all --for=condition=Ready --timeout=60s; }
+wait_for 60 roles || bad "its owners have no way in: $(h -n "$ns" get authbackendroles.jwt.vault.m.upbound.io)"
+owner="$(signs_in owner "$ns")"; member="$(signs_in member "$ns.team")"
+as "$owner" kv put "secret/$ns/$env/db" DB_PASSWORD=wrong >/dev/null
+as "$member" kv patch -method=patch "secret/$ns/$env/db" DB_PASSWORD=first >/dev/null
+if [ "$(bao kv get -field=DB_PASSWORD "secret/$ns/$env/db")" = first ]; then ok "an owner in CODEOWNERS signs in and enters it, and one of an owning team changes it"
+else bad "its owners could not enter it (signed in: ${owner:+owner} ${member:+member})"; fi
+denied() { if grep -q "permission denied" <<<"$(as "$owner" "${@:2}")"; then ok "refused: $1"; else bad "an owner can: $1"; fi; }
+denied "reading the value back" kv get "secret/$ns/$env/db"
+denied "entering another tenant's" kv put "secret/other--tenant/$env/db" DB_PASSWORD=x
+denied "removing it for good" kv metadata delete "secret/$ns/$env/db"
+if [ -z "$(signs_in stranger "$ns")$(signs_in stranger "$ns.team")" ]; then ok "refused: someone who doesn't own it"; else bad "a stranger can sign in to it"; fi
+kill "$dex"; wait "$dex" 2>/dev/null || true
+log="$(h -n openbao logs deploy/openbao --since=10m)"
+if grep '"operation":"patch"' <<<"$log" | grep -F "\"path\":\"secret/data/$ns/$env/db\"" | grep -c example-member >/dev/null && ! grep -q '"wrong"' <<<"$log"; then ok "the log says who changed it, not to what"
+else bad "the change is not in the log, or its value is"; fi
+
 healthy() { [ "$(apps -o jsonpath='{range .items[*]}{.status.sync.status}/{.status.health.status}/{.status.operationState.phase} {end}')" = "Synced/Healthy/Succeeded Synced/Healthy/Succeeded " ]; }
 if wait_for 420 healthy; then ok "its service and claims are deployed"
 else bad "not deployed: $(apps --no-headers)"; exit 1; fi

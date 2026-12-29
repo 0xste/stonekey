@@ -30,6 +30,7 @@ details are in the [spec](spec.md).
 | Only its own service can use a bucket | Workload identity | ✅ [^access] | 🟡 | ⛔️ | 🟡 |
 | Encrypted, never public, old versions kept in production | Crossplane | ✅ [^access] | 🟡 | ⛔️ | 🟡 |
 | Secrets | OpenBao, Secrets Store CSI driver, Crossplane | ✅ | ⛔️ [^bao] | ⛔️ [^bao] | ⛔️ [^bao] |
+| Tenants enter their own secrets | OpenBao's page, Dex, access from `CODEOWNERS` | ✅ [^github] | ⛔️ | ⛔️ | ⛔️ |
 | Postgres | Flyway for schema changes | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
 | Removing a claim never deletes data | Crossplane | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
 | **Safety** | | | | | |
@@ -37,7 +38,7 @@ details are in the [spec](spec.md).
 | Network closed by default, encrypted between nodes | Cilium | ✅ | ⛔️ | 🟡 | ⛔️ |
 | Policies that report | Kyverno | ✅ | 🟡 | 🟡 | 🟡 |
 | Policies that refuse | Kyverno | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
-| One sign-in for the platform's tools | Dex, with GitHub | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
+| One sign-in for the platform's tools (so far only OpenBao) | Dex, with GitHub | 🟡 [^github] | ⛔️ | ⛔️ | ⛔️ |
 | Watching what runs | Tetragon | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
 | Audit trail | Not decided | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
 | **Operating it** | | | | | |
@@ -50,3 +51,4 @@ details are in the [spec](spec.md).
 [^gke]: The only GKE cluster in the inventory is a production one, so nothing is delivered there yet.
 [^access]: On AWS-like storage. On the self-hosted kind (Garage) it isn't built.
 [^bao]: The claim is the same everywhere, but OpenBao only runs in development mode so far: no unlocking, TLS or backups.
+[^github]: With made-up people instead of GitHub, which needs an OAuth app. Someone removed from `CODEOWNERS` keeps access until the next deploy; the daily check is not built.

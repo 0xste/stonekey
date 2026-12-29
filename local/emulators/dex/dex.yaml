@@ -1,0 +1,85 @@
+# Dex: the sign-in for people (docs/platform/sign-in.md). LOCAL ONLY as it is: three made-up people stand in for
+# GitHub, all with the password "local-only". With the real GitHub, Dex sends the same: the name and the teams.
+# Its address must be the same for a browser and for OpenBao: `make secrets-ui` forwards it, and OpenBao's pod maps it.
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: dex
+  annotations: { argocd.argoproj.io/sync-wave: "-2" }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dex
+  namespace: dex
+  annotations: { argocd.argoproj.io/sync-wave: "-2" }
+data:
+  config.yaml: |
+    issuer: http://dex.localhost:5556
+    storage: { type: memory }
+    web: { http: 0.0.0.0:5556 }
+    oauth2: { skipApprovalScreen: true }
+    enablePasswordDB: true
+    staticClients:
+      - id: openbao
+        name: OpenBao
+        secret: local-only
+        redirectURIs: ["http://localhost:8200/ui/vault/auth/oidc/oidc/callback"]
+    staticPasswords:
+      - { email: owner@example.com, preferredUsername: example-owner, username: example-owner, userID: "1", hash: "$2a$10$Kl/vrOZmvTB.6cODF/UkCOT3ZfoKRM6fSZ9635wlUntX0o1B45Mi2" }
+      - { email: member@example.com, preferredUsername: example-member, username: example-member, userID: "2", groups: ["example-org:payments"], hash: "$2a$10$Kl/vrOZmvTB.6cODF/UkCOT3ZfoKRM6fSZ9635wlUntX0o1B45Mi2" }
+      - { email: stranger@example.com, preferredUsername: example-stranger, username: example-stranger, userID: "3", groups: ["example-org:other"], hash: "$2a$10$Kl/vrOZmvTB.6cODF/UkCOT3ZfoKRM6fSZ9635wlUntX0o1B45Mi2" }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dex
+  namespace: dex
+  annotations: { argocd.argoproj.io/sync-wave: "-2" }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: dex }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: dex }
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: dex
+          image: ghcr.io/dexidp/dex:v2.46.1
+          command: [dex, serve, /etc/dex/config.yaml]
+          ports:
+            - { name: http, containerPort: 5556 }
+          readinessProbe:
+            httpGet: { path: /.well-known/openid-configuration, port: http }
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { memory: 128Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: config, mountPath: /etc/dex, readOnly: true }
+      volumes:
+        - { name: config, configMap: { name: dex } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dex
+  namespace: dex
+  annotations: { argocd.argoproj.io/sync-wave: "-2" }
+spec:
+  clusterIP: 10.96.55.56 # fixed, for OpenBao's hostAliases
+  selector: { app.kubernetes.io/name: dex }
+  ports:
+    - { name: http, port: 5556, targetPort: http }

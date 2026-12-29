@@ -1,6 +1,8 @@
 # Spec: one sign-in for the platform
 
-Status: **proposed**. Nothing here is built yet.
+Status: **partly built**, on the local hub: signing in to OpenBao through Dex, as made-up people, with access from the
+tenant's `CODEOWNERS`. Not yet: GitHub, Argo CD, Grafana, read access for other owners, the daily check, and asking GitHub
+which owners are still valid.
 
 ## Goal
 People sign in once, with GitHub, to Argo CD, Grafana and OpenBao, and see only their own tenant.

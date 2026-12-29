@@ -80,11 +80,21 @@ spec:
 
 Your service finds each value in a file, `/secrets/<name>/<KEY>`, here `/secrets/db/DB_PASSWORD`. The files are only in the pod's memory: not in an environment variable, on disk, or in a Kubernetes Secret.
 
-- **The values are entered in OpenBao,** once per environment, at `secret/<org>--<repo>/<env>/<name>`. For now the platform team does that. Entering them yourself, after signing in with GitHub, comes next ([design](../platform/secrets.md)).
+- **You enter the values yourself,** on OpenBao's page, once per environment. See below.
 - **A new pod waits until every value is there,** and while the platform's hub is down. Pods that already run aren't affected.
 - **A changed value reaches the file within a few minutes,** without a restart. Read the file each time you connect, not only at the start.
 - **Only the service that claims it can read it,** in the environment and on the clusters it runs on. Another service in your repository can't.
 - **Removing the claim** removes the files and the access. The values stay in OpenBao.
+
+### Entering the values
+
+Whoever owns `*` in your repository's `CODEOWNERS` can do this, without the platform team. A new owner gets access with the next deploy.
+
+1. Open OpenBao's page. Locally, that is `make secrets-ui`, then <http://localhost:8200/ui/>.
+2. Choose OIDC, and enter the role: `<org>--<repo>`, or `<org>--<repo>.team` if a team owns `*` and not you by name. Sign in.
+3. Open `http://localhost:8200/ui/vault/secrets/secret/create/<org>--<repo>/<env>/<name>` and enter a value for each key. That address fills in the path for you.
+
+To change a value, do the same again. **Enter every key, not only the one you change:** saving replaces the whole secret, and a pod can't start while a key is missing. Nobody can read a value back, so keep your own copy if you need it. Every change is logged with who made it, never the value.
 
 The schema is [`tenant/apis/secret/definition.yaml`](../../tenant/apis/secret/definition.yaml).
 

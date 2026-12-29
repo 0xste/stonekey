@@ -8,6 +8,19 @@ metadata:
   name: openbao
   annotations: { argocd.argoproj.io/sync-wave: "-1" }
 ---
+# Every request goes to the pod's log: who, what and when, with the values scrambled.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: openbao
+  namespace: openbao
+  annotations: { argocd.argoproj.io/sync-wave: "-1" }
+data:
+  audit.hcl: |
+    audit "file" "log" {
+      options = { file_path = "stdout" }
+    }
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -29,10 +42,12 @@ spec:
         runAsUser: 100
         runAsGroup: 1000
         seccompProfile: { type: RuntimeDefault }
+      hostAliases:
+        - { ip: 10.96.55.56, hostnames: [dex.localhost] } # local/emulators/dex
       containers:
         - name: openbao
           image: ghcr.io/openbao/openbao:2.7.4
-          command: [bao, server, -dev, -dev-no-store-token, -dev-listen-address=0.0.0.0:8200]
+          command: [bao, server, -dev, -dev-no-store-token, -dev-listen-address=0.0.0.0:8200, -config=/etc/openbao]
           env:
             - { name: BAO_DEV_ROOT_TOKEN_ID, value: local-only }
             # For `bao` inside the pod (local/scripts/register-cluster.sh, tenant-e2e.sh).
@@ -50,6 +65,10 @@ spec:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: config, mountPath: /etc/openbao, readOnly: true }
+      volumes:
+        - { name: config, configMap: { name: openbao } }
 ---
 # On every hub node at :30820, for the workload clusters.
 apiVersion: v1

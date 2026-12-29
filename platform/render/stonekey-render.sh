@@ -27,6 +27,7 @@
 #   REPOSITORY  <org>/<repo> that was really fetched; beats catalog-info.yaml, which a tenant can edit
 #   REPOSITORY_ID  the host's ID of that repository. Recorded on first render: a renamed repository keeps
 #               its folder, and another repository can't take over a name. The delivery workflow must set it
+#   REPO_DIR    root of the tenant's repository, where its CODEOWNERS is (default: <service-dir>)
 #   CHART_DIR   workload chart (default: tenant/chart)
 #   CHART_REF   if set, clone CHART_REPO at this git ref and use its tenant/chart instead
 #   GITOPS_DIR  GitOps repo (default: build/gitops)
@@ -465,6 +466,62 @@ dest() { # <provider> <cluster>  -> AppProject destination for a workload cluste
 # <namespace>.claims  the tenant namespace on the hub, and only the platform's claim APIs. A namespace
 #                     can't contain a dot, so this can't clash with another tenant's project.
 # The finalizer keeps a project until its Applications are gone; without it they can't be deleted.
+# Who may enter the tenant's secrets: the owners of `*`, in the file GitHub would use. The last `*` line wins.
+# Sets $people (GitHub names) and $teams (as Dex sends them, <org>:<team>), comma-separated. Email addresses don't count.
+read_owners() {
+  local f repo="${REPO_DIR:-$svc}" owners=""
+  for f in "$repo"/.github/CODEOWNERS "$repo"/CODEOWNERS "$repo"/docs/CODEOWNERS; do
+    [ -f "$f" ] || continue
+    owners="$(sed 's/#.*//' "$f" | tr -d '\r' | awk '$1 == "*" { $1 = ""; o = $0 } END { print o }' | tr -s ' \t' '\n')"; break
+  done
+  people="$(sed -nE 's/^@([A-Za-z0-9_-]+)$/\1/p' <<<"$owners" | sort -u | paste -sd, -)"
+  teams="$(sed -nE 's/^@([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)$/\1:\2/p' <<<"$owners" | sort -u | paste -sd, -)"
+}
+
+# In OpenBao on the hub: owners set and replace this tenant's values and see their names, but never read one.
+# One role per kind of owner, because a role's conditions must all hold.
+owner_access() {
+  [ -n "$people$teams" ] || return 0
+  cat <<EOF
+---
+apiVersion: vault.vault.m.upbound.io/v1alpha1
+kind: Policy
+metadata: { name: owners, namespace: $ns }
+spec:
+  forProvider:
+    name: owners--$ns
+    policy: |
+      path "secret/data/$ns/*" { capabilities = ["create", "update", "patch"] }
+      path "secret/metadata/$ns/*" { capabilities = ["read", "list"] }
+  providerConfigRef: { kind: ClusterProviderConfig, name: openbao }
+EOF
+  owner_role owners "$ns" preferred_username "$people"
+  owner_role owner-teams "$ns.team" groups "$teams"
+}
+owner_role() { # <object> <role> <claim> <who>
+  [ -n "$4" ] || return 0
+  cat <<EOF
+---
+apiVersion: jwt.vault.m.upbound.io/v1alpha1
+kind: AuthBackendRole
+metadata: { name: $1, namespace: $ns }
+spec:
+  forProvider:
+    backend: oidc
+    roleName: $2
+    roleType: oidc
+    userClaim: preferred_username
+    boundClaims: { $3: "$4" }
+    oidcScopes: [profile, groups]
+    # shortcut: the local page. A real hub needs its own address here, from the inventory.
+    allowedRedirectUris: ["http://localhost:8200/ui/vault/auth/oidc/oidc/callback"]
+    tokenPolicies: [owners--$ns]
+    tokenTtl: 3600
+    tokenMaxTtl: 3600
+  providerConfigRef: { kind: ClusterProviderConfig, name: openbao }
+EOF
+}
+
 hub_tenancy() {
   for p in $(awk '{print $1}' "$work/plan" | sort -u); do
     hdir="$work/out/clusters/$p/_hub/tenants"; mkdir -p "$hdir"
@@ -525,6 +582,7 @@ spec:
   namespaceResourceWhitelist:
 $(awk '{ split($1, api, "/"); print "    - { group: " api[1] ", kind: " $2 " }" }' <<<"$claim_apis" | sort -u)
 EOF
+      owner_access
     } >"$hdir/$ns.yaml"
   done
 }
@@ -606,6 +664,7 @@ while read -r provider env region cluster target storage mode placed unlock_b64;
   network_rules
   aws_role
 done <"$work/plan"
+read_owners
 hub_tenancy
 write_output
 # 3: the rest is written, so the caller can still deploy it.

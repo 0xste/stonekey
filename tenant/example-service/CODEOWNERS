@@ -1,0 +1,2 @@
+# Owners of * have full access to this tenant, and enter its secrets (docs/tenant/claims.md#secret).
+* @example-owner @example-org/payments

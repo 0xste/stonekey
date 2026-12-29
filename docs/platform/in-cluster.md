@@ -17,6 +17,7 @@ The local parts are built and tested in this repo. Parts marked **not built** de
 | Add-on ApplicationSets | `argocd` | Argo CD (`platform/hub/addons`) | Install per-cluster add-ons into every workload cluster by label, Envoy Gateway v1.10.1, Kyverno v1.20.0, Cilium v1.20.6 and the Secrets Store CSI driver v1.6.2. |
 | AWS Emulator | `aws-emulator` | Argo CD (`local/emulators/aws-emulator`) | **Local only.** Stands in for S3 (`storage: s3`), exposed on NodePort 30566. |
 | Garage v2.6.0 and an nginx shim | `s3-compatible` | Argo CD (`local/emulators/s3-compatible`) | **Local only.** Stands in for a self-hosted site's S3-compatible store (`storage: s3-compatible`), exposed on NodePort 30900. The shim answers S3 Control tag reads, which Garage lacks. |
+| Dex v2.46.1 | `dex` | Argo CD (`local/emulators/dex`) | People's sign-in ([sign-in.md](sign-in.md)). **Local only** as it is: three made-up people instead of GitHub. |
 | OpenBao v2.7.4 | `openbao` | Argo CD (`local/emulators/openbao`) | Tenants' secrets ([secrets.md](secrets.md)). **Local only** as it is: development mode, in memory, exposed on NodePort 30820. |
 
 ## Workload clusters

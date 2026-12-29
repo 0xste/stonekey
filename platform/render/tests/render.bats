@@ -730,3 +730,18 @@ EOF
   grep -q "^note: eks-us: api can't reach its bucket" <<<"$output"
   [ ! -e "$GITOPS_DIR/clusters/eks/production/us-east/eks-us/_cluster/tenants/team--a" ]
 }
+
+@test "owners: whoever owns * in CODEOWNERS may enter the tenant's secrets, and nobody else" {
+  h="$GITOPS_DIR/clusters/kind/_hub/tenants/team--a.yaml"
+  who() { yq -N 'select(.kind == "AuthBackendRole") | .spec.forProvider | .roleName + " " + (.boundClaims | to_entries | .[] | .key + "=" + .value)' "$h" | grep . || true; }
+  render; [ "$status" -eq 0 ]; [ -z "$(who)" ]; ! grep -q 'kind: Policy' "$h"   # no file: nobody
+  printf '%s\n' '* @old' '# * @comment' '*  @Bo @team/core amy@example.com @amy # note' '*.js @js' '/docs/ @docs' >"$SVC/CODEOWNERS"
+  render; [ "$status" -eq 0 ]
+  [ "$(who)" = "$(printf 'team--a preferred_username=Bo,amy\nteam--a.team groups=team:core')" ]
+  # Only this tenant, and never to read a value back.
+  [ "$(yq -N 'select(.kind == "Policy") | .spec.forProvider.policy' "$h" | grep .)" = 'path "secret/data/team--a/*" { capabilities = ["create", "update", "patch"] }
+path "secret/metadata/team--a/*" { capabilities = ["read", "list"] }' ]
+  printf '%s\n' '*.js @js' '* bad"name @x/y/z @' >"$SVC/CODEOWNERS"; render; [ "$status" -eq 0 ]; [ -z "$(who)" ]
+  # GitHub looks in .github first, and then at no other file.
+  mkdir "$SVC/.github"; echo '/x @x' >"$SVC/.github/CODEOWNERS"; echo '* @amy' >"$SVC/CODEOWNERS"; render; [ -z "$(who)" ]
+}

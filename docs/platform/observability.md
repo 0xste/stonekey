@@ -22,7 +22,7 @@ The chart already tells every app to send OpenTelemetry data to a collector on i
 - Only registered clusters can send data to the hub. If the hub is down, apps keep serving; the collector
   drops data rather than block them.
 
-Not included: [alerts](alerts.md) and audit records (their own specs), and eBPF instrumentation (not planned).
+Not included: [alerts](alerts.md) and [audit records](audit.md) (their own specs), and eBPF instrumentation (not planned).
 
 ## Decided
 - **It runs on the hub by default,** and the address the collectors send to is configurable, so another

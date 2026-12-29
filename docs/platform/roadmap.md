@@ -32,7 +32,8 @@ What comes next, in order. What works today is in [status.md](status.md). A phas
 | | Canaries: a new version gets a little traffic first, and goes back by itself if requests fail | to write | Alerts, for the same measurements |
 | | KEDA | spec | #50, to scale on metrics |
 | **3. Day 2** | Finish the GitOps bridge, and create real clusters: GKE first, with Crossplane | spec | A Google Cloud project, for the last step |
-| | Audit trail | spec | #50, for searching |
+| | Audit trail, ready for SOC 2 and ISO 27001 | [design](audit.md) | |
+| | How long each kind of log is kept, and write-once storage for the audit trail | to write | Before the first real hub |
 | | Recovery drills | spec | |
 | | Platform upgrades, in steps | spec | |
 | **4. More for tenants** | Several workloads in one service, config files | spec | |

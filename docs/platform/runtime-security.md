@@ -12,7 +12,7 @@ If someone breaks into a running service, we find out within minutes, know what 
 | Restricted pods, Argo CD limits per tenant | Privileged pods, reaching into another tenant | built |
 | [Trusted images](image-trust.md), [Kyverno](kyverno.md) | Unknown images, unsafe settings | partly built, locally |
 | [Network isolation](network-isolation.md) | Moving on to another tenant | built, locally |
-| Audit trail | Nothing; records who changed what in Kubernetes | spec |
+| [Audit trail](audit.md) | Nothing; records who changed what in Kubernetes | spec |
 | **Runtime security, this one** | A trusted image that is broken into **while it runs** | **missing** |
 | **Cluster setup check, this one** | A node or cluster set up unsafely | **missing** |
 

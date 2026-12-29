@@ -7,11 +7,11 @@ on:
 permissions:
   contents: read
 jobs:
-  # The tenants' image build, on a small image of ours. Pull requests only build. While this
-  # repository is private GitHub can't sign, so pushing and signing are not tested here yet.
+  # The tenants' image build, on a small image of ours. Pull requests only build, so
+  # pushing and signing are not tested here.
   image:
     if: github.event_name == 'pull_request'
-    permissions: { contents: read, packages: write, id-token: write, attestations: write }
+    permissions: { contents: read, packages: write, id-token: write }
     uses: ./.github/workflows/build.yml
     with:
       context: local/images/git-server

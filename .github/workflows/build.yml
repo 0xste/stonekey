@@ -2,11 +2,12 @@
 #
 #   jobs:
 #     build:
-#       permissions: { contents: read, packages: write, id-token: write, attestations: write }
+#       permissions: { contents: read, packages: write, id-token: write }
 #       uses: 0xste/stonekey/.github/workflows/build.yml@<commit SHA>
 #
-# The signature names this workflow, so the platform can tell its builds from any other
-# (docs/platform/tenant-delivery.md, "Images"). Only the default branch is pushed and signed.
+# Signed with Cosign, without a key. The signature names this workflow, so the platform can tell its builds from any
+# other (docs/platform/tenant-delivery.md, "Images"). Only the default branch is pushed and signed. Signing puts the
+# names of the repository and the workflow in a public log, for good.
 name: build
 on:
   workflow_call:
@@ -62,10 +63,22 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
-      id-token: write
-      attestations: write
+      packages: write # the signature is stored next to the image
+      id-token: write # lets Cosign sign as this workflow
     steps:
-      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+      # No checkout: nothing from the tenant is read here.
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
-          subject-name: ${{ needs.build.outputs.image }}
-          subject-digest: ${{ needs.build.outputs.digest }}
+          version: 2026.12.21
+          mise_toml: |
+            [tools]
+            cosign = "3.1.7"
+      - env:
+          IMAGE: ${{ needs.build.outputs.image }}@${{ needs.build.outputs.digest }}
+          TOKEN: ${{ github.token }}
+        run: |
+          docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<< "$TOKEN"
+          cosign sign --yes "$IMAGE"
+          cosign verify --certificate-identity-regexp '^https://github\.com/0xste/stonekey/\.github/workflows/build\.yml@' \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            --certificate-github-workflow-repository "$GITHUB_REPOSITORY" "$IMAGE" > /dev/null

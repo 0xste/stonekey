@@ -1,14 +1,15 @@
 # Spec: only run images we can vouch for
 
-Status: **proposed**. Nothing here is built yet.
+Status: **agreed**. The tenants' build signs with Cosign, not run on GitHub yet. Copies, scans and refusing unsigned
+images are not built.
 
 ## Goal
 A cluster runs an image only if the platform built it or checked it. That covers tenants' images and other people's, such
 as Grafana.
 
 ## Today
-Images are pinned to exact versions, and tenants' images to a digest. Nothing checks who made them. Signing is written but
-[only works](https://github.com/actions/attest#readme) in public repositories or on GitHub Enterprise Cloud.
+Images are pinned to exact versions, and tenants' images to a digest. Nothing checks who made them. The build signs tenants'
+images, but no cluster checks that yet.
 
 Signatures found on the images we use or plan to use (December 2026):
 

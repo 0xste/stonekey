@@ -119,7 +119,7 @@ for e in "$out"/envs/*.yaml; do echo "---"; cat "$e"; done >"$all_envs"
 
 # A tenant claim as the renderer puts it on the hub. <storage> defaults to the cluster's.
 hubify() { # <claim file> <cluster> <out file> [storage]
-  NS="$(yq '.metadata.namespace' "$1")" C="$2" PR="$(envdata "$2" provider)" ST="${4:-$(envdata "$2" storage)}" \
+  NS="$(yq '.metadata.namespace' "$1")" C="$2" PR="$(envdata "$2" provider)" ST="${4:-$(envdata "$2" storage)}" SVC=example-api \
     yq --from-file "$infra/platform/render/hub-claim.yq" "$1" >"$3"
 }
 
@@ -263,6 +263,12 @@ render_case() { # <label> <hub xr file> <cluster> [fixture, for its test annotat
   eq "configmap BUCKET_NAME" "$(yq -N "$q_cm | .data.BUCKET_NAME" "$res")" "$want"
   eq "XR Synced" "$(yq -N "$q_xr | .status.conditions[] | select(.type == \"Synced\") | .status" "$res")" "True"
 
+  # On Google, who may use the bucket: the service that claims it, and nobody else.
+  if [ "$storage" = gcs ]; then
+    eq "access" "$(yq -N 'select(.kind == "BucketIAMMember") | .spec.forProvider | .bucketRef.name + " " + .role + " " + .member' "$res")" \
+      "$xrname roles/storage.objectUser principal://iam.googleapis.com/projects/$(envdata "$cluster" projectNumber)/locations/global/workloadIdentityPools/$(envdata "$cluster" projectID).svc.id.goog/subject/ns/$ns/sa/$(yq '.metadata.labels."stonekey.xyz/service"' "$xr")"
+  fi
+
   # Everything else: the whole output of two claims per cluster, against a reviewed file. The third has
   # a name GCS labels do not allow.
   case "$label" in
@@ -358,7 +364,7 @@ synthetic_env() { # <cluster> <env> <logical region> <storage>
      "data": {"cluster": strenv(C), "env": strenv(EN), "region": strenv(R), "provider": strenv(P),
               "providerRegion": strenv(PR), "storage": strenv(S),
               "storageProviderConfig": ({"s3": "default", "s3-compatible": "s3-compatible", "gcs": "gcp"}[strenv(S)]),
-              "providerConfig": strenv(C)}}'
+              "projectID": "example", "projectNumber": "1", "providerConfig": strenv(C)}}'
 }
 for k in "production eu-central example-tenant-assets-5ec4c8b0" "production us-east example-tenant-assets-69a22069"; do
   set -- $k
@@ -410,6 +416,10 @@ must_fail_render "XR for a cluster with no EnvironmentConfig fails the render" \
 yq 'del(.metadata.labels."stonekey.xyz/logical-name")' "$out/renders/hub-${fixture_clusters[0]}-minimal.yaml" >"$out/renders/hub-no-label.yaml"
 must_fail_render "XR without the logical-name label fails the render" \
   "$out/renders/hub-no-label.yaml" "$all_envs" "must carry the stonekey.xyz/logical-name label"
+gke="$(for c in "${clusters[@]}"; do [ "$(envdata "$c" storage)" != gcs ] || { echo "$c"; break; }; done)"
+yq 'del(.metadata.labels."stonekey.xyz/service")' "$out/renders/hub-$gke-minimal.yaml" >"$out/renders/hub-no-service.yaml"
+must_fail_render "XR without the service label fails the render on Google" \
+  "$out/renders/hub-no-service.yaml" "$all_envs" "must carry the stonekey.xyz/service label" "$platform/xrds/bucket/composition-gcs.yaml"
 # Each composition refuses a cluster of another storage (a hand-edited or stale selector).
 for s in s3 s3-compatible gcs; do
   for c in "${clusters[@]}"; do [ "$(envdata "$c" storage)" != "$s" ] && { other="$c"; break; }; done

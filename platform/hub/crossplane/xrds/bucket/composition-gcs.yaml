@@ -1,6 +1,8 @@
 # Bucket on Google Cloud Storage. Same name convention and ConfigMap delivery as composition-s3.yaml.
 # Tested offline only: there is no local GCS, and the gcp ClusterProviderConfig is a placeholder.
 #   - Retention is a rule on the bucket; GCS has no separate lifecycle resource.
+#   - Access: the ServiceAccount of the service that claims the bucket can read, write and delete its
+#     objects, through Workload Identity Federation for GKE. No key exists.
 #   - Labels replace tags. GCS allows only [a-z0-9_-] in them, so other characters become "_".
 apiVersion: apiextensions.crossplane.io/v1
 kind: Composition
@@ -51,6 +53,11 @@ spec:
             {{- fail "Bucket XR must carry the stonekey.xyz/logical-name label (set by stonekey-render.sh)" }}
             {{- end }}
 
+            {{- $service := index $labels "stonekey.xyz/service" | default "" }}
+            {{- if not $service }}
+            {{- fail "Bucket XR must carry the stonekey.xyz/service label (set by stonekey-render.sh)" }}
+            {{- end }}
+
             {{- /* Cluster identity from the EnvironmentConfig selected by the cluster label. */}}
             {{- $cfg := index .context "apiextensions.crossplane.io/environment" | default dict }}
             {{- $cluster := dig "cluster" "" $cfg }}
@@ -63,8 +70,13 @@ spec:
             {{- if or (not $env) (not $region) (not $providerRegion) (not $storage) (not $storagePC) (not $providerConfig) }}
             {{- fail "the cluster's EnvironmentConfig must set data.env, data.region, data.providerRegion, data.storage, data.storageProviderConfig and data.providerConfig" }}
             {{- end }}
+            {{- $projectID := dig "projectID" "" $cfg }}
+            {{- $projectNumber := dig "projectNumber" "" $cfg }}
             {{- if ne $storage $storageKind }}
             {{- fail (printf "cluster %s uses storage %s, but this XR selected composition bucket-%s (its stonekey.xyz/storage label must match the cluster's)" $cluster $storage $storageKind) }}
+            {{- end }}
+            {{- if or (not $projectID) (not $projectNumber) }}
+            {{- fail "the cluster's EnvironmentConfig must set data.projectID and data.projectNumber" }}
             {{- end }}
 
             {{- /* Physical name, see the header for the convention. */}}
@@ -117,6 +129,22 @@ spec:
                     condition:
                       age: {{ . }}
                 {{- end }}
+              providerConfigRef:
+                kind: ClusterProviderConfig
+                name: {{ $storagePC }}
+            ---
+            apiVersion: storage.gcp.m.upbound.io/v1beta1
+            kind: BucketIAMMember
+            metadata:
+              name: {{ $xrName }}-access
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: access
+            spec:
+              forProvider:
+                bucketRef:
+                  name: {{ $xrName }}
+                role: roles/storage.objectUser
+                member: principal://iam.googleapis.com/projects/{{ $projectNumber }}/locations/global/workloadIdentityPools/{{ $projectID }}.svc.id.goog/subject/ns/{{ $ns }}/sa/{{ $service }}
               providerConfigRef:
                 kind: ClusterProviderConfig
                 name: {{ $storagePC }}

@@ -162,6 +162,16 @@ envdir() { mkdir -p "$SVC/deploy/env/$1"; printf '%s\n' "$2" >>"$SVC/deploy/env/
   [ "$(yq .metadata.name "$(out kind/production/eu-central/loc-eu)/claims/bucket.yaml")" = loc-eu--assets ]
 }
 
+@test "inventory: a Google cluster names its project, and environments don't share one" {
+  gcs() { sed -i.bak "/cluster: $1/s/storage: s3 /storage: gcs$2 /" "$INVENTORY"; }
+  gcs eks-dev ""
+  render; [ "$status" -ne 0 ]; grep -q 'cluster eks-dev needs project: { id, number }' <<<"$output"
+  sed -i.bak '/cluster: eks-dev/s/storage: gcs /storage: gcs, project: { id: one, number: "1" } /' "$INVENTORY"
+  render; [ "$status" -eq 0 ]
+  gcs eks-us ', project: { id: one, number: "1" }'
+  render; [ "$status" -ne 0 ]; grep -q "project one is used by more than one environment" <<<"$output"
+}
+
 @test "identity: a service runs as its own ServiceAccount, whatever its values say" {
   printf 'image: { name: api, tag: v1 }\nserviceAccount: { create: false, name: other-svc }\n' >"$SVC/deploy/base/values.yaml"
   CHART_DIR="$INFRA/tenant/chart" TARGETS_DIR="$INFRA/platform/targets" PROVIDERS=kind render
@@ -171,8 +181,8 @@ envdir() { mkdir -p "$SVC/deploy/env/$1"; printf '%s\n' "$2" >>"$SVC/deploy/env/
   [ "$(yq -N 'select(.kind == "ServiceAccount") | .metadata.name' "$w")" = api ]
 }
 
-@test "claims: tenants can't spoof the cluster, logical-name or tenant labels" {
-  printf 'apiVersion: platform.stonekey.xyz/v1alpha1\nkind: Bucket\nmetadata:\n  name: assets\n  labels:\n    stonekey.xyz/cluster: loc-eu\n    stonekey.xyz/logical-name: someone-elses\n    stonekey.xyz/tenant: team--b\n    app: mine\nspec: {}\n' \
+@test "claims: tenants can't spoof the cluster, logical-name, tenant or service labels" {
+  printf 'apiVersion: platform.stonekey.xyz/v1alpha1\nkind: Bucket\nmetadata:\n  name: assets\n  labels:\n    stonekey.xyz/cluster: loc-eu\n    stonekey.xyz/logical-name: someone-elses\n    stonekey.xyz/tenant: team--b\n    stonekey.xyz/service: other-svc\n    app: mine\nspec: {}\n' \
     >"$SVC/deploy/base/claims/bucket.yaml"
   render
   [ "$status" -eq 0 ]
@@ -180,6 +190,7 @@ envdir() { mkdir -p "$SVC/deploy/env/$1"; printf '%s\n' "$2" >>"$SVC/deploy/env/
   [ "$(yq '.metadata.labels."stonekey.xyz/cluster"' "$b")" = loc-us ]
   [ "$(yq '.metadata.labels."stonekey.xyz/logical-name"' "$b")" = assets ]
   [ "$(yq '.metadata.labels."stonekey.xyz/tenant"' "$b")" = team--a ]
+  [ "$(yq '.metadata.labels."stonekey.xyz/service"' "$b")" = api ]
   [ "$(yq '.metadata.labels | has("app")' "$b")" = false ]
 }
 
@@ -655,7 +666,7 @@ EOF
 }
 
 @test "network: a claimed bucket's storage opens by itself, for this service, and closes with the claim" {
-  sed -i.bak '/cluster: eks-dev/s/storage: s3 /storage: gcs /' "$INVENTORY"
+  sed -i.bak '/cluster: eks-dev/s/storage: s3 /storage: gcs, project: { id: dev, number: "1" } /' "$INVENTORY"
   # The whole rule, without its DNS part.
   opened() { yq -N -o json -I0 'select(.kind == "CiliumNetworkPolicy") | .spec | del(.egress[0])' "$GITOPS_DIR/clusters/$1/_cluster/tenants/team--a/api.yaml"; }
   port() { echo "\"toPorts\":[{\"ports\":[{\"port\":\"$1\",\"protocol\":\"TCP\"}]}]"; }

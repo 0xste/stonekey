@@ -8,6 +8,7 @@ metadata:
     stonekey.xyz/cluster: gke-prod-euc1
     stonekey.xyz/logical-name: backfill-output
     stonekey.xyz/provider: gke
+    stonekey.xyz/service: example-api
     stonekey.xyz/storage: gcs
     stonekey.xyz/tenant: transaction-tracing
   name: gke-prod-euc1--backfill-output
@@ -22,6 +23,25 @@ spec:
 status:
   bucketName: transaction-tracing-backfill-output-097d8f2d
   configMapName: backfill-output-bucket
+---
+apiVersion: storage.gcp.m.upbound.io/v1beta1
+kind: BucketIAMMember
+metadata:
+  annotations:
+    crossplane.io/composition-resource-name: access
+  labels:
+    crossplane.io/composite: gke-prod-euc1--backfill-output
+  name: gke-prod-euc1--backfill-output-access
+  namespace: transaction-tracing
+spec:
+  forProvider:
+    bucketRef:
+      name: gke-prod-euc1--backfill-output
+    member: principal://iam.googleapis.com/projects/100000000001/locations/global/workloadIdentityPools/example-production.svc.id.goog/subject/ns/transaction-tracing/sa/example-api
+    role: roles/storage.objectUser
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: gcp
 ---
 apiVersion: storage.gcp.m.upbound.io/v1beta2
 kind: Bucket

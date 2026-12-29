@@ -8,6 +8,7 @@ metadata:
     stonekey.xyz/cluster: gke-prod-euc1
     stonekey.xyz/logical-name: reports.v2
     stonekey.xyz/provider: gke
+    stonekey.xyz/service: example-api
     stonekey.xyz/storage: gcs
     stonekey.xyz/tenant: example-tenant
   name: gke-prod-euc1--reports.v2
@@ -22,6 +23,25 @@ spec:
 status:
   bucketName: example-tenant-reports-v2-706b901e
   configMapName: reports.v2-bucket
+---
+apiVersion: storage.gcp.m.upbound.io/v1beta1
+kind: BucketIAMMember
+metadata:
+  annotations:
+    crossplane.io/composition-resource-name: access
+  labels:
+    crossplane.io/composite: gke-prod-euc1--reports.v2
+  name: gke-prod-euc1--reports.v2-access
+  namespace: example-tenant
+spec:
+  forProvider:
+    bucketRef:
+      name: gke-prod-euc1--reports.v2
+    member: principal://iam.googleapis.com/projects/100000000001/locations/global/workloadIdentityPools/example-production.svc.id.goog/subject/ns/example-tenant/sa/example-api
+    role: roles/storage.objectUser
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: gcp
 ---
 apiVersion: storage.gcp.m.upbound.io/v1beta2
 kind: Bucket

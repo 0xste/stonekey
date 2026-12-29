@@ -113,6 +113,13 @@ load_platform() {
       || die "inventory: region '$r' has no mapping for provider '$p' (cluster $c); add regions.$r.providers.$p"
   done < <(yq '.clusters[] | select((.role // "workload") == "workload") | .cluster + " " + .provider + " " + .region + " " + (.storage // "none")' "$INVENTORY")
 
+  # A ServiceAccount is the same Google identity on every cluster of a project, so a project shared by
+  # two environments would let a service in one use its bucket in the other.
+  bad="$(yq '.clusters[] | select(.storage == "gcs" and ((.project.id and .project.number) | not)) | .cluster' "$INVENTORY" | paste -sd, -)"
+  [ -z "$bad" ] || die "inventory: cluster $bad needs project: { id, number }, for access to Google storage"
+  bad="$(yq '.clusters[] | select(.project) | .project.id + " " + .env' "$INVENTORY" | sort -u | cut -d' ' -f1 | uniq -d | paste -sd, -)"
+  [ -z "$bad" ] || die "inventory: project $bad is used by more than one environment"
+
   # --- Inventory: "<provider> <env> <region> <cluster> <target> <storage>" per cluster that takes this service ---
   # Every cluster takes every repository, unless it has a tenants list.
   RP="$repository" yq '.clusters[] | select((.role // "workload") == "workload" and ((has("tenants") | not) or (.tenants | any_c(. == strenv(RP)))))
@@ -234,7 +241,7 @@ add_claims() {
     done
   done
   for c in "$out"/claims/*.yaml; do
-    NS="$ns" C="$cluster" PR="$provider" ST="$storage" yq -i --from-file "$infra/platform/render/hub-claim.yq" "$c"
+    NS="$ns" C="$cluster" PR="$provider" ST="$storage" SVC="$name" yq -i --from-file "$infra/platform/render/hub-claim.yq" "$c"
     while read -r xr; do
       [[ "${xr#"$cluster--"}" =~ ^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$ ]] \
         || die "$(basename "$c"): claim name '${xr#"$cluster--"}' must be letters, digits, dashes and dots"

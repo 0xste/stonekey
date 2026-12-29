@@ -9,6 +9,8 @@
 #   region:  LOGICAL region (platform/inventory/regions.yaml maps it to the provider's real region).
 #   storage: how Bucket claims are fulfilled: s3 | gcs | s3-compatible.
 #            On kind: s3 = AWS Emulator on the hub (EKS-like), s3-compatible = S3-compatible server on the hub (RKE2-like).
+#   project: the Google project, for storage gcs: who may use a bucket is written in terms of it. One
+#            environment per project. Example values below are placeholders.
 #   tenants: optional. Only these repositories (<org>/<repo>) go on this cluster. Without it, any can.
 #   dnsTarget: the cluster's regional ingress address (Gateway load balancer hostname or IP). The
 #              renderer sets it as dns.target, which exposed services on eks/gke need. Example values
@@ -22,7 +24,7 @@ clusters:
   - { provider: eks,  env: beta,        region: eu-west,    cluster: eks-beta-euw1,  target: eks, storage: s3, dnsTarget: lb-eks-beta-euw1.elb.example.com }
   - { provider: eks,  env: beta,        region: us-east,    cluster: eks-beta-use1,  target: eks, storage: s3, dnsTarget: lb-eks-beta-use1.elb.example.com }
   - { provider: eks,  env: production,  region: us-east,    cluster: eks-prod-use1,  target: eks, storage: s3, dnsTarget: lb-eks-prod-use1.elb.example.com }
-  - { provider: gke,  env: production,  region: eu-central, cluster: gke-prod-euc1,  target: gke, storage: gcs, dnsTarget: 203.0.113.10 }
+  - { provider: gke,  env: production,  region: eu-central, cluster: gke-prod-euc1,  target: gke, storage: gcs, dnsTarget: 203.0.113.10, project: { id: example-production, number: "100000000001" } }
   - { provider: rke2, env: acceptance,  region: eu-central, cluster: rke2-acc-euc1,  target: rke2, storage: s3-compatible }
   - { provider: rke2, env: production,  region: eu-central, cluster: rke2-prod-euc1, target: rke2, storage: s3-compatible }
 

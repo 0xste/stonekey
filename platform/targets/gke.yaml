@@ -1,7 +1,8 @@
 # Target gke: regional GKE Standard clusters run by the platform team.
 # Only the differences from the chart defaults (tenant/chart/values.yaml) belong here.
 #
-# Workload Identity: a service names its Google service account with
+# Workload Identity: a service gets access to the buckets it claims by itself. For anything else on
+# Google, it names its Google service account with
 #   serviceAccount.annotations: {iam.gke.io/gcp-service-account: <gsa>@<project>.iam.gserviceaccount.com}
 # DNS: only the regional hostname is published here. A DNSEndpoint can't express Cloud DNS geolocation
 # routing, so the platform owns the global hostname's records. Like Route 53, a Cloud DNS geo policy

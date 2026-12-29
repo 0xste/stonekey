@@ -8,6 +8,7 @@ metadata:
     stonekey.xyz/cluster: gke-prod-euc1
     stonekey.xyz/logical-name: exports
     stonekey.xyz/provider: gke
+    stonekey.xyz/service: example-api
     stonekey.xyz/storage: gcs
     stonekey.xyz/tenant: transaction-tracing
   name: gke-prod-euc1--exports
@@ -20,6 +21,25 @@ spec:
 status:
   bucketName: transaction-tracing-exports-01a6397e
   configMapName: exports-bucket
+---
+apiVersion: storage.gcp.m.upbound.io/v1beta1
+kind: BucketIAMMember
+metadata:
+  annotations:
+    crossplane.io/composition-resource-name: access
+  labels:
+    crossplane.io/composite: gke-prod-euc1--exports
+  name: gke-prod-euc1--exports-access
+  namespace: transaction-tracing
+spec:
+  forProvider:
+    bucketRef:
+      name: gke-prod-euc1--exports
+    member: principal://iam.googleapis.com/projects/100000000001/locations/global/workloadIdentityPools/example-production.svc.id.goog/subject/ns/transaction-tracing/sa/example-api
+    role: roles/storage.objectUser
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: gcp
 ---
 apiVersion: storage.gcp.m.upbound.io/v1beta2
 kind: Bucket

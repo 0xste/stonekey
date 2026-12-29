@@ -1,6 +1,7 @@
 # Spec: more and better claims
 
-Status: **proposed**. Nothing here is built yet.
+Status: **partly built**: bucket access on Google Cloud, checked offline only. Not yet: AWS, self-hosted, opening Google's sign-in
+address in the network, and the rest.
 
 ## Goal
 A tenant can ask for what a normal service needs, and gets it with access already set up.

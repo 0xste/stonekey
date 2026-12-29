@@ -8,6 +8,7 @@ metadata:
     stonekey.xyz/cluster: local-prod-us1
     stonekey.xyz/logical-name: exports
     stonekey.xyz/provider: kind
+    stonekey.xyz/service: example-api
     stonekey.xyz/storage: s3
     stonekey.xyz/tenant: transaction-tracing
   name: local-prod-us1--exports

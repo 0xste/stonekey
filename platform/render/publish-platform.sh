@@ -15,6 +15,7 @@
 # own fields it holds:
 #   providerRegion         the provider's name for the region (platform/inventory/regions.yaml)
 #   storageEndpoint        where workload pods reach storage; local clusters only
+#   projectID, projectNumber  the Google project; clusters with storage gcs only
 #   storageProviderConfig  the credentials to create storage with (platform/hub/crossplane/config)
 #   providerConfig         the credentials to write into the cluster (local/scripts/register-cluster.sh)
 set -euo pipefail
@@ -87,6 +88,7 @@ data:
   storage: $storage
 YAML
   [ -z "$endpoint" ] || echo "  storageEndpoint: \"$endpoint\""
+  C="$cluster" yq '.clusters[] | select(.cluster == strenv(C)) | select(.project) | {"projectID": .project.id, "projectNumber": .project.number}' "$INVENTORY" | sed 's/^/  /'
   cat <<YAML
   storageProviderConfig: $spc
   providerConfig: $cluster

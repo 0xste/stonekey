@@ -8,6 +8,7 @@ metadata:
     stonekey.xyz/cluster: rke2-acc-euc1
     stonekey.xyz/logical-name: exports
     stonekey.xyz/provider: rke2
+    stonekey.xyz/service: example-api
     stonekey.xyz/storage: s3-compatible
     stonekey.xyz/tenant: transaction-tracing
   name: rke2-acc-euc1--exports

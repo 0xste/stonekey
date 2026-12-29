@@ -55,7 +55,7 @@ The physical name is `<namespace>-<logical name>` plus a short hash of the envir
 
 ### Current gaps
 
-- Access binding (granting your workload identity read and write on the bucket) is planned, not built.
+- On Google Cloud your service can read, write and delete objects in its own bucket, with no key and nothing to set up. That hasn't been tried on a real cluster. On AWS and self-hosted sites the permission isn't built yet.
 - Removing a claim outside production deletes the bucket. Whether that should ever happen is an open decision (SK-4.9 in the [spec](../platform/spec.md)).
 - There's no versioning, replication or backup.
 

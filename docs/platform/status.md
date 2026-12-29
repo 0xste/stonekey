@@ -49,6 +49,7 @@ details are in the [spec](spec.md).
 | Metrics, logs and traces | OpenTelemetry, Grafana | ✅ [^telemetry] | ⛔️ | ⛔️ | ⛔️ |
 | Hourly backups of secrets, and putting one back | OpenBao | 🟡 [^bao] | ⛔️ | ⛔️ | ⛔️ |
 | Recovery drills | Our own scripts | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
+| Dashboards | Ours, and the vendors' own ([list](observability.md#built-so-far)) | ✅ | ⛔️ | ⛔️ | ⛔️ |
 | Alerts | Grafana ([design](alerts.md)) | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
 | Platform upgrades, in steps | Not decided | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
 

@@ -1,0 +1,62 @@
+# Where the vendors' own dashboards come from. The files are theirs, unedited. local/scripts/update-dashboard.sh writes this and
+# fetches them; platform/render/tests/dashboards.bats fails when a file was edited, or our chart moved on without it.
+#   chart  the version in platform/hub/addons/<name>.yaml it was taken for
+#   gaps   panels without data here, and why; checked by local/scripts/check-dashboards.sh
+argocd:
+  repo: argoproj/argo-cd
+  path: examples/dashboard.json
+  licence: Apache-2.0
+  version: v3.6.6
+  chart: 10.20.11
+  commit: 3d73af9026d331c8f939192cf76d7114dd39d8b7
+  sha256: d25cc5a9f7d1c7409ed55b5d615a5b39775bc6e07389a00b69a9cb78c1e8bbd6
+  gaps:
+    "Operations": "only while something is syncing"
+    "Sync Failures": "only when a sync has failed"
+kyverno:
+  repo: kyverno/kyverno
+  path: charts/kyverno/charts/grafana/dashboard/kyverno-dashboard.json
+  licence: Apache-2.0
+  version: v1.20.0
+  chart: 3.10.0
+  commit: f666af06e9bd310c7e730f1523c0430e90371a89
+  sha256: 3ce46dabcd32dbfd66f1091dc4d30898d0e65bff3b59843558161f41d86542d6
+  gaps:
+    "Mutating Policies": "we have none"
+    "Generating Policies": "we have none"
+    "Top 10 Failing Policies (Last 24 Hours)": "only when something was refused"
+    "Top 10 Resource Kinds with Failures (Last 24 Hours)": "only when something was refused"
+    "Deleted Objects (per-policy)": "we have no deleting policies"
+    "Deletion Failures (per-policy)": "we have no deleting policies"
+    "Deleted Objects (Last 24 Hours)": "we have no deleting policies"
+    "Deletion Failures (Last 24 Hours)": "we have no deleting policies"
+cilium:
+  repo: cilium/cilium
+  path: install/kubernetes/cilium/files/cilium-agent/dashboards/cilium-dashboard.json
+  licence: Apache-2.0
+  version: v1.20.6
+  chart: 1.20.6
+  commit: 377d3a6afa357478bf7cabc31ffd86cbc68dab3b
+  sha256: 3db6e8e9addb6161d06422145921633f21ca31c789486f81561c69be57250939
+  gaps:
+    "# system calls (average node)": "Cilium leaves this measurement off by default"
+    "# system calls (max node)": "Cilium leaves this measurement off by default"
+    "system call latency (avg node)": "Cilium leaves this measurement off by default"
+    "system call latency (max node)": "Cilium leaves this measurement off by default"
+    "Service Updates": "Cilium leaves this measurement off by default"
+    "map ops (sum failures)": "only when one has failed"
+    "# operations (sum all nodes)": "for a separate key-value store, which we don't run"
+    "# operations (max node)": "for a separate key-value store, which we don't run"
+    "latency (average node)": "for a separate key-value store, which we don't run"
+    "latency (max node)": "for a separate key-value store, which we don't run"
+    "Events received (average node)": "for a separate key-value store, which we don't run"
+    "IPv6 Conntrack TCP": "IPv6 is off"
+    "IPv6 Conntrack Non-TCP": "IPv6 is off"
+    "DNS proxy request latency": "no DNS rules, so it isn't in the path"
+    "Valid, Unnecessary K8s Events Received": "only when there were any"
+    "Invalid, Unnecessary K8s Events Received": "only when there were any"
+    "Invalid, Necessary K8s Events Received": "only when there were any"
+    "Pod Events": "this version doesn't count these"
+    "Service Events": "this version doesn't count these"
+    "Endpoints Events": "this version doesn't count these"
+    "Namespace Events": "this version doesn't count these"

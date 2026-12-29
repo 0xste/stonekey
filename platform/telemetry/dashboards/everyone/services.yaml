@@ -1,0 +1,12 @@
+# In every workspace, over that tenant's own data. The format: ../../../render/dashboards.sh
+title: Services
+from: "ours. Over a tenant's own data, which no vendor's knows"
+panels:
+  - { title: Requests a second, unit: reqps, legend: "{{service_name}} {{envoy_response_code_class}}xx", query: 'sum by (service_name, envoy_response_code_class) (rate(envoy_cluster_upstream_rq_xx{envoy_cluster_name=~"httproute/.+"}[5m]))' }
+  - { title: Requests that failed on our side, unit: percentunit, legend: "{{service_name}}", query: '(sum by (service_name) (rate(envoy_cluster_upstream_rq_xx{envoy_cluster_name=~"httproute/.+", envoy_response_code_class="5"}[5m])) or 0 * sum by (service_name) (rate(envoy_cluster_upstream_rq_xx{envoy_cluster_name=~"httproute/.+"}[5m]))) / sum by (service_name) (rate(envoy_cluster_upstream_rq_xx{envoy_cluster_name=~"httproute/.+"}[5m]))' }
+  - { title: "Response time, slowest 5%", unit: ms, legend: "{{service_name}}", query: 'histogram_quantile(0.95, sum by (service_name, le) (rate(envoy_cluster_upstream_rq_time_bucket{envoy_cluster_name=~"httproute/.+"}[5m])))' }
+  - { title: Copies missing, unit: short, legend: "{{service_name}} on {{k8s_cluster_name}}", query: 'sum by (service_name, k8s_cluster_name) (k8s_deployment_desired - k8s_deployment_available)' }
+  - { title: Restarts in the last hour, unit: short, legend: "{{k8s_pod_name}}", query: 'topk(10, sum by (k8s_pod_name) (increase(k8s_container_restarts[1h])))' }
+  - { title: Memory, unit: bytes, legend: "{{service_name}}", query: 'topk(10, sum by (service_name) (k8s_pod_memory_working_set{service_name!=""}))' }
+  - { title: "CPU, in cores", unit: short, legend: "{{service_name}}", query: 'topk(10, sum by (service_name) (k8s_pod_cpu_usage{service_name!=""}))' }
+  - { title: Latest logs, logs: '{service_name=~".+"}' }

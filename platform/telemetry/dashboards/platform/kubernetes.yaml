@@ -1,0 +1,11 @@
+title: Kubernetes
+from: "ours. There is no official one, and the usual ones expect Prometheus's own names, not OpenTelemetry's"
+panels:
+  - { title: "CPU of each node, in cores", unit: short, legend: "{{k8s_node_name}}", query: sum by (k8s_node_name) (k8s_node_cpu_usage) }
+  - { title: Memory left on each node, unit: bytes, legend: "{{k8s_node_name}}", query: min by (k8s_node_name) (k8s_node_memory_available) }
+  - { title: Disk left on each node, unit: percentunit, legend: "{{k8s_node_name}}", query: min by (k8s_node_name) (k8s_node_filesystem_available / k8s_node_filesystem_capacity) }
+  - { title: Network of each node, unit: Bps, legend: "{{k8s_node_name}} {{direction}}", query: 'sum by (k8s_node_name, direction) (rate(k8s_node_network_io[5m]))' }
+  - { title: Memory by namespace, unit: bytes, legend: "{{k8s_namespace_name}}", query: 'topk(10, sum by (k8s_namespace_name) (k8s_pod_memory_working_set))' }
+  - { title: "CPU by namespace, in cores", unit: short, legend: "{{k8s_namespace_name}}", query: 'topk(10, sum by (k8s_namespace_name) (k8s_pod_cpu_usage))' }
+  - { title: Copies missing, quiet: k8s_deployment_desired, unit: short, legend: "{{k8s_namespace_name}} {{service_name}}", query: 'sum by (k8s_namespace_name, service_name) (k8s_deployment_desired - k8s_deployment_available) > 0' }
+  - { title: Restarts in the last hour, quiet: k8s_container_restarts, unit: short, legend: "{{k8s_namespace_name}} {{k8s_pod_name}}", query: 'topk(10, sum by (k8s_namespace_name, k8s_pod_name) (increase(k8s_container_restarts[1h])) > 0)' }

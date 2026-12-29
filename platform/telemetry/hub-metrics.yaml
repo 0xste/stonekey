@@ -1,5 +1,21 @@
 # Reads the state of every application from the hub's Argo CD, and keeps it under the tenant it belongs to. It covers deploys,
-# setup and claims, on all of the hub's clusters.
+# setup and claims, on all of the hub's clusters. Also Crossplane's and the stores' own numbers, for the platform's dashboards.
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: hub-metrics, namespace: telemetry }
+---
+# To find Crossplane's providers, which have no Service for their numbers.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: hub-metrics, namespace: crossplane-system }
+rules: [{ apiGroups: [""], resources: [pods], verbs: [get, list, watch] }]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: hub-metrics, namespace: crossplane-system }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: hub-metrics }
+subjects: [{ kind: ServiceAccount, name: hub-metrics, namespace: telemetry }]
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -11,11 +27,27 @@ data:
         config:
           scrape_configs:
             - job_name: argocd
-              scrape_interval: 60s
-              static_configs: [{ targets: ["argocd-application-controller-metrics.argocd.svc:8082"] }]
+              scrape_interval: 30s # the vendor's dashboard asks about the last minute
+              static_configs: # under the names that dashboard asks for
+                - { targets: ["argocd-application-controller-metrics.argocd.svc:8082"], labels: { job: argocd-application-controller-metrics } }
+                - { targets: ["argocd-server-metrics.argocd.svc:8083"], labels: { job: argocd-server-metrics } }
+                - { targets: ["argocd-repo-server-metrics.argocd.svc:8084"], labels: { job: argocd-repo-server-metrics } }
+                - { targets: ["argocd-applicationset-controller-metrics.argocd.svc:8080"], labels: { job: argocd-applicationset-controller-metrics } }
               metric_relabel_configs:
-                - { source_labels: [__name__], regex: argocd_app_info, action: keep }
-                - { regex: "dest_.*|repo|autosync_enabled|hydrator_status|operation|namespace", action: labeldrop }
+                - { source_labels: [__name__], regex: argocd_.*|go_(goroutines|gc_duration_seconds.*|memstats_heap_alloc_bytes)|process_(cpu_seconds_total|start_time_seconds)|grpc_server_handled_total|workqueue_depth, action: keep }
+                - { regex: "dest_namespace|autosync_enabled|hydrator_status", action: labeldrop }
+            - job_name: stores
+              scrape_interval: 60s
+              static_configs: [{ targets: ["loki:3100", "mimir:8080", "tempo:3200"] }]
+              metric_relabel_configs: [{ source_labels: [__name__], regex: loki_distributor_bytes_received_total|cortex_distributor_received_samples_total|cortex_ingester_active_series|tempo_distributor_spans_received_total, action: keep }]
+            - job_name: crossplane
+              scrape_interval: 60s
+              kubernetes_sd_configs:
+                - role: pod
+                  namespaces: { names: [crossplane-system] }
+                  selectors: [{ role: pod, label: pkg.crossplane.io/provider }]
+              relabel_configs: [{ source_labels: [__meta_kubernetes_pod_container_port_name], regex: metrics, action: keep }]
+              metric_relabel_configs: [{ source_labels: [__name__], regex: crossplane_managed_resource_(exists|ready|synced), action: keep }]
     processors:
       memory_limiter: { check_interval: 1s, limit_percentage: 75, spike_limit_percentage: 20 }
       # A tenant's applications are in its own project, <org>--<repo> or <org>--<repo>.claims. The rest is the platform's.
@@ -51,7 +83,7 @@ spec:
   template:
     metadata: { labels: { app.kubernetes.io/name: hub-metrics } }
     spec:
-      automountServiceAccountToken: false
+      serviceAccountName: hub-metrics
       enableServiceLinks: false
       securityContext: { runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, seccompProfile: { type: RuntimeDefault } }
       containers:

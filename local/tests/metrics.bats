@@ -59,7 +59,7 @@ platform: healthz 2"
 
 @test "metrics: the state of deploys and claims is kept under the tenant they belong to" {
   yq 'select(.kind == "ConfigMap") | .data."config.yaml"' "$INFRA/platform/telemetry/hub-metrics.yaml" |
-    yq '.exporters.otlp_http.endpoint = "http://hub:4318" | .receivers.prometheus.config.scrape_configs[0] |= (.static_configs = [{"targets": ["page:8080"]}] | .scrape_interval = "2s" | .scrape_timeout = "2s")' >"$T/node.yaml"
+    yq '.exporters.otlp_http.endpoint = "http://hub:4318" | .receivers.prometheus.config.scrape_configs |= [.[] | select(.job_name == "argocd")] | .receivers.prometheus.config.scrape_configs[0] |= (.static_configs = [{"targets": ["page:8080"]}] | .scrape_interval = "2s" | .scrape_timeout = "2s")' >"$T/node.yaml"
   cat >"$T/page.txt" <<'P'
 # TYPE argocd_app_info gauge
 argocd_app_info{autosync_enabled="true",dest_namespace="org--one",health_status="Degraded",name="dev-1--org--one--api",namespace="argocd",project="org--one",repo="r",sync_status="Synced"} 1

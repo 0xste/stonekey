@@ -86,7 +86,30 @@ spec:
                             namespaces: { names: [envoy-gateway-system] }
                             selectors: [{ role: pod, label: app.kubernetes.io/component=proxy, field: "spec.nodeName=${env:K8S_NODE_NAME}" }]
                         relabel_configs: [{ source_labels: [__meta_kubernetes_pod_container_port_number], regex: "19001", action: keep }]
-                        metric_relabel_configs: [{ source_labels: [__name__], regex: envoy_cluster_upstream_rq_xx, action: keep }]
+                        metric_relabel_configs: [{ source_labels: [__name__], regex: "envoy_cluster_upstream_rq_(xx|time_(bucket|sum|count))", action: keep }]
+                # For the platform's dashboards (platform/telemetry/dashboards): the tools on this node.
+                prometheus/tools:
+                  config:
+                    scrape_configs:
+                      - job_name: cilium
+                        scrape_interval: 15s # the vendor's dashboard asks about the last 30 seconds
+                        kubernetes_sd_configs:
+                          - role: pod
+                            namespaces: { names: [kube-system] }
+                            selectors: [{ role: pod, label: k8s-app=cilium, field: "spec.nodeName=${env:K8S_NODE_NAME}" }]
+                        relabel_configs:
+                          - { source_labels: [__meta_kubernetes_pod_container_port_number], regex: "9962", action: keep }
+                          - { source_labels: [__meta_kubernetes_pod_name], target_label: pod }
+                          - { target_label: k8s_app, replacement: cilium }
+                        metric_relabel_configs: [{ source_labels: [__name__], regex: cilium_.*, action: keep }]
+                      - job_name: kyverno
+                        scrape_interval: 60s
+                        kubernetes_sd_configs:
+                          - role: pod
+                            namespaces: { names: [kyverno] }
+                            selectors: [{ role: pod, field: "spec.nodeName=${env:K8S_NODE_NAME}" }]
+                        relabel_configs: [{ source_labels: [__meta_kubernetes_pod_container_port_number], regex: "8000", action: keep }, { target_label: cluster, replacement: "{{ .name }}" }]
+                        metric_relabel_configs: [{ source_labels: [__name__], regex: kyverno_.*, action: keep }]
               processors:
                 batch: null
                 memory_limiter: { check_interval: 1s, limit_percentage: 75, spike_limit_percentage: 20 }
@@ -176,6 +199,7 @@ spec:
                     receivers: [prometheus/edge]
                     processors: [memory_limiter, transform/edge, groupbyattrs/edge, filter/unknown, transform/identity, partitioning]
                     exporters: [otlp_http]
+                  metrics/tools: { receivers: [prometheus/tools], processors: [memory_limiter, transform/identity, partitioning], exporters: [otlp_http] }
                   logs: { receivers: [file_log], processors: [memory_limiter, k8s_attributes/read, transform/identity, partitioning], exporters: [otlp_http/logs] }
             extraManifests:
               - apiVersion: rbac.authorization.k8s.io/v1

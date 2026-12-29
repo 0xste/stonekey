@@ -43,7 +43,7 @@ On the hub, in namespace `telemetry` (`platform/telemetry/`), as one Argo CD app
 | Tempo | Traces | 128 MiB | 512 MiB |
 | Mimir | Metrics | 256 MiB | 768 MiB |
 | Grafana | Screens | 160 MiB | 512 MiB |
-| Hub metrics | Reads the state of every application from Argo CD | 64 MiB | 128 MiB |
+| Hub metrics | Reads the state of every application from Argo CD, and Crossplane's and the stores' own numbers | 64 MiB | 128 MiB |
 
 On every node of a workload cluster, the OpenTelemetry collector (`platform/hub/addons/telemetry-collector.yaml`), which
 asks for 96 MiB and may use 256:
@@ -62,6 +62,16 @@ asks for 96 MiB and may use 256:
   in Grafana can search all of them.
 - **Grafana:** `make telemetry-ui`, then <http://localhost:3000>. One [workspace per tenant](sign-in.md#decided), for
   everyone in its `CODEOWNERS`. What people save there goes when the pod restarts; dashboards to keep belong in git.
+- **Dashboards** are short files in [`platform/telemetry/dashboards/`](../../platform/telemetry/dashboards), a title and a
+  question per panel. Those in `everyone/` go to every workspace, over that tenant's own data; those in `platform/` only to the
+  platform team: Kubernetes, Argo CD, Kyverno, Crossplane, Cilium, and telemetry itself. Each says why it is ours. Changes
+  made on screen don't stay. Tetragon's comes with [Tetragon](runtime-security.md).
+- **The vendors' own dashboards** for Argo CD, Kyverno and Cilium are next to them, marked "(official)", for the platform team.
+  The files are as published. [`vendor/lock.yaml`](../../platform/telemetry/dashboards/vendor/lock.yaml) says which repository,
+  version, commit and licence each is from, with its checksum. A test fails when one was edited, or when we run another version
+  than it is for. `local/scripts/update-dashboard.sh <name> <tag>` then fetches the right one.
+- **`make check-dashboards`** asks the running hub every question in all of them, and fails for a panel without data. The
+  vendors' panels that stay empty here are in the lock file, each with the reason.
 - **The platform logs only what is wrong.** What tenants depend on (sign-in, secrets, the network, incoming requests, Argo CD)
   logs warnings and errors, the rest errors only. Of the incoming requests, only those that failed on our side (5xx) are logged. A
   [test](../../platform/render/tests/log-levels.bats) fails for a part that logs more, or a new one without a level.
@@ -69,8 +79,7 @@ asks for 96 MiB and may use 256:
 - **Data is on the pod's own disk,** at most 2 GiB each, and a new pod starts empty. Real hubs need object storage first.
 - **To leave it out:** `TELEMETRY=off make publish-platform`. The next publish without it puts it back.
 
-**Not built yet:** alerts, dashboards, metrics from Crossplane, and letting
-only registered clusters send. Today anything that reaches the hub's port 30318 can, under any tenant's name.
+**Not built yet:** alerts, and letting only registered clusters send. Today anything that reaches the hub's port 30318 can, under any tenant's name.
 
 ## Limits
 On a laptop with one tenant this adds about 0.7 GB: 0.4 GB on the hub (Grafana 160 MB, Loki 100, Mimir 90, Tempo 40,

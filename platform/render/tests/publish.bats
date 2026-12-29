@@ -148,3 +148,13 @@ g, bob, role:admin" ]
   publish; [ "$status" -eq 0 ]
   [ -f "$GITOPS_DIR/platform/workload/new.yaml" ]; [ -f "$GITOPS_DIR/LOCK" ]
 }
+
+@test "publish: Grafana's dashboards go in its own file, and one with a panel that asks nothing is refused" {
+  export NO_COMMIT=1; g=telemetry/grafana.yaml; d="$R/platform/telemetry/dashboards/platform/argocd.yaml"
+  publish; [ -z "$(find "$GITOPS_DIR" -path '*dashboards*')" ]
+  names() { yq 'select(.metadata.name == "grafana-dashboards") | .data | keys | .[]' "$GITOPS_DIR/platform/$g"; }
+  names | grep -qx everyone.services.json; names | grep -qx platform.argocd.json
+  print() { yq 'select(.kind == "Deployment") | .spec.template.metadata.annotations."stonekey.xyz/settings"' "$GITOPS_DIR/platform/$g"; }
+  before="$(print)"; yq -i '.title = "Other"' "$d"; publish; [ "$(print)" != "$before" ]
+  yq -i 'del(.panels[0].query)' "$d"; rm -rf "$GITOPS_DIR"; refuses "every panel needs a title"
+}

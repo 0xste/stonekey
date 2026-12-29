@@ -1,6 +1,6 @@
 ---
-# deploy/ is rendered output written by the render bot; hooks never touch it.
-exclude: ^deploy/
+# deploy/ is rendered output written by the render bot, and the dashboards are their vendors', unedited: hooks never touch them.
+exclude: ^(deploy|platform/telemetry/dashboards/vendor)/
 # pre-commit install && pre-commit install --hook-type commit-msg
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks

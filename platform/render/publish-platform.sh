@@ -168,7 +168,9 @@ done
 for d in "$infra"/local/emulators/*/; do copy_manifests "${d%/}" "$stage/hub/emulators/$(basename "$d")"; done
 copy_manifests "$infra/platform/workload" "$stage/workload"
 trust_local_key "$stage/workload/policies/image-build.yaml"
-copy_manifests "$infra/platform/telemetry" "$stage/telemetry"
+copy_manifests "$infra/platform/telemetry" "$stage/telemetry" -not -path "$infra/platform/telemetry/dashboards/*"
+# In Grafana's own file, so a change to a dashboard restarts it (below).
+"$infra/platform/render/dashboards.sh" >>"$stage/telemetry/grafana.yaml" || die "platform/telemetry/dashboards: can't be turned into Grafana's format"
 # TELEMETRY=off, for a run that doesn't need it: the hub then removes it everywhere.
 [ "${TELEMETRY:-on}" != off ] || rm -rf "$stage/telemetry" "$stage"/hub/addons/telemetry*.yaml
 for kind in logs traces metrics; do
@@ -204,7 +206,8 @@ while IFS= read -r f; do
   [ -z "$bad" ] || die "platform/$rel: $bad"
   bad="$(yq -N 'select(.apiVersion // "" | test("^meta\\.pkg\\.crossplane\\.io/")) | .kind' "$f")"
   [ -z "$bad" ] || die "platform/$rel: package metadata ($bad) is not a cluster object"
-  bad="$(yq -N '.. | select(tag == "!!str" and test("\\$\\{[A-Z_]+\\}")) ' "$f" | head -1)"
+  # But Grafana's dashboards have their own, in the same form.
+  bad="$(yq -N 'select(.metadata.name != "grafana-dashboards") | .. | select(tag == "!!str" and test("\\$\\{[A-Z_]+\\}")) ' "$f" | head -1)"
   [ -z "$bad" ] || die "platform/$rel: unsubstituted placeholder: $bad"
   # Most apps read their settings only when they start. A fingerprint of the ConfigMaps in the same file restarts them
   # when those change, and only then.

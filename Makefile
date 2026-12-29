@@ -63,7 +63,7 @@ running = grep -qx $(1) <<<"$$(kind get clusters 2>/dev/null)"
 
 .PHONY: help check-cluster up up-hub ensure-hub up-all up-prod up-preprod down down-hub down-all down-prod down-preprod \
         reset podman-up podman-resize gitops limits hub-cluster cluster register registry images emulator-image \
-        publish-platform bootstrap-hub sync wait wait-hub status github-sign-in ui telemetry-ui secrets-ui secrets-restore kubeconfig \
+        publish-platform bootstrap-hub sync wait wait-hub status github-sign-in ui telemetry-ui check-dashboards secrets-ui secrets-restore kubeconfig \
         edge-up edge-down test test-render test-crossplane test-chart test-manifests test-policies test-edge test-openbao test-geo test-all clean
 
 help: ## Show targets
@@ -247,6 +247,9 @@ telemetry-ui: ## Port-forward Grafana on the hub to http://localhost:3000, with 
 	@$(HKUBECTL) -n dex port-forward svc/dex 5556:5556 >/dev/null & trap "kill $$!" EXIT; \
 	  $(HKUBECTL) -n telemetry port-forward svc/grafana 3000:3000
 
+check-dashboards: ## Ask the hub every question in Grafana's dashboards, and fail for a panel without data (TENANT=<org>--<repo>)
+	@local/scripts/check-dashboards.sh $(TENANT)
+
 secrets-ui: ## Port-forward OpenBao's page and its sign-in, to enter a tenant's secrets
 	@echo "http://localhost:8200/ui/  method: OIDC, role: <org>--<repo> or <org>--<repo>--<service>, and .team after it for a team"
 	@echo "people: {owner,member,stranger}@example.com  password: local-only"
@@ -305,7 +308,7 @@ test-manifests: ## Schema-check every target's rendered manifests and the plain 
 	  helm template example tenant/chart -f $$t --set image.name=x --set image.tag=y \
 	    | $(KUBECONFORM) || exit 1; done
 	@$(KUBECONFORM) platform/workload
-	@$(KUBECONFORM) platform/telemetry
+	@$(KUBECONFORM) platform/telemetry/*.yaml
 
 # The CLI also passes an object that no policy looked at, so count the results a policy did give ("Ok").
 POLICY_RESULTS := 10

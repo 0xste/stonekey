@@ -30,6 +30,7 @@ spec:
             rollOutCiliumPods: true # it reads its settings only when it starts
             logOptions: { level: warn }
             envoy: { log: { defaultLevel: warning } }
+            prometheus: { enabled: true } # port 9962 on each node, read by the telemetry collector
             # Pod addresses come from the cluster's own ranges. GKE and EKS need other settings here.
             ipam: { mode: kubernetes }
             # Traffic between nodes.

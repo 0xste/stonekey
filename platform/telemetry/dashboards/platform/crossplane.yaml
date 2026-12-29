@@ -1,0 +1,6 @@
+title: Crossplane
+from: "ours. Crossplane publishes none"
+panels:
+  - { title: Resources, type: stat, legend: "{{gvk}}", query: sum by (gvk) (crossplane_managed_resource_exists) }
+  - { title: Not ready, unit: short, legend: "{{gvk}}", query: sum by (gvk) (crossplane_managed_resource_exists - crossplane_managed_resource_ready) }
+  - { title: Not up to date, unit: short, legend: "{{gvk}}", query: sum by (gvk) (crossplane_managed_resource_exists - crossplane_managed_resource_synced) }

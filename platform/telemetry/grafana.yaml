@@ -44,6 +44,11 @@ data:
       data_source "$1" Logs loki loki http://loki:3100 "$2" && data_source "$1" Traces tempo tempo http://tempo:3200 "$2" &&
         data_source "$1" Metrics prometheus mimir http://mimir:8080/prometheus "$2"
     }
+    dashboards() { # <workspace> <everyone or platform>. Saved over, so changes made on screen don't stay (platform/render/dashboards.sh).
+      for f in /dashboards/"$2".*.json; do
+        { printf '{"overwrite":true,"dashboard":'; cat "$f"; printf '}'; } | grafana -o /dev/null -H "X-Grafana-Org-Id: $1" -d @- "$G/api/dashboards/db" || return 1
+      done
+    }
     sync() {
       all=platform members=
       for who in $(echo "$ADMINS" | tr , ' '); do members="$members,$who:1:Admin"; done; members="${members#,}"
@@ -53,11 +58,11 @@ data:
         all="$all|$tenant"
         grafana "$G/api/orgs/name/$tenant" >/tmp/org || grafana -d "{\"name\":\"$tenant\"}" "$G/api/orgs" >/tmp/org || return 1
         id="$(sed -nE 's/.*"(id|orgId)":([0-9]+).*/\2/p' /tmp/org)"; [ "${id:-1}" != 1 ] || return 1
-        sources "$id" "$tenant" || return 1
+        sources "$id" "$tenant" && dashboards "$id" everyone || return 1
         # A team is <org>:<team>. Grafana wants that ":" escaped, and so does JSON.
         for who in $(echo "$viewers" | tr , ' '); do members="$members,$(echo "$who" | sed 's/:/\\\\:/'):$id:Editor"; done
       done </tmp/tenants
-      sources 1 "$all" || return 1
+      sources 1 "$all" && dashboards 1 everyone && dashboards 1 platform || return 1
       grafana -o /dev/null -X PUT -d "{\"provider\":\"generic_oauth\",\"settings\":{$SIGN_IN,\"orgMapping\":\"$members\"}}" "$G/api/v1/sso-settings/generic_oauth" || return 1
       echo "workspaces: $all"
     }
@@ -137,6 +142,7 @@ spec:
           volumeMounts:
             - { name: admin, mountPath: /admin, readOnly: true }
             - { name: config, mountPath: /config }
+            - { name: dashboards, mountPath: /dashboards }
             - { name: work, mountPath: /tmp }
             - { name: token, mountPath: /var/run/secrets/kubernetes.io/serviceaccount, readOnly: true }
       volumes:
@@ -148,6 +154,7 @@ spec:
               - serviceAccountToken: { path: token }
               - configMap: { name: kube-root-ca.crt, items: [{ key: ca.crt, path: ca.crt }] }
         - { name: config, configMap: { name: grafana } }
+        - { name: dashboards, configMap: { name: grafana-dashboards } }
         - { name: tmp, emptyDir: {} }
         - { name: data, emptyDir: { sizeLimit: 2Gi } }
 ---

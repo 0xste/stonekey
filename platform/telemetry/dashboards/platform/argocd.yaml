@@ -1,0 +1,9 @@
+title: Argo CD
+from: "ours, the short version. The vendor's is vendor/argocd.json"
+panels:
+  - { title: Applications by health, type: stat, legend: "{{health_status}}", query: count by (health_status) (argocd_app_info) }
+  - { title: Applications by sync, type: stat, legend: "{{sync_status}}", query: count by (sync_status) (argocd_app_info) }
+  - { title: Not healthy, quiet: argocd_app_info, unit: short, legend: "{{name}} {{health_status}}", query: 'argocd_app_info{health_status!="Healthy"}' }
+  - { title: Not in sync, quiet: argocd_app_info, unit: short, legend: "{{name}} {{sync_status}}", query: 'argocd_app_info{sync_status!="Synced"}' }
+  - { title: Syncs in the last hour, unit: short, legend: "{{phase}}", query: 'sum by (phase) (increase(argocd_app_sync_total[1h]))' }
+  - { title: Clusters it can reach, type: stat, legend: "{{server}}", query: min by (server) (argocd_cluster_connection_status) }

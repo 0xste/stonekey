@@ -1,0 +1,7 @@
+title: Network (Cilium)
+from: "ours, the short version. The vendor's is vendor/cilium.json"
+panels:
+  - { title: Packets dropped a second, unit: pps, legend: "{{k8s_cluster_name}} {{reason}} {{direction}}", query: 'sum by (k8s_cluster_name, reason, direction) (rate(cilium_drop_count_total[5m]))' }
+  - { title: Packets passed a second, unit: pps, legend: "{{k8s_cluster_name}} {{direction}}", query: 'sum by (k8s_cluster_name, direction) (rate(cilium_forward_count_total[5m]))' }
+  - { title: Pods by state, unit: short, legend: "{{endpoint_state}}", query: sum by (endpoint_state) (cilium_endpoint_state) }
+  - { title: Nodes that can't be reached, unit: short, legend: "{{k8s_cluster_name}}", query: max by (k8s_cluster_name) (cilium_unreachable_nodes) }

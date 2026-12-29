@@ -1,5 +1,9 @@
 # Argo CD chart 10.20.11 (app v3.6.6), on the hub only. It syncs the hub itself and every registered
 # workload cluster (local/scripts/register-cluster.sh). Kept small for a laptop.
+global:
+  hostAliases:
+    - { ip: 10.96.55.56, hostnames: [dex.localhost] } # local/emulators/dex
+# Its own Dex stays off: everyone signs in through the platform's (docs/platform/sign-in.md).
 dex:
   enabled: false
 notifications:
@@ -9,7 +13,21 @@ applicationSet:
 configs:
   params:
     server.insecure: true
+  # Nobody sees anything by default. Tenants' owners get their own projects, from the renderer.
+  rbac:
+    scopes: "[groups, preferred_username]"
+    policy.default: ""
+    policy.csv: |
+      g, example-admin, role:admin
   cm:
+    # LOCAL ONLY, like local/emulators/dex. The admin password is for when sign-in is down.
+    url: http://localhost:8080
+    oidc.config: |
+      name: GitHub
+      issuer: http://dex.localhost:5556
+      clientID: argocd
+      clientSecret: local-only
+      requestedScopes: [openid, profile, groups]
     # Poll every minute. Commits trigger a refresh at once (post-commit hook); `make sync` forces one.
     timeout.reconciliation: 60s
     # Argo CD ignores the health of child Applications by default. Sync waves need it: Crossplane must be

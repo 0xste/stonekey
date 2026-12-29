@@ -40,7 +40,7 @@ details are in the [spec](spec.md).
 | Image policy (digest), report only | Kyverno | ✅ | 🟡 | 🟡 | 🟡 |
 | Refusing a tenant's change to a platform-owned object | Kyverno | ✅ | 🟡 | 🟡 | 🟡 |
 | Refusing unsigned images, in production and on local clusters | Kyverno | ✅ | 🟡 | 🟡 | 🟡 |
-| One sign-in for the platform's tools (so far only OpenBao) | Dex, with GitHub | 🟡 [^github] | ⛔️ | ⛔️ | ⛔️ |
+| One sign-in for the platform's tools (so far OpenBao and Argo CD) | Dex, with GitHub | 🟡 [^github] | ⛔️ | ⛔️ | ⛔️ |
 | Watching what runs | Tetragon | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
 | Audit trail | Not decided | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
 | **Operating it** | | | | | |

@@ -228,9 +228,11 @@ status: check-cluster ## CLUSTER's Argo apps and Crossplane objects (hub), nodes
 	@echo; $(KUBECTL) get nodes -L stonekey.xyz/node-pool
 	@echo; $(KUBECTL) get pods -A -o wide --field-selector=metadata.namespace!=kube-system
 
-ui: ## Port-forward Argo CD on the hub to http://localhost:UI_PORT and print the admin password
+ui: ## Port-forward Argo CD on the hub to http://localhost:UI_PORT, with its sign-in, and print the admin password
+	@echo "sign in as admin@example.com (everything) or owner@example.com (their tenant)  password: local-only"
 	@echo "user: admin  password: $$($(HKUBECTL) -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d)"
-	$(HKUBECTL) -n argocd port-forward svc/argocd-server $(UI_PORT):80
+	@$(HKUBECTL) -n dex port-forward svc/dex 5556:5556 >/dev/null & trap "kill $$!" EXIT; \
+	  $(HKUBECTL) -n argocd port-forward svc/argocd-server $(UI_PORT):80
 
 secrets-ui: ## Port-forward OpenBao's page and its sign-in, to enter a tenant's secrets
 	@echo "http://localhost:8200/ui/  method: OIDC, role: <org>--<repo> or <org>--<repo>--<service>, and .team after it for a team"

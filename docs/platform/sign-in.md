@@ -1,7 +1,7 @@
 # Spec: one sign-in for the platform
 
-Status: **partly built**, on the local hub: signing in to OpenBao through Dex, as made-up people, with access from the
-tenant's `CODEOWNERS`. Not yet: GitHub, Argo CD, Grafana, read access for other owners, the daily check, and asking GitHub
+Status: **partly built**, on the local hub: signing in to OpenBao and Argo CD through Dex, as made-up people, with access
+from the tenant's `CODEOWNERS`. Not yet: GitHub, Grafana, a service's own owners in Argo CD, read access for other owners, the daily check, and asking GitHub
 which owners are still valid.
 
 ## Goal
@@ -60,6 +60,12 @@ access to that one tenant.
 - **Access comes from the tenant's `CODEOWNERS`,** not a separate list: owners of `*` get full access, owners of a
   service's folder get it for that service, other owners read. Needed only once tenants sign in; until then there is one
   list of platform admins.
+- **Grafana has one workspace (organisation) per tenant,** so per repository, not per service, and one for the platform team
+  that searches all of them. A workspace only holds its tenant's data sources. Signing in puts people in the right ones.
+- **To let another team see a tenant's data,** its owners add that team to their `CODEOWNERS`. It can then read that whole
+  workspace as well as its own. Grafana can't share single dashboards between workspaces.
+- **The same dashboards are installed in every workspace,** from git. An alert can also notify another team's channel.
+- **Sharing a dashboard by public link is switched off:** it needs no sign-in.
 - **If GitHub is down,** the platform team uses one emergency account per tool, kept offline. Using it raises an alert.
 
 ## Done when

@@ -1,4 +1,4 @@
-# Dex: the sign-in for people (docs/platform/sign-in.md). LOCAL ONLY as it is: three made-up people stand in for
+# Dex: the sign-in for people (docs/platform/sign-in.md). LOCAL ONLY as it is: four made-up people stand in for
 # GitHub, all with the password "local-only". With the real GitHub, Dex sends the same: the name and the teams.
 # Its address must be the same for a browser and for OpenBao: `make secrets-ui` forwards it, and OpenBao's pod maps it.
 ---
@@ -26,7 +26,12 @@ data:
         name: OpenBao
         secret: local-only
         redirectURIs: ["http://localhost:8200/ui/vault/auth/oidc/oidc/callback"]
+      - id: argocd
+        name: Argo CD
+        secret: local-only
+        redirectURIs: ["http://localhost:8080/auth/callback"]
     staticPasswords:
+      - { email: admin@example.com, preferredUsername: example-admin, username: example-admin, userID: "4", hash: "$2a$10$Kl/vrOZmvTB.6cODF/UkCOT3ZfoKRM6fSZ9635wlUntX0o1B45Mi2" } # a platform admin
       - { email: owner@example.com, preferredUsername: example-owner, username: example-owner, userID: "1", hash: "$2a$10$Kl/vrOZmvTB.6cODF/UkCOT3ZfoKRM6fSZ9635wlUntX0o1B45Mi2" }
       - { email: member@example.com, preferredUsername: example-member, username: example-member, userID: "2", groups: ["example-org:payments"], hash: "$2a$10$Kl/vrOZmvTB.6cODF/UkCOT3ZfoKRM6fSZ9635wlUntX0o1B45Mi2" }
       - { email: stranger@example.com, preferredUsername: example-stranger, username: example-stranger, userID: "3", groups: ["example-org:other"], hash: "$2a$10$Kl/vrOZmvTB.6cODF/UkCOT3ZfoKRM6fSZ9635wlUntX0o1B45Mi2" }
@@ -79,7 +84,7 @@ metadata:
   namespace: dex
   annotations: { argocd.argoproj.io/sync-wave: "-2" }
 spec:
-  clusterIP: 10.96.55.56 # fixed, for OpenBao's hostAliases
+  clusterIP: 10.96.55.56 # fixed, for the hostAliases of OpenBao and Argo CD
   selector: { app.kubernetes.io/name: dex }
   ports:
     - { name: http, port: 5556, targetPort: http }

@@ -779,6 +779,16 @@ path "secret/metadata/team--a/*" { capabilities = ["read", "list"] }' ]
   mkdir "$SVC/.github"; echo '/x @x' >"$SVC/.github/CODEOWNERS"; echo '* @amy' >"$SVC/CODEOWNERS"; render; [ -z "$(who)" ]
 }
 
+@test "owners: in Argo CD, whoever owns * sees, re-syncs and restarts their own applications, and nothing more" {
+  h="$GITOPS_DIR/clusters/kind/_hub/tenants/team--a/_tenant.yaml"
+  roles() { yq -N 'select(.kind == "AppProject") | .metadata.name + ": " + ((.spec.roles // []) | map((.groups | join(",")) + " | " + (.policies | join("; "))) | join(" / "))' "$h"; }
+  render; [ "$status" -eq 0 ]; [ "$(roles)" = "$(printf 'team--a: \nteam--a.claims: ')" ]   # no file: nobody
+  printf '%s\n' '* @Bo @team/core amy@example.com' '/docs/ @docs' >"$SVC/CODEOWNERS"
+  render; [ "$status" -eq 0 ]
+  want() { local p; echo "$1: Bo,team:core | $(for p in "applications, get" "applications, sync" "applications, action/apps/Deployment/restart" "logs, get"; do printf 'p, proj:%s:owners, %s, %s/*, allow; ' "$1" "$p" "$1"; done | sed 's/; $//')"; }
+  [ "$(roles)" = "$(want team--a; want team--a.claims)" ]
+}
+
 @test "owners: whoever owns a service's folder in CODEOWNERS may enter that service's secrets only" {
   repo="$(dirname "$SVC")"; folder="$(basename "$SVC")"; h="$GITOPS_DIR/clusters/kind/_hub/tenants/team--a"
   owners() { printf '%s\n' "$@" >"$repo/CODEOWNERS"; REPO_DIR="$repo" render; echo "$output"; [ "$status" -eq 0 ]; }

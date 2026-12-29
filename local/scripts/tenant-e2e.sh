@@ -26,7 +26,7 @@ wait_for() { # <seconds> <command...>
 side="$(mktemp -d)"
 meanwhile() { ( fail=0; "$2"; exit "$fail" ) >"$side/$1" 2>&1 & eval "$1=$!"; }
 finish() { local pid="${!1}"; wait "$pid" || fail=1; cat "$side/$1"; eval "$1="; }
-absent() { [ -z "$("$@" --ignore-not-found -o name)" ]; }
+absent() { local left; left="$("$@" --ignore-not-found -o name)" && [ -z "$left" ]; } # no answer is not "gone"
 apps() { h -n argocd get applications -l "stonekey.xyz/cluster=$cluster,stonekey.xyz/namespace=$ns" "$@"; }
 remove() {
   kill ${dex:+"$dex"} ${forward:+"$forward"} ${permissions:+"$permissions"} ${policies:+"$policies"} ${rotation:+"$rotation"} ${recovery:+"$recovery"} 2>/dev/null || true

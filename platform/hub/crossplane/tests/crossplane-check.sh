@@ -279,6 +279,8 @@ render_case() { # <label> <hub xr file> <cluster> [fixture, for its test annotat
       old="$(yq -N "$q_b | .spec.forProvider | .versioning.enabled // \"\"" "$res")"
       old+="$(yq -N "$q_b | .spec.forProvider.lifecycleRule // [] | .[] | select(.condition.daysSinceNoncurrentTime) | \" \" + .condition.daysSinceNoncurrentTime" "$res")"
       [ "$env" != production ] || want_old="true 30" ;;
+    s3-compatible) ;; # Garage has no such settings
+    *) safety="none written" want_safety="rules for storage '$storage', here" ;;
   esac
   eq "safety" "$safety" "$want_safety"
   eq "old versions" "$old" "$want_old"

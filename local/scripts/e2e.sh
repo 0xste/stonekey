@@ -146,7 +146,8 @@ agent() { # <pod's namespace> <label>: the Cilium pod on the same node
   k -n kube-system get pods -l k8s-app=cilium -o name --field-selector "spec.nodeName=$(k -n "$1" get pods -l "$2" -o jsonpath='{.items[0].spec.nodeName}')"
 }
 encrypted() { k -n kube-system exec "$1" -c cilium-agent -- cat /sys/class/net/cilium_wg0/statistics/rx_bytes 2>/dev/null || echo 0; }
-for d in $(k get deploy -A -l app.kubernetes.io/instance=example-api -o jsonpath='{range .items[*]}{.metadata.namespace}{"\n"}{end}' | head -1); do
+d="$(k get deploy -A -l app.kubernetes.io/instance=example-api -o jsonpath='{range .items[*]}{.metadata.namespace}{"\n"}{end}' | head -1)"
+if [ -z "$d" ]; then bad "no example service, so nothing was sent between nodes"; else
   a="$(agent "$d" app.kubernetes.io/instance=example-api)"
   host="$(k -n "$d" get httproute example-api -o jsonpath='{.spec.hostnames[0]}')"
   kubectl --context "$ctx" -n envoy-gateway-system port-forward service/stonekey-gateway-nodeport 18081:8080 >/dev/null 2>&1 & forward=$!
@@ -157,7 +158,7 @@ for d in $(k get deploy -A -l app.kubernetes.io/instance=example-api -o jsonpath
   sent=$(( $(encrypted "$a") - before ))
   kill "$forward"; wait "$forward" 2>/dev/null || true
   [ "$sent" -gt 800000 ] && ok "traffic between nodes is encrypted ($sent bytes)" || bad "traffic between nodes is not encrypted (only $sent of 800000 bytes)"
-done
+fi
 
 echo "== gitops reconcile (hub Argo CD -> $cluster)"
 GITOPS_DIR="${GITOPS_DIR:-$infra/build/gitops}"
@@ -194,7 +195,8 @@ else
   else bad "commit -> cluster: $probe not applied within 180s"; fi
   rm -f "$svcdir/zz-$probe.yaml"
   commit_as_bot "$GITOPS_DIR" "e2e: remove $probe" >/dev/null
-  if s="$(wait_for 180 sh -c "! kubectl --context $ctx -n $ns get cm $probe")"; then ok "revert -> cluster: $probe pruned in ${s}s"
+  pruned() { local left; left="$(k -n "$ns" get service "$probe" --ignore-not-found -o name)" && [ -z "$left" ]; }
+  if s="$(wait_for 180 pruned)"; then ok "revert -> cluster: $probe pruned in ${s}s"
   else bad "revert -> cluster: $probe not pruned within 180s"; fi
 fi
 

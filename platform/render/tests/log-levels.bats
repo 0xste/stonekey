@@ -13,6 +13,7 @@ platform/hub/addons/secrets-store.yaml        -
 platform/hub/addons/telemetry-collector.yaml  telemetry: { logs: { level: error } }
 platform/hub/addons/tetragon.yaml            -
 platform/workload/gateway/gateway.yaml        logging: { level: { default: warn } }
+platform/workload/traffic-map/proxy.yaml      --request-logging=false
 platform/telemetry/audit.yaml                 telemetry: { logs: { level: error }
 platform/telemetry/gateway.yaml               access_log off;
 platform/telemetry/grafana.yaml               { name: GF_LOG_LEVEL, value: error }
@@ -33,7 +34,7 @@ local/emulators/s3-compatible/s3-compatible.yaml env: [{ name: RUST_LOG, value: 
   while read -r file setting; do
     [ -z "$file" ] || [ "$setting" = - ] || grep -qF -- "$setting" "$file" || bad="$bad $file: no '$setting'."
   done <<<"$levels"
-  for file in $(grep -lE '^ +(- )?chart: |^kind: (Deployment|DaemonSet|StatefulSet)$' platform/hub/addons/*.yaml platform/telemetry/*.yaml local/emulators/*/*.yaml); do
+  for file in $(grep -lE '^ +(- )?chart: |^kind: (Deployment|DaemonSet|StatefulSet)$' platform/hub/addons/*.yaml platform/workload/*/*.yaml platform/telemetry/*.yaml local/emulators/*/*.yaml); do
     grep -q "^$file " <<<"$levels" || bad="$bad $file: not listed here."
   done
   echo "$bad"; [ -z "$bad" ]

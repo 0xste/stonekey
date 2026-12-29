@@ -47,6 +47,9 @@ jobs:
         run: helm plugin install https://github.com/helm-unittest/helm-unittest --version 6f82a998e0b5461762ca959f87f5dd344af5e4eb --verify=false # v1.0.3, not signed, so pinned by commit
       - name: Lint (every hook in .pre-commit-config.yaml)
         run: pipx run --spec "$PRE_COMMIT" pre-commit run --all-files --show-diff-on-failure
+      # The gitleaks hook only looks at what is about to be committed, which is nothing here.
+      - name: No secrets in any file
+        run: gitleaks dir . --redact --no-banner
       - name: PR title is a semantic commit
         if: github.event_name == 'pull_request'
         env:

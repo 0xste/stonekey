@@ -28,7 +28,7 @@ data:
   # tenant's data, and tells Grafana who belongs in which.
   workspaces.sh: |
     set -eu
-    grafana() { curl -sf -m 10 -u "admin:$(cat /admin/password)" -H 'Content-Type: application/json' "$@"; }
+    grafana() { curl -sf -m 10 -u "admin:$(cat /admin/password)" -H 'Content-Type: application/json' "$@"; } # gitleaks:allow
     # <name> <namespace viewers> per tenant. The API can answer in YAML, which needs no parser here.
     tenants() {
       curl -sf -m 10 --cacert "$SA/ca.crt" -H "Authorization: Bearer $(cat "$SA/token")" -H 'Accept: application/yaml' \

@@ -112,4 +112,5 @@ EOF
 forward openbao 8200 30820
 forward aws-emulator 4566 30566
 forward s3-compatible 3900 30900
+forward telemetry 4318 30318
 echo "registered $cluster ($env/$region) with $HUB: $server, openbao via $hub_ip:30820, aws-emulator via $hub_ip:30566, s3-compatible via $hub_ip:30900"

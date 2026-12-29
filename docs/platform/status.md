@@ -45,7 +45,7 @@ details are in the [spec](spec.md).
 | Audit trail | Not decided | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
 | **Operating it** | | | | | |
 | Creating clusters | Scripts on KIND; Crossplane | ✅ | ⛔️ | ⛔️ | ⛔️ |
-| Metrics, logs and traces | OpenTelemetry, Grafana | ⛔️ [^telemetry] | ⛔️ | ⛔️ | ⛔️ |
+| Metrics, logs and traces | OpenTelemetry, Grafana | ✅ [^telemetry] | ⛔️ | ⛔️ | ⛔️ |
 | Hourly backups of secrets, and putting one back | OpenBao | 🟡 [^bao] | ⛔️ | ⛔️ | ⛔️ |
 | Recovery drills | Our own scripts | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
 | Upgrades and alerts | Not decided | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
@@ -56,5 +56,5 @@ details are in the [spec](spec.md).
 [^bao]: The claim is the same everywhere, but OpenBao only runs on a local hub so far: one copy, no TLS, and unlocked by a key made on the machine. Its hourly backups go to a bucket on the same hub.
 [^github]: With made-up people instead of GitHub, which needs an OAuth app. Someone removed from `CODEOWNERS` keeps access until the next deploy; the daily check is not built.
 [^rollout]: Tried on KIND with acceptance and two production regions. No workflow runs it yet: that needs a hub GitHub can ask.
-[^telemetry]: Grafana and the stores on the hub are built. Nothing sends them data yet.
+[^telemetry]: Grafana shows only the platform's own data until people can sign in. Real hubs need object storage, and a check of which cluster is sending.
 [^sign]: Not tested on GitHub: the signing identity only exists there. Locally the images are signed with a key made on the machine.

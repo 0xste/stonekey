@@ -1,14 +1,11 @@
 # Target local: the KIND test harness. It runs the chart's real defaults and changes only what a laptop
-# can't provide: DNS, TLS, an internal registry with a pull secret, and an OTel collector.
+# can't provide: DNS, TLS and an internal registry with a pull secret.
 deploymentTarget: local
 
 global:
   imageRegistry: "10.96.50.50:5000" # the local registry (local/scripts/registry.sh)
 
 imagePullSecrets: []
-
-otel:
-  enabled: false
 
 # Services that set httpRoute.enabled attach to the platform Gateway (platform/workload/gateway).
 httpRoute:

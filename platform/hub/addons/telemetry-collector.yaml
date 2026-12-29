@@ -1,0 +1,147 @@
+# The OpenTelemetry collector on every node of every workload cluster (docs/platform/observability.md).
+#   in    apps' own data (the node's port 4317), containers' logs, node and pod metrics
+#   out   one standard OpenTelemetry address: the hub's, or any other that takes X-Scope-OrgID
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: telemetry-collector
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - clusters:
+        selector:
+          matchLabels: { stonekey.xyz/role: workload }
+        values:
+          endpoint: http://telemetry.telemetry.svc.cluster.local:4318
+  template:
+    metadata:
+      name: '{{ .name }}--telemetry'
+      labels:
+        stonekey.xyz/cluster: '{{ .name }}'
+        stonekey.xyz/component: telemetry
+    spec:
+      project: default
+      source:
+        repoURL: https://open-telemetry.github.io/opentelemetry-helm-charts
+        chart: opentelemetry-collector
+        targetRevision: 0.185.0
+        helm:
+          releaseName: collector
+          valuesObject:
+            fullnameOverride: collector
+            mode: daemonset
+            # The full one: only this has the partitioning processor.
+            image: { repository: docker.io/otel/opentelemetry-collector-contrib, tag: 0.167.0 }
+            command: { name: otelcol-contrib }
+            # On the node's own address, where the chart tells apps to send, so it sees each pod's real address.
+            hostNetwork: true
+            # Only root can read the containers' logs on a node.
+            securityContext: { runAsUser: 0, allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+            dnsPolicy: ClusterFirstWithHostNet
+            tolerations: [{ operator: Exists }]
+            resources: { requests: { cpu: 20m, memory: 96Mi }, limits: { memory: 256Mi } }
+            presets:
+              logsCollection: { enabled: true }
+              kubeletMetrics: { enabled: true }
+            clusterRole:
+              create: true
+              rules:
+                - { apiGroups: [""], resources: [pods], verbs: [get, list, watch] }
+            ports:
+              otlp-http: { enabled: false }
+              jaeger-compact: { enabled: false }
+              jaeger-thrift: { enabled: false }
+              jaeger-grpc: { enabled: false }
+              zipkin: { enabled: false }
+            config:
+              receivers:
+                jaeger: null
+                zipkin: null
+                prometheus: null
+                otlp: { protocols: { http: null } }
+                kubelet_stats:
+                  collection_interval: 60s
+                  metric_groups: [node, pod, container]
+                  insecure_skip_verify: true # shortcut: KIND's kubelets sign their own. Check them on real clusters.
+              processors:
+                batch: null
+                memory_limiter: { check_interval: 1s, limit_percentage: 75, spike_limit_percentage: 20 }
+                # An app can claim anything about itself. k8s_attributes keeps what is already there, so this comes first.
+                transform/untrusted:
+                  error_mode: propagate
+                  trace_statements: &untrusted
+                    - delete_matching_keys(resource.attributes, "^(k8s|cloud|host|container|tenant)[.]")
+                  metric_statements: *untrusted
+                  log_statements: *untrusted
+                # Who sent it: the pod with that address on this node.
+                k8s_attributes/sender:
+                  filter: &node { node_from_env_var: K8S_NODE_NAME }
+                  extract: &names { metadata: [k8s.namespace.name, k8s.pod.name, k8s.pod.uid, k8s.node.name, k8s.deployment.name] }
+                  pod_association: [{ sources: [{ from: connection }] }]
+                # Logs and metrics the collector reads itself: the kubelet says which pod they are from.
+                k8s_attributes/read:
+                  filter: *node
+                  extract: *names
+                  pod_association: [{ sources: [{ from: resource_attribute, name: k8s.pod.uid }] }]
+                # Not from a pod here, so nobody's.
+                filter/unknown:
+                  error_mode: propagate
+                  trace_conditions: &unknown ['resource.attributes["k8s.namespace.name"] == nil']
+                  metric_conditions: *unknown
+                  log_conditions: *unknown
+                # Only tenants' namespaces have "--" in their name. Everything else is the platform's.
+                transform/identity:
+                  error_mode: propagate
+                  trace_statements: &identity
+                    - set(resource.attributes["k8s.cluster.name"], "{{ .name }}")
+                    - set(resource.attributes["cloud.region"], "{{ index .metadata.labels "stonekey.xyz/region" }}")
+                    - set(resource.attributes["service.name"], resource.attributes["k8s.deployment.name"]) where resource.attributes["k8s.deployment.name"] != nil
+                    - set(resource.attributes["service.namespace"], resource.attributes["k8s.namespace.name"]) where resource.attributes["k8s.namespace.name"] != nil
+                    - set(resource.attributes["tenant.id"], "platform")
+                    - set(resource.attributes["tenant.id"], resource.attributes["k8s.namespace.name"]) where resource.attributes["k8s.namespace.name"] != nil and IsMatch(resource.attributes["k8s.namespace.name"], ".--.")
+                  metric_statements: *identity
+                  log_statements: *identity
+                partitioning: { keys: { tenant_id: 'resource.attributes["tenant.id"]' } }
+              extensions:
+                headers_setter: { headers: [{ action: upsert, key: X-Scope-OrgID, from_context: tenant_id }] }
+              exporters:
+                debug: null
+                # When the hub is down it waits, then drops. Apps are never held up.
+                otlp_http:
+                  endpoint: '{{ .values.endpoint }}'
+                  auth: { authenticator: headers_setter }
+                  sending_queue: { queue_size: 200, batch: { flush_timeout: 5s, partition: { metadata_keys: [tenant_id] } } }
+              service:
+                extensions: [health_check, headers_setter]
+                pipelines:
+                  traces: &apps
+                    receivers: [otlp]
+                    processors: [memory_limiter, transform/untrusted, k8s_attributes/sender, filter/unknown, transform/identity, partitioning]
+                    exporters: [otlp_http]
+                  metrics/apps: *apps
+                  logs/apps: *apps
+                  # The chart's presets add their readers to these two.
+                  metrics:
+                    receivers: [kubelet_stats]
+                    processors: [memory_limiter, k8s_attributes/read, transform/identity, partitioning]
+                    exporters: [otlp_http]
+                  logs: { receivers: [file_log], processors: [memory_limiter, k8s_attributes/read, transform/identity, partitioning], exporters: [otlp_http] }
+            extraManifests:
+              # Tenants' pods are closed by default. This opens the collector on their own node, and nothing else there.
+              - apiVersion: cilium.io/v2
+                kind: CiliumClusterwideNetworkPolicy
+                metadata: { name: telemetry }
+                spec:
+                  endpointSelector:
+                    matchExpressions: [{ key: k8s:io.cilium.k8s.namespace.labels.stonekey.xyz/tenant, operator: Exists }]
+                  enableDefaultDeny: { egress: false }
+                  egress: [{ toEntities: [host], toPorts: [{ ports: [{ port: "4317", protocol: TCP }] }] }]
+      destination:
+        server: '{{ .server }}'
+        namespace: telemetry
+      syncPolicy:
+        automated: { prune: true, selfHeal: true }
+        syncOptions: [CreateNamespace=true, ServerSideApply=true]
+        retry: { limit: 10, backoff: { duration: 15s, factor: 2, maxDuration: 3m } }

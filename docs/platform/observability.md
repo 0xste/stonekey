@@ -1,6 +1,6 @@
 # Spec: metrics, logs and traces
 
-Status: questions answered. The hub side is built, but nothing sends data to it yet, and it has not run on a cluster.
+Status: questions answered. The stores and the collector run on the local hub and its workload cluster.
 
 ## Goal
 Follow one request from the edge to a service, and see which tenant, service and cluster is unhealthy.
@@ -44,6 +44,15 @@ On the hub, in namespace `telemetry` (`platform/telemetry/`), as one Argo CD app
 | Mimir | Metrics | 256 MiB | 768 MiB |
 | Grafana | Screens | 160 MiB | 512 MiB |
 
+On every node of a workload cluster, the OpenTelemetry collector (`platform/hub/addons/telemetry-collector.yaml`), which
+asks for 96 MiB and may use 256:
+- **What it takes:** what apps send to port 4317 on their own node, containers' logs, and node and pod metrics.
+- **Whose it is:** it removes what an app says about its cluster, namespace or pod, then looks up the pod by the address the
+  data came from. Data that isn't from a pod on that node is dropped.
+- **Tenant:** the pod's namespace, or `platform` for the platform's own. The service is the Deployment's name.
+- **Where it sends:** one OpenTelemetry address, by default the hub's. Another one has to accept `X-Scope-OrgID`.
+- **When the hub is down,** it waits a few minutes and then drops data. Apps are not held up.
+
 - **Each store is one process,** in plain manifests. Mimir's only chart runs every part as its own pods, and the charts for
   the others bring options and pods we'd have to turn off.
 - **Every request names its tenant.** The platform's own data is under `platform`. Grafana shows only that, until sign-in.
@@ -52,9 +61,12 @@ On the hub, in namespace `telemetry` (`platform/telemetry/`), as one Argo CD app
 - **Data is on the pod's own disk,** at most 2 GiB each, and a new pod starts empty. Real hubs need object storage first.
 - **To leave it out:** `TELEMETRY=off make publish-platform`. The next publish without it puts it back.
 
+**Not built yet:** sign-in and tenants' own access, alerts, metrics from Argo CD, Crossplane and Envoy Gateway, and letting
+only registered clusters send. Today anything that reaches the hub's port 30318 can, under any tenant's name.
+
 ## Limits
-The hub and one workload cluster already use about 5.5 GB on a laptop set to 8 GB, so this probably needs a
-bigger setting. The first PR measures what it adds and updates the documented minimum. It gets its own CI job.
+On a laptop with one tenant this adds about 0.7 GB: 0.4 GB on the hub (Grafana 160 MB, Loki 100, Mimir 90, Tempo 40,
+gateway 6) and about 90 MB for the collector on each workload node, which may use 256 MB at most.
 
 ## Done when
 - A test sends one request through the edge and finds its trace, its log line and its metric in Grafana, all

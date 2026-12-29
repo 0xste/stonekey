@@ -1,0 +1,52 @@
+# Where every cluster's collector sends: one standard OpenTelemetry address, so another installation can take its place.
+# shortcut: it accepts whatever can reach the hub's port, like the local OpenBao. A credential per cluster before a real hub.
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: gateway, namespace: telemetry }
+data:
+  default.conf: |
+    server {
+      listen 8080;
+      client_max_body_size 16m;
+      location = /healthz { return 200; }
+      location = /v1/logs { proxy_pass http://loki:3100/otlp/v1/logs; }
+      location = /v1/traces { proxy_pass http://tempo:4318/v1/traces; }
+      location = /v1/metrics { proxy_pass http://mimir:8080/otlp/v1/metrics; }
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: gateway, namespace: telemetry }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app.kubernetes.io/name: gateway } }
+  template:
+    metadata: { labels: { app.kubernetes.io/name: gateway } }
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: { runAsNonRoot: true, runAsUser: 101, runAsGroup: 101, fsGroup: 101, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: gateway
+          image: docker.io/nginxinc/nginx-unprivileged:1.31-alpine
+          ports:
+            - { name: http, containerPort: 8080 }
+          readinessProbe: { httpGet: { path: /healthz, port: http } }
+          resources: { requests: { cpu: 20m, memory: 16Mi }, limits: { memory: 64Mi } }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          volumeMounts:
+            - { name: config, mountPath: /etc/nginx/conf.d }
+            - { name: data, mountPath: /tmp }
+      volumes:
+        - { name: config, configMap: { name: gateway } }
+        - { name: data, emptyDir: { sizeLimit: 2Gi } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: telemetry, namespace: telemetry }
+spec:
+  type: NodePort
+  selector: { app.kubernetes.io/name: gateway }
+  ports: [{ name: http, port: 4318, targetPort: http, nodePort: 30318 }]

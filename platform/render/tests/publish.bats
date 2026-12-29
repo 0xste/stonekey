@@ -94,7 +94,7 @@ refuses() {
   [ "$(yq '.configs.rbac."policy.csv"' "$GITOPS_DIR/platform/values/argocd-values.yaml" | grep -v '^$')" = "g, example-admin, role:admin
 g, alice, role:admin
 g, bob, role:admin" ]
-  for names in "" "alice, role:x" 'a;b'; do GITHUB_CLIENT_ID=Iv1.abc PLATFORM_ADMINS="$names" NO_COMMIT=1 publish; [ "$status" -ne 0 ]; [[ "$output" == *PLATFORM_ADMINS* ]]; done
+  for names in "" "alice, role:x" 'a;b'; do GITHUB_CLIENT_ID=Iv1.abc PLATFORM_ADMINS="$names" NO_COMMIT=1 publish; [ "$status" -ne 0 ]; [[ "$output" == *PLATFORM_ADMINS* ]] || false; done
 }
 
 @test "publish: the policy for unsigned images refuses, and trusts this machine's key" {

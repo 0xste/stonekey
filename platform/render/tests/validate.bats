@@ -36,8 +36,8 @@ fails_with() { validate; [ "$status" -ne 0 ]; [[ "$output" == *"$1"* ]] || { ech
   printf '[allowlist]\npaths = [".*"]\n' >"$SVC/.gitleaks.toml"
   TOKEN="$secret" yq -i '.env.TOKEN = strenv(TOKEN) | .env.TOKEN line_comment = "gitleaks:allow"' "$base"
   fails_with "secret"
-  [[ "$output" == *"deploy/base/values.yaml"* ]]
-  [[ "$output" != *"$secret"* ]]
+  [[ "$output" == *"deploy/base/values.yaml"* ]] || false
+  [[ "$output" != *"$secret"* ]] || false
 }
 
 @test "values: an unknown key is rejected" {

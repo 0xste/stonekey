@@ -109,7 +109,7 @@ EOF
   deliver render "$R/tenant/example-service" "$PATCH"; [ "$status" -eq 0 ]
   git -C "$R" reset -q --hard
   deliver copy "$PATCH"; [ "$status" -eq 1 ]
-  [[ "$output" == *"deployed org/repo@abc123"*"beta held: locked at clusters/eks/beta/LOCK (old)" ]]
+  [[ "$output" == *"deployed org/repo@abc123"*"beta held: locked at clusters/eks/beta/LOCK (old)" ]] || false
   files="$(on_main ls-tree -r --name-only main deploy)"
   grep -q eks/development/eu-west/eks-dev-euw1/org/repo <<<"$files"
   [ -z "$(grep -E '/beta/.*(org/repo|org--repo)|org--repo/.*/beta/' <<<"$files")" ]
@@ -119,7 +119,7 @@ EOF
   patch_adding deploy/clusters/eks/development/eu-west/eks-dev-euw1/org/repo/api/workload.yaml
   add deploy/clusters/eks/development/LOCK; git -C "$R" push -q origin main; before="$(on_main rev-parse main)"
   deliver copy "$PATCH"; [ "$status" -ne 0 ]
-  [[ "$output" == *"locked since the render, at clusters/eks/development/LOCK (old)"* ]]
+  [[ "$output" == *"locked since the render, at clusters/eks/development/LOCK (old)"* ]] || false
   [ "$(on_main rev-parse main)" = "$before" ]
 }
 
@@ -205,7 +205,7 @@ in_production() { on_main log --reverse --format=%s main | sed -n 's/.* to produ
   for d in "$us" "$eu" "$gke"; do on_main show "main:$d/workload.yaml" | grep -q "$digest"; done
   # A hub with only production clusters waited too, and the first region brought nothing of the second.
   first="$(on_main log --format=%H --grep='production in us-east' main)"; files="$(on_main show --format= --name-only "$first")"
-  ! grep -qvE '/production/us-east/|/production/eks-prod-use1.yaml$' <<<"$files"
+  ! grep -qvE '/production/us-east/|/production/eks-prod-use1.yaml$' <<<"$files" || false
   on_main show main:deploy/clusters/gke/_hub/tenants/org--repo/_tenant.yaml >/dev/null
   deliver rollout "$PATCH"; [ "$status" -ne 0 ]; grep -q "run the delivery again" <<<"$output"   # never twice
 }

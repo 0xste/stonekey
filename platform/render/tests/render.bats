@@ -69,14 +69,14 @@ envdir() { mkdir -p "$SVC/deploy/env/$1"; printf '%s\n' "$2" >>"$SVC/deploy/env/
   sed -i.bak 's/cluster: loc-us,   target: local,/cluster: loc-us,   target: kind, /' "$INVENTORY"
   render
   [ "$status" -ne 0 ]
-  [[ "$output" == *"target 'kind'"*"not found"* ]]
+  [[ "$output" == *"target 'kind'"*"not found"* ]] || false
 }
 
 @test "regional placement without an unlock fails and writes nothing" {
   envdir production 'placement: { regions: [eu-central] }'
   render
   [ "$status" -ne 0 ]
-  [[ "$output" == *"needs placement.regionalUnlock"* ]]
+  [[ "$output" == *"needs placement.regionalUnlock"* ]] || false
   [ ! -d "$GITOPS_DIR/clusters" ]
 }
 
@@ -95,33 +95,33 @@ envdir() { mkdir -p "$SVC/deploy/env/$1"; printf '%s\n' "$2" >>"$SVC/deploy/env/
 @test "unknown region fails" {
   envdir production $'placement:\n  regions: [ap-south-1]\n  regionalUnlock: "x"'
   render
-  [ "$status" -ne 0 ]; [[ "$output" == *"not in the registry"* ]]
+  [ "$status" -ne 0 ]; [[ "$output" == *"not in the registry"* ]] || false
 }
 
 @test "mixing global with explicit regions fails" {
   envdir production $'placement:\n  regions: [global, us-east]\n  regionalUnlock: "x"'
   render
-  [ "$status" -ne 0 ]; [[ "$output" == *"mixes 'global'"* ]]
+  [ "$status" -ne 0 ]; [[ "$output" == *"mixes 'global'"* ]] || false
 }
 
 @test "unknown environment folder fails" {
   envdir staging 'logLevel: debug'
   render
-  [ "$status" -ne 0 ]; [[ "$output" == *"unknown environment"* ]]
+  [ "$status" -ne 0 ]; [[ "$output" == *"unknown environment"* ]] || false
 }
 
 @test "region folder for an unplaced region fails" {
   envdir production $'placement:\n  regions: [eu-central]\n  regionalUnlock: "x"'
   mkdir -p "$SVC/deploy/env/production/us-east"; printf 'logLevel: debug\n' >"$SVC/deploy/env/production/us-east/values.yaml"
   render
-  [ "$status" -ne 0 ]; [[ "$output" == *"isn't placed in"* ]]
+  [ "$status" -ne 0 ]; [[ "$output" == *"isn't placed in"* ]] || false
 }
 
 @test "placement can't be set in region values" {
   mkdir -p "$SVC/deploy/env/production/us-east"
   printf 'placement: { regions: [us-east] }\n' >"$SVC/deploy/env/production/us-east/values.yaml"
   render
-  [ "$status" -ne 0 ]; [[ "$output" == *"placement can only be set in base or env"* ]]
+  [ "$status" -ne 0 ]; [[ "$output" == *"placement can only be set in base or env"* ]] || false
 }
 
 @test "values precedence: base < env < env/region" {
@@ -183,7 +183,7 @@ PodIdentityAssociation team--a/eks-us--api" ]
   [ "$(yq 'select(.kind == "Role") | .spec.forProvider.assumeRolePolicy' "$f" | yq -p=json '.Statement[0].Principal.Service')" = pods.eks.amazonaws.com ]
   # Role names are global in an account: different for every cluster, at most 64 characters.
   names="$(yq -N 'select(.kind == "Role") | .metadata.annotations."crossplane.io/external-name"' "$GITOPS_DIR"/clusters/*/_hub/tenants/team--a/api/*/*.yaml | grep -v '^---$')"
-  [ "$(wc -l <<<"$names")" -eq 5 ]; [ -z "$(sort <<<"$names" | uniq -d)" ]; ! grep -qE '^.{65,}$' <<<"$names"
+  [ "$(wc -l <<<"$names")" -eq 5 ]; [ -z "$(sort <<<"$names" | uniq -d)" ]; ! grep -qE '^.{65,}$' <<<"$names" || false
   [ "$(yq -N '.kind' "$(role kind loc-us)")" = Role ]   # no EKS to tie it to
   [ ! -e "$(role kind loc-eu)" ]                        # not S3
   rm -r "$SVC/deploy/base/claims"; render; [ "$status" -eq 0 ]
@@ -240,7 +240,7 @@ EOF
   printf 'apiVersion: platform.stonekey.xyz/v1alpha1\nkind: Bucket\nmetadata: { name: %s }\nspec: {}\n' "$(printf 'x%.0s' $(seq 1 60))" \
     >"$SVC/deploy/base/claims/long.yaml"
   render
-  [ "$status" -ne 0 ]; [[ "$output" == *"max 63"* ]]
+  [ "$status" -ne 0 ]; [[ "$output" == *"max 63"* ]] || false
   [ ! -d "$GITOPS_DIR/clusters" ]
 }
 
@@ -257,7 +257,7 @@ EOF
 @test "claims: two claims with one name fail before anything is written" {
   cp "$SVC/deploy/base/claims/bucket.yaml" "$SVC/deploy/base/claims/copy.yaml"
   render
-  [ "$status" -ne 0 ]; [[ "$output" == *"more than one claim is named: Bucket assets"* ]]
+  [ "$status" -ne 0 ]; [[ "$output" == *"more than one claim is named: Bucket assets"* ]] || false
   [ ! -d "$GITOPS_DIR/clusters" ]
 }
 
@@ -267,7 +267,7 @@ EOF
   before="$(git -C "$GITOPS_DIR" rev-parse HEAD)"
   yq -i '.metadata.name = "worker"' "$SVC/catalog-info.yaml"
   render
-  [ "$status" -ne 0 ]; [[ "$output" == *"Bucket assets already belongs to service api"* ]]
+  [ "$status" -ne 0 ]; [[ "$output" == *"Bucket assets already belongs to service api"* ]] || false
   [ "$(git -C "$GITOPS_DIR" rev-parse HEAD)" = "$before" ]
   yq -i '.metadata.name = "jobs"' "$SVC/deploy/base/claims/bucket.yaml"
   render; [ "$status" -eq 0 ]
@@ -277,7 +277,7 @@ EOF
   while IFS='|' read -r api kind; do
     printf 'apiVersion: %s\nkind: %s\nmetadata: { name: x }\nspec: {}\n' "$api" "$kind" >"$SVC/deploy/base/claims/x.yaml"
     render
-    [ "$status" -ne 0 ]; [[ "$output" == *"x.yaml: '$api $kind' is not a claim"* ]]
+    [ "$status" -ne 0 ]; [[ "$output" == *"x.yaml: '$api $kind' is not a claim"* ]] || false
     [ ! -d "$GITOPS_DIR/clusters" ]
   done <<'EOF'
 kubernetes.m.crossplane.io/v1alpha1|Object
@@ -290,13 +290,13 @@ EOF
 @test "claims: a second document in a claim file is checked too" {
   printf -- '---\napiVersion: v1\nkind: Pod\nmetadata: { name: x }\n' >>"$SVC/deploy/base/claims/bucket.yaml"
   render
-  [ "$status" -ne 0 ]; [[ "$output" == *"'v1 Pod' is not a claim"* ]]
+  [ "$status" -ne 0 ]; [[ "$output" == *"'v1 Pod' is not a claim"* ]] || false
 }
 
 @test "claims: a symlink is rejected" {
   ln -s "$SVC/deploy/base/claims/bucket.yaml" "$SVC/deploy/base/claims/link.yaml"
   render
-  [ "$status" -ne 0 ]; [[ "$output" == *"link.yaml: must be a regular file"* ]]
+  [ "$status" -ne 0 ]; [[ "$output" == *"link.yaml: must be a regular file"* ]] || false
 }
 
 @test "claims: tenants can't choose the composition or adopt resources" {
@@ -329,7 +329,7 @@ EOF
   # Without a claim, nothing, whatever its values say.
   rm "$SVC/deploy/base/claims/secret.yaml"
   CHART_DIR="$INFRA/tenant/chart" TARGETS_DIR="$INFRA/platform/targets" PROVIDERS=kind render
-  ! grep -q 'csi:' "$w"
+  ! grep -q 'csi:' "$w" || false
 }
 
 @test "the management cluster never gets tenant output" {
@@ -452,7 +452,7 @@ EOF
 @test "no cluster hosts the namespace in a placed region: fails" {
   yq -i '(.clusters[] | select(.region == "us-east")).tenants = ["someone-else"]' "$INVENTORY"
   render
-  [ "$status" -ne 0 ]; [[ "$output" == *"no cluster in any provider hosts team/a"* ]]
+  [ "$status" -ne 0 ]; [[ "$output" == *"no cluster in any provider hosts team/a"* ]] || false
 }
 
 @test "pinning: a cluster with a tenants list takes only those repositories" {
@@ -462,7 +462,7 @@ EOF
   # A longer name that contains ours is someone else.
   yq -i '(.clusters[] | select(.region == "us-east")).tenants = ["team/ab"]' "$INVENTORY"
   render
-  [ "$status" -ne 0 ]; [[ "$output" == *"hosts team/a"* ]]
+  [ "$status" -ne 0 ]; [[ "$output" == *"hosts team/a"* ]] || false
 }
 
 @test "identity: REPOSITORY from the delivery workflow beats the tenant's own file" {
@@ -501,7 +501,7 @@ EOF
 @test "repository ID: a renamed repository keeps its folder and namespace" {
   REPOSITORY=team/old REPOSITORY_ID=42 render; [ "$status" -eq 0 ]
   REPOSITORY=newteam/new REPOSITORY_ID=42 render; [ "$status" -eq 0 ]
-  [[ "$output" == *"newteam/new was deployed as team/old"* ]]
+  [[ "$output" == *"newteam/new was deployed as team/old"* ]] || false
   [ -f "$GITOPS_DIR/clusters/kind/production/us-east/loc-us/team/old/api/workload.yaml" ]
   [ ! -e "$GITOPS_DIR/clusters/kind/production/us-east/loc-us/newteam" ]
 }
@@ -511,7 +511,7 @@ EOF
   before="$(git -C "$GITOPS_DIR" rev-parse HEAD)"
   for id in 4 421 ""; do
     REPOSITORY=team/a REPOSITORY_ID=$id render
-    [ "$status" -ne 0 ]; [[ "$output" == *"team/a belongs to repository ID 42"* ]]
+    [ "$status" -ne 0 ]; [[ "$output" == *"team/a belongs to repository ID 42"* ]] || false
   done
   REPOSITORY=team/a REPOSITORY_ID=x render; [ "$status" -ne 0 ]
   [ "$(git -C "$GITOPS_DIR" rev-parse HEAD)" = "$before" ]
@@ -522,17 +522,17 @@ EOF
   rm -rf "$GITOPS_DIR"/clusters/*/*/*/*/team/gone
   REPOSITORY=team/other REPOSITORY_ID=7 render; [ "$status" -eq 0 ]
   REPOSITORY=team/gone REPOSITORY_ID=8 render
-  [ "$status" -ne 0 ]; [[ "$output" == *"belongs to repository ID 42"* ]]
+  [ "$status" -ne 0 ]; [[ "$output" == *"belongs to repository ID 42"* ]] || false
 }
 
 @test "gitops repo: one bot commit per change, none when unchanged, hand commits refused" {
   render; render
   [ "$(git -C "$GITOPS_DIR" log --format=%an | sort -u)" = stonekey-bot ]
   [ "$(git -C "$GITOPS_DIR" rev-list --count HEAD)" -eq 2 ]   # init + one render
-  [[ "$output" == *"no changes"* ]]
+  [[ "$output" == *"no changes"* ]] || false
   echo x >"$GITOPS_DIR/hand.txt"; git -C "$GITOPS_DIR" add hand.txt
   run git -C "$GITOPS_DIR" -c user.name=someone -c user.email=s@x commit -m hand
-  [ "$status" -ne 0 ]; [[ "$output" == *"hand commits are not allowed"* ]]
+  [ "$status" -ne 0 ]; [[ "$output" == *"hand commits are not allowed"* ]] || false
 }
 
 @test "PROVIDERS=kind: skips an EKS-only env, keeps EKS output, still fails on unhostable regions" {
@@ -550,7 +550,7 @@ EOF
   printf '  acceptance: { regions: [eu-central] }\n' >>"$REGIONS"
   PROVIDERS=kind run "$INFRA/platform/render/stonekey-render.sh" "$SVC"
   [ "$status" -ne 0 ]
-  [[ "$output" == *"acceptance/eu-central: no cluster in any provider hosts team/a"* ]]
+  [[ "$output" == *"acceptance/eu-central: no cluster in any provider hosts team/a"* ]] || false
 }
 
 @test "GITOPS_MODE=monorepo: writes into a plain directory, no git init, no commit" {
@@ -576,7 +576,7 @@ EOF
   yq -i 'del(.regions."eu-central".providers.kind)' "$REGIONS"
   render
   [ "$status" -ne 0 ]
-  [[ "$output" == *"region 'eu-central' has no mapping for provider 'kind' (cluster loc-eu)"* ]]
+  [[ "$output" == *"region 'eu-central' has no mapping for provider 'kind' (cluster loc-eu)"* ]] || false
   [ ! -d "$GITOPS_DIR/clusters" ]
 }
 
@@ -767,7 +767,7 @@ EOF
 @test "owners: whoever owns * in CODEOWNERS may enter the tenant's secrets, and nobody else" {
   h="$GITOPS_DIR/clusters/kind/_hub/tenants/team--a/_tenant.yaml"
   who() { yq -N 'select(.kind == "AuthBackendRole") | .spec.forProvider | .roleName + " " + (.boundClaims | to_entries | .[] | .key + "=" + .value)' "$h" | grep . || true; }
-  render; [ "$status" -eq 0 ]; [ -z "$(who)" ]; ! grep -q 'kind: Policy' "$h"   # no file: nobody
+  render; [ "$status" -eq 0 ]; [ -z "$(who)" ]; ! grep -q 'kind: Policy' "$h" || false   # no file: nobody
   printf '%s\n' '* @old' '# * @comment' '*  @Bo @team/core amy@example.com @amy # note' '*.js @js' '/docs/ @docs' >"$SVC/CODEOWNERS"
   render; [ "$status" -eq 0 ]
   [ "$(who)" = "$(printf 'team--a preferred_username=Bo,amy\nteam--a.team groups=team:core')" ]
@@ -810,7 +810,7 @@ path "secret/metadata/team--a/api/*" { capabilities = ["read", "list"] }' ]
   # Only the folder itself, written in full: nothing that merely covers it, is inside it or looks like it.
   owners '/** @x' "$folder/ @x" "/$folder @x" "/$folder/docs/ @x" "/$folder* @x" "/${folder}s/ @x" '*/ @x'
   [ ! -e "$h/api/_owners.yaml" ]
-  owners "/$folder/ @amy"; [ -e "$h/api/_owners.yaml" ]; ! grep -q 'kind: Policy' "$h/_tenant.yaml"
+  owners "/$folder/ @amy"; [ -e "$h/api/_owners.yaml" ]; ! grep -q 'kind: Policy' "$h/_tenant.yaml" || false
   # The last line wins, also when it names nobody.
   owners "/$folder/ @amy" "/$folder/"; [ ! -e "$h/api/_owners.yaml" ]
 }

@@ -62,7 +62,7 @@ until_is() { for _ in $(seq 20); do got="$(workspaces_of "$1")"; [ "$got" != "$2
   # Asking for another tenant's data, by its name or its workspace, gets them only their own.
   [ "$(asks)" = '{"asked":"[example-org--one]"}' ]
   [ "$(asks -H 'X-Scope-OrgID: example-org--two')" = '{"asked":"[example-org--one]"}' ]
-  ! asks -H 'X-Grafana-Org-Id: 4' | grep -q two; ! asks -H 'X-Grafana-Org-Id: 1' | grep -q asked
+  ! asks -H 'X-Grafana-Org-Id: 4' | grep -q two || false; ! asks -H 'X-Grafana-Org-Id: 1' | grep -q asked || false
   until_is admin "platform Admin"
   [ "$(asks)" = '{"asked":"[platform|example-org--one|example-org--two|example-org--three]"}' ]
   [ -z "$(workspaces_of stranger)" ]

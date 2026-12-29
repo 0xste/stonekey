@@ -48,3 +48,9 @@ repos:
         entry: scripts/check-links.py
         language: script
         pass_filenames: false
+      - id: bats-ignored-checks
+        name: every check in a test counts (add `|| false`)
+        # Without it, bash 3.2 (macOS) ignores a failing [[ ]] unless it comes last, and every bash ignores a failing `! command`.
+        entry: ' \]\]\s*(;|#|$)|(^\s*|; )! (?!.*\|\|)'
+        language: pygrep
+        files: \.bats$

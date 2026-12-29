@@ -11,7 +11,7 @@ sum() { { shasum -a 256 "$1" 2>/dev/null || sha256sum "$1"; } | cut -d' ' -f1; }
     [ "$(sum "$D/vendor/$n.json")" = "$(at sha256)" ] || { echo "$n.json was edited: fetch it again with local/scripts/update-dashboard.sh"; false; }
     runs="$(yq '.. | select(tag == "!!map" and has("chart") and has("targetRevision")) | .targetRevision' "$INFRA/platform/hub/addons/$n.yaml" | head -1)"
     [ "$runs" = "$(at chart)" ] || { echo "$n: we run chart $runs, and its dashboard is for $(at chart): local/scripts/update-dashboard.sh $n <tag>"; false; }
-    [[ "$(at commit)" =~ ^[0-9a-f]{40}$ ]]; [ -n "$(at repo)" ]; [ -n "$(at path)" ]; [ -n "$(at version)" ]; [ "$(at licence)" = Apache-2.0 ]
+    [[ "$(at commit)" =~ ^[0-9a-f]{40}$ ]] || false; [ -n "$(at repo)" ]; [ -n "$(at path)" ]; [ -n "$(at version)" ]; [ "$(at licence)" = Apache-2.0 ]
   done
 }
 

@@ -19,17 +19,18 @@ render() { # <service-dir> <patch>
     | unique | join(" ")' "$infra/platform/inventory/clusters.yaml")"
   [ -n "$PROVIDERS" ] || die "the inventory has no real cluster outside production"
   PROVIDERS="$PROVIDERS" GITOPS_MODE=monorepo GITOPS_DIR="$infra/deploy" "$infra/platform/render/stonekey-render.sh" "$1"
-  git -C "$infra" add -A -- deploy ':(exclude,glob)deploy/clusters/*/production/**'
+  git -C "$infra" add -A -- deploy ':(exclude,glob)deploy/clusters/*/production/**' \
+    ':(exclude,glob)deploy/clusters/*/_hub/tenants/*/*/production/**'
   git -C "$infra" diff --cached --binary --no-renames >"$2"
 }
 
 # Every staged change must be a regular file the renderer writes for this tenant, outside production.
 check_paths() {
   local ns="${repository/\//--}" n='[a-z0-9-]+' tab=$'\t' own changes bad
-  own="deploy/clusters/$n/(_hub/tenants/$ns\.yaml|$n/$n/$n/(_cluster/tenants/$ns(/$n)?\.yaml|$repository/$n/(workload\.yaml|RENDER_INFO|claims/[^/]+\.yaml)))"
+  own="deploy/clusters/$n/(_hub/tenants/$ns(/$n/$n/$n)?\.yaml|$n/$n/$n/(_cluster/tenants/$ns(/$n)?\.yaml|$repository/$n/(workload\.yaml|RENDER_INFO|claims/[^/]+\.yaml)))"
   changes="$(git diff --cached --raw --no-renames)"
   bad="$(grep -Ev "^:[0-7]+ (100644|000000) [^$tab]+$tab$own\$" <<<"$changes" || true
-    grep -E "${tab}deploy/clusters/[^/]+/production/" <<<"$changes" || true)"
+    grep -E "${tab}deploy/clusters/[^/]+/(_hub/tenants/[^/]+/[^/]+/)?production/" <<<"$changes" || true)"
   [ -z "$bad" ] || die "not allowed for $repository: $bad"
 }
 

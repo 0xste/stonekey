@@ -142,6 +142,43 @@ spec:
                 kind: ClusterProviderConfig
                 name: {{ $storagePC }}
             {{- end }}
+            # Access: the service that claims the bucket can use it, and nobody else. Its role is written by
+            # stonekey-render.sh, one for all its buckets.
+            {{- $service := index $labels "stonekey.xyz/service" | default "" }}
+            {{- if not $service }}
+            {{- fail "Bucket XR must carry the stonekey.xyz/service label (set by stonekey-render.sh)" }}
+            {{- end }}
+            ---
+            apiVersion: iam.aws.m.upbound.io/v1beta1
+            kind: RolePolicy
+            metadata:
+              name: {{ $xrName }}-access
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: access
+            spec:
+              forProvider:
+                roleRef:
+                  name: {{ $cluster }}--{{ $service }}
+                policy: |
+                  {
+                    "Version": "2012-10-17",
+                    "Statement": [
+                      {
+                        "Effect": "Allow",
+                        "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:AbortMultipartUpload"],
+                        "Resource": "arn:aws:s3:::{{ $physical }}/*"
+                      },
+                      {
+                        "Effect": "Allow",
+                        "Action": "s3:ListBucket",
+                        "Resource": "arn:aws:s3:::{{ $physical }}"
+                      }
+                    ]
+                  }
+              providerConfigRef:
+                kind: ClusterProviderConfig
+                name: {{ $storagePC }}
+            # End of access.
             ---
             # Contract with the workload chart (envFrom), delivered to the workload cluster.
             apiVersion: kubernetes.m.crossplane.io/v1alpha1

@@ -44,7 +44,7 @@ spec:
     # s3control stays listed so that nothing can reach real AWS: any service not listed here
     # goes to AWS. provider-aws-s3 reads bucket tags through S3 Control; the SDK prefixes the
     # account ID to the host, which the emulator's headless Service and pod hostname resolve.
-    services: [s3, s3control, sqs, sns, iam, sts, kms, secretsmanager, dynamodb]
+    services: [s3, s3control, sqs, sns, iam, sts, eks, kms, secretsmanager, dynamodb]
     hostnameImmutable: true
     url:
       type: Static

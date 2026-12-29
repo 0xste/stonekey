@@ -22,6 +22,39 @@ status:
   bucketName: transaction-tracing-exports-5149196b
   configMapName: exports-bucket
 ---
+apiVersion: iam.aws.m.upbound.io/v1beta1
+kind: RolePolicy
+metadata:
+  annotations:
+    crossplane.io/composition-resource-name: access
+  labels:
+    crossplane.io/composite: local-dev-1--exports
+  name: local-dev-1--exports-access
+  namespace: transaction-tracing
+spec:
+  forProvider:
+    policy: |
+      {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Allow",
+            "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:AbortMultipartUpload"],
+            "Resource": "arn:aws:s3:::transaction-tracing-exports-5149196b/*"
+          },
+          {
+            "Effect": "Allow",
+            "Action": "s3:ListBucket",
+            "Resource": "arn:aws:s3:::transaction-tracing-exports-5149196b"
+          }
+        ]
+      }
+    roleRef:
+      name: local-dev-1--example-api
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: default
+---
 apiVersion: s3.aws.m.upbound.io/v1beta1
 kind: Bucket
 metadata:

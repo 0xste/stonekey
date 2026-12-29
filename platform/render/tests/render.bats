@@ -172,6 +172,24 @@ envdir() { mkdir -p "$SVC/deploy/env/$1"; printf '%s\n' "$2" >>"$SVC/deploy/env/
   render; [ "$status" -ne 0 ]; grep -q "project one is used by more than one environment" <<<"$output"
 }
 
+@test "identity: a service with a bucket on S3 gets one role, on EKS tied to its own ServiceAccount" {
+  render; [ "$status" -eq 0 ]
+  role() { echo "$GITOPS_DIR/clusters/$1/_hub/tenants/team--a/api/production/$2.yaml"; }
+  f="$(role eks eks-us)"
+  [ "$(yq -N '.kind + " " + .metadata.namespace + "/" + .metadata.name' "$f")" = "Role team--a/eks-us--api
+PodIdentityAssociation team--a/eks-us--api" ]
+  link="$(yq -N -o=json -I=0 'select(.kind == "PodIdentityAssociation") | .spec.forProvider' "$f")"
+  [ "$link" = '{"region":"us-east-1","clusterName":"eks-us","namespace":"team--a","serviceAccount":"api","roleArnRef":{"name":"eks-us--api"}}' ]
+  [ "$(yq 'select(.kind == "Role") | .spec.forProvider.assumeRolePolicy' "$f" | yq -p=json '.Statement[0].Principal.Service')" = pods.eks.amazonaws.com ]
+  # Role names are global in an account: different for every cluster, at most 64 characters.
+  names="$(yq -N 'select(.kind == "Role") | .metadata.annotations."crossplane.io/external-name"' "$GITOPS_DIR"/clusters/*/_hub/tenants/team--a/api/*/*.yaml | grep -v '^---$')"
+  [ "$(wc -l <<<"$names")" -eq 5 ]; [ -z "$(sort <<<"$names" | uniq -d)" ]; ! grep -qE '^.{65,}$' <<<"$names"
+  [ "$(yq -N '.kind' "$(role kind loc-us)")" = Role ]   # no EKS to tie it to
+  [ ! -e "$(role kind loc-eu)" ]                        # not S3
+  rm -r "$SVC/deploy/base/claims"; render; [ "$status" -eq 0 ]
+  [ -z "$(find "$GITOPS_DIR"/clusters/*/_hub/tenants/team--a -type f 2>/dev/null)" ]
+}
+
 @test "identity: a service runs as its own ServiceAccount, whatever its values say" {
   printf 'image: { name: api, tag: v1 }\nserviceAccount: { create: false, name: other-svc }\n' >"$SVC/deploy/base/values.yaml"
   CHART_DIR="$INFRA/tenant/chart" TARGETS_DIR="$INFRA/platform/targets" PROVIDERS=kind render

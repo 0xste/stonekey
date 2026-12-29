@@ -24,6 +24,39 @@ status:
   bucketName: transaction-tracing-backfill-output-494b3870
   configMapName: backfill-output-bucket
 ---
+apiVersion: iam.aws.m.upbound.io/v1beta1
+kind: RolePolicy
+metadata:
+  annotations:
+    crossplane.io/composition-resource-name: access
+  labels:
+    crossplane.io/composite: eks-dev-euw1--backfill-output
+  name: eks-dev-euw1--backfill-output-access
+  namespace: transaction-tracing
+spec:
+  forProvider:
+    policy: |
+      {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Allow",
+            "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:AbortMultipartUpload"],
+            "Resource": "arn:aws:s3:::transaction-tracing-backfill-output-494b3870/*"
+          },
+          {
+            "Effect": "Allow",
+            "Action": "s3:ListBucket",
+            "Resource": "arn:aws:s3:::transaction-tracing-backfill-output-494b3870"
+          }
+        ]
+      }
+    roleRef:
+      name: eks-dev-euw1--example-api
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: default
+---
 apiVersion: s3.aws.m.upbound.io/v1beta1
 kind: Bucket
 metadata:

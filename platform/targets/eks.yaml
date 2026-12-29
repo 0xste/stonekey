@@ -1,5 +1,7 @@
 # Target eks: multi-AZ EKS clusters run by the platform team.
 # Only the differences from the chart defaults (tenant/chart/values.yaml) belong here.
+#
+# Pod Identity: a service gets a role by itself, for the buckets it claims (platform/render/stonekey-render.sh).
 
 deploymentTarget: eks
 

@@ -15,7 +15,8 @@ setup() {
   git -C "$R" remote add origin "$T/origin"
   # Already running in production: a delivery must leave it alone.
   prod=deploy/clusters/eks/production/us-east/eks-prod-use1/org/repo/example-api
-  add "$prod/workload.yaml"
+  prodrole=deploy/clusters/eks/_hub/tenants/org--repo/example-api/production/eks-prod-use1.yaml
+  add "$prod/workload.yaml"; add "$prodrole"
   git -C "$R" push -q origin main
   before="$(on_main rev-parse main)"
   mkdir "$R/build"; ln -s "$INFRA/build/.kubeconform-cache" "$R/build/"   # downloaded schemas
@@ -44,8 +45,10 @@ refused() {
     grep -qx "deploy/clusters/$c/_cluster/tenants/org--repo.yaml" <<<"$files"
     grep -qx "deploy/clusters/$c/_cluster/tenants/org--repo/example-api.yaml" <<<"$files"
   done
+  grep -qx deploy/clusters/eks/_hub/tenants/org--repo/example-api/beta/eks-beta-use1.yaml <<<"$files"
   # Production is exactly as it was. gke only has production, and kind is not a real target.
-  [ "$(grep /production/ <<<"$files")" = "$prod/workload.yaml" ]
+  [ "$(grep /production/ <<<"$files" | sort)" = "$(printf '%s\n' "$prod/workload.yaml" "$prodrole" | sort)" ]
+  [ "$(on_main show "main:$prodrole")" = old ]
   [ "$(on_main show "main:$prod/workload.yaml")" = old ]
   [ -z "$(grep -E 'clusters/(gke|kind)/' <<<"$files")" ]
   [ "$(on_main log -1 --format=%an main)" = stonekey-bot ]
@@ -66,7 +69,8 @@ refused() {
 @test "copy: refuses anything but the tenant's own files" {
   c=deploy/clusters/eks/development/eu-west/eks-dev-euw1
   for f in "$c/other/repo/api/workload.yaml" "$c/_cluster/tenants/other--repo.yaml" "$c/_cluster/tenants/other--repo/api.yaml" "$c/org/repo/LOCK" \
-           "$c/org/repo/api/LOCK" "$prod/RENDER_INFO" deploy/clusters/eks/_hub/tenants/other--repo.yaml platform/x.yaml; do
+           "$c/org/repo/api/LOCK" "$prod/RENDER_INFO" deploy/clusters/eks/_hub/tenants/other--repo.yaml platform/x.yaml \
+           "${prodrole/use1/new}" deploy/clusters/eks/_hub/tenants/other--repo/api/beta/eks-beta-use1.yaml; do
     echo "$f"; patch_adding "$f"; refused
     git -C "$R" checkout -q -f main
   done
@@ -90,7 +94,7 @@ EOF
   chmod +x "$R/.git/hooks/pre-commit"
   deliver copy "$PATCH"; [ "$status" -eq 0 ]
   [ "$(on_main log --format=%s main | sed -n 2p)" = other ]
-  [ "$(on_main rev-list --count main)" -eq 3 ]
+  [ "$(on_main rev-list --count main)" -eq 4 ]
 }
 
 @test "copy: nothing to do without changes" {

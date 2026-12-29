@@ -1,7 +1,8 @@
 # Spec: more and better claims
 
-Status: **partly built**: bucket access on Google Cloud, checked offline only. Not yet: AWS, self-hosted, opening Google's sign-in
-address in the network, and the rest.
+Status: **partly built**: bucket access on AWS, with the refusal tested locally, and on Google Cloud, checked offline only.
+Neither has been tried on a real cluster. Not yet: self-hosted, opening the clouds' sign-in addresses in the network, and
+the rest.
 
 ## Goal
 A tenant can ask for what a normal service needs, and gets it with access already set up.
@@ -58,7 +59,7 @@ local stand-in, and the [data rules](data-deletion.md).
 ## Done when
 - **Without a cluster:** tests show each composition names only the owning ServiceAccount and only that bucket, and the
   safety settings are there.
-- **Locally:** on the S3-compatible server, which checks keys, the example service writes to and reads from its bucket and a
-  second service is refused. The AWS emulator runs with its checks off, so it can't show that.
+- **Locally:** the example service writes to and reads from its bucket and a second service is refused, on the S3-compatible
+  server, which checks keys, and on a second AWS emulator that has its checks on. The shared one has them off.
 - **On a real GKE cluster:** the same, with no stored key. This needs a Google Cloud project.
 - Removing the claim keeps the data.

@@ -13,6 +13,7 @@ export GITOPS_DIR="${GITOPS_DIR:-$infra/build/gitops}"
 . "$infra/local/scripts/gitops-init.sh"
 k() { kubectl --context "$ctx" "$@"; }   # workload cluster
 h() { kubectl --context "$hub" "$@"; }   # hub
+AWSCLI_IMAGE="docker.io/amazon/aws-cli:2.43.7"
 repo=e2e/throwaway ns=e2e--throwaway bad="stonekey-e2e-intruder"
 fail=0
 ok()  { echo "  ok    $*"; }
@@ -27,6 +28,7 @@ remove() {
     "$GITOPS_DIR/clusters/kind/_hub/tenants/$ns.yaml"
   [ -z "${opened:-}" ] || cp "$original" "$opened"
   h -n kube-system delete pod "$bad" --ignore-not-found --wait=false >/dev/null
+  h -n aws-emulator delete pod "$bad" --ignore-not-found --wait=false >/dev/null
   commit_as_bot "$GITOPS_DIR" "e2e: remove tenant $repo" >/dev/null
 }
 trap remove EXIT
@@ -115,6 +117,58 @@ kubectl --context "$ctx" -n envoy-gateway-system port-forward service/stonekey-g
 served() { curl -sf -o /dev/null --max-time 5 -H "Host: $host" http://127.0.0.1:18080/; }
 if wait_for 30 served; then ok "is reached through the gateway"; else bad "not reached through the gateway"; fi
 kill "$forward"; wait "$forward" 2>/dev/null || true
+
+echo "== who may use its bucket"
+# The permissions Crossplane made for both tenants, tried on a second AWS emulator that enforces them. The shared
+# one doesn't: with that on, its keys change at every start. EKS isn't here, so the roles are assumed directly.
+granted() { h -n "$1" wait rolepolicies.iam.aws.m.upbound.io -l "crossplane.io/composite=$cluster--assets" --for=condition=Ready --timeout=120s; }
+emulator="$(h -n aws-emulator get deploy aws-emulator -o jsonpath='{.spec.template.spec.containers[?(@.name=="emulator")].image}')"
+h -n aws-emulator apply -f - >/dev/null <<EOF
+apiVersion: v1
+kind: Pod
+metadata: { name: $bad }
+spec:
+  restartPolicy: Never
+  securityContext: { fsGroup: 1000 }
+  volumes: [{ name: keys, emptyDir: {} }]
+  containers:
+    - { name: emulator, image: "$emulator", args: [--auth, "on"], volumeMounts: [{ name: keys, mountPath: /home/emulator/.aws }] }
+    - { name: aws, image: "$AWSCLI_IMAGE", command: [sleep, "600"], volumeMounts: [{ name: keys, mountPath: /keys }] }
+EOF
+if granted "$ns" >/dev/null && granted "$other" >/dev/null && h -n aws-emulator wait pod "$bad" --for=condition=Ready --timeout=120s >/dev/null; then
+  input() { # <tenant>: its bucket and its permission
+    h -n "$1" get buckets.platform.stonekey.xyz "$cluster--assets" -o jsonpath='{.status.bucketName}{"\n"}'
+    h -n "$1" get rolepolicies.iam.aws.m.upbound.io -l "crossplane.io/composite=$cluster--assets" -o jsonpath='{.items[0].spec.forProvider.policy}' | tr -d '\n'; echo
+  }
+  tried="$({ input "$ns"; input "$other"; } | h -n aws-emulator exec -i "$bad" -c aws -- sh -c '
+    d=/keys/emulator/9297; until [ -s $d/emulator_credentials ]; do sleep 1; done; sleep 2
+    export AWS_ENDPOINT_URL=https://127.0.0.1:9297 AWS_CA_BUNDLE=$d/ca.pem AWS_SHARED_CREDENTIALS_FILE=$d/emulator_credentials AWS_DEFAULT_REGION=eu-west-1
+    export AWS_PROFILE="$(sed -n "s/^\[\(.*\)\]$/\1/p" $AWS_SHARED_CREDENTIALS_FILE | head -1)"
+    trust="{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":{\"AWS\":\"*\"},\"Action\":\"sts:AssumeRole\"}]}"
+    for s in own other; do
+      read -r bucket; read -r policy; eval "$s=\$bucket"
+      aws s3api create-bucket --bucket "$bucket" --create-bucket-configuration LocationConstraint=eu-west-1
+      aws s3api put-object --bucket "$bucket" --key there --body /etc/hostname
+      aws iam create-role --role-name "$s" --assume-role-policy-document "$trust"
+      aws iam put-role-policy --role-name "$s" --policy-name bucket --policy-document "$policy"
+    done >/dev/null
+    set -- $(aws sts assume-role --role-arn arn:aws:iam::000000000000:role/own --role-session-name e2e --query "Credentials.[AccessKeyId,SecretAccessKey,SessionToken]" --output text)
+    unset AWS_PROFILE; export AWS_SHARED_CREDENTIALS_FILE=/dev/null AWS_ACCESS_KEY_ID=$1 AWS_SECRET_ACCESS_KEY=$2 AWS_SESSION_TOKEN=$3
+    try() { what=$1; shift; if r=$("$@" 2>&1); then echo "$what=yes"; elif echo "$r" | grep -q AccessDenied; then echo "$what=refused"; else echo "$what=error"; fi; }
+    for b in own other; do
+      eval "bucket=\$$b"
+      try "$b-write" aws s3api put-object --bucket "$bucket" --key new --body /etc/hostname
+      try "$b-read" aws s3api get-object --bucket "$bucket" --key there /dev/null
+      try "$b-list" aws s3api list-objects-v2 --bucket "$bucket"
+      try "$b-delete" aws s3api delete-object --bucket "$bucket" --key there
+    done
+    try own-policy aws s3api delete-bucket-policy --bucket "$own"
+    try own-remove aws s3api delete-bucket --bucket "$own"' 2>/dev/null | tr '\n' ' ')"
+  can() { if [ "$(grep -o "$1-[a-z]*=[a-z]*" <<<"$tried" | tr '\n' ' ')" = "$2" ]; then ok "$3"; else bad "$3: $tried"; fi; }
+  can own "own-write=yes own-read=yes own-list=yes own-delete=yes own-policy=refused own-remove=refused " "it can use its own bucket, but not open or remove it"
+  can other "other-write=refused other-read=refused other-list=refused other-delete=refused " "refused: another tenant's bucket"
+else bad "no permissions to try, or no emulator to try them on"; fi
+h -n aws-emulator delete pod "$bad" --wait=false >/dev/null
 
 echo "== what it can reach once listed"
 # The renderer's own output, for both tenants, from a copy of the example service.

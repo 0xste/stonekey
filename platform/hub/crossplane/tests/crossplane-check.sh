@@ -269,6 +269,12 @@ render_case() { # <label> <hub xr file> <cluster> [fixture, for its test annotat
       "$xrname roles/storage.objectUser principal://iam.googleapis.com/projects/$(envdata "$cluster" projectNumber)/locations/global/workloadIdentityPools/$(envdata "$cluster" projectID).svc.id.goog/subject/ns/$ns/sa/$(yq '.metadata.labels."stonekey.xyz/service"' "$xr")"
   fi
 
+  # On S3, the same: a permission on that service's role, for this bucket only.
+  if [ "$storage" = s3 ]; then
+    eq "access" "$(yq -N 'select(.kind == "RolePolicy") | .spec.forProvider | .roleRef.name + " " + (.policy | from_json | [.Statement[] | .Effect + " " + ([.Action] | flatten | join(",")) + " " + .Resource] | join(" "))' "$res")" \
+      "$cluster--$(yq '.metadata.labels."stonekey.xyz/service"' "$xr") Allow s3:GetObject,s3:PutObject,s3:DeleteObject,s3:AbortMultipartUpload arn:aws:s3:::$want/* Allow s3:ListBucket arn:aws:s3:::$want"
+  fi
+
   # Everything else: the whole output of two claims per cluster, against a reviewed file. The third has
   # a name GCS labels do not allow.
   case "$label" in
@@ -341,7 +347,7 @@ finish_case "$(sort -u "$out/names.tsv" | wc -l | tr -d ' ') distinct (env, regi
 # The two S3 templates are copies: apart from the storage name and tags, a fix to one belongs in both.
 s3_template() {
   yq '.spec.pipeline[] | select(.step == "render") | .input.inline.template' "$infra/platform/hub/crossplane/xrds/bucket/$1.yaml" |
-    sed -e '/storageKind := /d' -e '/^ *tags:$/,/managed-by/d' -e '/# No tags of our own/d'
+    sed -e '/# Access: /,/# End of access/d' -e '/storageKind := /d' -e '/^ *tags:$/,/managed-by/d' -e '/# No tags of our own/d'
 }
 [ -n "$(s3_template composition-s3)" ] || err "no template in composition-s3.yaml"
 diffs="$(diff <(s3_template composition-s3) <(s3_template composition-s3-compatible))" || err "composition-s3 and composition-s3-compatible differ: $diffs"
@@ -352,8 +358,14 @@ dups="$(cut -f1,2 "$out/hub-objects.tsv" | sort | uniq -d | tr '\t' ' ' | paste 
 [ -z "$dups" ] || err "hub objects that would collide: $dups"
 finish_case "$(wc -l <"$out/hub-objects.tsv" | tr -d ' ') composed hub objects across ${#clusters[@]} clusters -> no kind/namespace/name collisions"
 
+# The AWS roles come from the renderer, not a composition.
+roles="$(printf '%s,' "$scratch"/clusters/*/_hub/tenants/*/*/*/*.yaml)"
+[ -n "${roles%,}" ] || err "no AWS roles rendered"
+"$XP" resource validate "${validate_flags[@]}" "$out/extensions.yaml" "${roles%,}" >"$out/roles.validate" 2>&1 || err "crossplane resource validate failed"
+finish_case "validate the AWS roles" "$out/roles.validate"
+
 # Crossplane turns on only the listed kinds. One that is missing would never be created on the hub.
-used="$(cut -f1 "$out/hub-objects.tsv" | grep -v "^$GROUP_VERSION/" | awk -F/ '{ k = tolower($3); sub(/y$/, "ie", k); print k "s." $1 }' | sort -u)"
+used="$({ cut -f1 "$out/hub-objects.tsv"; yq -N '.apiVersion + "/" + .kind' "$scratch"/clusters/*/_hub/tenants/*/*/*/*.yaml; } | grep -v "^$GROUP_VERSION/" | awk -F/ '{ k = tolower($3); sub(/y$/, "ie", k); print k "s." $1 }' | sort -u)"
 listed="$(yq -N 'select(.kind == "ManagedResourceActivationPolicy") | .spec.activate[]' "$platform/packages/packages.yaml" | sort -u)"
 eq "kinds turned on in packages.yaml" "$listed" "$used"
 finish_case "the kinds turned on are the kinds we create"
@@ -422,10 +434,12 @@ must_fail_render "XR for a cluster with no EnvironmentConfig fails the render" \
 yq 'del(.metadata.labels."stonekey.xyz/logical-name")' "$out/renders/hub-${fixture_clusters[0]}-minimal.yaml" >"$out/renders/hub-no-label.yaml"
 must_fail_render "XR without the logical-name label fails the render" \
   "$out/renders/hub-no-label.yaml" "$all_envs" "must carry the stonekey.xyz/logical-name label"
-gke="$(for c in "${clusters[@]}"; do [ "$(envdata "$c" storage)" != gcs ] || { echo "$c"; break; }; done)"
-yq 'del(.metadata.labels."stonekey.xyz/service")' "$out/renders/hub-$gke-minimal.yaml" >"$out/renders/hub-no-service.yaml"
-must_fail_render "XR without the service label fails the render on Google" \
-  "$out/renders/hub-no-service.yaml" "$all_envs" "must carry the stonekey.xyz/service label" "$platform/xrds/bucket/composition-gcs.yaml"
+for s in s3 gcs; do
+  for c in "${clusters[@]}"; do [ "$(envdata "$c" storage)" = "$s" ] && break; done
+  yq 'del(.metadata.labels."stonekey.xyz/service")' "$out/renders/hub-$c-minimal.yaml" >"$out/renders/hub-no-service-$s.yaml"
+  must_fail_render "bucket-$s without the service label fails the render" \
+    "$out/renders/hub-no-service-$s.yaml" "$all_envs" "must carry the stonekey.xyz/service label" "$platform/xrds/bucket/composition-$s.yaml"
+done
 # Each composition refuses a cluster of another storage (a hand-edited or stale selector).
 for s in s3 s3-compatible gcs; do
   for c in "${clusters[@]}"; do [ "$(envdata "$c" storage)" != "$s" ] && { other="$c"; break; }; done

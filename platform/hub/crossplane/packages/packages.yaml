@@ -28,6 +28,9 @@ spec:
   activate:
     - buckets.s3.aws.m.upbound.io
     - bucketlifecycleconfigurations.s3.aws.m.upbound.io
+    - roles.iam.aws.m.upbound.io
+    - rolepolicies.iam.aws.m.upbound.io
+    - podidentityassociations.eks.aws.m.upbound.io
     - buckets.storage.gcp.m.upbound.io
     - bucketiammembers.storage.gcp.m.upbound.io
     - objects.kubernetes.m.crossplane.io
@@ -43,6 +46,32 @@ metadata:
     argocd.argoproj.io/sync-wave: "0"
 spec:
   package: xpkg.crossplane.io/crossplane-contrib/provider-aws-s3:v2.10.0
+  runtimeConfigRef:
+    name: local-fast-poll
+---
+# AWS roles: one per service with a bucket on S3 (stonekey-render.sh), and each bucket's permission on it
+# (composition-s3.yaml).
+apiVersion: pkg.crossplane.io/v1
+kind: Provider
+metadata:
+  name: provider-aws-iam
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  package: xpkg.crossplane.io/crossplane-contrib/provider-aws-iam:v2.10.0
+  runtimeConfigRef:
+    name: local-fast-poll
+---
+# EKS Pod Identity, which ties a service's role to its ServiceAccount. No local cluster is EKS, so it manages
+# nothing here.
+apiVersion: pkg.crossplane.io/v1
+kind: Provider
+metadata:
+  name: provider-aws-eks
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  package: xpkg.crossplane.io/crossplane-contrib/provider-aws-eks:v2.10.0
   runtimeConfigRef:
     name: local-fast-poll
 ---

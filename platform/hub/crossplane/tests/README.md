@@ -25,7 +25,7 @@ The Bucket XRD has one Composition per storage, picked by the XR's
 
 | Storage | Composition | Composed |
 |---|---|---|
-| `s3` | `bucket-s3` (`composition-s3.yaml`) | S3 `Bucket` (tags), `BucketLifecycleConfiguration` if retention, `Object` |
+| `s3` | `bucket-s3` (`composition-s3.yaml`) | S3 `Bucket` (tags), `BucketLifecycleConfiguration` if retention, `RolePolicy` for the claiming service, `Object` |
 | `s3-compatible` | `bucket-s3-compatible` | S3 `Bucket` (no tags), `BucketLifecycleConfiguration` if retention, `Object` |
 | `gcs` | `bucket-gcs` | GCS `Bucket` (labels, lifecycle rule if retention), `BucketIAMMember` for the claiming service, `Object` |
 
@@ -42,7 +42,7 @@ with the Composition the selector picks (exactly one must match) and checked for
   external-name, `status.bucketName` and `BUCKET_NAME`
 - `minimal` and `lifecycle` (and `dotted-name` on GCS): the whole output equals the reviewed file in
   `expected/`. After an intended change, run with `UPDATE=1` and review the diff
-- on GCS: exactly one service is given access, the one that claims the bucket
+- on S3 and GCS: exactly one service is given access, the one that claims the bucket
 - for tenant claims: the renderer's path and its provider/storage labels agree with the inventory
 - no warning or fatal function results
 - `crossplane resource validate` of the XR and every composed resource against the XRD and the

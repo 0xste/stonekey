@@ -33,6 +33,9 @@ spec:
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
       terminationGracePeriodSeconds: {{ int .Values.terminationGracePeriodSeconds }}
+      # Kubernetes' own 5 tries a full name with every search domain first, also those of the machine, which asks an outside DNS server.
+      dnsConfig:
+        options: [{name: ndots, value: "2"}]
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

@@ -24,6 +24,12 @@ tests:
               maxUnavailable: 0
               maxSurge: 25%
 
+  - it: looks up a full name as it is, before trying it with every search domain of the machine
+    asserts:
+      - equal:
+          path: spec.template.spec.dnsConfig.options
+          value: [{name: ndots, value: "2"}]
+
   - it: sets the pod security context with RuntimeDefault seccomp
     asserts:
       - equal:

@@ -106,6 +106,10 @@ eks:
               volumeMounts:
                 - mountPath: /tmp
                   name: rw-tmp
+          dnsConfig:
+            options:
+              - name: ndots
+                value: "2"
           imagePullSecrets:
             - name: regcred
           securityContext:
@@ -310,6 +314,10 @@ eks production eu-central exposed service with platform identity:
               volumeMounts:
                 - mountPath: /tmp
                   name: rw-tmp
+          dnsConfig:
+            options:
+              - name: ndots
+                value: "2"
           imagePullSecrets:
             - name: regcred
           securityContext:
@@ -594,6 +602,10 @@ gke:
               volumeMounts:
                 - mountPath: /tmp
                   name: rw-tmp
+          dnsConfig:
+            options:
+              - name: ndots
+                value: "2"
           securityContext:
             fsGroup: 2000
             runAsGroup: 2000
@@ -790,6 +802,10 @@ rke2:
               volumeMounts:
                 - mountPath: /tmp
                   name: rw-tmp
+          dnsConfig:
+            options:
+              - name: ndots
+                value: "2"
           securityContext:
             fsGroup: 2000
             runAsGroup: 2000

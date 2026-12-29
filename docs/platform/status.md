@@ -52,5 +52,5 @@ details are in the [spec](spec.md).
 [^access]: On AWS-like storage. On the self-hosted kind (Garage) it isn't built.
 [^bao]: The claim is the same everywhere, but OpenBao only runs in development mode so far: no unlocking, TLS or backups.
 [^github]: With made-up people instead of GitHub, which needs an OAuth app. Someone removed from `CODEOWNERS` keeps access until the next deploy; the daily check is not built.
-[^rollout]: The script is built and its health check tried on the local Argo CD. No workflow runs it yet: that needs a hub GitHub can ask.
+[^rollout]: Tried on KIND with acceptance and two production regions. No workflow runs it yet: that needs a hub GitHub can ask.
 [^sign]: Not tested on GitHub: the signing identity only exists there. Signing and checking were tried locally, with a throwaway key.

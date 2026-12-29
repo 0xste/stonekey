@@ -132,3 +132,27 @@ spec:
       namespace: crossplane-system
       name: gcp-creds
       key: credentials
+---
+# OpenBao on this hub, with its fixed root token. LOCAL ONLY (local/emulators/openbao): a real hub signs in with the
+# provider's own ServiceAccount, and may only write rules and roles.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: openbao-creds
+  namespace: crossplane-system
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+stringData:
+  credentials: '{"token":"local-only"}'
+---
+apiVersion: vault.m.upbound.io/v1beta1
+kind: ClusterProviderConfig
+metadata:
+  name: openbao
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  address: http://openbao.openbao.svc.cluster.local:8200
+  credentials:
+    source: Secret
+    secretRef: { namespace: crossplane-system, name: openbao-creds, key: credentials }

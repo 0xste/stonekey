@@ -201,10 +201,13 @@ platform_identity() {
     .fullnameOverride = strenv(N) | .serviceAccount.create = true | .serviceAccount.name = strenv(N) | .global.env = strenv(E) | .global.region = strenv(R) | .global.placementMode = strenv(M)
     | .global.providerRegion = strenv(PRR)
     | .global.regions = (strenv(P) | split(",")) | .global.regionalUnlock = strenv(U)
-    | .global.domain = strenv(D)' >"$identity"
+    | .global.domain = strenv(D) | .global.secrets = []' >"$identity"
   # The regional ingress address belongs to the cluster, not the target: inventory dnsTarget.
   dt="$(C="$cluster" yq '.clusters[] | select(.cluster == strenv(C)) | .dnsTarget // ""' "$INVENTORY")"
   [ -z "$dt" ] || DT="$dt" yq -i '.dns.target = strenv(DT)' "$identity"
+  # Its secret claims, which the chart mounts.
+  for c in "$out"/claims/*.yaml; do yq -N 'select(.kind == "Secret") | .metadata.labels."stonekey.xyz/logical-name"' "$c" | grep . || true; done |
+    while read -r c; do S="$c" yq -i '.global.secrets += [strenv(S)]' "$identity"; done
   # Geography this region owns for the global hostname (strict by geography, platform/inventory/regions.yaml).
   R="$region" yq -i ea 'select(fi == 0) * {"global": {"geo": {
       "continents": (select(fi == 1) | .regions[strenv(R)].continents // []),
@@ -219,8 +222,6 @@ render_workload() {
   done
   layers+=("$identity")
 
-  out="$work/out/clusters/$provider/$env/$region/$cluster/$repository/$name"
-  mkdir -p "$out"
   args=(); for f in "${layers[@]}"; do args+=(-f "$f"); done
   helm template "$name" "$chart" --namespace "$ns" "${args[@]}" >"$out/workload.yaml" \
     || die "helm template failed for $provider/$env/$region/$cluster"
@@ -563,9 +564,10 @@ while read -r provider env region cluster target storage mode placed unlock_b64;
   unlock="$(printf %s "$unlock_b64" | base64 -d 2>/dev/null || true)"
   tf="$TARGETS_DIR/$target.yaml"   # platform-owned, not part of the chart
   [ -f "$tf" ] || die "target '$target' (cluster $cluster): $tf not found"
+  out="$work/out/clusters/$provider/$env/$region/$cluster/$repository/$name"; mkdir -p "$out"
+  add_claims
   platform_identity
   render_workload
-  add_claims
   render_info
   cluster_tenancy
   network_rules

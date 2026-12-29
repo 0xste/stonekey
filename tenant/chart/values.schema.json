@@ -46,6 +46,9 @@
         "regions": { "$ref": "#/definitions/strings" },
         "placementMode": { "type": "string" },
         "regionalUnlock": { "type": "string" },
+        "secrets": {
+          "$ref": "#/definitions/strings"
+        },
         "domain": { "type": "string" },
         "geo": {
           "type": "object",

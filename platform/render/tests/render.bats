@@ -307,6 +307,31 @@ EOF
   [ "$(yq -o=json -I=0 '.spec.crossplane' "$(out kind/production/us-east/loc-us)/claims/bucket.yaml")" = '{"compositionSelector":{"matchLabels":{"stonekey.xyz/storage":"s3"}}}' ]
 }
 
+@test "claims: a secret goes to the hub like a bucket, but the same way for every storage" {
+  printf 'apiVersion: platform.stonekey.xyz/v1alpha1\nkind: Secret\nmetadata: { name: assets }\nspec: { keys: [DB_PASSWORD], crossplane: { compositionRef: { name: theirs } } }\n' \
+    >"$SVC/deploy/base/claims/secret.yaml"
+  render
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  s="$(out kind/production/us-east/loc-us)/claims/secret.yaml"
+  [ "$(yq '.metadata.namespace + "/" + .metadata.name' "$s")" = team--a/loc-us--assets ]
+  [ "$(yq '.metadata.labels."stonekey.xyz/cluster" + " " + .metadata.labels."stonekey.xyz/logical-name"' "$s")" = "loc-us assets" ]
+  [ "$(yq -o=json -I=0 '.spec' "$s")" = '{"keys":["DB_PASSWORD"]}' ]
+}
+
+@test "claims: a service gets its own secrets as files, and can't ask for another's" {
+  printf 'apiVersion: platform.stonekey.xyz/v1alpha1\nkind: Secret\nmetadata: { name: db }\nspec: { keys: [DB_PASSWORD] }\n' >"$SVC/deploy/base/claims/secret.yaml"
+  printf 'image: { name: api, tag: v1 }\nglobal: { secrets: [theirs] }\n' >"$SVC/deploy/base/values.yaml"
+  CHART_DIR="$INFRA/tenant/chart" TARGETS_DIR="$INFRA/platform/targets" PROVIDERS=kind render
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  w="$(out kind/development/eu-west/loc-dev)/workload.yaml"
+  [ "$(yq -N 'select(.kind == "Deployment") | .spec.template.spec.volumes[] | select(.csi) | .csi.volumeAttributes.secretProviderClass' "$w" | grep .)" = db-secret ]
+  [ "$(yq -N 'select(.kind == "Deployment") | .spec.template.spec.containers[0].volumeMounts[] | select(.name == "platform-secret-*") | .mountPath' "$w" | grep .)" = /secrets/db ]
+  # Without a claim, nothing, whatever its values say.
+  rm "$SVC/deploy/base/claims/secret.yaml"
+  CHART_DIR="$INFRA/tenant/chart" TARGETS_DIR="$INFRA/platform/targets" PROVIDERS=kind render
+  ! grep -q 'csi:' "$w"
+}
+
 @test "the management cluster never gets tenant output" {
   yq -i '(.clusters[] | select(.cluster == "loc-mgmt")).tenants = ["team/a"]' "$INVENTORY"
   render
@@ -373,7 +398,7 @@ EOF
   # keeps it apart from every tenant's own project: a namespace can't contain one.
   yq 'select(.kind=="AppProject" and .metadata.name=="team--a.claims")' "$h" >"$ap"
   [ "$(yq -o=json -I=0 '.spec.destinations' "$ap")" = '[{"server":"https://kubernetes.default.svc","namespace":"team--a"}]' ]
-  [ "$(yq -o=json -I=0 '.spec.namespaceResourceWhitelist' "$ap")" = '[{"group":"platform.stonekey.xyz","kind":"Bucket"}]' ]
+  [ "$(yq -o=json -I=0 '.spec.namespaceResourceWhitelist' "$ap")" = '[{"group":"platform.stonekey.xyz","kind":"Bucket"},{"group":"platform.stonekey.xyz","kind":"Secret"}]' ]
   [ "$(yq '.spec.clusterResourceWhitelist | length' "$ap")" = 0 ]
   # EKS hub: workload clusters by registered name.
   yq 'select(.kind=="AppProject" and .metadata.name=="team--a")' "$GITOPS_DIR/clusters/eks/_hub/tenants/team--a.yaml" >"$ap"

@@ -187,13 +187,13 @@ for s in s3 s3-compatible gcs; do
   n="$(for f in "$platform"/xrds/bucket/composition-*.yaml; do S="$s" yq 'select(.metadata.labels."stonekey.xyz/storage" == strenv(S)) | .metadata.name' "$f"; done | wc -l | tr -d ' ')"
   [ "$n" = 1 ] || err "$n Compositions labelled stonekey.xyz/storage=$s, want exactly 1"
 done
-finish_case "validate packages, provider configs, XRD, compositions (one per storage), EnvironmentConfigs" "$out/platform.validate"
+finish_case "validate packages, provider configs, XRDs, compositions (one per storage), EnvironmentConfigs" "$out/platform.validate"
 
 # What Argo CD applies on the hub is the tree publish-platform.sh assembles (gitops/platform/hub):
 # it must carry the XRD, every composition and the emulators, and none of these test fixtures.
 pub="$out/published"
 NO_COMMIT=1 GITOPS_DIR="$pub" "$infra/platform/render/publish-platform.sh" >"$out/publish.log" 2>&1 || err "publish-platform.sh failed"
-for f in crossplane/xrds/bucket/definition.yaml emulators/aws-emulator/aws-emulator.yaml emulators/s3-compatible/s3-compatible.yaml; do
+for f in crossplane/xrds/{bucket,secret}/definition.yaml crossplane/xrds/secret/composition.yaml emulators/aws-emulator/aws-emulator.yaml emulators/s3-compatible/s3-compatible.yaml; do
   [ -f "$pub/platform/hub/$f" ] || err "published hub tree has no $f"
 done
 for f in "$platform"/xrds/bucket/composition-*.yaml; do
@@ -358,6 +358,26 @@ done
 collect
 [ "$n_real" -gt 0 ] || { err "no Bucket claims rendered for $tenant_repo"; finish_case "real tenant Buckets"; }
 
+# Secrets: one composition for every kind of cluster. The path must be this tenant's, in this environment.
+printf 'apiVersion: %s\nkind: Secret\nmetadata: { name: db, namespace: team--a }\nspec: { keys: [DB_USER, DB_PASSWORD] }\n' "$GROUP_VERSION" >"$out/secret.yaml"
+for c in "${fixture_clusters[@]}"; do
+  hubify "$out/secret.yaml" "$c" "$out/renders/hub-$c-secret.yaml"; r="$out/renders/$c-secret.yaml"
+  "$XP" render "${engine_flags[@]}" --timeout=5m -x --required-resources="$all_envs" --xrd="$infra/tenant/apis/secret/definition.yaml" \
+    "$out/renders/hub-$c-secret.yaml" "$platform/xrds/secret/composition.yaml" "$out/functions.yaml" >"$r" 2>"$r.err" || err "crossplane render failed: $(cat "$r.err")"
+  path="team--a/$(envdata "$c" env)/db"
+  eq "who may read it" "$(yq -N 'select(.kind == "AuthBackendRole") | .spec.forProvider | .backend + " " + .roleName + " " + .boundSubject + " " + (.boundAudiences + .tokenPolicies | join(" "))' "$r")" \
+    "$c team--a--db system:serviceaccount:team--a:example-api openbao $c--team--a--db"
+  eq "what they may read" "$(yq -N 'select(.kind == "Policy") | .spec.forProvider | .name + ": " + (.policy | trim)' "$r")" "$c--team--a--db: path \"secret/data/$path\" { capabilities = [\"read\"] }"
+  eq "what is mounted" "$(yq -N 'select(.kind == "Object") | .spec.forProvider.manifest | .kind + " " + .metadata.namespace + "/" + .metadata.name + " " + (.spec.parameters | .baoAuthMountPath + " " + .roleName
+    + (.objects | from_yaml | [.[] | " " + .objectName + "=" + .secretPath + ":" + .secretKey] | join("")))' "$r")" \
+    "SecretProviderClass team--a/db-secret $c team--a--db DB_USER=secret/data/$path:DB_USER DB_PASSWORD=secret/data/$path:DB_PASSWORD"
+  eq "clusters written to" "$(yq -N 'select(.kind == "Object") | .spec.providerConfigRef.name' "$r" | sort -u)" "$c"
+  yq -N '.apiVersion + "/" + .kind + "\t" + (.metadata.namespace // "team--a") + "/" + .metadata.name + "\t'"$c"'/secret"' "$r" >>"$out/hub-objects.tsv"
+  eq "where to enter the values" "$(yq -N 'select(.apiVersion == "'"$GROUP_VERSION"'") | .status.path' "$r")" "$path"
+  "$XP" resource validate "${validate_flags[@]}" "$out/extensions.yaml" "$r" >"$r.validate" 2>&1 || err "crossplane resource validate failed"
+  finish_case "$c/secret -> $path" "$r.validate"
+done
+
 # --- 3. cross-checks -----------------------------------------------------------------------------
 echo "== naming"
 dups="$(sort -u "$out/names.tsv" | cut -f1 | sort | uniq -d | paste -sd, -)"
@@ -454,6 +474,9 @@ must_fail_render "XR for a cluster with no EnvironmentConfig fails the render" \
 yq 'del(.metadata.labels."stonekey.xyz/logical-name")' "$out/renders/hub-${fixture_clusters[0]}-minimal.yaml" >"$out/renders/hub-no-label.yaml"
 must_fail_render "XR without the logical-name label fails the render" \
   "$out/renders/hub-no-label.yaml" "$all_envs" "must carry the stonekey.xyz/logical-name label"
+yq 'del(.metadata.labels."stonekey.xyz/service")' "$out/renders/hub-${fixture_clusters[0]}-secret.yaml" >"$out/renders/hub-no-service-secret.yaml"
+must_fail_render "a secret without the service label fails the render" \
+  "$out/renders/hub-no-service-secret.yaml" "$all_envs" "must carry the stonekey.xyz/service label" "$platform/xrds/secret/composition.yaml"
 for s in s3 gcs; do
   for c in "${clusters[@]}"; do [ "$(envdata "$c" storage)" = "$s" ] && break; done
   yq 'del(.metadata.labels."stonekey.xyz/service")' "$out/renders/hub-$c-minimal.yaml" >"$out/renders/hub-no-service-$s.yaml"

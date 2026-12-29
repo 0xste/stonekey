@@ -29,8 +29,7 @@ details are in the [spec](spec.md).
 | Buckets | Crossplane | ✅ | 🟡 | 🟡 | 🟡 |
 | Only its own service can use a bucket | Workload identity | ✅ [^access] | 🟡 | ⛔️ | 🟡 |
 | Encrypted, never public, old versions kept in production | Crossplane | ✅ [^access] | 🟡 | ⛔️ | 🟡 |
-| Secrets | OpenBao, Secrets Store CSI driver | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
-| Tenants enter their own secrets | OpenBao's page, sign-in with GitHub | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
+| Secrets | OpenBao, Secrets Store CSI driver, Crossplane | ✅ | ⛔️ [^bao] | ⛔️ [^bao] | ⛔️ [^bao] |
 | Postgres | Flyway for schema changes | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
 | Removing a claim never deletes data | Crossplane | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
 | **Safety** | | | | | |
@@ -50,3 +49,4 @@ details are in the [spec](spec.md).
 [^geo]: Tested before Cilium became the network, and not since.
 [^gke]: The only GKE cluster in the inventory is a production one, so nothing is delivered there yet.
 [^access]: On AWS-like storage. On the self-hosted kind (Garage) it isn't built.
+[^bao]: The claim is the same everywhere, but OpenBao only runs in development mode so far: no unlocking, TLS or backups.

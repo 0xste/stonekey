@@ -74,8 +74,8 @@ A new rule warns first and has a date when it starts to block. Security rules ca
 block at once. Each rule says which it is.
 
 ### Secrets
-A secret found in the input is rejected. Tenants still need a way to supply one, so secret claims
-(`tenant/crds/secret/`, a draft) come before the first real tenant.
+A secret found in the input is rejected. Tenants supply one with a
+[secret claim](../tenant/claims.md#secret), which only names it.
 
 ## Requests to the platform
 Issues, each with a form, on the platform-owned repository:

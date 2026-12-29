@@ -41,6 +41,9 @@ global:
   # no HTTPRoute and no DNS records.
   # @section -- Global
   domain: ""
+  # -- **Platform-set.** The service's Secret claims. Each is mounted from memory at `/secrets/<name>/<KEY>`.
+  # @section -- Global
+  secrets: []
   geo:
     # -- **Platform-set.** Route 53 continent codes (`AF AN AS EU NA OC SA`) this region serves on the global hostname.
     # @section -- Global

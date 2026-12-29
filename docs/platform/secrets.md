@@ -1,7 +1,7 @@
 # Spec: secrets
 
-Status: **agreed, partly built**, on the local clusters: OpenBao, and the driver that puts values into a pod's memory. Not
-yet: the claim, tenants entering values themselves, and everything a real hub needs (unlocking, TLS, backups, sign-in).
+Status: **agreed, partly built**, on the local clusters: OpenBao, the claim and its access, and values in the pod's memory.
+Not yet: tenants entering values themselves, and everything a real hub needs (unlocking, TLS, backups, sign-in).
 
 ## Goal
 A tenant can give its service a password or key without it ever being in git, the same way on every cluster.

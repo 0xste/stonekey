@@ -34,7 +34,21 @@ remove() {
 trap remove EXIT
 
 echo "== a new tenant, $repo, on $cluster"
-REPOSITORY="$repo" PROVIDERS=kind "$infra/platform/render/stonekey-render.sh" "$infra/tenant/example-service" >/dev/null
+# The example service, with a secret as well. Its value is entered later, so it can't start yet.
+copy="$(mktemp -d)"; cp -R "$infra/tenant/example-service" "$copy/svc"
+printf 'apiVersion: platform.stonekey.xyz/v1alpha1\nkind: Secret\nmetadata: { name: db }\nspec: { keys: [DB_PASSWORD] }\n' >"$copy/svc/deploy/base/claims/secret.yaml"
+REPOSITORY="$repo" PROVIDERS=kind "$infra/platform/render/stonekey-render.sh" "$copy/svc" >/dev/null
+rm -rf "$copy"
+env="$(h get environmentconfigs.apiextensions.crossplane.io "$cluster" -o jsonpath='{.data.env}')"
+bao() { h -n openbao exec deploy/openbao -- bao "$@"; }
+claim() { h -n "$ns" get secrets.platform.stonekey.xyz "$cluster--db" -o jsonpath="$1"; }
+waits() { # the claim is ready, and its pods can't start: there is no value yet
+  [ "$(claim '{.status.path}={.status.conditions[?(@.type=="Ready")].status}')" = "$ns/$env/db=True" ] &&
+    [ -z "$(k -n "$ns" get pods --field-selector status.phase=Running -o name)" ] &&
+    grep -q DB_PASSWORD <<<"$(k -n "$ns" get events --field-selector reason=FailedMount -o jsonpath='{.items[*].message}')"
+}
+if wait_for 180 waits; then ok "its secret claim says where to enter the value, and its pods wait for it"; else bad "the secret claim: $(claim '{.status}'), $(k -n "$ns" get pods --no-headers)"; fi
+bao kv put "secret/$ns/$env/db" DB_PASSWORD=first >/dev/null
 healthy() { [ "$(apps -o jsonpath='{range .items[*]}{.status.sync.status}/{.status.health.status}/{.status.operationState.phase} {end}')" = "Synced/Healthy/Succeeded Synced/Healthy/Succeeded " ]; }
 if wait_for 420 healthy; then ok "its service and claims are deployed"
 else bad "not deployed: $(apps --no-headers)"; exit 1; fi
@@ -173,6 +187,31 @@ if granted "$ns" >/dev/null && granted "$other" >/dev/null && h -n aws-emulator 
 else bad "no permissions to try, or no emulator to try them on"; fi
 h -n aws-emulator delete pod "$bad" --wait=false >/dev/null
 
+echo "== which secrets it can read"
+inside() { k -n "$ns" exec "$(pods "$ns" metadata.name | cut -d' ' -f1)" -- "$@"; }
+has() { [ "$(inside cat /secrets/db/DB_PASSWORD)" = "$1" ]; }
+if has first; then ok "its pods have the value entered in OpenBao"; else bad "its pods don't have the value"; fi
+if grep -q '^tmpfs /secrets/db tmpfs ro,' <<<"$(inside cat /proc/mounts)" && absent k -n "$ns" get secrets; then ok "only in their memory: there is no Kubernetes Secret"
+else bad "not only in memory: $(k -n "$ns" get secrets -o name)"; fi
+bao kv put "secret/$ns/$env/db" DB_PASSWORD=second >/dev/null
+if wait_for 240 has second; then ok "a changed value arrives, without a restart"; else bad "a changed value did not arrive"; fi
+for path in "$other/$env" "$ns/elsewhere"; do bao kv put "secret/$path/db" DB_PASSWORD=theirs >/dev/null; done
+asks() { # <namespace>/<service account> <path>: OpenBao's own answer to it, with this service's role
+  k -n "${1%/*}" create token "${1#*/}" --audience openbao | tr -d '\n' | h -n openbao exec -i deploy/openbao -- sh -c '
+    token="$(BAO_TOKEN= bao write -field=token "auth/$1/login" role="$2" jwt=- 2>&1)" || { echo "sign-in: $token"; exit; }
+    BAO_TOKEN="$token" bao kv get -field=DB_PASSWORD "secret/$3" 2>&1' - "$cluster" "$ns--db" "$2" || true
+}
+answers() { # <namespace>/<service account> <path> <expected text> <what>
+  local got; got="$(asks "$1" "$2")"
+  if grep -qF "$3" <<<"$got"; then ok "$4"; else bad "$4: got '$got'"; fi
+}
+answers "$ns/example-api" "$ns/$env/db" second "OpenBao gives it its own"
+answers "$ns/example-api" "$other/$env/db" "permission denied" "refused: another tenant's"
+answers "$ns/example-api" "$ns/elsewhere/db" "permission denied" "refused: its own in another environment"
+answers "$ns/default" "$ns/$env/db" "sign-in: Error" "refused: anything else in its namespace"
+answers "$other/example-api" "$ns/$env/db" "sign-in: Error" "refused: another tenant with its role"
+for path in "$other/$env" "$ns/elsewhere"; do bao kv metadata delete "secret/$path/db" >/dev/null; done
+
 echo "== what it can reach once listed"
 # The renderer's own output, for both tenants, from a copy of the example service.
 list() { # <org>/<repo> <network values> [no-claims]: that tenant's rules file, in $tmp
@@ -276,6 +315,9 @@ if wait_for 300 no_apps; then ok "no applications left"; else bad "applications 
 if wait_for 300 gone k get ns "$ns"; then ok "namespace gone from $cluster"; else bad "$ns still on $cluster"; fi
 # Its claims and Crossplane's objects live in this namespace, so they are gone too.
 if wait_for 300 gone h get ns "$ns"; then ok "namespace gone from the hub"; else bad "$ns still on the hub"; fi
+no_access() { ! bao policy read "$cluster--$ns--db" && ! bao read "auth/$cluster/role/$ns--db"; }
+if wait_for 60 no_access && bao kv get "secret/$ns/$env/db" >/dev/null; then ok "nobody can read its secret any more, and the value is kept"; else bad "its secret: access is left, or the value is gone"; fi
+bao kv metadata delete "secret/$ns/$env/db" >/dev/null
 if wait_for 120 gone h -n argocd get appproject "$ns" "$ns.claims"; then ok "projects gone"; else bad "projects left on the hub"; fi
 
 [ "$fail" = 0 ] && echo "PASS ($repo on $cluster)" || { echo "FAILED ($repo on $cluster)"; exit 1; }

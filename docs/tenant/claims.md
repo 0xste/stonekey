@@ -64,6 +64,30 @@ The physical name is `<namespace>-<logical name>` plus a short hash of the envir
 - **Never public, and encrypted.** There is nothing to set. Self-hosted storage doesn't get the encryption setting: that is up to the site.
 - **Old versions are kept for 30 days, in production** on AWS and Google Cloud. An object you overwrite or delete can be brought back until then. The same goes for what `retentionDays` expires, so there data is really gone 30 days after that.
 
+## Secret
+
+For passwords and keys, which must never be in git. The claim only names them, and there is nothing else to set:
+
+```yaml
+# deploy/base/claims/secret.yaml
+apiVersion: platform.stonekey.xyz/v1alpha1
+kind: Secret
+metadata:
+  name: db
+spec:
+  keys: [DB_USER, DB_PASSWORD]
+```
+
+Your service finds each value in a file, `/secrets/<name>/<KEY>`, here `/secrets/db/DB_PASSWORD`. The files are only in the pod's memory: not in an environment variable, on disk, or in a Kubernetes Secret.
+
+- **The values are entered in OpenBao,** once per environment, at `secret/<org>--<repo>/<env>/<name>`. For now the platform team does that. Entering them yourself, after signing in with GitHub, comes next ([design](../platform/secrets.md)).
+- **A new pod waits until every value is there,** and while the platform's hub is down. Pods that already run aren't affected.
+- **A changed value reaches the file within a few minutes,** without a restart. Read the file each time you connect, not only at the start.
+- **Only the service that claims it can read it,** in the environment and on the clusters it runs on. Another service in your repository can't.
+- **Removing the claim** removes the files and the access. The values stay in OpenBao.
+
+The schema is [`tenant/apis/secret/definition.yaml`](../../tenant/apis/secret/definition.yaml).
+
 ## Planned claims
 
 Draft schemas, not implemented:
@@ -71,4 +95,3 @@ Draft schemas, not implemented:
 | Claim | Draft |
 | --- | --- |
 | `KafkaTopicsClaim`: topics a service publishes and consumes, with clients, ACLs and credentials handled by the platform | [`tenant/crds/kafka-topic/spec.yaml`](../../tenant/crds/kafka-topic/spec.yaml) |
-| `SecretClaim`: a secret in the target's secret store, synced into the namespace | [`tenant/crds/secret/spec.yaml`](../../tenant/crds/secret/spec.yaml) |

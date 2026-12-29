@@ -37,3 +37,16 @@ configs:
         end
       end
       return hs
+    resource.customizations.health.platform.stonekey.xyz_Secret: |
+      hs = { status = "Progressing", message = "Waiting for Crossplane to reconcile" }
+      if obj.status ~= nil and obj.status.conditions ~= nil then
+        for _, c in ipairs(obj.status.conditions) do
+          if c.type == "Synced" and c.status == "False" then
+            hs.status = "Degraded"; hs.message = c.message; return hs
+          end
+          if c.type == "Ready" and c.status == "True" then
+            hs.status = "Healthy"; hs.message = "Secret ready"; return hs
+          end
+        end
+      end
+      return hs

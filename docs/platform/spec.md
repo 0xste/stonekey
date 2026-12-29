@@ -57,6 +57,7 @@ These shape every item below.
 | SK-3.4 | Outputs reach the workload: the composition delivers a ConfigMap into the tenant namespace on the workload cluster through provider-kubernetes, and the chart consumes it with `envFrom`. | Implemented | `platform/hub/crossplane/xrds/bucket/`, `local/scripts/e2e.sh` |
 | SK-3.5 | Claims are tested without a cluster: `crossplane render` and `crossplane resource validate` against fixtures, including invalid claims and missing environment data. | Implemented | `platform/hub/crossplane/tests/crossplane-check.sh`, `platform/hub/crossplane/tests/` |
 | SK-3.6 | Kafka topics as a claim: teams declare topics they produce and consume; the platform handles topics, clients, ACLs and credentials. | Planned | Draft schema in `tenant/crds/kafka-topic/spec.yaml` |
+| SK-3.7 | Secrets as a claim: it names the keys, the values are entered in OpenBao, and only the claiming service can read them, per environment and cluster, as files in its memory. | Implemented locally ([design](secrets.md)) | `tenant/apis/secret/`, `platform/hub/crossplane/xrds/secret/`, `local/scripts/tenant-e2e.sh` |
 
 ## SK-4 Buckets
 

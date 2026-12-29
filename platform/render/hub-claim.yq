@@ -9,7 +9,8 @@ explode(.) | {"apiVersion": .apiVersion, "kind": .kind, "metadata": {"name": .me
 | .metadata.labels."stonekey.xyz/service" = strenv(SVC)
 | .metadata.labels."stonekey.xyz/provider" = strenv(PR)
 | .metadata.labels."stonekey.xyz/storage" = strenv(ST)
-| .spec.crossplane = {"compositionSelector": {"matchLabels": {"stonekey.xyz/storage": strenv(ST)}}}
+| del(.spec.crossplane)
+| with(select(.kind == "Bucket"); .spec.crossplane = {"compositionSelector": {"matchLabels": {"stonekey.xyz/storage": strenv(ST)}}})
 | .metadata.name = strenv(C) + "--" + .metadata.name
 | .metadata.namespace = strenv(NS)
 | .metadata.annotations."argocd.argoproj.io/sync-wave" = "-1"

@@ -88,8 +88,8 @@ namespace; the platform provisions it per target.
 | Claim | Status | Spec |
 |---|---|---|
 | Bucket | Implemented (Crossplane v2) | [`tenant/apis/bucket/definition.yaml`](../apis/bucket/definition.yaml) |
+| Secret | Implemented (Crossplane v2, OpenBao) | [`tenant/apis/secret/definition.yaml`](../apis/secret/definition.yaml) |
 | KafkaTopicsClaim | Proposed | [`tenant/crds/kafka-topic/spec.yaml`](../crds/kafka-topic/spec.yaml) |
-| SecretClaim | Proposed | [`tenant/crds/secret/spec.yaml`](../crds/secret/spec.yaml) |
 
 ## Values
 
@@ -111,6 +111,7 @@ namespace; the platform provisions it per target.
 | global.placementMode | string | `""` | **Platform-set.** `global` or `regional`, resolved from `placement`. Sets the `stonekey.xyz/placement` label. |
 | global.regionalUnlock | string | `""` | **Platform-set.** The `placement.regionalUnlock` reason the platform accepted (audit trail). |
 | global.domain | string | `""` | **Platform-set.** Environment DNS domain, e.g. `prod.stonekey.internal`. Empty means no HTTPRoute and no DNS records. |
+| global.secrets | list | `[]` | **Platform-set.** The service's Secret claims. Each is mounted from memory at `/secrets/<name>/<KEY>`. |
 | global.geo.continents | list | `[]` | **Platform-set.** Route 53 continent codes (`AF AN AS EU NA OC SA`) this region serves on the global hostname. |
 | global.geo.default | bool | `false` | **Platform-set.** True for the region that serves every location no region owns (Route 53 default record). |
 | global.geo.failover | list | `[]` | **Platform-set.** Intended failover order when this region is unhealthy. Informational for the chart: Route 53 geolocation can't express it (see DNS section); the platform implements it. |
@@ -291,7 +292,7 @@ namespace; the platform provisions it per target.
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| global | object | `{"domain":"","env":"","geo":{"continents":[],"default":false,"failover":[]},"imageRegistry":"registry.example.com","placementMode":"","providerRegion":"","region":"","regionalUnlock":"","regions":[]}` | ------------------------------------------------------------------------- |
+| global | object | `{"domain":"","env":"","geo":{"continents":[],"default":false,"failover":[]},"imageRegistry":"registry.example.com","placementMode":"","providerRegion":"","region":"","regionalUnlock":"","regions":[],"secrets":[]}` | ------------------------------------------------------------------------- |
 | placement | object | `{"regionalUnlock":"","regions":["global"]}` | ------------------------------------------------------------------------- The platform renderer resolves placement against its region registry (unknown regions fail the whole render) and renders the chart once per placed cluster. The chart enforces the unlock rule. |
 | image | object | `{"digest":"","name":"","pullPolicy":"IfNotPresent","repositoryBase":"apps","tag":""}` | ------------------------------------------------------------------------- |
 | probes | object | `{"liveness":{"enabled":true,"failureThreshold":3,"httpGet":{"path":"/livez","port":"http"},"initialDelaySeconds":0,"periodSeconds":10,"successThreshold":1,"timeoutSeconds":5},"readiness":{"enabled":true,"failureThreshold":3,"httpGet":{"path":"/readyz","port":"http"},"initialDelaySeconds":0,"periodSeconds":10,"successThreshold":1,"timeoutSeconds":5},"startup":{"enabled":true,"failureThreshold":30,"httpGet":null,"periodSeconds":5,"timeoutSeconds":5}}` | ------------------------------------------------------------------------- Each probe is rendered as-is apart from `enabled`. To switch handler type, null the default one, e.g. `probes.liveness.httpGet: null` plus `probes.liveness.tcpSocket: {port: http}`. |

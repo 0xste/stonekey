@@ -199,6 +199,14 @@ Pod volumes.
 - name: {{ include "workload.writableVolumeName" . }}
   emptyDir: {}
 {{- end }}
+{{- range $i, $name := .Values.global.secrets }}
+- name: platform-secret-{{ $i }}
+  csi:
+    driver: secrets-store.csi.k8s.io
+    readOnly: true
+    volumeAttributes:
+      secretProviderClass: {{ $name }}-secret
+{{- end }}
 {{- with .Values.extraVolumes }}
 {{ toYaml . }}
 {{- end }}
@@ -211,6 +219,11 @@ Container volume mounts.
 {{- range (include "workload.writablePaths" . | fromJsonArray) }}
 - name: {{ include "workload.writableVolumeName" . }}
   mountPath: {{ . }}
+{{- end }}
+{{- range $i, $name := .Values.global.secrets }}
+- name: platform-secret-{{ $i }}
+  mountPath: /secrets/{{ $name }}
+  readOnly: true
 {{- end }}
 {{- with .Values.extraVolumeMounts }}
 {{ toYaml . }}

@@ -37,6 +37,8 @@ spec:
     - buckets.storage.gcp.m.upbound.io
     - bucketiammembers.storage.gcp.m.upbound.io
     - objects.kubernetes.m.crossplane.io
+    - policies.vault.vault.m.upbound.io
+    - authbackendroles.jwt.vault.m.upbound.io
 ---
 # AWS S3 family provider (provider-upjet-aws v2). Gives namespaced MRs at s3.aws.m.upbound.io, for
 # compositions bucket-s3 (AWS / AWS Emulator) and bucket-s3-compatible (an S3-compatible server).
@@ -104,6 +106,19 @@ metadata:
     argocd.argoproj.io/sync-wave: "0"
 spec:
   package: xpkg.crossplane.io/crossplane-contrib/provider-kubernetes:v1.4.1
+  runtimeConfigRef:
+    name: local-fast-poll
+---
+# Who may read which secret, in OpenBao: it has the same API as Vault. Only on Upbound's own registry.
+# v4.1.1 (2026-11-25): v4.1.2 (2026-12-24) is too new to pin.
+apiVersion: pkg.crossplane.io/v1
+kind: Provider
+metadata:
+  name: provider-vault
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  package: xpkg.upbound.io/upbound/provider-vault:v4.1.1
   runtimeConfigRef:
     name: local-fast-poll
 ---

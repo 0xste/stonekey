@@ -263,6 +263,26 @@ render_case() { # <label> <hub xr file> <cluster> [fixture, for its test annotat
   eq "configmap BUCKET_NAME" "$(yq -N "$q_cm | .data.BUCKET_NAME" "$res")" "$want"
   eq "XR Synced" "$(yq -N "$q_xr | .status.conditions[] | select(.type == \"Synced\") | .status" "$res")" "True"
 
+  # Safety: never public, encrypted, and in production old versions kept for 30 days.
+  local safety="" old="" want_safety="" want_old=""
+  case "$storage" in
+    s3)
+      safety="$(yq -N 'select(.kind == "BucketPublicAccessBlock") | .spec.forProvider | [.blockPublicAcls, .blockPublicPolicy, .ignorePublicAcls, .restrictPublicBuckets, .bucketRef.name] | join(" ")' "$res" | grep .)"
+      safety+=" $(yq -N 'select(.kind == "BucketServerSideEncryptionConfiguration") | .spec.forProvider | .rule[0].applyServerSideEncryptionByDefault.sseAlgorithm + " " + .bucketRef.name' "$res")"
+      want_safety="true true true true $xrname AES256 $xrname"
+      old="$(yq -N 'select(.kind == "BucketVersioning") | .spec.forProvider | .versioningConfiguration.status + " " + .bucketRef.name' "$res")"
+      old+="$(yq -N 'select(.kind == "BucketLifecycleConfiguration") | .spec.forProvider.rule[] | select(.noncurrentVersionExpiration) | " " + .status + " " + .noncurrentVersionExpiration[0].noncurrentDays' "$res")"
+      [ "$env" != production ] || want_old="Enabled $xrname Enabled 30" ;;
+    gcs)
+      safety="$(yq -N "$q_b | .spec.forProvider | .publicAccessPrevention + \" \" + .uniformBucketLevelAccess" "$res")"
+      want_safety="enforced true"
+      old="$(yq -N "$q_b | .spec.forProvider | .versioning.enabled // \"\"" "$res")"
+      old+="$(yq -N "$q_b | .spec.forProvider.lifecycleRule // [] | .[] | select(.condition.daysSinceNoncurrentTime) | \" \" + .condition.daysSinceNoncurrentTime" "$res")"
+      [ "$env" != production ] || want_old="true 30" ;;
+  esac
+  eq "safety" "$safety" "$want_safety"
+  eq "old versions" "$old" "$want_old"
+
   # On Google, who may use the bucket: the service that claims it, and nobody else.
   if [ "$storage" = gcs ]; then
     eq "access" "$(yq -N 'select(.kind == "BucketIAMMember") | .spec.forProvider | .bucketRef.name + " " + .role + " " + .member' "$res")" \
@@ -347,7 +367,7 @@ finish_case "$(sort -u "$out/names.tsv" | wc -l | tr -d ' ') distinct (env, regi
 # The two S3 templates are copies: apart from the storage name and tags, a fix to one belongs in both.
 s3_template() {
   yq '.spec.pipeline[] | select(.step == "render") | .input.inline.template' "$infra/platform/hub/crossplane/xrds/bucket/$1.yaml" |
-    sed -e '/# Access: /,/# End of access/d' -e '/storageKind := /d' -e '/^ *tags:$/,/managed-by/d' -e '/# No tags of our own/d'
+    sed -e '/# Safety/,/# End of safety/d' -e '/# Access: /,/# End of access/d' -e '/storageKind := /d' -e '/^ *tags:$/,/managed-by/d' -e '/# No tags of our own/d'
 }
 [ -n "$(s3_template composition-s3)" ] || err "no template in composition-s3.yaml"
 diffs="$(diff <(s3_template composition-s3) <(s3_template composition-s3-compatible))" || err "composition-s3 and composition-s3-compatible differ: $diffs"

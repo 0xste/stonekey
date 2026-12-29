@@ -1,5 +1,6 @@
 # Bucket on an S3-compatible server: an RKE2 site's own, or Garage on kind
 # (local/emulators/s3-compatible). Same as composition-s3.yaml, including the name convention, except:
+#   - No safety settings: Garage refuses encryption and versioning, and serves nothing without a key.
 #   - No tags: Garage has none. The provider still sends its own; the proxy in front of Garage drops them.
 #   - providerRegion must be the server's own region: Garage rejects any other.
 apiVersion: apiextensions.crossplane.io/v1
@@ -103,7 +104,9 @@ spec:
               providerConfigRef:
                 kind: ClusterProviderConfig
                 name: {{ $storagePC }}
-            {{- with dig "spec" "lifecycle" "retentionDays" 0 $xr }}
+            {{- $retention := dig "spec" "lifecycle" "retentionDays" 0 $xr }}
+            {{- $keepOld := and (eq $storageKind "s3") (eq $env "production") }}
+            {{- if or $retention $keepOld }}
             ---
             apiVersion: s3.aws.m.upbound.io/v1beta1
             kind: BucketLifecycleConfiguration
@@ -117,12 +120,22 @@ spec:
                 bucketRef:
                   name: {{ $xrName }}
                 rule:
+                  {{- if $retention }}
                   - id: retention
                     status: Enabled
                     filter:
                       - prefix: ""
                     expiration:
-                      - days: {{ . }}
+                      - days: {{ $retention }}
+                  {{- end }}
+                  {{- if $keepOld }}
+                  - id: old-versions
+                    status: Enabled
+                    filter:
+                      - prefix: ""
+                    noncurrentVersionExpiration:
+                      - noncurrentDays: 30
+                  {{- end }}
               providerConfigRef:
                 kind: ClusterProviderConfig
                 name: {{ $storagePC }}

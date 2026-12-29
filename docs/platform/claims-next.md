@@ -1,8 +1,8 @@
 # Spec: more and better claims
 
-Status: **partly built**: bucket access on AWS, with the refusal tested locally, and on Google Cloud, checked offline only.
-Neither has been tried on a real cluster. Not yet: self-hosted, opening the clouds' sign-in addresses in the network, and
-the rest.
+Status: **partly built**: bucket safety, and bucket access on AWS, with the refusal tested locally, and on Google Cloud,
+checked offline only. Neither cloud has been tried for real. Not yet: anything on self-hosted storage, opening the clouds'
+sign-in addresses in the network, and Postgres.
 
 ## Goal
 A tenant can ask for what a normal service needs, and gets it with access already set up.
@@ -34,6 +34,9 @@ Always on, with no tenant setting:
 - **Encryption,** set explicitly.
 - **No public access.**
 - **Old versions, in production,** kept for 30 days. After that an overwritten or deleted object is gone for good.
+
+**Not on self-hosted storage:** Garage, the local one, refuses the encryption and version settings, and serves nothing
+without a key. Another server might support them.
 
 ## 3. Postgres
 Only once a tenant needs one, and in its own spec. Decided now: **schema changes run with

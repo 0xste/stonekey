@@ -111,6 +111,27 @@ spec:
     name: local-dev-1
 ---
 apiVersion: s3.aws.m.upbound.io/v1beta1
+kind: BucketServerSideEncryptionConfiguration
+metadata:
+  annotations:
+    crossplane.io/composition-resource-name: encryption
+  labels:
+    crossplane.io/composite: local-dev-1--backfill-output
+  name: local-dev-1--backfill-output-encryption
+  namespace: transaction-tracing
+spec:
+  forProvider:
+    bucketRef:
+      name: local-dev-1--backfill-output
+    region: eu-west-1
+    rule:
+      - applyServerSideEncryptionByDefault:
+          sseAlgorithm: AES256
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: default
+---
+apiVersion: s3.aws.m.upbound.io/v1beta1
 kind: BucketLifecycleConfiguration
 metadata:
   annotations:
@@ -131,6 +152,28 @@ spec:
           - prefix: ""
         id: retention
         status: Enabled
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: default
+---
+apiVersion: s3.aws.m.upbound.io/v1beta1
+kind: BucketPublicAccessBlock
+metadata:
+  annotations:
+    crossplane.io/composition-resource-name: public-access
+  labels:
+    crossplane.io/composite: local-dev-1--backfill-output
+  name: local-dev-1--backfill-output-public-access
+  namespace: transaction-tracing
+spec:
+  forProvider:
+    blockPublicAcls: true
+    blockPublicPolicy: true
+    bucketRef:
+      name: local-dev-1--backfill-output
+    ignorePublicAcls: true
+    region: eu-west-1
+    restrictPublicBuckets: true
   providerConfigRef:
     kind: ClusterProviderConfig
     name: default

@@ -44,7 +44,7 @@ done
 
 # The cluster's identity on the hub (publish-platform.sh): storage, its endpoint and real region.
 envcfg() { h get environmentconfigs.apiextensions.crossplane.io "$cluster" -o jsonpath="{.data.$1}" 2>/dev/null || true; }
-storage="$(envcfg storage)"; endpoint="$(envcfg storageEndpoint)"; preg="$(envcfg providerRegion)"
+storage="$(envcfg storage)"; env="$(envcfg env)"; endpoint="$(envcfg storageEndpoint)"; preg="$(envcfg providerRegion)"
 case "$storage" in
   s3)            s3ns=aws-emulator;  s3what="AWS Emulator"
                  s3key=e2e; s3secret=e2e ;;   # the emulator runs with --auth off
@@ -77,6 +77,17 @@ for b in $buckets; do
     ok "$b -> s3://$physical exists in $s3what"
   else
     bad "$b -> s3://$physical not found in $s3what"
+  fi
+  # Garage has none of these settings.
+  if [ "$storage" = s3 ]; then
+    got="$(h -n "$s3ns" run "e2e-safety-$RANDOM" --rm -i --quiet --restart=Never --image="$AWSCLI_IMAGE" \
+      --env AWS_ACCESS_KEY_ID="$s3key" --env AWS_SECRET_ACCESS_KEY="$s3secret" --env AWS_DEFAULT_REGION="${preg:-us-east-1}" \
+      --env B="$physical" --env AWS_ENDPOINT_URL="$endpoint" --command -- sh -c '
+        aws s3api get-public-access-block --bucket "$B" --query "PublicAccessBlockConfiguration.*" --output text
+        aws s3api get-bucket-encryption --bucket "$B" --query "ServerSideEncryptionConfiguration.Rules[].ApplyServerSideEncryptionByDefault.SSEAlgorithm" --output text
+        aws s3api get-bucket-versioning --bucket "$B" --query Status --output text' 2>/dev/null | tr -s '\t\n' '  ')"
+    want="True True True True AES256 $([ "$env" = production ] && echo Enabled || echo None) "
+    if [ "$got" = "$want" ]; then ok "$b is encrypted and never public"; else bad "$b safety settings: got '$got', want '$want'"; fi
   fi
 done
 

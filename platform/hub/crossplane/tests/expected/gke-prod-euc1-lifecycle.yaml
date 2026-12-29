@@ -66,9 +66,17 @@ spec:
           type: Delete
         condition:
           age: 2
+          withState: LIVE
+      - action:
+          type: Delete
+        condition:
+          daysSinceNoncurrentTime: 30
+          withState: ARCHIVED
     location: EUROPE-WEST3
     publicAccessPrevention: enforced
     uniformBucketLevelAccess: true
+    versioning:
+      enabled: true
   providerConfigRef:
     kind: ClusterProviderConfig
     name: gcp

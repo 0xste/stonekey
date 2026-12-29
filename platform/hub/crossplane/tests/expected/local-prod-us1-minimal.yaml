@@ -107,3 +107,91 @@ spec:
   providerConfigRef:
     kind: ClusterProviderConfig
     name: local-prod-us1
+---
+apiVersion: s3.aws.m.upbound.io/v1beta1
+kind: BucketServerSideEncryptionConfiguration
+metadata:
+  annotations:
+    crossplane.io/composition-resource-name: encryption
+  labels:
+    crossplane.io/composite: local-prod-us1--exports
+  name: local-prod-us1--exports-encryption
+  namespace: transaction-tracing
+spec:
+  forProvider:
+    bucketRef:
+      name: local-prod-us1--exports
+    region: us-east-1
+    rule:
+      - applyServerSideEncryptionByDefault:
+          sseAlgorithm: AES256
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: default
+---
+apiVersion: s3.aws.m.upbound.io/v1beta1
+kind: BucketLifecycleConfiguration
+metadata:
+  annotations:
+    crossplane.io/composition-resource-name: lifecycle
+  labels:
+    crossplane.io/composite: local-prod-us1--exports
+  name: local-prod-us1--exports-lifecycle
+  namespace: transaction-tracing
+spec:
+  forProvider:
+    bucketRef:
+      name: local-prod-us1--exports
+    region: us-east-1
+    rule:
+      - filter:
+          - prefix: ""
+        id: old-versions
+        noncurrentVersionExpiration:
+          - noncurrentDays: 30
+        status: Enabled
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: default
+---
+apiVersion: s3.aws.m.upbound.io/v1beta1
+kind: BucketPublicAccessBlock
+metadata:
+  annotations:
+    crossplane.io/composition-resource-name: public-access
+  labels:
+    crossplane.io/composite: local-prod-us1--exports
+  name: local-prod-us1--exports-public-access
+  namespace: transaction-tracing
+spec:
+  forProvider:
+    blockPublicAcls: true
+    blockPublicPolicy: true
+    bucketRef:
+      name: local-prod-us1--exports
+    ignorePublicAcls: true
+    region: us-east-1
+    restrictPublicBuckets: true
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: default
+---
+apiVersion: s3.aws.m.upbound.io/v1beta1
+kind: BucketVersioning
+metadata:
+  annotations:
+    crossplane.io/composition-resource-name: versioning
+  labels:
+    crossplane.io/composite: local-prod-us1--exports
+  name: local-prod-us1--exports-versioning
+  namespace: transaction-tracing
+spec:
+  forProvider:
+    bucketRef:
+      name: local-prod-us1--exports
+    region: us-east-1
+    versioningConfiguration:
+      status: Enabled
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: default

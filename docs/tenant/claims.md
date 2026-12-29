@@ -57,7 +57,12 @@ The physical name is `<namespace>-<logical name>` plus a short hash of the envir
 
 - On AWS and Google Cloud your service can read, write and delete objects in its own bucket, with no key and nothing to set up. That hasn't been tried on a real cluster. On self-hosted sites the permission isn't built yet.
 - Removing a claim outside production deletes the bucket. Whether that should ever happen is an open decision (SK-4.9 in the [spec](../platform/spec.md)).
-- There's no versioning, replication or backup.
+- There's no replication or backup.
+
+### Always on
+
+- **Never public, and encrypted.** There is nothing to set. Self-hosted storage doesn't get the encryption setting: that is up to the site.
+- **Old versions are kept for 30 days, in production** on AWS and Google Cloud. An object you overwrite or delete can be brought back until then. The same goes for what `retentionDays` expires, so there data is really gone 30 days after that.
 
 ## Planned claims
 

@@ -2,7 +2,7 @@
 # composition-s3-compatible.yaml and composition-gcs.yaml. The renderer picks one through
 # spec.crossplane.compositionSelector.
 #
-# It creates the bucket, its lifecycle rule if retentionDays is set, and a ConfigMap for the workload,
+# It creates the bucket, its safety settings, its lifecycle rules, and a ConfigMap for the workload,
 # delivered to the workload cluster by provider-kubernetes. The cluster's EnvironmentConfig
 # (platform/render/publish-platform.sh) supplies region, storage and credentials.
 #
@@ -118,7 +118,9 @@ spec:
               providerConfigRef:
                 kind: ClusterProviderConfig
                 name: {{ $storagePC }}
-            {{- with dig "spec" "lifecycle" "retentionDays" 0 $xr }}
+            {{- $retention := dig "spec" "lifecycle" "retentionDays" 0 $xr }}
+            {{- $keepOld := and (eq $storageKind "s3") (eq $env "production") }}
+            {{- if or $retention $keepOld }}
             ---
             apiVersion: s3.aws.m.upbound.io/v1beta1
             kind: BucketLifecycleConfiguration
@@ -132,12 +134,22 @@ spec:
                 bucketRef:
                   name: {{ $xrName }}
                 rule:
+                  {{- if $retention }}
                   - id: retention
                     status: Enabled
                     filter:
                       - prefix: ""
                     expiration:
-                      - days: {{ . }}
+                      - days: {{ $retention }}
+                  {{- end }}
+                  {{- if $keepOld }}
+                  - id: old-versions
+                    status: Enabled
+                    filter:
+                      - prefix: ""
+                    noncurrentVersionExpiration:
+                      - noncurrentDays: 30
+                  {{- end }}
               providerConfigRef:
                 kind: ClusterProviderConfig
                 name: {{ $storagePC }}
@@ -179,6 +191,64 @@ spec:
                 kind: ClusterProviderConfig
                 name: {{ $storagePC }}
             # End of access.
+            # Safety: always on, and nothing a tenant can change.
+            ---
+            apiVersion: s3.aws.m.upbound.io/v1beta1
+            kind: BucketPublicAccessBlock
+            metadata:
+              name: {{ $xrName }}-public-access
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: public-access
+            spec:
+              forProvider:
+                region: {{ $providerRegion }}
+                bucketRef:
+                  name: {{ $xrName }}
+                blockPublicAcls: true
+                blockPublicPolicy: true
+                ignorePublicAcls: true
+                restrictPublicBuckets: true
+              providerConfigRef:
+                kind: ClusterProviderConfig
+                name: {{ $storagePC }}
+            ---
+            apiVersion: s3.aws.m.upbound.io/v1beta1
+            kind: BucketServerSideEncryptionConfiguration
+            metadata:
+              name: {{ $xrName }}-encryption
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: encryption
+            spec:
+              forProvider:
+                region: {{ $providerRegion }}
+                bucketRef:
+                  name: {{ $xrName }}
+                rule:
+                  - applyServerSideEncryptionByDefault:
+                      sseAlgorithm: AES256
+              providerConfigRef:
+                kind: ClusterProviderConfig
+                name: {{ $storagePC }}
+            {{- if $keepOld }}
+            ---
+            apiVersion: s3.aws.m.upbound.io/v1beta1
+            kind: BucketVersioning
+            metadata:
+              name: {{ $xrName }}-versioning
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: versioning
+            spec:
+              forProvider:
+                region: {{ $providerRegion }}
+                bucketRef:
+                  name: {{ $xrName }}
+                versioningConfiguration:
+                  status: Enabled
+              providerConfigRef:
+                kind: ClusterProviderConfig
+                name: {{ $storagePC }}
+            {{- end }}
+            # End of safety.
             ---
             # Contract with the workload chart (envFrom), delivered to the workload cluster.
             apiVersion: kubernetes.m.crossplane.io/v1alpha1

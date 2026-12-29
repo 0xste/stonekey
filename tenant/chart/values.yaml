@@ -214,10 +214,11 @@ podSecurityContext:
     type: RuntimeDefault
 
 serviceAccount:
-  # -- Create a ServiceAccount for the workload.
+  # -- Create a ServiceAccount for the workload. The platform's renderer always does.
   # @section -- Pod
   create: true
-  # -- ServiceAccount name. Defaults to the fullname when `create` is true, `default` otherwise.
+  # -- ServiceAccount name. Defaults to the fullname when `create` is true, `default` otherwise. The platform's renderer
+  # always uses the service's own name.
   # @section -- Pod
   name: ""
   # -- ServiceAccount annotations (e.g. `eks.amazonaws.com/role-arn` for IRSA).

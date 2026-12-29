@@ -162,6 +162,15 @@ envdir() { mkdir -p "$SVC/deploy/env/$1"; printf '%s\n' "$2" >>"$SVC/deploy/env/
   [ "$(yq .metadata.name "$(out kind/production/eu-central/loc-eu)/claims/bucket.yaml")" = loc-eu--assets ]
 }
 
+@test "identity: a service runs as its own ServiceAccount, whatever its values say" {
+  printf 'image: { name: api, tag: v1 }\nserviceAccount: { create: false, name: other-svc }\n' >"$SVC/deploy/base/values.yaml"
+  CHART_DIR="$INFRA/tenant/chart" TARGETS_DIR="$INFRA/platform/targets" PROVIDERS=kind render
+  [ "$status" -eq 0 ]
+  w="$(out kind/development/eu-west/loc-dev)/workload.yaml"
+  [ "$(yq -N 'select(.kind == "Deployment") | .spec.template.spec.serviceAccountName' "$w")" = api ]
+  [ "$(yq -N 'select(.kind == "ServiceAccount") | .metadata.name' "$w")" = api ]
+}
+
 @test "claims: tenants can't spoof the cluster, logical-name or tenant labels" {
   printf 'apiVersion: platform.stonekey.xyz/v1alpha1\nkind: Bucket\nmetadata:\n  name: assets\n  labels:\n    stonekey.xyz/cluster: loc-eu\n    stonekey.xyz/logical-name: someone-elses\n    stonekey.xyz/tenant: team--b\n    app: mine\nspec: {}\n' \
     >"$SVC/deploy/base/claims/bucket.yaml"

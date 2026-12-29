@@ -183,13 +183,14 @@ make_plan() {
 
 platform_identity() {
   # Platform identity: last layer, so a tenant can't spoof where it's running. fullnameOverride
-  # pins every object name (and so hostnames <service>.<ns>.<region>.<domain>) to the catalog name.
+  # pins every object name (and so hostnames <service>.<ns>.<region>.<domain>) to the catalog name. The
+  # ServiceAccount too: it is the service's identity, and services in one repository share a namespace.
   identity="$work/identity-$cluster.yaml"
   domain="$(E="$env" PR="$provider" yq '.environments[strenv(E)].domain[strenv(PR)] // ""' "$REGIONS")"
   # global.region(s) are logical; global.providerRegion is where this cluster really runs.
   preg="$(R="$region" PR="$provider" yq '.regions[strenv(R)].providers[strenv(PR)]' "$REGIONS")"
   N="$name" P="$placed" E="$env" R="$region" PRR="$preg" M="$mode" U="$unlock" D="$domain" yq -n '
-    .fullnameOverride = strenv(N) | .global.env = strenv(E) | .global.region = strenv(R) | .global.placementMode = strenv(M)
+    .fullnameOverride = strenv(N) | .serviceAccount.create = true | .serviceAccount.name = strenv(N) | .global.env = strenv(E) | .global.region = strenv(R) | .global.placementMode = strenv(M)
     | .global.providerRegion = strenv(PRR)
     | .global.regions = (strenv(P) | split(",")) | .global.regionalUnlock = strenv(U)
     | .global.domain = strenv(D)' >"$identity"

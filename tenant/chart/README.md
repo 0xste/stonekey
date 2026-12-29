@@ -166,8 +166,8 @@ namespace; the platform provisions it per target.
 | revisionHistoryLimit | int | `3` | Number of old ReplicaSets kept for rollback. |
 | strategy | object | `{"rollingUpdate":{"maxSurge":"25%","maxUnavailable":0},"type":"RollingUpdate"}` | Deployment update strategy. `maxUnavailable: 0` keeps full capacity during rollouts. |
 | podSecurityContext | object | `{"fsGroup":2000,"runAsGroup":2000,"runAsNonRoot":true,"runAsUser":2000,"seccompProfile":{"type":"RuntimeDefault"}}` | Pod-level security context. |
-| serviceAccount.create | bool | `true` | Create a ServiceAccount for the workload. |
-| serviceAccount.name | string | `""` | ServiceAccount name. Defaults to the fullname when `create` is true, `default` otherwise. |
+| serviceAccount.create | bool | `true` | Create a ServiceAccount for the workload. The platform's renderer always does. |
+| serviceAccount.name | string | `""` | ServiceAccount name. Defaults to the fullname when `create` is true, `default` otherwise. The platform's renderer always uses the service's own name. |
 | serviceAccount.annotations | object | `{}` | ServiceAccount annotations (e.g. `eks.amazonaws.com/role-arn` for IRSA). |
 | serviceAccount.automountServiceAccountToken | bool | `false` | Mount the ServiceAccount API token into pods. Enable only if the app calls the Kubernetes API. |
 | imagePullSecrets | list | `[{"name":"regcred"}]` | Image pull secrets. Set per target. |

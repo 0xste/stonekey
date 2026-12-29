@@ -34,7 +34,7 @@ make up-all       # hub + all four (may fit; not part of the tested path)
 ## Runtime
 
 - **Container runtime:** KIND runs on Podman (`KIND_EXPERIMENTAL_PROVIDER=podman`, exported by the Makefile) with a rootful machine. `make podman-up` creates it with 8 CPUs and 14336 MiB if missing; `make podman-resize` changes an existing one and restarts the VM, which affects everything else running on it.
-- **Node image:** `kindest/node:v1.35.0`, pinned by digest in `local/kind/*.yaml`.
+- **Node image:** `kindest/node:v1.35.8`, pinned by digest in `local/kind/*.yaml`.
 - **Tools:** pinned in `.mise.toml` (kind, kubectl, helm, bats, crossplane CLI, yq, helm-docs). The Makefile uses `mise exec` when they aren't on `PATH`.
 - **Explicit kube contexts:** every `kubectl` and `helm` call names `--context kind-<cluster>`. Scripts never use the current context, so other clusters in your kubeconfig are never touched.
 - **A local-only kubeconfig:** `make kubeconfig` writes `build/kubeconfig` with only the running local clusters. `KUBECONFIG=build/kubeconfig k9s` then lets `:ctx` switch only between them.

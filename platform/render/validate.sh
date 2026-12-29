@@ -50,7 +50,7 @@ other="$(NS="$ns" yq -N 'select(. != null and .metadata.namespace != strenv(NS))
 [ -z "$other" ] || die "objects outside namespace $ns: $other"
 # Skipped kinds have no published schema. The cache keeps a failed download from failing the check.
 cache="$infra/build/.kubeconform-cache"; mkdir -p "$cache"
-kubeconform -strict -summary -skip HTTPRoute,DNSEndpoint -cache "$cache" -kubernetes-version 1.35.0 "${workloads[@]}" \
+kubeconform -strict -summary -skip HTTPRoute,DNSEndpoint -cache "$cache" -kubernetes-version 1.35.8 "${workloads[@]}" \
   || die "the rendered manifests failed the Kubernetes schema check (above)"
 [ "${#claims[@]}" -eq 0 ] || kubeconform -summary -schema-location "$work/schemas/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" "${claims[@]}" \
   || die "a claim doesn't match its API (above)"

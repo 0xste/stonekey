@@ -130,15 +130,19 @@ signature() { # <good|bad> <github-hosted|self-hosted>
     sed 's/.*/{"by":"'"$1"'","verificationMaterial":{"certificate":{"rawBytes":"&"}}}/'; echo
 }
 
-@test "images: reports one without a digest or our signature, made on GitHub's own machine" {
-  digest="sha256:$(printf 'a%.0s' $(seq 64))"
+fake_cosign() {
   # Stands in for Cosign: "good" verifies. What it is asked is checked at the end.
-  mkdir "$T/bin"; cat >"$T/bin/cosign" <<EOF
+  mkdir -p "$T/bin"; cat >"$T/bin/cosign" <<EOF
 #!/usr/bin/env bash
 if [ "\$1" = download ]; then [ -s "$T/signatures" ] || { echo "no signatures" >&2; exit 1; }; cat "$T/signatures"; exit; fi
 echo "\$*" >>"$T/asked"; grep -q '"by":"good"' "\$3"
 EOF
   chmod +x "$T/bin/cosign"; PATH="$T/bin:$PATH"
+  digest="sha256:$(printf 'a%.0s' $(seq 64))"
+}
+
+@test "images: reports one without a digest or our signature, made on GitHub's own machine" {
+  fake_cosign
   values="$R/tenant/example-service/deploy/base/values.yaml"
   warned() { # <text>, or nothing for no warning
     git -C "$R" reset -q; deliver render "$R/tenant/example-service" "$PATCH"; [ "$status" -eq 0 ] && [ -s "$PATCH" ] || return 1
@@ -154,4 +158,98 @@ EOF
   { signature bad self-hosted; signature good github-hosted; } >"$T/signatures"; warned ""
   want="--digest ${digest#*:} --digestAlg sha256 --certificate-oidc-issuer https://token.actions.githubusercontent.com --certificate-identity https://github.com/0xste/stonekey/.github/workflows/build.yml@refs/heads/main --certificate-github-workflow-repository Org/Repo"
   [ "$(sed 's/.*--type [^ ]* //' "$T/asked" | sort -u)" = "$want" ]
+}
+
+# --- production ---
+
+us=deploy/clusters/eks/production/us-east/eks-prod-use1/org/repo/example-api
+eu=deploy/clusters/rke2/production/eu-central/rke2-prod-euc1/org/repo/example-api
+gke=deploy/clusters/gke/production/eu-central/gke-prod-euc1/org/repo/example-api
+
+# A signed version that is delivered everywhere but production, and an Argo CD that has the newest commit.
+ready() {
+  fake_cosign; signature good github-hosted >"$T/signatures"
+  D="$digest" yq -i '.image.digest = strenv(D)' "$R/tenant/example-service/deploy/base/values.yaml"
+  deliver render "$R/tenant/example-service" "$PATCH"; [ "$status" -eq 0 ]
+  git -C "$R" reset -q --hard; git -C "$R" clean -fdq deploy
+  deliver copy "$PATCH"; [ "$status" -eq 0 ]
+  # One line per application: component, cluster, service, sync, health. @ is the newest commit.
+  {
+    echo "hub-tenant hub - Synced Healthy @"
+    for c in rke2-acc-euc1 eks-prod-use1 gke-prod-euc1 rke2-prod-euc1; do
+      echo "tenant $c - Synced Healthy @"; for k in service claims; do echo "$k $c example-api Synced Healthy @"; done
+    done
+  } >"$T/argo"
+  cat >"$T/bin/kubectl" <<EOF
+#!/usr/bin/env bash
+[ -s "$T/argo" ] || exit 1
+git -C "$T/origin" log -1 --format=%s main >>"$T/asked-argo"
+sed "s/@/\$(git -C "$T/origin" rev-parse main)/" "$T/argo" | awk 'BEGIN { print "{\\"items\\":[" }
+  { printf "%s{\\"metadata\\":{\\"labels\\":{\\"stonekey.xyz/component\\":\\"%s\\",\\"stonekey.xyz/cluster\\":\\"%s\\"%s}},\\"status\\":{\\"sync\\":{\\"status\\":\\"%s\\",\\"revision\\":\\"%s\\"},\\"health\\":{\\"status\\":\\"%s\\"}}}\\n",
+    (NR > 1 ? "," : ""), \$1, \$2, (\$3 == "-" ? "" : ",\\"stonekey.xyz/service\\":\\"" \$3 "\\""), \$4, \$6, \$5 } END { print "]}" }'
+EOF
+  chmod +x "$T/bin/kubectl"; export HEALTHY_TIMEOUT=0 HEALTHY_EVERY=1
+}
+argo() { sed -i.bak "$1" "$T/argo"; }
+in_production() { on_main log --reverse --format=%s main | sed -n 's/.* to production in //p' | xargs; }
+
+@test "production: one region after another, each only when Argo CD is happy" {
+  ready; [ -z "$(in_production)" ]; [ "$(on_main show "main:$us/workload.yaml")" = old ]
+  deliver rollout "$PATCH"; [ "$status" -eq 0 ]
+  [ "$(in_production)" = "us-east eu-central" ]
+  # What was out each time it asked: acceptance first, then after each region.
+  [ "$(cat "$T/asked-argo")" = "$(printf 'chore: deploy org/repo%s\n' "" " to production in us-east" " to production in eu-central")" ]
+  for d in "$us" "$eu" "$gke"; do on_main show "main:$d/workload.yaml" | grep -q "$digest"; done
+  # A hub with only production clusters waited too, and the first region brought nothing of the second.
+  first="$(on_main log --format=%H --grep='production in us-east' main)"; files="$(on_main show --format= --name-only "$first")"
+  ! grep -qvE '/production/us-east/|/production/eks-prod-use1.yaml$' <<<"$files"
+  on_main show main:deploy/clusters/gke/_hub/tenants/org--repo/_tenant.yaml >/dev/null
+  deliver rollout "$PATCH"; [ "$status" -ne 0 ]; grep -q "run the delivery again" <<<"$output"   # never twice
+}
+
+@test "production: doesn't start until acceptance is healthy, on this commit" {
+  ready; cp "$T/argo" "$T/fine"
+  not_yet() { # <change to what Argo CD says> <the reason>
+    cp "$T/fine" "$T/argo"; argo "$1"; deliver rollout "$PATCH"
+    [ "$status" -ne 0 ] && grep -q "acceptance is not healthy ($2" <<<"$output" && [ -z "$(in_production)" ]
+  }
+  not_yet '/^service rke2-acc/s/Healthy/Progressing/' "example-api on rke2-acc-euc1: Synced, Progressing"
+  not_yet '/^claims rke2-acc/s/Synced/OutOfSync/' "the claims of example-api on rke2-acc-euc1: OutOfSync"
+  not_yet '/^tenant rke2-acc/s/Healthy/Degraded/' "its setup on rke2-acc-euc1: Synced, Degraded"
+  not_yet '/^hub-tenant/s/Healthy/Degraded/' "its setup on the hub: Synced, Degraded"
+  not_yet '/^service rke2-acc/d' "example-api on rke2-acc-euc1: not in Argo CD"
+  not_yet "/^service rke2-acc/s/@/$before/" "example-api on rke2-acc-euc1: still on an older commit"
+  not_yet 'd' "no answer from Argo CD"
+}
+
+@test "production: stops at the first region that isn't healthy" {
+  ready; argo '/^service eks-prod/s/Healthy/Degraded/'
+  deliver rollout "$PATCH"; [ "$status" -ne 0 ]
+  grep -q "stopped: production/us-east is not healthy (example-api on eks-prod-use1: Synced, Degraded)" <<<"$output"
+  [ "$(in_production)" = us-east ]
+}
+
+@test "production: refuses an image we didn't build, while the rest is delivered" {
+  fake_cosign; deliver render "$R/tenant/example-service" "$PATCH"; [ "$status" -eq 0 ]
+  [ -s "$PATCH" ]; [ ! -e "$PATCH.us-east" ]; [ ! -e "$PATCH.eu-central" ]
+  deliver rollout "$PATCH"; [ "$status" -ne 0 ]; grep -q "production refused: .* has no digest" <<<"$output"
+  [ "$(on_main rev-parse main)" = "$before" ]
+}
+
+@test "production: a lock holds all of it, and the rest is delivered" {
+  mkdir -p "$R/deploy/clusters/eks/production"; echo "ask Dana" >"$R/deploy/clusters/eks/production/LOCK"
+  git -C "$R" add -A; git -C "$R" commit -q -m lock; git -C "$R" push -q origin main
+  ready
+  deliver rollout "$PATCH"; [ "$status" -ne 0 ]; grep -q "^production held: .*ask Dana" <<<"$output"; [ -z "$(in_production)" ]
+}
+
+@test "production: a region's patch can't touch anything else" {
+  ready; now="$(on_main rev-parse main)"
+  for f in "$eu/workload.yaml" deploy/clusters/eks/development/eu-west/eks-dev-euw1/org/repo/example-api/new.yaml \
+           deploy/clusters/eks/_hub/tenants/org--repo/_tenant.yaml deploy/clusters/eks/production/us-east/other/org/repo/example-api/workload.yaml; do
+    git -C "$R" checkout -q -f --detach "$now"
+    mkdir -p "$R/$(dirname "$f")"; echo x >"$R/$f"; git -C "$R" add -A deploy
+    git -C "$R" diff --cached --binary >"$PATCH.us-east"; git -C "$R" reset -q --hard
+    deliver rollout "$PATCH"; [ "$status" -ne 0 ]; grep -q "not allowed" <<<"$output"; [ "$(on_main rev-parse main)" = "$now" ]
+  done
 }

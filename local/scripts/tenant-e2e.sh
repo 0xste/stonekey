@@ -318,7 +318,7 @@ echo "== when its setup is broken"
 # On the cluster and on the hub: an object that can't be applied, and after it a change for the other tenant.
 setups="$GITOPS_DIR/clusters/kind/_hub/tenants $(echo "$GITOPS_DIR"/clusters/kind/*/*/"$cluster"/_cluster/tenants)"
 setup_apps() { # <namespace>: what Argo CD says about its setup, on the hub and on this cluster
-  h -n argocd get applications -l "stonekey.xyz/component=tenant,stonekey.xyz/namespace=$1" -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.status.operationState.message}{"\n"}{end}' | grep -E "^($cluster|${hub#kind-})--"
+  h -n argocd get applications -l "stonekey.xyz/component in (tenant, hub-tenant),stonekey.xyz/namespace=$1" -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.status.operationState.message}{"\n"}{end}' | grep -E "^($cluster|${hub#kind-})--"
 }
 for d in $setups; do echo "{ apiVersion: v1, kind: ConfigMap, metadata: { name: $bad, namespace: $bad-missing } }" >"$d/$ns/$bad.yaml"; done
 commit_as_bot "$GITOPS_DIR" "e2e: the setup of $repo can't be applied" >/dev/null

@@ -75,7 +75,7 @@ spec:
       name: 'local-mgmt-1--{{ .path.basename }}'
       labels:
         stonekey.xyz/cluster: local-mgmt-1
-        stonekey.xyz/component: tenant
+        stonekey.xyz/component: hub-tenant
         stonekey.xyz/namespace: '{{ .path.basename }}'
       finalizers: [resources-finalizer.argocd.argoproj.io]
     spec:

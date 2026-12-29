@@ -1,6 +1,6 @@
 # Design: how tenant repos get deployed
 
-Status: step 1 of [Building it](#building-it) is built: the example service, outside production.
+Status: steps 1 and 2 of [Building it](#building-it) are built, and step 3 except for connecting GitHub to a hub.
 
 ## Aim
 A tenant keeps values and claims in their own repository. The platform renders and validates them, and
@@ -29,7 +29,7 @@ but the validated output. Each commit records the tenant repository, the SHA and
 | Values match a schema | typos and unknown keys | done, `tenant/chart/values.schema.json` |
 | Chart rules, placement, platform identity | unsafe or spoofed settings | done, in the chart and renderer |
 | Claims are an allowed kind | arbitrary objects on the hub | done, in the renderer and the AppProject |
-| **Images are pinned by digest, built from the tenant's repository by the platform's build workflow** | images built elsewhere, or by altered build steps | done, `deliver.sh`; only reported until production is delivered |
+| **Images are pinned by digest, built from the tenant's repository by the platform's build workflow** | images built elsewhere, or by altered build steps | done, `deliver.sh`; refused in production, only reported elsewhere |
 | No secrets in values or claims | credentials kept in git for good | done, `validate.sh` |
 | Within the tenant's quota | one tenant using up a cluster or the budget | to build |
 | Rendered objects match Kubernetes schemas | manifests the API server rejects | done, `validate.sh`; custom resources without a schema are skipped |
@@ -103,7 +103,7 @@ one is healthy, and stops if it isn't within 15 minutes. Nothing rolls back by i
 new ones fail to start, and the tenant is told.
 
 **Healthy is one question to Argo CD on the hub:** are the service's applications in that region synced to this commit, and
-healthy? That covers its setup, its claims and the rollout of its pods, on every cluster, without access to any of them.
+healthy? That covers its setup on the hub and the cluster, its claims and the rollout of its pods, on every cluster, without access to any of them.
 No answer counts as unhealthy.
 
 **The workflow may only read Argo CD's applications on the hub,** nothing else. On GKE it signs in with GitHub's identity,
@@ -158,8 +158,9 @@ Each step is its own PR and is useful by itself:
 1. **The example service, non-production.** A change to it on `main` is checked and committed to `deploy/`. The workflow's
    own token is enough, and its commits don't start other workflows. **Built:** [`deliver.yml`](../../.github/workflows/deliver.yml)
    and `platform/render/deliver.sh`. Images are not required to have a digest yet: the example service has none.
-2. **Check the signature** of every image before production. Outside production a missing one is only reported.
-3. **Production,** one region at a time, with the check in Argo CD. It runs for real once there is a hub that reads `deploy/`.
+2. **Check the signature** of every image before production. Outside production a missing one is only reported. **Built.**
+3. **Production,** one region at a time, with the check in Argo CD: `deliver.sh rollout`. **Built, not connected:** the workflow
+   runs it once there is a hub that reads `deploy/` and GitHub may ask it.
 4. **Tenants in other repositories,** private ones included. This needs a GitHub App, which the owner creates.
 
 ## Keep in mind

@@ -149,7 +149,7 @@ EOF
     git -C "$R" reset -q; deliver render "$R/tenant/example-service" "$PATCH"; [ "$status" -eq 0 ] && [ -s "$PATCH" ] || return 1
     if [ -n "$1" ]; then grep -q "^warning: .* $1" <<<"$output"; else ! grep -q '^warning: ' <<<"$output"; fi
   }
-  warned "has no digest"
+  yq -i 'del(.image.digest)' "$values"; warned "has no digest"
   D="$digest" yq -i '.image.digest = strenv(D)' "$values"
   warned "has no signature"
   signature bad github-hosted >"$T/signatures"; warned "is not signed by"
@@ -233,7 +233,8 @@ in_production() { on_main log --reverse --format=%s main | sed -n 's/.* to produ
 }
 
 @test "production: refuses an image we didn't build, while the rest is delivered" {
-  fake_cosign; deliver render "$R/tenant/example-service" "$PATCH"; [ "$status" -eq 0 ]
+  fake_cosign; yq -i 'del(.image.digest)' "$R/tenant/example-service/deploy/base/values.yaml"
+  deliver render "$R/tenant/example-service" "$PATCH"; [ "$status" -eq 0 ]
   [ -s "$PATCH" ]; [ ! -e "$PATCH.us-east" ]; [ ! -e "$PATCH.eu-central" ]
   deliver rollout "$PATCH"; [ "$status" -ne 0 ]; grep -q "production refused: .* has no digest" <<<"$output"
   [ "$(on_main rev-parse main)" = "$before" ]

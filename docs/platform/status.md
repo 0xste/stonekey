@@ -55,4 +55,4 @@ details are in the [spec](spec.md).
 [^bao]: The claim is the same everywhere, but OpenBao only runs in development mode so far: no unlocking, TLS or backups.
 [^github]: With made-up people instead of GitHub, which needs an OAuth app. Someone removed from `CODEOWNERS` keeps access until the next deploy; the daily check is not built.
 [^rollout]: Tried on KIND with acceptance and two production regions. No workflow runs it yet: that needs a hub GitHub can ask.
-[^sign]: Not tested on GitHub: the signing identity only exists there. Signing and checking were tried locally, with a throwaway key.
+[^sign]: Not tested on GitHub: the signing identity only exists there. Locally the images are signed with a key made on the machine.

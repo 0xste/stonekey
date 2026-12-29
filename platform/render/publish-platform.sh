@@ -166,6 +166,7 @@ done
 # Local stand-ins for cloud storage, run on the hub (harness only; real hubs use the cloud).
 for d in "$infra"/local/emulators/*/; do copy_manifests "${d%/}" "$stage/hub/emulators/$(basename "$d")"; done
 copy_manifests "$infra/platform/workload" "$stage/workload"
+trust_local_key "$stage/workload/policies/image-build.yaml"
 
 { grep -rl '\${AWS_EMULATOR_IMAGE}' "$stage" || true; } | while read -r f; do
   sed -i.bak "s#\${AWS_EMULATOR_IMAGE}#$REGISTRY/stonekey/aws-emulator:$tag#g" "$f" && rm -f "$f.bak"

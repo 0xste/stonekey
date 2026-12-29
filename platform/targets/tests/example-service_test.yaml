@@ -1,4 +1,4 @@
-# Mirrors example-service (nginx-unprivileged on 8080, probes on /, envFrom a ConfigMap)
+# Mirrors example-service (our nginx on 8080, probes on /, envFrom a ConfigMap)
 # on eks, including the writable paths nginx needs with a read-only root filesystem.
 suite: "targets > example nginx service on eks"
 templates:
@@ -8,9 +8,9 @@ values:
 set:
   team: platform
   partOf: example-service
-  global.imageRegistry: docker.io
-  image.repositoryBase: nginxinc
-  image.name: nginx-unprivileged
+  global.imageRegistry: registry.example.com
+  image.repositoryBase: 0xste/stonekey
+  image.name: nginx
   image.tag: 1.31-alpine
   resources:
     requests: {cpu: 50m, memory: 64Mi}
@@ -26,7 +26,7 @@ tests:
     asserts:
       - equal:
           path: spec.template.spec.containers[0].image
-          value: docker.io/nginxinc/nginx-unprivileged:1.31-alpine
+          value: registry.example.com/0xste/stonekey/nginx:1.31-alpine
       - equal:
           path: spec.template.spec.securityContext.runAsUser
           value: 2000

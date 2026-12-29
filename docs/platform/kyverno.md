@@ -89,14 +89,15 @@ and for updates apply to it too.
 
 **Order,** each its own PR:
 1. `platform-owned` refuses. **Built.**
-2. The signature policy, reporting only. The renderer always writes it with the namespace. **Built.** Next, the local key:
-   until then every image on a local cluster is reported.
+2. The signature policy, reporting only. The renderer always writes it with the namespace. **Built,**
+   with the [local key](local.md#registry).
 3. It refuses, as answered in 1, with three Kyverno replicas on real clusters.
 4. The platform's own nginx, with its provenance. It doesn't depend on the others. **Built,** not run on GitHub yet, and
    not scanned.
 
 **Found out:** Kyverno reads a signature over plain HTTP only from a private IP address or a `*.localhost` name, so the
-local registry needs a fixed address. **To find out before 3:** which credential it reads private images with.
+local registry has a fixed address. It looks an unsigned image up again at every check and remembers only a good answer, so
+images left on a public registry soon hit its limit. **To find out before 3:** which credential it reads private images with.
 
 ## Decided
 - **If Kyverno is down,** new pods are refused in tenant namespaces and allowed in platform ones, so the

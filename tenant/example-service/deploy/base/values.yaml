@@ -4,11 +4,11 @@ team: platform
 partOf: example-service
 
 image:
-  # Public image so it runs anywhere. A real service would set only name and tag,
-  # and the target overlay would supply the registry.
-  repositoryBase: nginxinc
-  name: nginx-unprivileged
+  # The platform's own nginx (platform/images/nginx). The target overlay supplies the registry.
+  repositoryBase: 0xste/stonekey
+  name: nginx
   tag: "1.31-alpine"
+  digest: sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
 
 resources:
   requests:

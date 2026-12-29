@@ -354,6 +354,7 @@ $(signed_from platform 0xste/stonekey)
         .all(i, verifyImageSignatures(i, [attestors.tenant, attestors.platform]) > 0)
       message: Images must be signed by the platform's build, from this repository or the platform's own.
 EOF
+  [ "$provider" != kind ] || trust_local_key "$tdir/$ns/_tenant.yaml"
   echo "rendered $provider/$env/$region/$cluster/$repository/$name ($target, $mode)"
 }
 

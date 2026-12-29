@@ -350,6 +350,14 @@ EOF
   [ "$(policy '.spec.attestors[].cosign.keyless.identities[] | .issuer + " " + .subject' | sort -u)" = "https://token.actions.githubusercontent.com https://github.com/0xste/stonekey/.github/workflows/build.yml@refs/heads/main" ]
 }
 
+@test "tenancy: this machine's signing key is trusted on kind clusters, and nowhere else" {
+  mkdir -p "$T/signing"; echo local-key >"$T/signing/cosign.pub"
+  render
+  attestors() { yq -N 'select(.kind == "NamespacedImageValidatingPolicy") | .spec.attestors[].cosign | keys | .[]' "$GITOPS_DIR"/clusters/$1/*/*/*/_cluster/tenants/team--a/_tenant.yaml | sort -u | xargs; }
+  [ "$(attestors kind)" = "ctlog key" ]
+  [ "$(attestors eks)" = keyless ]
+}
+
 @test "tenancy: workload cluster gets the Namespace and its network rules; the hub gets Namespace + AppProjects" {
   render
   t="$GITOPS_DIR/clusters/kind/production/us-east/loc-us/_cluster/tenants/team--a/_tenant.yaml"

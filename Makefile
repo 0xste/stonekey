@@ -172,6 +172,7 @@ registry: check-cluster ## Start the shared registry and wire it into every node
 
 images: emulator-image ## Build/push the platform images (content-addressed tags)
 	@local/scripts/build-image.sh git-server >build/git-server.image && cat build/git-server.image
+	@GITOPS_DIR=$(GITOPS_DIR) $(MISE) local/scripts/sign-images.sh
 
 emulator-image: ## Build/push the AWS Emulator image pinned in local/images/aws-emulator/VERSION.lock (REFRESH=1 to update)
 	@local/scripts/registry.sh up >/dev/null

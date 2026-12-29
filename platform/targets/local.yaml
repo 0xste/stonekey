@@ -3,7 +3,7 @@
 deploymentTarget: local
 
 global:
-  imageRegistry: "docker.io"
+  imageRegistry: "10.96.50.50:5000" # the local registry (local/scripts/registry.sh)
 
 imagePullSecrets: []
 

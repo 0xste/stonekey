@@ -7,6 +7,7 @@
 set -euo pipefail
 infra="$(cd "$(dirname "$0")/../.." && pwd)"
 GITOPS_DIR="${GITOPS_DIR:-$infra/build/gitops}"
+SIGNING_DIR="$(dirname "$GITOPS_DIR")/signing"   # this machine's own key (sign-images.sh)
 
 BOT_NAME="stonekey-bot"
 BOT_EMAIL="stonekey-bot@stonekey.local"
@@ -20,6 +21,14 @@ commit_as_bot() {
   fi
   git -C "$repo" -c user.name="$BOT_NAME" -c user.email="$BOT_EMAIL" commit -q -m "$msg"
   echo "gitops: committed $(git -C "$repo" rev-parse --short HEAD) - $msg"
+}
+
+# On KIND clusters, trust this machine's signing key in place of our build on GitHub, if there is one.
+trust_local_key() { # <file with image policies>
+  [ -s "$SIGNING_DIR/cosign.pub" ] || return 0
+  KEY="$(cat "$SIGNING_DIR/cosign.pub")" yq -i '(select(.kind == "ImageValidatingPolicy" or .kind == "NamespacedImageValidatingPolicy") | .spec) |=
+    (.credentials.allowInsecureRegistry = true
+    | .attestors[].cosign = {"key": {"data": strenv(KEY)}, "ctlog": {"insecureIgnoreTlog": true, "insecureIgnoreSCT": true}})' "$1"
 }
 
 # The LOCK file that covers a path in the GitOps repo, if any (docs/platform/locks.md).

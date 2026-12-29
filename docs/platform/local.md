@@ -67,9 +67,12 @@ Without `.local/local.mk`, none of these run.
 
 ## Registry
 
-`stonekey-registry` (`registry:2.8.3`) listens on `localhost:5050`, joins the `kind` network, stores data in the named volume `stonekey-registry-data`, and is exposed to pods as `oci-registry.kube-system`. Platform images are built with content-addressed tags:
+`stonekey-registry` (`registry:2.8.3`) listens on `localhost:5050`, joins the `kind` network, stores data in the named volume `stonekey-registry-data`, and is exposed to pods as `oci-registry.kube-system`, at the fixed address `10.96.50.50:5000`. Platform images are built with content-addressed tags:
 - **git-server:** `local/scripts/build-image.sh`.
 - **AWS Emulator:** `local/scripts/emulator-image.sh`. There's no published container image, so it's built from the RPM, pinned by sha256 in `local/images/aws-emulator/VERSION.lock` (aarch64 so far).
+- **The platform's own images for tenants** (`platform/images/`, nginx so far): `local/scripts/sign-images.sh` copies the
+  maker's image and signs it with a key it makes once, in `build/signing/`. Only the policies on KIND clusters trust that key,
+  in place of our build on GitHub. After deleting the key, run `make images publish-platform` and render the tenants again.
 
 ## AWS Emulator in place of S3 (`storage: s3`)
 

@@ -12,6 +12,7 @@ kc() { kubectl --context "$KUBECTX" "$@"; }
 CLUSTER="${CLUSTER_NAME:-stonekey}"
 REG_NAME="${REG_NAME:-stonekey-registry}"
 REG_PORT="${REG_PORT:-5050}"
+REG_IP="10.96.50.50"   # its Service, the same on every cluster: Kyverno reads a signature without TLS only from a private IP
 REG_IMAGE="docker.io/library/registry:2.8.3"
 RUNTIME="${KIND_EXPERIMENTAL_PROVIDER:-docker}"
 
@@ -31,17 +32,22 @@ up() {
 }
 
 wire() {
-  # Nodes: pulls of localhost:<port>/... go to the registry container over the kind network.
+  # Nodes: pulls of localhost:<port>/... and <Service IP>:5000/... go to the registry container over the kind network.
   for node in $(kind get nodes --name "$CLUSTER"); do
-    $RUNTIME exec "$node" mkdir -p "/etc/containerd/certs.d/localhost:${REG_PORT}"
-    printf '[host."http://%s:5000"]\n' "$REG_NAME" \
-      | $RUNTIME exec -i "$node" cp /dev/stdin "/etc/containerd/certs.d/localhost:${REG_PORT}/hosts.toml"
+    for host in "localhost:${REG_PORT}" "${REG_IP}:5000"; do
+      $RUNTIME exec "$node" mkdir -p "/etc/containerd/certs.d/$host"
+      printf '[host."http://%s:5000"]\n' "$REG_NAME" \
+        | $RUNTIME exec -i "$node" cp /dev/stdin "/etc/containerd/certs.d/$host/hosts.toml"
+    done
   done
 
   # Pods: CoreDNS can't resolve container names, so point a selectorless Service at the
   # registry's IP on the kind network. The IP is re-read each time this runs.
   local ip
   ip="$($RUNTIME inspect -f '{{(index .NetworkSettings.Networks "kind").IPAddress}}' "$REG_NAME")"
+  # A Service can't change its IP, and one from an older version has another.
+  [ "$(kc -n kube-system get service oci-registry --ignore-not-found -o jsonpath='{.spec.clusterIP}')" = "$REG_IP" ] ||
+    kc -n kube-system delete service oci-registry --ignore-not-found
   kc apply -f - <<EOF
 apiVersion: v1
 kind: Service
@@ -49,6 +55,7 @@ metadata:
   name: oci-registry
   namespace: kube-system
 spec:
+  clusterIP: ${REG_IP}
   ports:
     - name: http
       port: 5000

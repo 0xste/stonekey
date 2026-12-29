@@ -40,6 +40,7 @@ a public repository or a paid plan.
 | --- | --- |
 | `image-registry` | an image from any registry but the platform's |
 | `image-digest` | an image without a digest |
+| `image-build` | an image our build didn't sign, from any repository |
 | `image-signature`, one per tenant | an image our build didn't make from the tenant's repository or the platform's |
 | `platform-owned`, refuses | a tenant's deploy that creates or changes a quota, limit range, network policy, role, role binding, or a ConfigMap labelled `stonekey.xyz/managed-by` |
 
@@ -62,7 +63,8 @@ workflow, made for that tenant's own repository or for the platform's. This cove
 
 **How:** one small policy per tenant, a `NamespacedImageValidatingPolicy` in its namespace, written by the renderer next to
 the rest of the tenant's setup. It has to be one each, because Kyverno only accepts a fixed repository name. A tenant's
-Argo CD project doesn't allow policies, so a tenant can't change its own.
+Argo CD project doesn't allow policies, so a tenant can't change its own. One policy for the whole cluster, `image-build`,
+checks the signature without the repository, so a namespace whose own policy is missing isn't left open.
 
 **Tried on a local cluster** with a really signed image (Argo CD's): the right repository was allowed, in 5 seconds the
 first time and at once after that. An image from another repository and an unsigned one were refused, with the reason.

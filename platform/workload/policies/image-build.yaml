@@ -1,0 +1,30 @@
+# Every tenant image is signed by the platform's build. Report-only for now (docs/platform/kyverno.md).
+# Which repository it came from is checked by each tenant's own policy, image-signature, written by the renderer. This one
+# still holds where that one is missing.
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
+metadata:
+  name: image-build
+spec:
+  validationActions: [Audit]
+  failurePolicy: Ignore # shortcut: while it only reports, a registry that doesn't answer stops nothing. Fail once it refuses.
+  webhookConfiguration: { timeoutSeconds: 10 }
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions: [{ key: stonekey.xyz/tenant, operator: Exists }]
+    resourceRules:
+      - { apiGroups: [""], apiVersions: [v1], operations: [CREATE, UPDATE], resources: [pods] }
+  validationConfigurations: { mutateDigest: false } # policies only refuse, they never change a pod
+  matchImageReferences: [{ glob: "*" }]
+  attestors:
+    - name: build
+      cosign:
+        keyless:
+          identities:
+            - issuer: https://token.actions.githubusercontent.com
+              subject: https://github.com/0xste/stonekey/.github/workflows/build.yml@refs/heads/main
+  validations:
+    - expression: >-
+        (images.containers + images.initContainers + images.ephemeralContainers)
+        .all(i, verifyImageSignatures(i, [attestors.build]) > 0)
+      message: Images must be signed by the platform's build.

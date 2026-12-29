@@ -276,7 +276,7 @@ test: check-cluster ## End to end on CLUSTER via the hub: the example service, t
 	@local/scripts/tenant-e2e.sh $(KUBECTX) $(HUBCTX)
 
 # Custom resources without a published schema. Any other unknown kind fails.
-NO_SCHEMA   := DNSEndpoint,EnvoyProxy,Gateway,GatewayClass,HTTPRoute,HTTPRouteFilter,ValidatingPolicy
+NO_SCHEMA   := DNSEndpoint,EnvoyProxy,Gateway,GatewayClass,HTTPRoute,HTTPRouteFilter,ImageValidatingPolicy,ValidatingPolicy
 KUBECONFORM = $(MISE) kubeconform -strict -summary -skip $(NO_SCHEMA) -cache build/.kubeconform-cache -kubernetes-version 1.35.0
 
 test-manifests: ## Schema-check every target's rendered manifests and the plain workload manifests (kubeconform)

@@ -1,0 +1,21 @@
+# Metrics, logs and traces of every cluster, kept and shown on the hub (docs/platform/observability.md).
+# On unless published with TELEMETRY=off. The finalizer then removes what was running.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: telemetry
+  namespace: argocd
+  labels: { stonekey.xyz/cluster: local-mgmt-1 }
+  finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  project: default
+  source:
+    repoURL: http://git-server.stonekey-system.svc.cluster.local/gitops
+    targetRevision: main
+    path: platform/telemetry
+  destination: { server: https://kubernetes.default.svc, namespace: telemetry }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    managedNamespaceMetadata: { labels: { pod-security.kubernetes.io/enforce: restricted } }
+    syncOptions: [CreateNamespace=true, ServerSideApply=true]
+    retry: { limit: 10, refresh: true, backoff: { duration: 15s, factor: 2, maxDuration: 3m } }

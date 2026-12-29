@@ -5,7 +5,7 @@
 setup() {
   INFRA="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
   R="$BATS_TEST_TMPDIR/repo"; mkdir -p "$R/platform" "$R/tenant" "$R/local/images/aws-emulator"
-  cp -R "$INFRA"/platform/{render,hub,workload,inventory} "$R/platform/"
+  cp -R "$INFRA"/platform/{render,hub,workload,inventory,telemetry} "$R/platform/"
   cp -R "$INFRA/tenant/apis" "$R/tenant/"
   cp -R "$INFRA"/local/{emulators,scripts,values} "$R/local/"
   cp "$INFRA/local/images/aws-emulator/VERSION.lock" "$R/local/images/aws-emulator/"
@@ -43,6 +43,27 @@ refuses() {
   NO_COMMIT=1 publish; [ "$status" -eq 0 ]
   want="$(yq '.clusters[] | select(.provider == "kind" and .role != "mgmt") | .cluster + ".yaml"' "$R/platform/inventory/clusters.yaml" | sort)"
   [ "$(ls "$GITOPS_DIR/platform/hub/environments")" = "$want" ]
+}
+
+@test "publish: telemetry is on by default, and TELEMETRY=off leaves none of it" {
+  NO_COMMIT=1 publish; [ "$status" -eq 0 ]
+  [ -f "$GITOPS_DIR/platform/telemetry/mimir.yaml" ]; ls "$GITOPS_DIR"/platform/hub/addons/telemetry*.yaml
+  TELEMETRY=off NO_COMMIT=1 publish; [ "$status" -eq 0 ]
+  [ -f "$GITOPS_DIR/platform/hub/addons/kyverno.yaml" ]; [ -z "$(find "$GITOPS_DIR" -name '*telemetry*')" ]
+}
+
+@test "publish: how long telemetry is kept comes from one file, for each store" {
+  keep="$R/platform/inventory/telemetry.yaml"
+  printf 'keep: { logs: 31h, traces: 32h, metrics: 33h }\n' >"$keep"
+  NO_COMMIT=1 publish; [ "$status" -eq 0 ]
+  got() { yq -N 'select(.kind == "Deployment") | .spec.template.spec.containers[0].env[] | select(.name == "retention") | .value' "$GITOPS_DIR/platform/telemetry/$1.yaml"; }
+  [ "$(got loki) $(got tempo) $(got mimir)" = "31h 32h 33h" ]
+  for f in loki tempo mimir; do   # and each store's own setting reads it
+    yq -N 'select(.kind == "ConfigMap") | .data[]' "$GITOPS_DIR/platform/telemetry/$f.yaml" | grep -qE 'retention(_period)?: "\$\{retention\}"'
+    grep -q -- '-config.expand-env=true' "$GITOPS_DIR/platform/telemetry/$f.yaml"
+  done
+  # 0 means forever to all three, and Tempo doesn't know days.
+  for bad in 0h 1d '""'; do printf "keep: { logs: 24h, traces: $bad, metrics: 24h }\n" >"$keep"; rm -rf "$GITOPS_DIR"; refuses "telemetry.yaml: keep.traces must be whole hours"; done
 }
 
 @test "publish: site values win over the defaults" {

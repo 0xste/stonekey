@@ -1,0 +1,5 @@
+# How long telemetry is kept, in whole hours. The only place it is set; publish-platform.sh passes it to each store.
+keep:
+  logs: 24h    # Loki. At least 24h
+  traces: 24h  # Tempo
+  metrics: 24h # Mimir

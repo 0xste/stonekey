@@ -1,0 +1,73 @@
+# Mimir, for metrics. One process, one tenant ID (X-Scope-OrgID) per tenant namespace.
+# shortcut: keeps its data on the pod's own disk, so a new pod starts empty. Object storage before the first real hub.
+# Plain manifests: its only chart runs every part as its own pods.
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: mimir, namespace: telemetry }
+data:
+  mimir.yaml: |
+    multitenancy_enabled: true
+    server: { http_listen_port: 8080 }
+    activity_tracker: { filepath: /data/activity.log }
+    blocks_storage:
+      backend: filesystem
+      filesystem: { dir: /data/blocks }
+      bucket_store: { sync_dir: /data/tsdb-sync }
+      tsdb: { dir: /data/tsdb }
+    compactor:
+      data_dir: /data/compactor
+      sharding_ring: { kvstore: { store: memberlist } }
+      # A block goes when all of it is too old, then waits. The defaults, 24h blocks and 12h, would keep a day's metrics for 2.5.
+      # shortcut: small blocks are slow to search far back. Add 12h and 24h when metrics are kept for more than a week.
+      block_ranges: [2h]
+      deletion_delay: 2h
+    distributor: { ring: { instance_addr: 127.0.0.1, kvstore: { store: memberlist } } }
+    ingester: { ring: { instance_addr: 127.0.0.1, kvstore: { store: memberlist }, replication_factor: 1 } }
+    store_gateway: { sharding_ring: { replication_factor: 1 } }
+    ruler: { rule_path: /data/ruler }
+    ruler_storage: { backend: filesystem, filesystem: { dir: /data/rules } }
+    limits:
+      compactor_blocks_retention_period: "${retention}"
+      # Without the pod's name, two pods' metrics would be one series.
+      promote_otel_resource_attributes: k8s.cluster.name,cloud.region,k8s.namespace.name,service.name,k8s.pod.name,k8s.container.name,k8s.node.name
+    usage_stats: { enabled: false }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: mimir, namespace: telemetry }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app.kubernetes.io/name: mimir } }
+  template:
+    metadata: { labels: { app.kubernetes.io/name: mimir } }
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: { runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: mimir
+          image: docker.io/grafana/mimir:3.2.7
+          args: [-config.file=/etc/mimir/mimir.yaml, -config.expand-env=true]
+          env:
+            - { name: retention, value: "${KEEP_METRICS}" } # platform/inventory/telemetry.yaml
+            - { name: GOMEMLIMIT, value: 614MiB }
+          ports:
+            - { name: http, containerPort: 8080 }
+          readinessProbe: { httpGet: { path: /ready, port: http } }
+          resources: { requests: { cpu: 20m, memory: 256Mi }, limits: { memory: 768Mi } }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          volumeMounts:
+            - { name: config, mountPath: /etc/mimir }
+            - { name: data, mountPath: /data }
+      volumes:
+        - { name: config, configMap: { name: mimir } }
+        - { name: data, emptyDir: { sizeLimit: 2Gi } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: mimir, namespace: telemetry }
+spec:
+  selector: { app.kubernetes.io/name: mimir }
+  ports: [{ name: http, port: 8080, targetPort: http }]

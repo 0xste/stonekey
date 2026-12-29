@@ -290,6 +290,7 @@ test-manifests: ## Schema-check every target's rendered manifests and the plain 
 	  helm template example tenant/chart -f $$t --set image.name=x --set image.tag=y \
 	    | $(KUBECONFORM) || exit 1; done
 	@$(KUBECONFORM) platform/workload
+	@$(KUBECONFORM) platform/telemetry
 
 # The CLI also passes an object that no policy looked at, so count the results a policy did give ("Ok").
 POLICY_RESULTS := 10

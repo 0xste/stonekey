@@ -10,6 +10,7 @@
 #   platform/hub/        from platform/hub/, the claim APIs in tenant/apis/ and local/emulators/
 #   platform/hub/environments/<cluster>.yaml   generated from the inventory, for each local cluster
 #   platform/workload/   from platform/workload/
+#   platform/telemetry/  from platform/telemetry/, unless TELEMETRY=off
 #
 # The generated EnvironmentConfig is what compositions know about a cluster. Besides the inventory's
 # own fields it holds:
@@ -167,6 +168,17 @@ done
 for d in "$infra"/local/emulators/*/; do copy_manifests "${d%/}" "$stage/hub/emulators/$(basename "$d")"; done
 copy_manifests "$infra/platform/workload" "$stage/workload"
 trust_local_key "$stage/workload/policies/image-build.yaml"
+copy_manifests "$infra/platform/telemetry" "$stage/telemetry"
+# TELEMETRY=off, for a run that doesn't need it: the hub then removes it everywhere.
+[ "${TELEMETRY:-on}" != off ] || rm -rf "$stage/telemetry" "$stage"/hub/addons/telemetry*.yaml
+for kind in logs traces metrics; do
+  keep="$(K="$kind" yq '.keep[strenv(K)]' "$infra/platform/inventory/telemetry.yaml")"
+  # 0 would keep everything forever.
+  [[ "$keep" =~ ^[1-9][0-9]*h$ ]] || die "platform/inventory/telemetry.yaml: keep.$kind must be whole hours, like 24h"
+  { grep -rl "\${KEEP_$(tr a-z A-Z <<<"$kind")}" "$stage" || true; } | while read -r f; do
+    sed -i.bak "s/\${KEEP_$(tr a-z A-Z <<<"$kind")}/$keep/" "$f" && rm -f "$f.bak"
+  done
+done
 
 { grep -rl '\${AWS_EMULATOR_IMAGE}' "$stage" || true; } | while read -r f; do
   sed -i.bak "s#\${AWS_EMULATOR_IMAGE}#$REGISTRY/stonekey/aws-emulator:$tag#g" "$f" && rm -f "$f.bak"

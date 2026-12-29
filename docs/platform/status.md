@@ -34,7 +34,7 @@ details are in the [spec](spec.md).
 | Secrets | OpenBao, Secrets Store CSI driver, Crossplane | ✅ | ⛔️ [^bao] | ⛔️ [^bao] | ⛔️ [^bao] |
 | Tenants enter their own secrets | OpenBao's page, Dex, access from `CODEOWNERS` | ✅ [^github] | ⛔️ | ⛔️ | ⛔️ |
 | Postgres | Flyway for schema changes | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
-| Removing a claim never deletes data | Crossplane | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
+| Taking over a bucket that already exists, and keeping one when its claim goes | Not agreed ([proposal](data-deletion.md#proposed-adopt-and-keep)) | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
 | **Safety** | | | | | |
 | Tenants kept apart in the cluster and on the hub; one's broken setup doesn't hold up another | Argo CD projects, namespaces | ✅ | 🟡 | 🟡 | 🟡 |
 | Network closed by default, encrypted between nodes | Cilium | ✅ | ⛔️ | 🟡 | ⛔️ |

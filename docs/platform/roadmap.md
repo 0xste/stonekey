@@ -22,7 +22,7 @@ What comes next, in order. What works today is in [status.md](status.md). A phas
 | | One sign-in for Argo CD, Grafana and OpenBao | spec | |
 | | Secrets, with OpenBao, entered by the tenants themselves | spec | One sign-in, for the page |
 | | Bucket access and safety | [design](claims-next.md) | A Google Cloud project, for the last step |
-| | Never deleting data by accident | [design](data-deletion.md) | |
+| | Adopting buckets that already exist, and moving a service without losing its data | [proposal](data-deletion.md#proposed-adopt-and-keep) | Before a cluster is replaced |
 | **2. Safe and visible** | Kyverno policies | spec | |
 | | Metrics, logs and traces: OpenTelemetry and Grafana | spec | |
 | | Telemetry: a queue on each node's disk for when the hub is away, and a limit per tenant | [design](observability.md) | Before the first real hub |

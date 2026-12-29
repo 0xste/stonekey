@@ -110,14 +110,12 @@ All on the local clusters. The pattern: **one part waits for another that comes 
 The design recovers *placement and wiring*, not *data*:
 - **Buckets:** no replication, versioning or backup is set up yet. A bucket lost in a region is lost. Decided for production: old
   versions are kept for 30 days, and a copy elsewhere is up to the tenant.
-- **Production deletion:** `forceDestroy` is off in production, so deleting a non-empty production bucket fails.
-- **Elsewhere:** outside production, deleting a claim empties and deletes its bucket.
-- **Open decision (SK-4.9):** moving a service between clusters in the same region creates a new hub claim and deletes the old one, which deletes the bucket outside production. The proposed fix is that claim removal never deletes cloud resources (leave `Delete` out of the bucket's `managementPolicies`), with removal a deliberate platform step.
+- **Removing a claim deletes the bucket and everything in it,** in production too ([data deletion](data-deletion.md)). Old versions go with it.
+- **Don't move a service to another cluster in the same region yet.** The old claim goes away, and takes the bucket the new one is using with it.
 - **Other capabilities:** no database or Kafka capability exists yet.
 
 ## Open questions
 
 - **Time and data targets for tenants' own data,** per environment. Those for the platform are decided.
-- **Bucket deletion policy** (SK-4.9).
 - **Region failover per target:** designs for Route 53 (EKS) and Cloud DNS (GKE), and something for RKE2 sites.
 - **Who decides** to move traffic or to restore, once there is more than one person.

@@ -34,7 +34,7 @@ metadata:
   namespace: transaction-tracing
 spec:
   forProvider:
-    forceDestroy: false
+    forceDestroy: true
     region: eu-central-1
   providerConfigRef:
     kind: ClusterProviderConfig

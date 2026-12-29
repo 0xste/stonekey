@@ -82,7 +82,7 @@ Issues, each with a form, on the platform-owned repository:
 
 - **Quota:** everyone gets a default; an approved issue sets an override for one tenant.
 - **Removing a service:** a missing or empty `deploy/` is an error, never a removal. An issue asks for it,
-  and it never deletes data ([data deletion](data-deletion.md)).
+  and it deletes the service's data ([data deletion](data-deletion.md)).
 
 These name tenants and their limits. If this repository is public, they belong in a private one.
 

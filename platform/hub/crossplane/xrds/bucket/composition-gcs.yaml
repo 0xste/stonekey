@@ -114,8 +114,8 @@ spec:
               forProvider:
                 # GCS reports locations in upper case; sending it that way avoids a perpetual diff.
                 location: {{ $providerRegion | upper }}
-                # Let Crossplane empty a bucket on delete everywhere except production.
-                forceDestroy: {{ ne $env "production" }}
+                # Removing the claim deletes the bucket with everything in it, also in production (docs/platform/data-deletion.md).
+                forceDestroy: true
                 uniformBucketLevelAccess: true
                 publicAccessPrevention: enforced
                 labels:

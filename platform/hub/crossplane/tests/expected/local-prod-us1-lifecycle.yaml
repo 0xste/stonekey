@@ -69,7 +69,7 @@ metadata:
   namespace: transaction-tracing
 spec:
   forProvider:
-    forceDestroy: false
+    forceDestroy: true
     region: us-east-1
     tags:
       stonekey.xyz/environment: production

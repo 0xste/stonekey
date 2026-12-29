@@ -55,7 +55,7 @@ metadata:
   namespace: example-tenant
 spec:
   forProvider:
-    forceDestroy: false
+    forceDestroy: true
     labels:
       stonekey-environment: production
       stonekey-logical-name: reports_v2

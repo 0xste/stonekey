@@ -53,7 +53,7 @@ metadata:
   namespace: transaction-tracing
 spec:
   forProvider:
-    forceDestroy: false
+    forceDestroy: true
     labels:
       stonekey-environment: production
       stonekey-logical-name: exports

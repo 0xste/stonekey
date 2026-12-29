@@ -1,67 +1,52 @@
-# Design: the platform never deletes data by side effect
+# What happens to data when a claim changes
 
-Status: **proposed**, not built.
+## Decided: the claim owns its data
+**Removing a claim deletes what it made, with everything in it, in every environment.** A tenant who can add a bucket by merging a file
+can remove it by merging its removal. More protection can come later, if we turn out to need it.
 
-## Rule
-No change to a claim, placement, cluster or tenant deletes data. Data is deleted only by a reviewed
-request that names it. This holds in every environment.
-
-## What counts as data
-| Resource | Status | Deleting it loses |
+| Event | A bucket | A secret |
 | --- | --- | --- |
-| Buckets and their objects | built | the objects |
-| Kafka topics | planned (SK-3.6) | messages and consumer offsets |
-| Secrets held for a tenant | planned | the values |
-| Any later stateful claim (database, volume) | none yet | its contents |
+| The claim is removed or renamed, or its service or tenant is removed | Deleted with everything in it, old versions too | The values stay in OpenBao |
+| `retentionDays` is lowered | Older objects expire | |
+| The workload cluster is lost | Stays. Claims live on the hub | The same |
+| The hub is lost | Stays. The new hub finds it by its name | Restored from the backup |
+| **A service moves to another cluster in the same region** | **Deleted.** Both claims mean the same bucket, and removing the old one deletes it | The values stay |
 
-A new claim type is not done until it follows this document. Workloads, ConfigMaps, DNS records and
-routes are not data: they are rebuilt from git.
+The last one is not what anybody wants. **Until there is a way to keep a bucket, don't move a service that has one, and don't replace
+its cluster.** To another region or cloud it is a new, empty bucket anyway.
 
-## What must not delete data
-| Event | What happens instead |
-| --- | --- |
-| A claim is removed, or renamed (a new logical name) | the old resource becomes an orphan |
-| A service moves between clusters in a region | the same physical resource is re-attached |
-| A tenant is removed from the inventory | all of its resources become orphans |
-| A cluster is deleted or rebuilt | nothing: claims and resources live with the hub |
-| An environment or the hub is torn down | resources stay with the provider |
-| A composition, naming rule or provider changes | existing names are kept (SK-4.3) |
-| Argo CD prunes a hub object | the object goes, the external resource stays |
+**Turned down:** never deleting anything, with orphans reported and a separate approved request to delete each. It is safer, and a lot
+to build and run.
 
-Expiry that a tenant declares (`retentionDays`) is intended deletion and stays as it is. Because
-shortening it deletes data too, a PR that does so says so and needs the same approvals as a delete.
+## Proposed: adopt and keep
+Not agreed yet. Three things need an exception to the rule above: taking over a bucket that existed before Stonekey, moving a service to
+another cluster, and handing a bucket to another service.
 
-Today this is not true: outside production, removing a bucket claim empties and deletes the bucket.
+**One reviewed list in this repository**, `platform/inventory/buckets.yaml`:
 
-## How
-1. **Keep.** Leave `Delete` out of `managementPolicies` on every data resource, and never set
-   `forceDestroy`. Claiming the same name again adopts the resource (names are deterministic, SK-4.2).
-2. **Remember.** The renderer is the only writer of the GitOps repo. When the last claim for a physical
-   name goes, it writes `_retired/<kind>/<physical-name>.yaml`: tenant, logical name, environment,
-   region, storage, date and commit. A new claim for the name removes the record.
-3. **Report.** A scheduled job keeps one open issue per orphan, assigned to the platform team, with a
-   weekly reminder, and closes it when the orphan is re-claimed or deleted. A second check lists
-   provider resources tagged as Stonekey's with neither a claim nor a record. Stores without tags
-   (`s3-compatible`) rely on the record alone.
-4. **Delete, as code.** A PR adds `deletions/<kind>/<physical-name>.yaml`: reason, requester, expiry, and
-   `emptyFirst: true` if it holds data.
-   - CI rejects it unless the resource is a recorded orphan with no live claim and the request is unexpired.
-   - Production needs two approvals, the platform team and the tenant's owner (`CODEOWNERS`), neither of
-     them the requester. Elsewhere one platform approval is enough.
-   - On merge a job on the hub checks for a live claim again, deletes that one resource and records the
-     result next to the request. The file stays in git as the audit trail.
+```yaml
+- tenant: acme/shop
+  claim: assets
+  env: production
+  region: eu-central
+  bucket: acme-legacy-assets # adopt: use this one, don't make one
+  keep: true                 # when the claim goes, leave the bucket
+```
 
-Direct deletion in a provider console is break-glass, outside this flow.
+- **The tenant's claim stays as it is,** and never names a cloud or a real bucket.
+- **Why not in the tenant's Helm values or claim:** a tenant could then name anybody's bucket, and get read and write access to it. The
+  platform team merges this list, so somebody checks whose it is.
+- **Adopting starts by only looking.** Our settings would otherwise be applied at once: closing public access, or expiring objects. We
+  see what would change first, and take over in a second change.
+- **An adopted bucket is kept** unless the list says otherwise.
+- **Moving a cluster:** add `keep`, move the service, remove the line. The new claim finds the bucket by its name, as names don't depend on
+  the cluster.
+- **Most of it exists:** the compositions already leave a bucket's name alone once it has one. New are the list, and `managementPolicies`
+  that only look, or never delete.
 
-## Not covered
-Backup and restore ([disaster-recovery.md](disaster-recovery.md)), and legal erasure of individual records.
+**Not in it:** copying data between regions or clouds. That is a separate tool, when somebody needs it.
 
-## Open questions
-- Is the delete run by a small Job with delete rights only, or by a temporary Crossplane resource? Proposed: the Job.
-- How does a platform team with one maintainer meet two approvals?
-- Should old non-production orphans raise a delete request automatically? Never an automatic delete.
-
-## Tests
-Renderer: retire, move, re-claim, tenant removal. Compositions: no `Delete` policy and no `forceDestroy`.
-End to end: removing a claim leaves the objects; an approved request deletes them; a request against a
-claimed resource fails.
+### Questions
+1. Is the list the right place, with you approving each line? Suggested: yes.
+2. Buckets only at first? Suggested: yes. Databases later, the same way.
+3. Is it needed before the first real cluster, or before the first one is replaced? Suggested: before the first is replaced.

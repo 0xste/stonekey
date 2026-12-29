@@ -222,6 +222,7 @@
           "additionalProperties": false,
           "properties": {
             "tenants": { "$ref": "#/definitions/strings" },
+            "hosts": { "$ref": "#/definitions/strings" },
             "ranges": {
               "type": "array",
               "items": {

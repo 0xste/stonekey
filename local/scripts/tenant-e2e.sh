@@ -132,6 +132,29 @@ else
   commit_as_bot "$GITOPS_DIR" "e2e: $other lists $repo" >/dev/null
   if wait_for 120 reaches "${theirs%% *}" 8080; then ok "reaches a tenant when both list it"; else bad "can't reach a tenant when both list it"; fi
 fi
+
+echo "== what it can reach by name"
+# Open the hub's storage port, at a private address, to see it close again once names are listed.
+private="$(k -n aws-emulator get endpointslice aws-emulator-hub -o jsonpath='{.endpoints[0].addresses[0]}')"
+k apply -f - >/dev/null <<EOF
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: $bad, namespace: $ns }
+spec: { podSelector: {}, policyTypes: [Egress], egress: [{ to: [{ ipBlock: { cidr: $private/32 } }] }] }
+EOF
+if wait_for 30 reaches "$private" 30566; then ok "a private address is open, for this test"; else bad "can't open a private address to test with"; fi
+closed example.com 443 "example.com, before it is listed"
+list "$repo" "{allowTo: {hosts: [example.com], tenants: [${other/--//}]}}"
+cp "$tmp/out/$path/$ns/example-api.yaml" "$tenants/$ns/"
+commit_as_bot "$GITOPS_DIR" "e2e: $repo lists example.com" >/dev/null
+if wait_for 120 reaches example.com 443; then ok "reaches a listed name"; else bad "can't reach a listed name"; fi
+closed example.com 80 "the same name on another port"
+closed www.iana.org 443 "a name it didn't list"
+closed 1.1.1.1 443 "a range it no longer lists"
+closed "$private" 30566 "a private address, even where another rule opens it"
+opens "${own##* }" 8080 "its own pods"
+opens "${theirs%% *}" 8080 "the tenant they both list"
+k -n "$ns" delete networkpolicy "$bad" >/dev/null
 rm -rf "$tmp"
 
 echo "== after a bad deploy"

@@ -582,3 +582,60 @@ EOF
   done
   for port in 0 65536 '"https"' null; do refuses "{\"allowTo\": {\"ranges\": [{\"cidr\": \"203.0.113.0/24\", \"port\": $port}]}}" "needs a port"; done
 }
+
+@test "network: listed names open on 443, and never lead to a private address" {
+  network '.network.allowTo.hosts = ["API.stripe.com", "example.com"]'
+  render; [ "$status" -eq 0 ]
+  diff - <(yq '(.. | select(tag == "!!map" or tag == "!!seq")) style="" | ... comments=""' "$GITOPS_DIR/$rules/api.yaml") <<'EOF'
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: api
+  namespace: team--a
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/instance: api
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: '*'
+    - toFQDNs:
+        - matchName: api.stripe.com
+        - matchName: example.com
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+  egressDeny:
+    - toCIDR:
+        - 0.0.0.0/8
+        - 10.0.0.0/8
+        - 100.64.0.0/10
+        - 127.0.0.0/8
+        - 169.254.0.0/16
+        - 172.16.0.0/12
+        - 192.168.0.0/16
+        - 224.0.0.0/3
+EOF
+  # With the plain rules, in one file.
+  network '.network.allowFrom = ["acme/orders"]'
+  render; [ "$status" -eq 0 ]
+  [ "$(yq -N '.kind' "$GITOPS_DIR/$rules/api.yaml" | xargs)" = "NetworkPolicy CiliumNetworkPolicy" ]
+}
+
+@test "network: refuses names that aren't exact, or aren't on the internet" {
+  for h in '*.stripe.com' stripe 203.0.113.7 'api.stripe.com.' 'https://api.stripe.com' 'a_b.com' '-a.com' 'a b.com' '' \
+           metadata.google.internal kubernetes.default.svc.cluster.local x.localhost; do
+    network ".network.allowTo.hosts = [\"$h\"]"; render; echo "$h: $output"
+    [ "$status" -ne 0 ]; grep -q "exact public name" <<<"$output"; [ ! -e "$GITOPS_DIR/$rules" ]
+  done
+}

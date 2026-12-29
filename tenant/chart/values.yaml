@@ -496,6 +496,9 @@ network:
     # -- Tenants (`<org>/<repo>`) this service may call. They must list this one in `allowFrom` too.
     # @section -- Network
     tenants: []
+    # -- Internet names this service may call over HTTPS (port 443). Exact names, no `*`.
+    # @section -- Network
+    hosts: []
     # -- Public IPv4 ranges this service may call, each with one TCP port: `{ cidr: 203.0.113.0/24, port: 5432 }`.
     # @section -- Network
     ranges: []

@@ -1,6 +1,6 @@
 # Spec: network isolation
 
-Status: **partly built**. On KIND: step 1, and Cilium as the network. Not yet: `hosts`, and connections for claims. No real cluster has been tried.
+Status: **partly built**. On KIND: step 1, and Cilium as the network. Not yet: connections for claims. No real cluster has been tried.
 
 ## Goal
 Nothing is open unless it is listed: not another tenant, not an address on the internet. The same on every cluster.
@@ -34,13 +34,15 @@ network:
   allowTo:
     tenants: [acme/payments]      # tenants I call
     ranges: [{ cidr: 203.0.113.0/24, port: 5432 }]   # public IPv4 addresses I call, over TCP
-    hosts: [api.stripe.com]       # internet addresses I call by name (step 2)
+    hosts: [api.stripe.com]       # internet addresses I call by name, over HTTPS
 ```
 
 - **Both tenants must agree.** A connection opens only when one lists `allowTo` and the other `allowFrom`. Nobody can open
   a way into someone else's service.
 - **Claims are not listed here.** The platform connects a service to what it claims (above).
 - **No private ranges.** They could be the platform's own addresses, or the cloud's metadata.
+- **A name never opens a private address.** Whoever runs a name can point it anywhere, so private addresses stay closed
+  for a service that lists names.
 - **Exact names only,** no `*`. An empty or missing list means closed.
 
 **Step 2: [Cilium](https://cilium.io/) as the network of every cluster.** Not only for rules. It gives us, the same way
@@ -69,8 +71,6 @@ from Cilium's side. The same has to be expected of Google.
 
 - **The network is chosen when a cluster is created,** and is hard to change later. So Cilium has to be tried on a real
   GKE cluster before the first one that matters.
-- Until step 2 is there, `hosts` is refused and a tenant can list only IP ranges. It has to come before the first tenant
-  that calls the internet or has a claim.
 - **Limit:** rules by name allow the addresses behind a name. When two sites share an address, as behind a large CDN,
   allowing one allows the other.
 

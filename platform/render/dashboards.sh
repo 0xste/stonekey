@@ -5,7 +5,7 @@
 #   title:   the dashboard's name
 #   from:    whose it is, and why it isn't a vendor's
 #   panels:  title, and query (metrics) or logs (a log search). Optional: legend, unit (Grafana's name for it),
-#            type (timeseries, or stat for only the latest value), quiet (an empty panel is good news, as long as this
+#            type (timeseries, or stat for only the latest value. A log search that counts needs it too), quiet (an empty panel is good news, as long as this
 #            metric has data; for local/scripts/check-dashboards.sh)
 # Two panels a row, in this order. All are tagged managed-in-git: changes made on screen are lost.
 set -euo pipefail
@@ -13,8 +13,8 @@ dir="${1:-$(cd "$(dirname "$0")/../telemetry/dashboards" && pwd)}"
 echo '---'; echo 'apiVersion: v1'; echo 'kind: ConfigMap'; echo 'metadata: { name: grafana-dashboards, namespace: telemetry }'; echo 'data:'
 for f in "$dir"/{everyone,platform}/*.yaml; do
   name="$(basename "$f" .yaml)"
-  json="$(NAME="stonekey-$name" yq -o=json -I0 '.panels[] |= {"type": "timeseries", "from": "mimir", "unit": "short", "legend": ""} + . |
-    (.panels[] | select(has("logs"))) |= . + {"type": "logs", "from": "loki", "query": .logs} |
+  json="$(NAME="stonekey-$name" yq -o=json -I0 '(.panels[] | select(has("logs"))) |= {"type": "logs", "from": "loki", "query": .logs} + . |
+    .panels[] |= {"type": "timeseries", "from": "mimir", "unit": "short", "legend": ""} + . |
     {"uid": strenv(NAME), "title": .title, "tags": ["managed-in-git", "stonekey"], "schemaVersion": 41, "refresh": "1m", "time": {"from": "now-3h", "to": "now"},
     "panels": [.panels | to_entries | .[] | .key as $i | .value | {
       "id": ($i + 1), "title": .title, "type": .type,

@@ -11,6 +11,7 @@
 #   platform/hub/environments/<cluster>.yaml   generated from the inventory, for each local cluster
 #   platform/workload/   from platform/workload/
 #   platform/telemetry/  from platform/telemetry/, unless TELEMETRY=off
+#   platform/tetragon/   from platform/tetragon/, only with TETRAGON=on
 #
 # The generated EnvironmentConfig is what compositions know about a cluster. Besides the inventory's
 # own fields it holds:
@@ -174,6 +175,8 @@ copy_manifests "$infra/platform/telemetry" "$stage/telemetry" -not -path "$infra
 "$infra/platform/render/alerts.sh" >>"$stage/telemetry/grafana.yaml" || die "platform/telemetry/alerts: can't be turned into Grafana's format"
 # TELEMETRY=off, for a run that doesn't need it: the hub then removes it everywhere.
 [ "${TELEMETRY:-on}" != off ] || rm -rf "$stage/telemetry" "$stage"/hub/addons/telemetry*.yaml
+# Off unless asked for, as it takes memory on every node. Without telemetry nobody would see what it reports.
+if [ "${TETRAGON:-off}" = on ] && [ "${TELEMETRY:-on}" != off ]; then copy_manifests "$infra/platform/tetragon" "$stage/tetragon"; else rm -f "$stage/hub/addons/tetragon.yaml"; fi
 for kind in logs traces metrics; do
   keep="$(K="$kind" yq '.keep[strenv(K)]' "$infra/platform/inventory/telemetry.yaml")"
   # 0 would keep everything forever.

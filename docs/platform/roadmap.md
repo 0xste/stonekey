@@ -29,6 +29,7 @@ What comes next, in order. What works today is in [status.md](status.md). A phas
 | | TLS to OpenBao, and proof of which cluster sends telemetry | to write, one spec each | Before the first real hub |
 | | Alerts, written to a log at first | [design](alerts.md) | #50 |
 | | Watching what runs, with Tetragon | [design](runtime-security.md) | |
+| | Cilium's traffic map (Hubble) in the browser, for the platform team only, behind the [shared sign-in](sign-in.md) | small, no spec | Tetragon |
 | | Canaries: a new version gets a little traffic first, and goes back by itself if requests fail | to write | Alerts, for the same measurements |
 | | KEDA | spec | #50, to scale on metrics |
 | **3. Day 2** | Finish the GitOps bridge, and create real clusters: GKE first, with Crossplane | spec | A Google Cloud project, for the last step |

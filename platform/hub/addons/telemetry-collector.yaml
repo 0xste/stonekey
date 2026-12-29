@@ -45,8 +45,12 @@ spec:
             presets:
               logsCollection: { enabled: true, storeCheckpoints: true } # its place on the node's disk also holds the queue of logs
               kubeletMetrics: { enabled: true }
-            extraVolumes: [{ name: kubernetes-audit, hostPath: { path: /var/log/kubernetes, type: DirectoryOrCreate } }]
-            extraVolumeMounts: [{ name: kubernetes-audit, mountPath: /var/log/kubernetes, readOnly: true }]
+            extraVolumes:
+              - { name: kubernetes-audit, hostPath: { path: /var/log/kubernetes, type: DirectoryOrCreate } }
+              - { name: tetragon, hostPath: { path: /var/log/tetragon, type: DirectoryOrCreate } }
+            extraVolumeMounts:
+              - { name: kubernetes-audit, mountPath: /var/log/kubernetes, readOnly: true }
+              - { name: tetragon, mountPath: /var/log/tetragon, readOnly: true }
             clusterRole:
               create: true
               rules:
@@ -73,6 +77,30 @@ spec:
                   start_at: beginning
                   storage: file_storage
                   resource: { service.name: kubernetes, tenant.id: audit, k8s.cluster.name: "{{ .name }}" }
+                # What a running container did that a healthy one doesn't (tetragon.yaml). One readable line each, under the tenant.
+                file_log/tetragon:
+                  include: [/var/log/tetragon/tetragon*.log]
+                  start_at: beginning
+                  storage: file_storage
+                  resource: {}
+                  operators:
+                    - { type: json_parser, parse_to: attributes.event, timestamp: { parse_from: attributes.event.time, layout_type: gotime, layout: "2006-01-02T15:04:05.999999999Z07:00" } }
+                    - { type: move, if: "attributes.event.process_exec != nil", from: attributes.event.process_exec, to: attributes.event.process_kprobe }
+                    - { type: filter, expr: "attributes.event.process_kprobe?.process?.pod?.namespace == nil" }
+                    - { type: copy, from: attributes.event.process_kprobe.process.pod.namespace, to: 'resource["k8s.namespace.name"]' }
+                    - { type: copy, from: attributes.event.process_kprobe.process.pod.name, to: 'resource["k8s.pod.name"]' }
+                    - { type: copy, from: attributes.event.process_kprobe.process.pod.workload, to: 'resource["k8s.deployment.name"]' }
+                    - type: add
+                      field: attributes.rule
+                      value: 'EXPR(attributes.event.process_kprobe.policy_name ?? (attributes.event.process_kprobe.process.binary matches "^/(tmp|var|dev|run|proc|data)/" ? "program-not-in-image" : "shell-or-package-manager"))'
+                    - type: add
+                      field: body
+                      value: >-
+                        EXPR(trim((attributes.event.process_kprobe.message ?? (attributes.rule == "program-not-in-image" ? "A container started a program from a folder that can be written to" : "A container started a shell or package manager"))
+                        + ": " + attributes.event.process_kprobe.process.binary + " " + (attributes.event.process_kprobe.process.arguments ?? "")
+                        + " " + (attributes.event.process_kprobe.args?.[0]?.file_arg?.path ?? attributes.event.process_kprobe.args?.[0]?.sock_arg?.daddr ?? "")))
+                    - { type: remove, field: attributes.event }
+                    - { type: add, field: attributes.source, value: tetragon }
                 # How each service's requests end, from the Envoy on this node.
                 prometheus/edge:
                   config:
@@ -233,6 +261,7 @@ spec:
                     processors: [memory_limiter, transform/edge, groupbyattrs/edge, filter/unknown, transform/identity, partitioning]
                     exporters: [otlp_http]
                   metrics/tools: { receivers: [prometheus/tools], processors: [memory_limiter, transform/identity, partitioning], exporters: [otlp_http] }
+                  logs/tetragon: { receivers: [file_log/tetragon], processors: [memory_limiter, transform/identity, partitioning], exporters: [otlp_http/logs] }
                   logs/audit: { receivers: [file_log/audit], processors: [memory_limiter, transform/commands, partitioning], exporters: [otlp_http/logs] }
                   logs: { receivers: [file_log], processors: [memory_limiter, k8s_attributes/read, transform/identity, partitioning], exporters: [otlp_http/logs] }
             extraManifests:

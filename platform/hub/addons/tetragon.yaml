@@ -1,0 +1,65 @@
+# Notices when a tenant's running container does what a healthy one doesn't (docs/platform/runtime-security.md). It only reports.
+# The four rules: a shell or package manager, a program from a folder that can be written to (both below, in exportAllowList),
+# the node's files or credentials, and the cloud's metadata address (platform/tetragon/rules.yaml).
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: tetragon
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - clusters:
+        selector:
+          matchLabels: { stonekey.xyz/role: workload }
+  template:
+    metadata:
+      name: '{{ .name }}--tetragon'
+      labels:
+        stonekey.xyz/cluster: '{{ .name }}'
+        stonekey.xyz/component: tetragon
+    spec:
+      project: default
+      sources:
+        - repoURL: https://helm.cilium.io
+          chart: tetragon
+          targetRevision: 1.8.0
+          helm:
+            releaseName: tetragon
+            valuesObject:
+              # On the node's disk, for the telemetry collector.
+              exportDirectory: /var/log/tetragon
+              export: { mode: "" }
+              tolerations: [] # so not on the platform's own nodes: tenants' pods are never there, and it only reports those
+              tetragon:
+                resources: { requests: { cpu: 20m, memory: 128Mi }, limits: { memory: 384Mi } }
+                processCacheSize: 16384
+                exportFileMaxSizeMB: 10
+                exportFileMaxBackups: 2
+                prometheus: { enabled: false }
+                # Only tenants' namespaces have "--" in their name. The chart's root folder can't be written to, so a program that was
+                # not in the image can only be in one of these folders.
+                exportAllowList: |-
+                  {"event_set":["PROCESS_EXEC"],"namespace_regex":["--"],"binary_regex":["(^|/)(ba|da|a|z|k|c|tc|fi)?sh$","(^|/)(apk|apt|apt-get|dpkg|yum|dnf|microdnf|rpm|pip3?|npm|gem)$"]}
+                  {"event_set":["PROCESS_EXEC"],"namespace_regex":["--"],"binary_regex":["^/(tmp|var/tmp|dev/shm|run|var/run|proc|data)/"]}
+                  {"event_set":["PROCESS_KPROBE"],"namespace_regex":["--"]}
+                exportDenyList: |-
+                  {"health_check":true}
+                # Before anything is written.
+                redactionFilters: |-
+                  {"redact":["(?i)(?:pass(?:word|wd)?|secret|token|api[-_]?key)[a-z_-]*(?:\\s+|=|:\\s*)(\\S+)"]}
+                  {"redact":["(?i)authorization:\\s*(?:bearer|basic)?\\s*(\\S+)"]}
+              tetragonOperator:
+                nodeSelector: { stonekey.xyz/node-pool: platform }
+                tolerations: [{ key: stonekey.xyz/platform, operator: Equal, value: "true", effect: NoSchedule }]
+        - repoURL: http://git-server.stonekey-system.svc.cluster.local/gitops
+          targetRevision: main
+          path: platform/tetragon
+      destination:
+        server: '{{ .server }}'
+        namespace: tetragon
+      syncPolicy:
+        automated: { prune: true, selfHeal: true }
+        syncOptions: [CreateNamespace=true, ServerSideApply=true, SkipDryRunOnMissingResource=true]
+        retry: { limit: 10, backoff: { duration: 15s, factor: 2, maxDuration: 3m } }

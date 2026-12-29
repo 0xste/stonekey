@@ -11,6 +11,7 @@ platform/hub/addons/envoy-gateway.yaml        logging: { level: { default: warn 
 platform/hub/addons/kyverno.yaml              logging: { verbosity: 0 }
 platform/hub/addons/secrets-store.yaml        -
 platform/hub/addons/telemetry-collector.yaml  telemetry: { logs: { level: error } }
+platform/hub/addons/tetragon.yaml            -
 platform/workload/gateway/gateway.yaml        logging: { level: { default: warn } }
 platform/telemetry/audit.yaml                 telemetry: { logs: { level: error }
 platform/telemetry/gateway.yaml               access_log off;

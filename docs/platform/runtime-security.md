@@ -1,6 +1,25 @@
-# Spec: notice when a running container misbehaves
+# Notice when a running container misbehaves
 
-Status: **agreed**, not built yet. Cilium and [telemetry](observability.md), which it waited for, now run locally.
+Status: **the first version is built,** for local workload clusters, and off by default there. Not built: blocking, the hub's own
+nodes, alerts, and the weekly cluster check.
+
+## Using it
+`TETRAGON=on make publish-platform` turns it on, and publishing without it turns it off. Reports are in Grafana's dashboard "Runtime
+security": tenants see their own services, the platform team everyone's. Tetragon has no page or sign-in of its own.
+
+| Report | When |
+| --- | --- |
+| `shell-or-package-manager` | One of those starts, also when a person opens a shell in the pod |
+| `program-not-in-image` | A program runs from a folder that can be written to |
+| `node-files-or-credentials` | The node's files, a Kubernetes token or `/etc/shadow` is read |
+| `cloud-metadata` | It connects to the cloud's metadata address, also when the network then refuses it |
+
+- **The rules** are in [tetragon.yaml](../../platform/hub/addons/tetragon.yaml) (the first two) and
+  [rules.yaml](../../platform/tetragon/rules.yaml).
+- **It runs only on nodes that run tenants,** as it only reports on their pods. It takes about 170 MB of memory there, measured on KIND.
+  On a Mac with 10 GB for both clusters, running it on every node was too much.
+- **Not every password is recognised.** What looks like one in a command is hidden before it is written down, but never put a
+  secret in a command.
 
 ## Goal
 If someone breaks into a running service, we find out within minutes, know what they ran, and can stop it.
@@ -12,8 +31,8 @@ If someone breaks into a running service, we find out within minutes, know what 
 | Restricted pods, Argo CD limits per tenant | Privileged pods, reaching into another tenant | built |
 | [Trusted images](image-trust.md), [Kyverno](kyverno.md) | Unknown images, unsafe settings | partly built, locally |
 | [Network isolation](network-isolation.md) | Moving on to another tenant | built, locally |
-| [Audit trail](audit.md) | Nothing; records who changed what in Kubernetes | spec |
-| **Runtime security, this one** | A trusted image that is broken into **while it runs** | **missing** |
+| [Audit trail](audit.md) | Nothing; records who changed what in Kubernetes | built, locally |
+| **Runtime security, this one** | Nothing yet; reports a trusted image that is broken into **while it runs** | built, locally |
 | **Cluster setup check, this one** | A node or cluster set up unsafely | **missing** |
 
 ## Proposal: watch what runs
@@ -64,7 +83,7 @@ safe Kubernetes. It matters most for RKE2 on bare metal, where nobody else looks
 - **Off by default on laptops.** One command turns it on, and the cluster test uses it.
 
 ## First version
-- **Tetragon on every node** of the workload clusters, off by default on a laptop, with the four rules, reporting only.
+- **Tetragon on every node that runs tenants** in the workload clusters, off by default on a laptop, with the four rules, reporting only.
 - **Events go the way logs do:** Tetragon writes them, the collector on the node adds the tenant and sends them. They wait on the
   node's disk while the hub is away. A tenant sees its own in Grafana, the platform team everyone's.
 - **Not in it:** blocking, the hub's own nodes, and the weekly cluster check. Each comes after this has run for a while.

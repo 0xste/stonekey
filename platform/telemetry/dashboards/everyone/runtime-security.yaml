@@ -1,0 +1,7 @@
+# What Tetragon reports (docs/platform/runtime-security.md). Empty is good, and also what it is when Tetragon is off.
+title: Runtime security
+from: "ours. Tetragon's vendor publishes none for the free version"
+panels:
+  - { title: Reports by rule, type: timeseries, legend: "{{rule}}", quiet: kube_deployment_spec_replicas, logs: 'sum by (rule) (count_over_time({service_name=~".+"} | source="tetragon" [5m]))' }
+  - { title: Reports by service, type: timeseries, legend: "{{service_namespace}} {{service_name}}", quiet: kube_deployment_spec_replicas, logs: 'sum by (service_namespace, service_name) (count_over_time({service_name=~".+"} | source="tetragon" [5m]))' }
+  - { title: Latest reports, quiet: kube_deployment_spec_replicas, logs: '{service_name=~".+"} | source="tetragon"' }

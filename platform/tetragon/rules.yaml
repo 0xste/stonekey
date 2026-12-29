@@ -1,0 +1,30 @@
+# Two of the four rules (platform/hub/addons/tetragon.yaml has the others). They report, and never block.
+---
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata: { name: node-files-or-credentials }
+spec:
+  podSelector: {} # pods only, not the node's own programs
+  kprobes:
+    - call: security_file_permission
+      syscall: false
+      message: A container read the node's files or credentials
+      args: [{ index: 0, type: file }, { index: 1, type: int }]
+      selectors:
+        - matchArgs:
+            - index: 0
+              operator: Prefix
+              values: [/etc/kubernetes/, /var/lib/kubelet/, /var/run/secrets/kubernetes.io/, /run/secrets/kubernetes.io/, /etc/shadow]
+            - { index: 1, operator: Equal, values: ["4"] } # reading
+---
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata: { name: cloud-metadata }
+spec:
+  podSelector: {}
+  kprobes:
+    - call: tcp_connect
+      syscall: false
+      message: A container connected to the cloud's metadata address
+      args: [{ index: 0, type: sock }]
+      selectors: [{ matchArgs: [{ index: 0, operator: DAddr, values: [169.254.169.254, "fd00:ec2::254"] }] }]

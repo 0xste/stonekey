@@ -42,7 +42,7 @@ details are in the [spec](spec.md).
 | Refusing a tenant's change to a platform-owned object | Kyverno | ✅ | 🟡 | 🟡 | 🟡 |
 | Refusing unsigned images, in production and on local clusters | Kyverno | ✅ | 🟡 | 🟡 | 🟡 |
 | One sign-in for the platform's tools (OpenBao, Argo CD, Grafana) | Dex, with GitHub | 🟡 [^github] | ⛔️ | ⛔️ | ⛔️ |
-| Watching what runs | Tetragon | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
+| Watching what runs: reports only | Tetragon ([design](runtime-security.md)) | ✅ [^tetragon] | ⛔️ | ⛔️ | ⛔️ |
 | Audit trail | OpenBao, Dex, Kubernetes ([design](audit.md)) | 🟡 | ⛔️ | ⛔️ | ⛔️ |
 | **Operating it** | | | | | |
 | Creating clusters | Scripts on KIND; Crossplane | ✅ | ⛔️ | ⛔️ | ⛔️ |
@@ -58,6 +58,7 @@ details are in the [spec](spec.md).
 [^access]: On AWS-like storage. On the self-hosted kind (Garage) it isn't built.
 [^bao]: The claim is the same everywhere, but OpenBao only runs on a local hub so far: one copy, no TLS, and unlocked by a key made on the machine. Its hourly backups go to a bucket on the same hub.
 [^github]: With made-up people, and on a laptop [real GitHub accounts](local.md#signing-in-with-the-real-github) too; tried with one person in Grafana. Someone removed from `CODEOWNERS` keeps access until the next deploy; the daily check is not built.
+[^tetragon]: Off by default, as it takes about 170 MB of memory on each node that runs tenants.
 [^rollout]: Tried on KIND with acceptance and two production regions. No workflow runs it yet: that needs a hub GitHub can ask.
 [^telemetry]: Real hubs need object storage, and a check of which cluster is sending.
 [^sign]: Not tested on GitHub: the signing identity only exists there. Locally the images are signed with a key made on the machine.

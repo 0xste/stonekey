@@ -5,7 +5,7 @@
 setup() {
   INFRA="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
   R="$BATS_TEST_TMPDIR/repo"; mkdir -p "$R/platform" "$R/tenant" "$R/local/images/aws-emulator"
-  cp -R "$INFRA"/platform/{render,hub,workload,inventory,telemetry} "$R/platform/"
+  cp -R "$INFRA"/platform/{render,hub,workload,inventory,telemetry,tetragon} "$R/platform/"
   cp -R "$INFRA/tenant/apis" "$R/tenant/"
   cp -R "$INFRA"/local/{emulators,scripts,values} "$R/local/"
   cp "$INFRA/local/images/aws-emulator/VERSION.lock" "$R/local/images/aws-emulator/"
@@ -50,6 +50,12 @@ refuses() {
   [ -f "$GITOPS_DIR/platform/telemetry/mimir.yaml" ]; ls "$GITOPS_DIR"/platform/hub/addons/telemetry*.yaml
   TELEMETRY=off NO_COMMIT=1 publish; [ "$status" -eq 0 ]
   [ -f "$GITOPS_DIR/platform/hub/addons/kyverno.yaml" ]; [ -z "$(find "$GITOPS_DIR" -name '*telemetry*')" ]
+}
+
+@test "publish: Tetragon is off unless asked for, and never on without telemetry" {
+  publish; [ -z "$(find "$GITOPS_DIR" -name '*tetragon*')" ]
+  TETRAGON=on publish; [ -f "$GITOPS_DIR/platform/hub/addons/tetragon.yaml" ]; [ -f "$GITOPS_DIR/platform/tetragon/rules.yaml" ]
+  TETRAGON=on TELEMETRY=off publish; [ -z "$(find "$GITOPS_DIR" -name '*tetragon*')" ]
 }
 
 @test "publish: how long telemetry is kept comes from one file, for each store" {

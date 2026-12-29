@@ -103,7 +103,8 @@ log="$(h -n openbao logs deploy/openbao --since=10m)"
 if grep '"operation":"patch"' <<<"$log" | grep -F "\"path\":\"secret/data/$at\"" | grep -c example-member >/dev/null && ! grep -q '"wrong"' <<<"$log"; then ok "the log says who changed it, not to what"
 else bad "the change is not in the log, or its value is"; fi
 # And in the audit trail, next to the sign-in. Both are looked for as the platform team would, in Loki.
-audited() { grep -q '"values"' <<<"$(h -n telemetry exec deploy/grafana -c workspaces -- curl -s -m 10 -G -H "X-Scope-OrgID: audit" --data-urlencode "since=${2:-1h}" --data-urlencode "query=$1" http://loki:3100/loki/api/v1/query_range)"; }
+logged() { grep -q '"values"' <<<"$(h -n telemetry exec deploy/grafana -c workspaces -- curl -s -m 10 -G -H "X-Scope-OrgID: $1" --data-urlencode "since=${3:-1h}" --data-urlencode "query=$2" http://loki:3100/loki/api/v1/query_range)"; }
+audited() { logged audit "$@"; }
 if [ "$(h -n audit get daemonset audit --ignore-not-found -o name 2>/dev/null)" = "" ]; then echo "  skip  the audit trail: telemetry is off"
 elif wait_for 60 audited "{service_name=\"dex\"} |= \"login successful\" |= \"member@example.com\"" &&
   wait_for 60 audited "{service_name=\"openbao\"} |= \"secret/data/$at\" |= \"patch\" |= \"example-member\""; then ok "the audit trail has their sign-in and the change"
@@ -283,6 +284,12 @@ pods() { k -n "$1" get pods -l app.kubernetes.io/instance=example-api --field-se
 from="$(pods "$ns" metadata.name)"; from="${from%% *}"
 own="$(pods "$ns" status.podIP)"; theirs="$(pods "$other" status.podIP)"
 [ -n "$from" ] && [ -n "$own" ] && [ -n "$theirs" ] || { bad "no pods to try"; exit 1; }
+# Before this test does anything in them. Tetragon is off by default (docs/platform/runtime-security.md).
+tetragon="$(k -n tetragon get daemonset tetragon --ignore-not-found -o name 2>/dev/null)"
+reports='{service_name=~".+"} | source="tetragon"'
+if [ -z "$tetragon" ]; then echo "  skip  what Tetragon reports: it is off"
+elif ! logged "$ns" '{service_name=~".+"}'; then bad "its pods have logged nothing, so this says nothing about Tetragon"
+elif logged "$ns" "$reports"; then bad "Tetragon reports pods that only started and served"; else ok "Tetragon reports nothing for pods that only start and serve"; fi
 reaches() { k -n "$ns" exec "$from" -- nc -z -w 3 "$1" "$2" >/dev/null 2>&1; }
 opens() { if reaches "$1" "$2"; then ok "reaches $3"; else bad "can't reach $3"; fi; }
 closed() { if reaches "$1" "$2"; then bad "reaches $3"; else ok "closed: $3"; fi; }
@@ -306,6 +313,16 @@ kubectl --context "$ctx" -n envoy-gateway-system port-forward service/stonekey-g
 served() { curl -sf -o /dev/null --max-time 5 -H "Host: $host" http://127.0.0.1:18080/; }
 if wait_for 30 served; then ok "is reached through the gateway"; else bad "not reached through the gateway"; fi
 kill "$forward"; wait "$forward" 2>/dev/null || true; forward=""
+
+if [ -n "$tetragon" ]; then
+  echo "== what Tetragon reports"
+  mark="shell-$$"
+  k -n "$ns" exec "$from" -- sh -c "echo $mark password=hunter2; nc -z -w 1 169.254.169.254 80" >/dev/null 2>&1 || true
+  if wait_for 60 logged "$ns" "$reports | rule=\"shell-or-package-manager\" |= \"$mark\""; then ok "a shell in its pod, with the command"; else bad "a shell in its pod is not reported"; fi
+  if logged "$ns" "$reports |= \"$mark\" |= \"hunter2\""; then bad "a password in the command is stored"; else ok "not the password in it"; fi
+  if wait_for 60 logged "$ns" "$reports | rule=\"cloud-metadata\""; then ok "asking for the cloud's metadata"; else bad "asking for the cloud's metadata is not reported"; fi
+  if logged "$other" "{service_name=~\".+\"} |= \"$mark\""; then bad "another tenant sees it"; else ok "another tenant doesn't see it"; fi
+fi
 
 echo "== which secrets it can read"
 inside() { k -n "$ns" exec "$(pods "$ns" metadata.name | cut -d' ' -f1)" -- "$@"; }

@@ -6,7 +6,7 @@ Thanks for contributing to Stonekey. Issues and pull requests are welcome.
 
 ```sh
 mise install                                                        # tools pinned in .mise.toml
-helm plugin install https://github.com/helm-unittest/helm-unittest  # chart tests
+helm plugin install --verify=false https://github.com/helm-unittest/helm-unittest  # chart tests; the plugin is not signed
 pre-commit install && pre-commit install --hook-type commit-msg     # hooks in .pre-commit-config.yaml
 ```
 

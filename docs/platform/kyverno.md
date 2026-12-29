@@ -6,9 +6,9 @@ Status: **step 1 built**, report-only. Kyverno is on every workload cluster and 
 | --- | --- |
 | Kyverno and the first policies, report-only | built |
 | The renderer checks the same policies | not built |
-| Blocking | not built |
+| Blocking | [agreed](#step-2-refuse), not built |
 | Exceptions with an end date | not built |
-| Signature checks | not built, needs signed images |
+| Signature checks | [agreed](#step-2-refuse), not built |
 
 ## Goal
 A cluster refuses what the platform doesn't allow, even if it got past the renderer.
@@ -53,6 +53,47 @@ Known limits, to settle before blocking:
   background scan. The event stays longer. Blocking refuses the change itself.
 - **The registries are placeholders,** repeated from the chart and target overlays.
 - **One replica.** Real clusters need three.
+
+## Step 2: refuse
+Status: **agreed, not built.** Today only production delivery refuses an unsigned image. Anything that
+reaches a cluster another way, such as a direct commit to the GitOps repo, still runs.
+
+**The rule:** in a tenant's namespace, every container's image has a digest and a signature from the platform's build
+workflow, made for that tenant's own repository or for the platform's. This covers init and debug containers too.
+
+**How:** one small policy per tenant, a `NamespacedImageValidatingPolicy` in its namespace, written by the renderer next to
+the rest of the tenant's setup. It has to be one each, because Kyverno only accepts a fixed repository name. A tenant's
+Argo CD project doesn't allow policies, so a tenant can't change its own.
+
+**Tried on a local cluster** with a really signed image (Argo CD's): the right repository was allowed, in 5 seconds the
+first time and at once after that. An image from another repository and an unsigned one were refused, with the reason.
+
+**What Kyverno can't check:** that the build ran on GitHub's own machines. It knows five fields of the certificate, and
+that isn't one of them. Delivery does check it, so the gap is an image built on a tenant's own machine that also got
+around delivery.
+
+| # | Question | Agreed |
+| --- | --- | --- |
+| 1 | Where does it refuse? | Production first. Elsewhere it reports, as delivery does, until builds are signed on GitHub. Then everywhere. |
+| 2 | The registry or Kyverno's check can't be reached: do new pods start? | No, as decided below for Kyverno being down. Running pods carry on, and Kyverno remembers a good answer for an hour. The cost: during a long outage, a pod that restarts elsewhere stays down. |
+| 3 | A tenant wants to run someone else's image, such as nginx? | They use the platform's own version of it (below), as it is or as a base for theirs. The maker's image is refused. |
+| 4 | Do we still need `image-registry`? | No, remove it. The signature says who built the image, which is what the registry was standing in for. |
+| 5 | Does `platform-owned` refuse too? | Yes, everywhere and at once. It needs nothing from GitHub. |
+| 6 | How do local clusters pass, without GitHub's signatures? | A key made on the machine signs the example image in the local registry. Only KIND clusters trust it. |
+
+**The platform's own version of common images,** nginx first. Each is a folder in `platform/images/` with a Dockerfile that
+starts from the maker's image by digest. The same build workflow builds and signs it, for this repository. A provenance
+record next to the image says which commit and which original it came from. The [image rules](image-trust.md) for scanning
+and for updates apply to it too.
+
+**Order,** each its own PR:
+1. `platform-owned` refuses. The cluster test expects a refusal instead of a report.
+2. The signature policy, reporting only, with the local key. The renderer always writes it with the namespace.
+3. It refuses, as answered in 1, with three Kyverno replicas on real clusters.
+4. The platform's own nginx, with its provenance. It doesn't depend on the others.
+
+**To find out in 2:** whether Kyverno can reach the local registry under the name the nodes use, and which credential it
+reads private images with.
 
 ## Decided
 - **If Kyverno is down,** new pods are refused in tenant namespaces and allowed in platform ones, so the

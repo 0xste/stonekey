@@ -24,7 +24,7 @@ workspaces_of() { # <person>
     c http://localhost:3000/api/user/orgs' | grep -oE '"name":"[^"]*","role":"[^"]*"' | sed 's/"name":"//; s/","role":"/ /; s/"$//' | sort | paste -sd, - || true
 }
 # A request to Loki through Grafana, as whoever signed in last.
-asks() { "$RUNTIME" exec "$n" curl -s -m 10 -b /tmp/jar "$@" http://localhost:3000/api/datasources/proxy/uid/loki/loki/api/v1/labels; }
+asks() { "$RUNTIME" exec "$n" curl -s -m 10 -b /tmp/jar "$@" "http://localhost:3000/api/datasources/proxy/uid/${source:-loki}/loki/api/v1/labels"; }
 until_is() { for _ in $(seq 20); do got="$(workspaces_of "$1")"; [ "$got" != "$2" ] || return 0; sleep 2; done; echo "$1: '$got', not '$2'"; "$RUNTIME" logs "$n-workspaces" 2>&1 | tail -3; "$RUNTIME" logs "$n" 2>&1 | grep -i oauth | tail -3; return 1; }
 
 @test "grafana: people land in the workspaces of the tenants that list them, and nobody else gets in" {
@@ -63,7 +63,9 @@ until_is() { for _ in $(seq 20); do got="$(workspaces_of "$1")"; [ "$got" != "$2
   [ "$(asks)" = '{"asked":"[example-org--one]"}' ]
   [ "$(asks -H 'X-Scope-OrgID: example-org--two')" = '{"asked":"[example-org--one]"}' ]
   ! asks -H 'X-Grafana-Org-Id: 4' | grep -q two || false; ! asks -H 'X-Grafana-Org-Id: 1' | grep -q asked || false
+  ! source=audit asks | grep -q asked || false   # who signed in and who touched a secret
   until_is admin "platform Admin"
+  [ "$(source=audit asks)" = '{"asked":"[audit]"}' ]
   [ "$(asks)" = '{"asked":"[platform|example-org--one|example-org--two|example-org--three]"}' ]
   [ -z "$(workspaces_of stranger)" ]
   # A tenant gets the dashboards for everyone, and the platform team all of them.

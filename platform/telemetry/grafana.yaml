@@ -67,7 +67,8 @@ data:
         # A team is <org>:<team>. Grafana wants that ":" escaped, and so does JSON.
         for who in $(echo "$viewers" | tr , ' '); do members="$members,$(echo "$who" | sed 's/:/\\\\:/'):$id:Editor"; done
       done </tmp/tenants
-      sources 1 "$all" && dashboards 1 everyone && dashboards 1 platform || return 1
+      # The audit trail (audit.yaml) is for the platform team only.
+      sources 1 "$all" && data_source 1 Audit loki audit http://loki:3100 audit && dashboards 1 everyone && dashboards 1 platform || return 1
       # Not the ones for everyone: here they would repeat every tenant's.
       alerts 1 platform || return 1
       grafana -o /dev/null -X PUT -d "{\"provider\":\"generic_oauth\",\"settings\":{$SIGN_IN,\"orgMapping\":\"$members\"}}" "$G/api/v1/sso-settings/generic_oauth" || return 1

@@ -45,6 +45,8 @@ spec:
             presets:
               logsCollection: { enabled: true, storeCheckpoints: true } # its place on the node's disk also holds the queue of logs
               kubeletMetrics: { enabled: true }
+            extraVolumes: [{ name: kubernetes-audit, hostPath: { path: /var/log/kubernetes, type: DirectoryOrCreate } }]
+            extraVolumeMounts: [{ name: kubernetes-audit, mountPath: /var/log/kubernetes, readOnly: true }]
             clusterRole:
               create: true
               rules:
@@ -65,6 +67,12 @@ spec:
                   collection_interval: 60s
                   metric_groups: [node, pod, container]
                   insecure_skip_verify: true # shortcut: KIND's kubelets sign their own. Check them on real clusters.
+                # Who changed the cluster directly (docs/platform/audit.md). On GKE and EKS the cloud has this log instead.
+                file_log/audit:
+                  include: [/var/log/kubernetes/audit*.log]
+                  start_at: beginning
+                  storage: file_storage
+                  resource: { service.name: kubernetes, tenant.id: audit, k8s.cluster.name: "{{ .name }}" }
                 # How each service's requests end, from the Envoy on this node.
                 prometheus/edge:
                   config:
@@ -161,6 +169,11 @@ spec:
                     - set(resource.attributes["tenant.id"], resource.attributes["k8s.namespace.name"]) where resource.attributes["k8s.namespace.name"] != nil and IsMatch(resource.attributes["k8s.namespace.name"], ".--.")
                   metric_statements: *identity
                   log_statements: *identity
+                # The same as on the hub (platform/telemetry/audit.yaml): what looks like a password in a command run in a pod.
+                transform/commands:
+                  error_mode: propagate
+                  log_statements:
+                    - replace_pattern(log.body, "(?i)((?:pass|pwd|secret|token|api[-_]?key)[a-z_-]*(?:%3D|%3A|(?:&|\\\\u0026)command=))[^&\"\\\\]+", "$${1}*****") where IsString(log.body)
                 # Whose object a number is about, instead of the pod that told us.
                 transform/state:
                   error_mode: propagate
@@ -220,6 +233,7 @@ spec:
                     processors: [memory_limiter, transform/edge, groupbyattrs/edge, filter/unknown, transform/identity, partitioning]
                     exporters: [otlp_http]
                   metrics/tools: { receivers: [prometheus/tools], processors: [memory_limiter, transform/identity, partitioning], exporters: [otlp_http] }
+                  logs/audit: { receivers: [file_log/audit], processors: [memory_limiter, transform/commands, partitioning], exporters: [otlp_http/logs] }
                   logs: { receivers: [file_log], processors: [memory_limiter, k8s_attributes/read, transform/identity, partitioning], exporters: [otlp_http/logs] }
             extraManifests:
               # Tenants' pods are closed by default. This opens the collector on their own node, and nothing else there.

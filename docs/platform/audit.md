@@ -1,16 +1,23 @@
 # Spec: audit trail
 
-Status: **agreed**, not built yet. Needs [telemetry](observability.md), which runs locally.
+Status: **steps 1 to 3 are built,** locally. Needs [telemetry](observability.md).
 
 ## Goal
 Answer "who changed this, when, and what allowed it?" for any service on any cluster, well enough for a SOC 2 or ISO 27001
 audit later.
 
 ## Today
-The GitOps repo's history shows every change, but its author is always the bot, and a local render's
-commit doesn't name the tenant commit it came from. Changes made directly on a cluster are reverted by
-Argo CD, and nobody is told. OpenBao records every read and change of a secret, but only in its pod's own log. Nothing
-records who signed in.
+- **Every deploy names who asked:** its commit in `deploy/` has the tenant's repository, commit and workflow run. A render on a
+  laptop doesn't, as it has no run.
+- **Sign-ins, and every read and change of a secret,** are in Grafana for the platform team: Explore, source "Audit",
+  `{service_name="dex"}` or `{service_name="openbao"}`. They hold names and email addresses, never a secret's value.
+- **What is done directly on a cluster or the hub:** changes, reads of Secrets, and going into a pod, under
+  `{service_name="kubernetes"}`. What Argo CD, Crossplane and Kubernetes itself change is left out, as it follows from git. Their
+  reads and changes of Secrets are kept. [The policy](../../local/kind/audit-policy.yaml) decides. Locally everyone is
+  `kubernetes-admin`, so it can't say which person.
+- **A command run in a pod is recorded whole.** What looks like a password is hidden before it is stored, but not every way to
+  write one is recognised. So never put a secret in a command.
+- **Not yet:** telling anyone. Argo CD reverts a change made by hand, quietly.
 
 ## What is recorded
 
@@ -31,7 +38,9 @@ retention later, without moving anything.
 
 - **They are not held to the platform's [quiet log levels](observability.md).** Dex records sign-ins as `info`, so it
   goes back to that level.
-- **The hub needs a collector too.** Today only workload clusters have one, and OpenBao, Dex and Argo CD run on the hub.
+- **The hub has a small collector of its own** ([`audit.yaml`](../../platform/telemetry/audit.yaml)), which reads only OpenBao's and Dex's
+  logs. It has its own namespace, because reading files on a node takes more rights than `telemetry` allows. Records wait on
+  the node's disk while Loki is away.
 - **On GKE and EKS** the Kubernetes audit log comes from the cloud, not from a file on a node.
 
 ## Decided
@@ -41,9 +50,9 @@ retention later, without moving anything.
 - **On real targets, platform admins can't change or delete them:** they also go to write-once storage.
 
 ## In steps
-1. GitOps commits name the tenant's commit and the workflow run. Needs no new part.
-2. A collector on the hub, and the `audit` store: OpenBao and Dex.
-3. The Kubernetes audit log, on the local clusters.
+1. GitOps commits name the tenant's commit and the workflow run. **Done.**
+2. A collector on the hub, and the `audit` store: OpenBao and Dex. **Done.**
+3. The Kubernetes audit log, on the local clusters. **Done.**
 4. Retention per kind of log, and write-once storage. Needs its own spec, before the first real hub.
 
 ## Done when

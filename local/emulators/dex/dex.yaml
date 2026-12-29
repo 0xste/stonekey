@@ -19,7 +19,7 @@ data:
   config.yaml: |
     issuer: http://dex.localhost:5556
     storage: { type: memory }
-    logger: { level: warn }
+    logger: { level: info } # who signed in, for the audit trail
     web: { http: 0.0.0.0:5556 }
     oauth2: { skipApprovalScreen: true }
     enablePasswordDB: true

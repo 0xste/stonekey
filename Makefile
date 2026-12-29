@@ -152,7 +152,7 @@ hub-cluster: limits ## Create the hub KIND cluster (GitOps repo mounted) and wir
 	   sed 's#$${GITOPS_DIR}#$(GITOPS_DIR)#' local/kind/mgmt.yaml >build/$(HUB)/kind.yaml; \
 	   kind create cluster --name $(HUB) --config build/$(HUB)/kind.yaml --wait 120s; \
 	 fi
-	@local/scripts/api-memory.sh $(HUB)
+	@local/scripts/api-server.sh $(HUB)
 	@$(call hook,cluster-created $(HUB))
 	@local/scripts/registry.sh up
 	@CLUSTER_NAME=$(HUB) KUBECTX=$(HUBCTX) local/scripts/registry.sh wire >/dev/null
@@ -162,7 +162,7 @@ cluster: check-cluster limits ## Create workload CLUSTER (control plane + platfo
 	   mkdir -p build/$(CLUSTER); cp local/kind/workload.yaml build/$(CLUSTER)/kind.yaml; \
 	   kind create cluster --name $(CLUSTER) --config build/$(CLUSTER)/kind.yaml; \
 	 fi
-	@local/scripts/api-memory.sh $(CLUSTER)
+	@local/scripts/api-server.sh $(CLUSTER)
 	@$(call hook,cluster-created $(CLUSTER))
 	@$(MAKE) --no-print-directory registry CLUSTER=$(CLUSTER)
 

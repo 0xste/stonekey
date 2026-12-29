@@ -102,6 +102,17 @@ if ! kill "$dex"; then bad "the connection to Dex was lost, so nobody was really
 log="$(h -n openbao logs deploy/openbao --since=10m)"
 if grep '"operation":"patch"' <<<"$log" | grep -F "\"path\":\"secret/data/$at\"" | grep -c example-member >/dev/null && ! grep -q '"wrong"' <<<"$log"; then ok "the log says who changed it, not to what"
 else bad "the change is not in the log, or its value is"; fi
+# And in the audit trail, next to the sign-in. Both are looked for as the platform team would, in Loki.
+audited() { grep -q '"values"' <<<"$(h -n telemetry exec deploy/grafana -c workspaces -- curl -s -m 10 -G -H "X-Scope-OrgID: audit" --data-urlencode "since=${2:-1h}" --data-urlencode "query=$1" http://loki:3100/loki/api/v1/query_range)"; }
+if [ "$(h -n audit get daemonset audit --ignore-not-found -o name 2>/dev/null)" = "" ]; then echo "  skip  the audit trail: telemetry is off"
+elif wait_for 60 audited "{service_name=\"dex\"} |= \"login successful\" |= \"member@example.com\"" &&
+  wait_for 60 audited "{service_name=\"openbao\"} |= \"secret/data/$at\" |= \"patch\" |= \"example-member\""; then ok "the audit trail has their sign-in and the change"
+else bad "the sign-in or the change is not in the audit trail"; fi
+# This test enters the value with a command in OpenBao's pod, and Kubernetes records commands whole.
+if [ "$(h -n audit get daemonset audit --ignore-not-found -o name 2>/dev/null)" != "" ]; then
+  if wait_for 60 audited '{service_name="kubernetes"} |= "DB_PASSWORD%3D*****"' 2m && ! audited '{service_name="kubernetes"} |~ "DB_PASSWORD%3D[a-z]"' 2m; then ok "a password in a command is hidden there"
+  else bad "a password in a command is in the audit trail, or the command is not"; fi
+fi
 
 healthy() { # its setup, service and claims
   [ "$(apps -o jsonpath='{range .items[*]}{.status.sync.status}/{.status.health.status}/{.status.operationState.phase} {end}' | tr ' ' '\n' | sort | uniq -c | xargs)" = "3 Synced/Healthy/Succeeded" ]

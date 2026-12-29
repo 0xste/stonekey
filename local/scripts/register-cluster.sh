@@ -10,7 +10,7 @@
 # On the workload cluster: Services pointing at OpenBao and the hub's storage emulators, so workloads use the
 # same address as the hub. Both emulators are always there; the cluster's storage decides which one is used.
 #
-# LOCAL ONLY: both credentials are KIND's cluster-admin certificate. A real target needs an identity with
+# LOCAL ONLY: both are cluster admins, each under its own name, so the audit trail can tell them from a person. A real target needs an identity with
 # only the rights Argo CD and provider-kubernetes use.
 set -euo pipefail
 infra="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -40,7 +40,10 @@ if [ -n "$remove" ]; then
   exit 0
 fi
 
-kubeconfig="$(kind get kubeconfig --internal --name "$cluster")"
+# KIND's kubeconfig, but signed in as <name>.
+as() { USER="$($RUNTIME exec "$cluster-control-plane" kubeadm kubeconfig user --client-name "$1" --org kubeadm:cluster-admins 2>/dev/null | yq -o=json -I0 '.users[0].user')" \
+  yq '.users[0].user = env(USER)' <<<"$(kind get kubeconfig --internal --name "$cluster")"; }
+kubeconfig="$(as argocd)"
 kv() { echo "$kubeconfig" | yq "$1"; }
 server="$(kv '.clusters[0].cluster.server')"          # https://<cluster>-control-plane:6443
 ca="$(kv '.clusters[0].cluster."certificate-authority-data"')"
@@ -61,7 +64,7 @@ SERVER="$server" CONFIG="$config" CLUSTER="$cluster" ENV="$env" REGION="$region"
   | .metadata.labels."stonekey.xyz/cluster" = strenv(CLUSTER)
   | .stringData.name = strenv(CLUSTER) | .stringData.server = strenv(SERVER) | .stringData.config = strenv(CONFIG)
 ' | hk apply -f - >/dev/null
-hk -n crossplane-system create secret generic "kubeconfig-$cluster" --from-literal=kubeconfig="$kubeconfig" \
+hk -n crossplane-system create secret generic "kubeconfig-$cluster" --from-literal=kubeconfig="$(as crossplane)" \
   --dry-run=client -o yaml | hk apply -f - >/dev/null
 
 # OpenBao checks a namespace's token with this cluster's public key, so it never calls the cluster. This alone

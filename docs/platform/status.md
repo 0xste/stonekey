@@ -43,7 +43,7 @@ details are in the [spec](spec.md).
 | Refusing unsigned images, in production and on local clusters | Kyverno | ✅ | 🟡 | 🟡 | 🟡 |
 | One sign-in for the platform's tools (OpenBao, Argo CD, Grafana) | Dex, with GitHub | 🟡 [^github] | ⛔️ | ⛔️ | ⛔️ |
 | Watching what runs | Tetragon | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
-| Audit trail | OpenBao, Dex, Kubernetes ([design](audit.md)) | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
+| Audit trail | OpenBao, Dex, Kubernetes ([design](audit.md)) | 🟡 | ⛔️ | ⛔️ | ⛔️ |
 | **Operating it** | | | | | |
 | Creating clusters | Scripts on KIND; Crossplane | ✅ | ⛔️ | ⛔️ | ⛔️ |
 | Metrics, logs and traces | OpenTelemetry, Grafana | ✅ [^telemetry] | ⛔️ | ⛔️ | ⛔️ |

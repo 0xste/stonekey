@@ -1,0 +1,84 @@
+# The audit trail (docs/platform/audit.md): who signed in, from Dex, who read or changed a secret, from OpenBao, and who
+# changed the hub directly, from Kubernetes. Each writes it to its own log. This reads those files on the hub's nodes and stores them
+# apart from other logs, under "audit". Workload clusters send theirs with platform/hub/addons/telemetry-collector.yaml.
+---
+# Its own namespace: reading log files on a node takes more rights than "telemetry" allows.
+apiVersion: v1
+kind: Namespace
+metadata: { name: audit, labels: { pod-security.kubernetes.io/enforce: privileged } }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: audit, namespace: audit }
+data:
+  config.yaml: |
+    receivers:
+      file_log:
+        include: [/var/log/pods/openbao_openbao-*/openbao/*.log, /var/log/pods/dex_dex-*/dex/*.log]
+        start_at: beginning
+        include_file_path: true # says which pod
+        storage: file_storage
+        operators:
+          - { type: container }
+          - { type: move, from: 'resource["k8s.container.name"]', to: 'resource["service.name"]' }
+      # The hub's own API server: changes made directly, and reads of Secrets.
+      file_log/kubernetes:
+        include: [/var/log/kubernetes/audit*.log]
+        start_at: beginning
+        storage: file_storage
+        resource: { service.name: kubernetes, k8s.cluster.name: hub }
+    processors:
+      memory_limiter: { check_interval: 1s, limit_percentage: 75, spike_limit_percentage: 20 }
+      # Kubernetes records the whole command that is run in a pod. This hides what looks like a password in it.
+      transform/commands:
+        error_mode: propagate
+        log_statements:
+          - replace_pattern(log.body, "(?i)((?:pass|pwd|secret|token|api[-_]?key)[a-z_-]*(?:%3D|%3A|(?:&|\\\\u0026)command=))[^&\"\\\\]+", "$${1}*****") where IsString(log.body)
+    extensions:
+      health_check: { endpoint: "0.0.0.0:13133" }
+      file_storage: { directory: /data }
+    exporters:
+      # Waits on the node's disk while the store is away, like every other log.
+      otlp_http:
+        endpoint: http://telemetry.telemetry.svc:4318
+        headers: { X-Scope-OrgID: audit }
+        retry_on_failure: { max_elapsed_time: 24h }
+        sending_queue: { storage: file_storage, sizer: bytes, queue_size: 268435456, batch: { sizer: bytes, min_size: 262144, max_size: 1048576, flush_timeout: 5s } }
+    service:
+      telemetry: { logs: { level: error }, metrics: { level: none } }
+      extensions: [health_check, file_storage]
+      pipelines:
+        logs: { receivers: [file_log], processors: [memory_limiter], exporters: [otlp_http] }
+        logs/kubernetes: { receivers: [file_log/kubernetes], processors: [memory_limiter, transform/commands], exporters: [otlp_http] }
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata: { name: audit, namespace: audit }
+spec:
+  selector: { matchLabels: { app.kubernetes.io/name: audit } }
+  template:
+    metadata: { labels: { app.kubernetes.io/name: audit } }
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      tolerations: [{ operator: Exists }]
+      securityContext: { runAsUser: 0, seccompProfile: { type: RuntimeDefault } } # only root can read the containers' logs on a node
+      containers:
+        - name: collector
+          image: docker.io/otel/opentelemetry-collector-contrib:0.167.0
+          args: [--config=/etc/otelcol/config.yaml]
+          env: [{ name: GOMEMLIMIT, value: 102MiB }]
+          ports: [{ name: health, containerPort: 13133 }]
+          readinessProbe: { httpGet: { path: /, port: health } }
+          resources: { requests: { cpu: 10m, memory: 48Mi }, limits: { memory: 128Mi } }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          volumeMounts:
+            - { name: config, mountPath: /etc/otelcol }
+            - { name: logs, mountPath: /var/log/pods, readOnly: true }
+            - { name: kubernetes, mountPath: /var/log/kubernetes, readOnly: true }
+            - { name: data, mountPath: /data }
+      volumes:
+        - { name: config, configMap: { name: audit } }
+        - { name: logs, hostPath: { path: /var/log/pods } }
+        - { name: kubernetes, hostPath: { path: /var/log/kubernetes, type: DirectoryOrCreate } }
+        - { name: data, hostPath: { path: /var/lib/stonekey-audit, type: DirectoryOrCreate } } # outlasts the pod

@@ -22,7 +22,7 @@ The chart already tells every app to send OpenTelemetry data to a collector on i
 - Only registered clusters can send data to the hub. If the hub is down, apps keep serving; the collector
   drops data rather than block them.
 
-Not included: [alerts](alerts.md) and [audit records](audit.md) (their own specs), and eBPF instrumentation (not planned).
+Not included: [alerts](alerts.md) and the [audit trail](audit.md) (their own pages), and eBPF instrumentation (not planned).
 
 ## Decided
 - **It runs on the hub by default,** and the address the collectors send to is configurable, so another
@@ -80,7 +80,7 @@ asks for 96 MiB and may use 256:
 - **The platform logs only what is wrong.** What tenants depend on (sign-in, secrets, the network, incoming requests, Argo CD)
   logs warnings and errors, the rest errors only. Of the incoming requests, only those that failed on our side (5xx) are logged. A
   [test](../../platform/render/tests/log-levels.bats) fails for a part that logs more, or a new one without a level.
-  OpenBao's audit log is always on. Crossplane can't be set lower than it is. Tenants choose for their own apps.
+  Who signed in and who touched a secret is always logged, for the [audit trail](audit.md). Crossplane can't be set lower than it is. Tenants choose for their own apps.
 - **Data is on the pod's own disk,** at most 2 GiB each, and a new pod starts empty. Real hubs need object storage first.
 - **To leave it out:** `TELEMETRY=off make publish-platform`. The next publish without it puts it back.
 

@@ -1,0 +1,34 @@
+# What a local cluster's API server records (docs/platform/audit.md): who changed something directly, went into a pod, or read a
+# Secret. Never what is in it. The first rule that fits decides.
+apiVersion: audit.k8s.io/v1
+kind: Policy
+omitStages: [RequestReceived]
+rules:
+  # Kubernetes' own parts, all day long.
+  - level: None
+    users: ["system:apiserver", "system:kube-controller-manager", "system:kube-scheduler"]
+  - level: None
+    userGroups: ["system:nodes"]
+  - level: None
+    resources:
+      - { group: "", resources: [events] }
+      - { group: events.k8s.io, resources: [events] }
+      - { group: coordination.k8s.io, resources: [leases] }
+      - { group: authentication.k8s.io }
+      - { group: authorization.k8s.io }
+  # Watching for changes is what every controller does.
+  - level: None
+    userGroups: ["system:serviceaccounts"]
+    verbs: [list, watch]
+  - level: Metadata
+    resources: [{ group: "", resources: [secrets, serviceaccounts/token, pods/exec, pods/attach, pods/portforward, pods/ephemeralcontainers] }]
+  # What these do is in git already, or follows from it.
+  - level: None
+    userGroups: ["system:serviceaccounts:argocd", "system:serviceaccounts:crossplane-system", "system:serviceaccounts:kube-system", "system:serviceaccounts:kyverno"]
+  - level: None
+    users: [argocd, crossplane] # the hub's, on a workload cluster (local/scripts/register-cluster.sh)
+  - level: None
+    userGroups: ["system:serviceaccounts"]
+    resources: [{ resources: ["*/status"] }]
+  - level: Metadata
+    verbs: [create, update, patch, delete, deletecollection]

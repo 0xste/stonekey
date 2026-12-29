@@ -67,9 +67,9 @@ refuses() {
 }
 
 @test "publish: an app restarts when its settings change, and only then" {
-  mark() { yq -N 'select(.kind == "Deployment") | .spec.template.metadata.annotations."stonekey.xyz/settings"' "$GITOPS_DIR/platform/$1"; }
+  mark() { yq -N 'select(.kind == "Deployment" or .kind == "DaemonSet") | .spec.template.metadata.annotations."stonekey.xyz/settings"' "$GITOPS_DIR/platform/$1"; }
   export NO_COMMIT=1; dex=hub/emulators/dex/dex.yaml; loki=telemetry/loki.yaml
-  publish; [ "$status" -eq 0 ]; d="$(mark $dex)"; l="$(mark $loki)"; [ "${#d}" = 12 ]; [ "${#l}" = 12 ]
+  publish; [ "$status" -eq 0 ]; d="$(mark $dex)"; l="$(mark $loki)"; [ "${#d}" = 12 ]; [ "${#l}" = 12 ]; [ "$(mark telemetry/audit.yaml | wc -c | tr -d ' ')" = 13 ]
   sed -i.bak 's/skipApprovalScreen: true/skipApprovalScreen: false/' "$R/local/emulators/dex/dex.yaml"; rm "$R/local/emulators/dex/dex.yaml.bak"
   publish; [ "$status" -eq 0 ]; [ "$(mark $dex)" != "$d" ]; [ "$(mark $loki)" = "$l" ]
   # Nothing but the mark is added.

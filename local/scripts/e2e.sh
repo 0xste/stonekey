@@ -8,6 +8,7 @@
 #            5. the <name>-bucket ConfigMap was delivered into the workload cluster (STORAGE_PROVIDER
 #               = the cluster's storage) and the pod sees BUCKET_NAME
 #            6. GitOps: self-heal of drift, and a bot commit applied / its revert pruned
+#            7. the audit trail has what was done by hand, on this cluster and on the hub
 #
 #   e2e.sh <workload-context> <hub-context>
 set -euo pipefail
@@ -195,6 +196,25 @@ else
   commit_as_bot "$GITOPS_DIR" "e2e: remove $probe" >/dev/null
   if s="$(wait_for 180 sh -c "! kubectl --context $ctx -n $ns get cm $probe")"; then ok "revert -> cluster: $probe pruned in ${s}s"
   else bad "revert -> cluster: $probe not pruned within 180s"; fi
+fi
+
+echo "== audit trail: what is done by hand"
+if [ -z "$(h -n audit get daemonset audit --ignore-not-found -o name 2>/dev/null)" ]; then echo "  skip  telemetry is off"
+else
+  name="audit-e2e-$RANDOM"
+  # Looked for as the platform team would, in Loki.
+  audited() { grep -q '"values"' <<<"$(h -n telemetry exec deploy/grafana -c workspaces -- curl -s -m 10 -G -H "X-Scope-OrgID: audit" --data-urlencode "query={service_name=\"kubernetes\", k8s_cluster_name=\"$1\"} |= \"$name\"${2:+ $2}" \
+    http://loki:3100/loki/api/v1/query_range)"; }
+  for at in "$cluster" hub; do
+    on() { if [ "$at" = hub ]; then h "$@"; else k "$@"; fi; }
+    on -n default create secret generic "$name" --from-literal=value="$name-value" >/dev/null
+    on -n default get secret "$name" >/dev/null; on -n default delete secret "$name" >/dev/null
+    if wait_for 90 audited "$at" '|= "\"verb\":\"create\"" |= "kubernetes-admin"' >/dev/null && wait_for 30 audited "$at" '|= "\"verb\":\"get\""' >/dev/null &&
+      wait_for 30 audited "$at" '|= "\"verb\":\"delete\""' >/dev/null; then ok "$at: who made, read and deleted a Secret"
+    else bad "$at: a Secret made, read and deleted by hand is not all in the audit trail"; fi
+    # Among the Secrets only: these searches are commands in a pod, so they are recorded too.
+    if audited "$at" "|= \"\\\"resource\\\":\\\"secrets\\\"\" |= \"$name-value\"" || audited "$at" "|= \"\\\"resource\\\":\\\"secrets\\\"\" |= \"$(printf %s "$name-value" | base64)\""; then bad "$at: its value is in the audit trail"; else ok "$at: not what was in it"; fi
+  done
 fi
 
 [ "$fail" = 0 ] && echo "PASS ($ctx, via $hub)" || { echo "FAILED ($ctx, via $hub)"; exit 1; }

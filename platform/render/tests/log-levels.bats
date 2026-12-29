@@ -12,6 +12,7 @@ platform/hub/addons/kyverno.yaml              logging: { verbosity: 0 }
 platform/hub/addons/secrets-store.yaml        -
 platform/hub/addons/telemetry-collector.yaml  telemetry: { logs: { level: error } }
 platform/workload/gateway/gateway.yaml        logging: { level: { default: warn } }
+platform/telemetry/audit.yaml                 telemetry: { logs: { level: error }
 platform/telemetry/gateway.yaml               access_log off;
 platform/telemetry/grafana.yaml               { name: GF_LOG_LEVEL, value: error }
 platform/telemetry/hub-metrics.yaml           telemetry: { logs: { level: error }
@@ -20,7 +21,7 @@ platform/telemetry/mimir.yaml                 log_level: error
 platform/telemetry/tempo.yaml                 log_level: error
 local/values/argocd-values.yaml               logging: { level: warn }
 local/emulators/aws-emulator/aws-emulator.yaml access_log off;
-local/emulators/dex/dex.yaml                  logger: { level: warn }
+local/emulators/dex/dex.yaml                  logger: { level: info }
 local/emulators/openbao/openbao.yaml          log_level = "warn"
 local/emulators/s3-compatible/s3-compatible.yaml env: [{ name: RUST_LOG, value: warn }]
 '

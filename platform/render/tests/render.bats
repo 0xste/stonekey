@@ -328,7 +328,9 @@ EOF
   [ "$(yq '[.spec.destinations[].server] | sort | join(",")' "$ap")" = \
     "https://loc-dev-control-plane:6443,https://loc-eu-control-plane:6443,https://loc-us-control-plane:6443" ]
   [ "$(yq '.spec.clusterResourceWhitelist | length' "$ap")" = 0 ]
-  [ "$(yq '.spec.namespaceResourceBlacklist | length' "$ap")" = 5 ]
+  # Exactly the kinds the real chart renders, so a new template has to be added here on purpose.
+  [ "$(yq '.spec.namespaceResourceWhitelist[] | .group + " " + .kind' "$ap" | sort)" = \
+    "$(yq -N '(.apiVersion | sub("/?v[0-9][a-z0-9]*$", "")) + " " + .kind' <(grep -hE '^(apiVersion|kind):' "$INFRA"/tenant/chart/templates/*.yaml | sed 's/^apiVersion/---\n&/') | sort)" ]
   # Claims: the only project that reaches the hub, and only for the platform's claim APIs. The dot
   # keeps it apart from every tenant's own project: a namespace can't contain one.
   yq 'select(.kind=="AppProject" and .metadata.name=="team--a.claims")' "$h" >"$ap"

@@ -81,7 +81,7 @@ The target overlay supplies the image registry. The chart fills in hardened defa
 
 The full values reference, with every key and its default, is the [chart README](../../tenant/chart/README.md).
 
-Your pods can reach each other, and nothing else: no other tenant and no internet address, unless you list it under [`network`](../platform/network-isolation.md#what-a-tenant-writes). Your namespace runs with the `restricted` Pod Security Standard, your pods run on tenant nodes only, and your Argo CD project can deploy only into your namespace. You can't create ResourceQuota, LimitRange, NetworkPolicy, Role, RoleBinding or cluster-scoped objects.
+Your pods can reach each other, and nothing else: no other tenant and no internet address, unless you list it under [`network`](../platform/network-isolation.md#what-a-tenant-writes). Your namespace runs with the `restricted` Pod Security Standard, your pods run on tenant nodes only, and your Argo CD project can deploy only into your namespace. Only the kinds the chart renders are allowed; anything else is refused.
 
 ## Rendering
 

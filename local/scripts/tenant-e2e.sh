@@ -48,6 +48,10 @@ cat >"$svcdir/$bad.yaml" <<EOF
 { apiVersion: rbac.authorization.k8s.io/v1, kind: ClusterRole, metadata: { name: $bad }, rules: [] }
 ---
 { apiVersion: rbac.authorization.k8s.io/v1, kind: Role, metadata: { name: $bad, namespace: $ns }, rules: [] }
+---
+{ apiVersion: v1, kind: ConfigMap, metadata: { name: $bad, namespace: $ns } }
+---
+{ apiVersion: policies.kyverno.io/v1, kind: PolicyException, metadata: { name: $bad, namespace: $ns }, spec: { policyRefs: [{ name: image-registry, kind: ValidatingPolicy }] } }
 EOF
 bucket="$(yq -N 'select(.kind == "Bucket") | .apiVersion' "$svcdir"/claims/*.yaml | head -1)"
 cat >"$svcdir/claims/$bad.yaml" <<EOF
@@ -73,6 +77,8 @@ check service ConfigMap "$other" "an object in another tenant's namespace" k
 check service Secret kube-system "a Secret in kube-system" k
 check service ClusterRole "$ns" "a cluster-wide role" k   # Argo CD reports it under the app's namespace
 check service Role "$ns" "a role in its own namespace" k
+check service ConfigMap "$ns" "a kind the chart doesn't render" k
+check service PolicyException "$ns" "an exception to a Kyverno policy" k
 check claims Bucket "$other" "a bucket in another tenant's namespace on the hub" h
 check claims ConfigMap "$ns" "anything but a claim on the hub" h
 check claims Secret argocd "a Secret next to Argo CD" h
@@ -123,15 +129,23 @@ rm -rf "$tmp"
 
 echo "== after a bad deploy"
 rm "$svcdir/$bad.yaml" "$svcdir/claims/$bad.yaml"
-echo "{ apiVersion: v1, kind: ConfigMap, metadata: { name: stonekey-e2e-fix, namespace: $ns } }" >"$svcdir/fix.yaml"
+echo "{ apiVersion: v1, kind: Service, metadata: { name: stonekey-e2e-fix, namespace: $ns }, spec: { ports: [{ port: 80 }] } }" >"$svcdir/fix.yaml"
 commit_as_bot "$GITOPS_DIR" "e2e: $repo fixes its deploy" >/dev/null
 # Argo CD is still retrying the bad commit. The fix must not wait for that to end.
-if wait_for 300 k -n "$ns" get configmap stonekey-e2e-fix && wait_for 60 healthy; then ok "the fix is deployed"; else bad "the fix is not deployed: $(apps --no-headers)"; fi
+if wait_for 300 k -n "$ns" get service stonekey-e2e-fix && wait_for 60 healthy; then ok "the fix is deployed"; else bad "the fix is not deployed: $(apps --no-headers)"; fi
 
 echo "== what Kyverno reports"
 # Report-only for now, so all three are created. The pods never start: no node matches.
-echo "{ apiVersion: v1, kind: ConfigMap, metadata: { name: $bad-owned, namespace: $ns, labels: { stonekey.xyz/managed-by: crossplane } } }" >"$svcdir/owned.yaml"
-commit_as_bot "$GITOPS_DIR" "e2e: $repo deploys a platform-owned object" >/dev/null
+# Argo CD already refuses the ConfigMap, so write it here the way Argo CD would for this tenant.
+k apply -f - >/dev/null <<EOF
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: $bad-owned
+  namespace: $ns
+  labels: { stonekey.xyz/managed-by: crossplane }
+  annotations: { argocd.argoproj.io/tracking-id: "$cluster--$ns--example-api:/ConfigMap:$ns/$bad-owned" }
+EOF
 pod() { # <name> <image>
   k apply -f - >/dev/null <<EOF
 apiVersion: v1

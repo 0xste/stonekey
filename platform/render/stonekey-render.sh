@@ -397,13 +397,16 @@ EOF
       awk -v p="$p" '$1 == p {print $4}' "$work/inventory" | sort -u | while read -r c; do dest "$p" "$c"; done
       cat <<EOF
   clusterResourceWhitelist: []
-  # Platform-owned, even inside the tenant namespace.
-  namespaceResourceBlacklist:
-    - { group: "", kind: ResourceQuota }
-    - { group: "", kind: LimitRange }
-    - { group: networking.k8s.io, kind: NetworkPolicy }
-    - { group: rbac.authorization.k8s.io, kind: Role }
-    - { group: rbac.authorization.k8s.io, kind: RoleBinding }
+  # Only what the chart renders. Everything else is the platform's, even inside the tenant namespace,
+  # and add-ons bring new kinds that could open something, like a Kyverno exception.
+  namespaceResourceWhitelist:
+    - { group: "", kind: Service }
+    - { group: "", kind: ServiceAccount }
+    - { group: apps, kind: Deployment }
+    - { group: autoscaling, kind: HorizontalPodAutoscaler }
+    - { group: externaldns.k8s.io, kind: DNSEndpoint }
+    - { group: gateway.networking.k8s.io, kind: HTTPRoute }
+    - { group: policy, kind: PodDisruptionBudget }
 ---
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject

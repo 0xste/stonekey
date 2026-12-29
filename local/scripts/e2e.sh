@@ -133,9 +133,9 @@ else
   # shellcheck source=gitops-init.sh
   . "$infra/local/scripts/gitops-init.sh"
   probe="e2e-probe-$RANDOM"
-  printf 'apiVersion: v1\nkind: ConfigMap\nmetadata: { name: %s, namespace: %s }\ndata: { probe: "true" }\n' "$probe" "$ns" >"$svcdir/zz-$probe.yaml"
+  printf 'apiVersion: v1\nkind: Service\nmetadata: { name: %s, namespace: %s }\nspec: { ports: [{ port: 80 }] }\n' "$probe" "$ns" >"$svcdir/zz-$probe.yaml"
   commit_as_bot "$GITOPS_DIR" "e2e: add $probe" >/dev/null
-  if s="$(wait_for 180 kubectl --context "$ctx" -n "$ns" get cm "$probe")"; then ok "commit -> cluster: $probe applied in ${s}s"
+  if s="$(wait_for 180 kubectl --context "$ctx" -n "$ns" get service "$probe")"; then ok "commit -> cluster: $probe applied in ${s}s"
   else bad "commit -> cluster: $probe not applied within 180s"; fi
   rm -f "$svcdir/zz-$probe.yaml"
   commit_as_bot "$GITOPS_DIR" "e2e: remove $probe" >/dev/null

@@ -83,16 +83,25 @@ Your service finds each value in a file, `/secrets/<name>/<KEY>`, here `/secrets
 - **You enter the values yourself,** on OpenBao's page, once per environment. See below.
 - **A new pod waits until every value is there,** and while the platform's hub is down. Pods that already run aren't affected.
 - **A changed value reaches the file within a few minutes,** without a restart. Read the file each time you connect, not only at the start.
-- **Only the service that claims it can read it,** in the environment and on the clusters it runs on. Another service in your repository can't.
+- **Only the service that claims it can read it,** in the environment and on the clusters it runs on. Another service in your repository can't, so services that need the same value each get their own.
 - **Removing the claim** removes the files and the access. The values stay in OpenBao.
 
 ### Entering the values
 
-Whoever owns `*` in your repository's `CODEOWNERS` can do this, without the platform team. A new owner gets access with the next deploy.
+Owners in your repository's `CODEOWNERS` can do this, without the platform team. A new owner gets access with the next deploy.
+
+| Line in `CODEOWNERS` | Enters secrets for | Role to sign in with |
+| --- | --- | --- |
+| `* @amy` | every service in the repository | `<org>--<repo>` |
+| `/payments/ @bo` | the service in that folder. Write the whole path from the root, with both slashes | `<org>--<repo>--<service>` |
+
+If a team owns the line and not you by name, add `.team` to the role. No other pattern gives access to secrets.
+
+**Whoever can change `CODEOWNERS` can give access,** so protect the file itself: give it an owner (`/.github/CODEOWNERS @amy`) and require reviews from code owners on your main branch.
 
 1. Open OpenBao's page. Locally, that is `make secrets-ui`, then <http://localhost:8200/ui/>.
-2. Choose OIDC, and enter the role: `<org>--<repo>`, or `<org>--<repo>.team` if a team owns `*` and not you by name. Sign in.
-3. Open `http://localhost:8200/ui/vault/secrets/secret/create/<org>--<repo>/<env>/<name>` and enter a value for each key. That address fills in the path for you.
+2. Choose OIDC, and enter the role from the table. Sign in.
+3. Open `http://localhost:8200/ui/vault/secrets/secret/create/<org>--<repo>/<service>/<env>/<name>` and enter a value for each key. That address fills in the path for you.
 
 To change a value, do the same again. **Enter every key, not only the one you change:** saving replaces the whole secret, and a pod can't start while a key is missing. Nobody can read a value back, so keep your own copy if you need it. Every change is logged with who made it, never the value.
 

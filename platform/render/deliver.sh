@@ -31,7 +31,7 @@ render() { # <service-dir> <patch>
 # Every staged change must be a regular file the renderer writes for this tenant, outside production.
 check_paths() {
   local ns="${repository/\//--}" n='[a-z0-9-]+' tab=$'\t' own changes bad
-  own="deploy/clusters/$n/(_hub/tenants/$ns/(_tenant|$n/$n/$n)\.yaml|$n/$n/$n/(_cluster/tenants/$ns/(_tenant|$n)\.yaml|$repository/$n/(workload\.yaml|RENDER_INFO|claims/[^/]+\.yaml)))"
+  own="deploy/clusters/$n/(_hub/tenants/$ns/(_tenant|$n/_owners|$n/$n/$n)\.yaml|$n/$n/$n/(_cluster/tenants/$ns/(_tenant|$n)\.yaml|$repository/$n/(workload\.yaml|RENDER_INFO|claims/[^/]+\.yaml)))"
   changes="$(git diff --cached --raw --no-renames)"
   bad="$(grep -Ev "^:[0-7]+ (100644|000000) [^$tab]+$tab$own\$" <<<"$changes" || true
     grep -E "${tab}deploy/clusters/[^/]+/(_hub/tenants/[^/]+/[^/]+/)?production/" <<<"$changes" || true)"

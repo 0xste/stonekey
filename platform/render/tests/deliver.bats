@@ -70,7 +70,8 @@ refused() {
   c=deploy/clusters/eks/development/eu-west/eks-dev-euw1
   for f in "$c/other/repo/api/workload.yaml" "$c/_cluster/tenants/other--repo/_tenant.yaml" "$c/_cluster/tenants/other--repo/api.yaml" "$c/org/repo/LOCK" \
            "$c/org/repo/api/LOCK" "$c/_cluster/tenants/org--repo.yaml" "$prod/RENDER_INFO" deploy/clusters/eks/_hub/tenants/other--repo/_tenant.yaml platform/x.yaml \
-           "${prodrole/use1/new}" deploy/clusters/eks/_hub/tenants/other--repo/api/beta/eks-beta-use1.yaml; do
+           "${prodrole/use1/new}" deploy/clusters/eks/_hub/tenants/other--repo/api/beta/eks-beta-use1.yaml \
+           deploy/clusters/eks/_hub/tenants/other--repo/api/_owners.yaml; do
     echo "$f"; patch_adding "$f"; refused
     git -C "$R" checkout -q -f main
   done

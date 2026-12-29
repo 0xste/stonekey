@@ -47,8 +47,9 @@ Crossplane can't do this by itself. It needs a provider, and nobody makes one fo
 hub: it creates and removes both, for about 360 MB of memory. Two risks: a future Vault-only change could break it, and
 Upbound can withdraw old versions, which [our own copies](image-trust.md) cover.
 
-The value's path is `<org>--<repo>/<env>/<name>`, because development and acceptance share a hub. Every region of an
-environment reads the same value.
+The value's path is `<org>--<repo>/<service>/<env>/<name>`. The environment is in it because development and acceptance
+share a hub, and every region of an environment reads the same value. A secret belongs to one service: services that need
+the same value each get their own. Sharing one can come later.
 
 **One site can differ later,** if it must take new values while cut off from the hub, or its secrets may not leave the
 country. The claim is the same either way and only the address changes. Not built until there is one.
@@ -78,12 +79,12 @@ No request to the platform team, and no command line:
 
 1. The claim names the keys, and shows the path in OpenBao where the values go. The service's pods wait until they
    are all there.
-2. Someone who owns `*` in the repository's `CODEOWNERS` signs in to OpenBao's page with GitHub, through
-   [Dex](sign-in.md).
+2. Someone who owns `*`, or the service's folder, in the repository's `CODEOWNERS` signs in to OpenBao's page with
+   GitHub, through [Dex](sign-in.md).
 3. They enter the values. A new pod gets them at once, a running one within a few minutes.
 
 They can set and replace values, and see names and dates, but **not read a value back**, and not reach another tenant.
-Whoever loses a value enters a new one, and a stolen sign-in can't collect production passwords. Tried on the local
+The owner of a service's folder can't reach the repository's other services either. Whoever loses a value enters a new one, and a stolen sign-in can't collect production passwords. Tried on the local
 OpenBao from its command line, not yet on its page. Until this works, only the platform team can enter values, so secrets
 are not finished without it.
 

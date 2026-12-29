@@ -1,2 +1,3 @@
-# Owners of * have full access to this tenant, and enter its secrets (docs/tenant/claims.md#secret).
+# Owners of * have full access to this tenant, and enter its secrets. In a repository with more services, the
+# owners of a service's folder do that for their own service (docs/tenant/claims.md#entering-the-values).
 * @example-owner @example-org/payments

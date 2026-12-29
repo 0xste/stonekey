@@ -38,13 +38,17 @@ echo "== a new tenant, $repo, on $cluster"
 # The example service, with a secret as well. Its value is entered later, so it can't start yet.
 copy="$(mktemp -d)"; cp -R "$infra/tenant/example-service" "$copy/svc"
 printf 'apiVersion: platform.stonekey.xyz/v1alpha1\nkind: Secret\nmetadata: { name: db }\nspec: { keys: [DB_PASSWORD] }\n' >"$copy/svc/deploy/base/claims/secret.yaml"
-REPOSITORY="$repo" PROVIDERS=kind "$infra/platform/render/stonekey-render.sh" "$copy/svc" >/dev/null
+# A team owns the repository, and one person only this service.
+printf '* @example-org/payments\n/svc/ @example-owner\n' >"$copy/CODEOWNERS"
+REPO_DIR="$copy" REPOSITORY="$repo" PROVIDERS=kind "$infra/platform/render/stonekey-render.sh" "$copy/svc" >/dev/null
 rm -rf "$copy"
 env="$(h get environmentconfigs.apiextensions.crossplane.io "$cluster" -o jsonpath='{.data.env}')"
+at="$ns/example-api/$env/db"   # where its value goes in OpenBao
 bao() { h -n openbao exec deploy/openbao -- bao "$@"; }
+bao kv metadata delete "secret/$at" >/dev/null   # a run that was stopped leaves its value
 claim() { h -n "$ns" get secrets.platform.stonekey.xyz "$cluster--db" -o jsonpath="$1"; }
 waits() { # the claim is ready, and its pods can't start: there is no value yet
-  [ "$(claim '{.status.path}={.status.conditions[?(@.type=="Ready")].status}')" = "$ns/$env/db=True" ] &&
+  [ "$(claim '{.status.path}={.status.conditions[?(@.type=="Ready")].status}')" = "$at=True" ] &&
     [ -z "$(k -n "$ns" get pods --field-selector status.phase=Running -o name)" ] &&
     grep -q DB_PASSWORD <<<"$(k -n "$ns" get events --field-selector reason=FailedMount -o jsonpath='{.items[*].message}')"
 }
@@ -66,19 +70,23 @@ signs_in() { # <person> <role>: their OpenBao token, or nothing
 as() { h -n openbao exec deploy/openbao -- env BAO_TOKEN="$1" bao "${@:2}" 2>&1 || true; }
 roles() { h -n "$ns" wait authbackendroles.jwt.vault.m.upbound.io --all --for=condition=Ready --timeout=60s; }
 wait_for 60 roles || bad "its owners have no way in: $(h -n "$ns" get authbackendroles.jwt.vault.m.upbound.io)"
-owner="$(signs_in owner "$ns")"; member="$(signs_in member "$ns.team")"
-as "$owner" kv put "secret/$ns/$env/db" DB_PASSWORD=wrong >/dev/null
-as "$member" kv patch -method=patch "secret/$ns/$env/db" DB_PASSWORD=first >/dev/null
-if [ "$(bao kv get -field=DB_PASSWORD "secret/$ns/$env/db")" = first ]; then ok "an owner in CODEOWNERS signs in and enters it, and one of an owning team changes it"
+owner="$(signs_in owner "$ns--example-api")"; member="$(signs_in member "$ns.team")"
+as "$owner" kv put "secret/$at" DB_PASSWORD=wrong >/dev/null
+as "$member" kv patch -method=patch "secret/$at" DB_PASSWORD=first >/dev/null
+if [ "$(bao kv get -field=DB_PASSWORD "secret/$at")" = first ]; then ok "the owner of its folder in CODEOWNERS signs in and enters it, and one of the team that owns the repository changes it"
 else bad "its owners could not enter it (signed in: ${owner:+owner} ${member:+member})"; fi
 denied() { if grep -q "permission denied" <<<"$(as "$owner" "${@:2}")"; then ok "refused: $1"; else bad "an owner can: $1"; fi; }
-denied "reading the value back" kv get "secret/$ns/$env/db"
-denied "entering another tenant's" kv put "secret/other--tenant/$env/db" DB_PASSWORD=x
-denied "removing it for good" kv metadata delete "secret/$ns/$env/db"
-if [ -z "$(signs_in stranger "$ns")$(signs_in stranger "$ns.team")" ]; then ok "refused: someone who doesn't own it"; else bad "a stranger can sign in to it"; fi
+denied "reading the value back" kv get "secret/$at"
+denied "entering another tenant's" kv put "secret/other--tenant/example-api/$env/db" DB_PASSWORD=x
+denied "entering another service's, in its repository" kv put "secret/$ns/another/$env/db" DB_PASSWORD=x
+if [ "$(as "$member" kv put "secret/$ns/another/$env/db" DB_PASSWORD=x | grep -c "permission denied")" = 0 ]; then ok "the owners of the repository enter it for every service"; else bad "the owners of the repository can't enter another service's"; fi
+bao kv metadata delete "secret/$ns/another/$env/db" >/dev/null
+denied "removing it for good" kv metadata delete "secret/$at"
+if [ -z "$(signs_in stranger "$ns--example-api")$(signs_in stranger "$ns.team")" ]; then ok "refused: someone who doesn't own it"; else bad "a stranger can sign in to it"; fi
+if [ -z "$(signs_in owner "$ns.team")" ]; then ok "refused: the service's owner, for the whole repository"; else bad "a service's owner can sign in for the whole repository"; fi
 if ! kill "$dex"; then bad "the connection to Dex was lost, so nobody was really refused"; fi; wait "$dex" 2>/dev/null || true; dex=""
 log="$(h -n openbao logs deploy/openbao --since=10m)"
-if grep '"operation":"patch"' <<<"$log" | grep -F "\"path\":\"secret/data/$ns/$env/db\"" | grep -c example-member >/dev/null && ! grep -q '"wrong"' <<<"$log"; then ok "the log says who changed it, not to what"
+if grep '"operation":"patch"' <<<"$log" | grep -F "\"path\":\"secret/data/$at\"" | grep -c example-member >/dev/null && ! grep -q '"wrong"' <<<"$log"; then ok "the log says who changed it, not to what"
 else bad "the change is not in the log, or its value is"; fi
 
 healthy() { # its setup, service and claims
@@ -227,9 +235,9 @@ has() { [ "$(inside cat /secrets/db/DB_PASSWORD)" = "$1" ]; }
 if has first; then ok "its pods have the value entered in OpenBao"; else bad "its pods don't have the value"; fi
 if grep -q '^tmpfs /secrets/db tmpfs ro,' <<<"$(inside cat /proc/mounts)" && absent k -n "$ns" get secrets; then ok "only in their memory: there is no Kubernetes Secret"
 else bad "not only in memory: $(k -n "$ns" get secrets -o name)"; fi
-bao kv put "secret/$ns/$env/db" DB_PASSWORD=second >/dev/null
+bao kv put "secret/$at" DB_PASSWORD=second >/dev/null
 if wait_for 240 has second; then ok "a changed value arrives, without a restart"; else bad "a changed value did not arrive"; fi
-for path in "$other/$env" "$ns/elsewhere"; do bao kv put "secret/$path/db" DB_PASSWORD=theirs >/dev/null; done
+for path in "$other/example-api/$env" "$ns/example-api/elsewhere" "$ns/another/$env"; do bao kv put "secret/$path/db" DB_PASSWORD=theirs >/dev/null; done
 asks() { # <namespace>/<service account> <path>: OpenBao's own answer to it, with this service's role
   k -n "${1%/*}" create token "${1#*/}" --audience openbao | tr -d '\n' | h -n openbao exec -i deploy/openbao -- sh -c '
     token="$(BAO_TOKEN= bao write -field=token "auth/$1/login" role="$2" jwt=- 2>&1)" || { echo "sign-in: $token"; exit; }
@@ -239,12 +247,13 @@ answers() { # <namespace>/<service account> <path> <expected text> <what>
   local got; got="$(asks "$1" "$2")"
   if grep -qF "$3" <<<"$got"; then ok "$4"; else bad "$4: got '$got'"; fi
 }
-answers "$ns/example-api" "$ns/$env/db" second "OpenBao gives it its own"
-answers "$ns/example-api" "$other/$env/db" "permission denied" "refused: another tenant's"
-answers "$ns/example-api" "$ns/elsewhere/db" "permission denied" "refused: its own in another environment"
-answers "$ns/default" "$ns/$env/db" "sign-in: Error" "refused: anything else in its namespace"
-answers "$other/example-api" "$ns/$env/db" "sign-in: Error" "refused: another tenant with its role"
-for path in "$other/$env" "$ns/elsewhere"; do bao kv metadata delete "secret/$path/db" >/dev/null; done
+answers "$ns/example-api" "$at" second "OpenBao gives it its own"
+answers "$ns/example-api" "$other/example-api/$env/db" "permission denied" "refused: another tenant's"
+answers "$ns/example-api" "$ns/example-api/elsewhere/db" "permission denied" "refused: its own in another environment"
+answers "$ns/example-api" "$ns/another/$env/db" "permission denied" "refused: another service's, in its repository"
+answers "$ns/default" "$at" "sign-in: Error" "refused: anything else in its namespace"
+answers "$other/example-api" "$at" "sign-in: Error" "refused: another tenant with its role"
+for path in "$other/example-api/$env" "$ns/example-api/elsewhere" "$ns/another/$env"; do bao kv metadata delete "secret/$path/db" >/dev/null; done
 
 echo "== what it can reach once listed"
 # The renderer's own output, for both tenants, from a copy of the example service.
@@ -369,8 +378,8 @@ if wait_for 300 gone k get ns "$ns"; then ok "namespace gone from $cluster"; els
 # Its claims and Crossplane's objects live in this namespace, so they are gone too.
 if wait_for 300 gone h get ns "$ns"; then ok "namespace gone from the hub"; else bad "$ns still on the hub"; fi
 no_access() { ! bao policy read "$cluster--$ns--db" && ! bao read "auth/$cluster/role/$ns--db"; }
-if wait_for 60 no_access && bao kv get "secret/$ns/$env/db" >/dev/null; then ok "nobody can read its secret any more, and the value is kept"; else bad "its secret: access is left, or the value is gone"; fi
-bao kv metadata delete "secret/$ns/$env/db" >/dev/null
+if wait_for 60 no_access && bao kv get "secret/$at" >/dev/null; then ok "nobody can read its secret any more, and the value is kept"; else bad "its secret: access is left, or the value is gone"; fi
+bao kv metadata delete "secret/$at" >/dev/null
 if wait_for 120 gone h -n argocd get appproject "$ns" "$ns.claims"; then ok "projects gone"; else bad "projects left on the hub"; fi
 
 [ "$fail" = 0 ] && echo "PASS ($repo on $cluster)" || { echo "FAILED ($repo on $cluster)"; exit 1; }

@@ -36,10 +36,15 @@ file fills that gap, so there is no second list to keep:
 | Owner of | Gets, for this one tenant |
 | --- | --- |
 | `*`, written exactly like that | **Full access:** see everything, enter and change secrets, restart and re-sync in Argo CD |
+| a service's folder, written as `/payments/` | **The same, for that service only** |
 | anything else | **Read:** applications, logs, metrics and traces. Secret names, never their values |
 
-Full access is a deliberate grant, so it is never worked out from other lines: without a `*` line nobody in the tenant has
-it. It doesn't reach past the tenant: locks, limits and the GitOps repo stay with the platform team.
+Access to secrets is a deliberate grant, so it is never worked out from other lines: without a `*` line nobody has full
+access, and patterns like `/services/*/` or `/payments/docs/` give no more than read. Nothing here reaches past the
+tenant: locks, limits and the GitOps repo stay with the platform team.
+
+**One difference from GitHub:** when a service's folder has its own owners, GitHub asks only them for a review. Here the
+owners of `*` keep their access to it.
 
 - GitHub names and teams count. Email addresses are skipped, because Dex can't match them reliably.
 - GitHub requires code owners to have write access, but keeps the line when someone loses it. The delivery workflow asks
@@ -52,8 +57,9 @@ access to that one tenant.
 
 ## Decided
 - **Dex,** on each hub.
-- **Access comes from the tenant's `CODEOWNERS`,** not a separate list: owners of `*` get full access, other owners read. Needed only once tenants sign in; until then there
-  is one list of platform admins.
+- **Access comes from the tenant's `CODEOWNERS`,** not a separate list: owners of `*` get full access, owners of a
+  service's folder get it for that service, other owners read. Needed only once tenants sign in; until then there is one
+  list of platform admins.
 - **If GitHub is down,** the platform team uses one emergency account per tool, kept offline. Using it raises an alert.
 
 ## Done when

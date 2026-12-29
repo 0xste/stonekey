@@ -745,3 +745,21 @@ path "secret/metadata/team--a/*" { capabilities = ["read", "list"] }' ]
   # GitHub looks in .github first, and then at no other file.
   mkdir "$SVC/.github"; echo '/x @x' >"$SVC/.github/CODEOWNERS"; echo '* @amy' >"$SVC/CODEOWNERS"; render; [ -z "$(who)" ]
 }
+
+@test "owners: whoever owns a service's folder in CODEOWNERS may enter that service's secrets only" {
+  repo="$(dirname "$SVC")"; folder="$(basename "$SVC")"; h="$GITOPS_DIR/clusters/kind/_hub/tenants/team--a"
+  owners() { printf '%s\n' "$@" >"$repo/CODEOWNERS"; REPO_DIR="$repo" render; echo "$output"; [ "$status" -eq 0 ]; }
+  who() { yq -N 'select(.kind == "AuthBackendRole") | .spec.forProvider | .roleName + " " + (.boundClaims | to_entries | .[] | .key + "=" + .value) + " " + .tokenPolicies[0]' "$1" | grep .; }
+  owners '* @lead' "/$folder/ @old" "/$folder/ @amy @team/pay"
+  [ "$(who "$h/_tenant.yaml")" = "team--a preferred_username=lead owners--team--a" ]
+  [ "$(who "$h/api/_owners.yaml")" = "$(printf 'team--a--api preferred_username=amy owners--team--a--api\nteam--a--api.team groups=team:pay owners--team--a--api')" ]
+  [ "$(yq -N 'select(.kind == "Policy") | .spec.forProvider | .name + "\n" + .policy' "$h/api/_owners.yaml" | grep .)" = 'owners--team--a--api
+path "secret/data/team--a/api/*" { capabilities = ["create", "update", "patch"] }
+path "secret/metadata/team--a/api/*" { capabilities = ["read", "list"] }' ]
+  # Only the folder itself, written in full: nothing that merely covers it, is inside it or looks like it.
+  owners '/** @x' "$folder/ @x" "/$folder @x" "/$folder/docs/ @x" "/$folder* @x" "/${folder}s/ @x" '*/ @x'
+  [ ! -e "$h/api/_owners.yaml" ]
+  owners "/$folder/ @amy"; [ -e "$h/api/_owners.yaml" ]; ! grep -q 'kind: Policy' "$h/_tenant.yaml"
+  # The last line wins, also when it names nobody.
+  owners "/$folder/ @amy" "/$folder/"; [ ! -e "$h/api/_owners.yaml" ]
+}

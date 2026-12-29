@@ -107,7 +107,7 @@ provider-aws-s3 (hub) --> s3-compatible Service (hub, headless)
 Holds tenants' secrets on the hub ([secrets.md](secrets.md)), in development mode: unlocked, with the root token `local-only`. The same URL works on every cluster, like the emulators.
 
 - **State is in memory.** A restart loses every value, and every cluster's sign-in too. Run `make register CLUSTER=<cluster>` again, then enter the values again.
-- **Entering a value:** `kubectl --context kind-local-mgmt-1 -n openbao exec deploy/openbao -- bao kv put secret/<org>--<repo>/<env>/<name> KEY=value`
+- **Entering a value:** `kubectl --context kind-local-mgmt-1 -n openbao exec deploy/openbao -- bao kv put secret/<org>--<repo>/<service>/<env>/<name> KEY=value`
 
 ## Ingress and the global edge
 

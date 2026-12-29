@@ -231,7 +231,7 @@ ui: ## Port-forward Argo CD on the hub to http://localhost:UI_PORT and print the
 	$(HKUBECTL) -n argocd port-forward svc/argocd-server $(UI_PORT):80
 
 secrets-ui: ## Port-forward OpenBao's page and its sign-in, to enter a tenant's secrets
-	@echo "http://localhost:8200/ui/  method: OIDC, role: <org>--<repo>, or <org>--<repo>.team for a team"
+	@echo "http://localhost:8200/ui/  method: OIDC, role: <org>--<repo> or <org>--<repo>--<service>, and .team after it for a team"
 	@echo "people: {owner,member,stranger}@example.com  password: local-only"
 	@$(HKUBECTL) -n dex port-forward svc/dex 5556:5556 >/dev/null & trap "kill $$!" EXIT; \
 	  $(HKUBECTL) -n openbao port-forward svc/openbao 8200:8200

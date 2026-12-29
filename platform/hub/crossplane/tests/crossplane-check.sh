@@ -358,13 +358,13 @@ done
 collect
 [ "$n_real" -gt 0 ] || { err "no Bucket claims rendered for $tenant_repo"; finish_case "real tenant Buckets"; }
 
-# Secrets: one composition for every kind of cluster. The path must be this tenant's, in this environment.
+# Secrets: one composition for every kind of cluster. The path must be this service's, in this environment.
 printf 'apiVersion: %s\nkind: Secret\nmetadata: { name: db, namespace: team--a }\nspec: { keys: [DB_USER, DB_PASSWORD] }\n' "$GROUP_VERSION" >"$out/secret.yaml"
 for c in "${fixture_clusters[@]}"; do
   hubify "$out/secret.yaml" "$c" "$out/renders/hub-$c-secret.yaml"; r="$out/renders/$c-secret.yaml"
   "$XP" render "${engine_flags[@]}" --timeout=5m -x --required-resources="$all_envs" --xrd="$infra/tenant/apis/secret/definition.yaml" \
     "$out/renders/hub-$c-secret.yaml" "$platform/xrds/secret/composition.yaml" "$out/functions.yaml" >"$r" 2>"$r.err" || err "crossplane render failed: $(cat "$r.err")"
-  path="team--a/$(envdata "$c" env)/db"
+  path="team--a/example-api/$(envdata "$c" env)/db"
   eq "who may read it" "$(yq -N 'select(.kind == "AuthBackendRole") | .spec.forProvider | .backend + " " + .roleName + " " + .boundSubject + " " + (.boundAudiences + .tokenPolicies | join(" "))' "$r")" \
     "$c team--a--db system:serviceaccount:team--a:example-api openbao $c--team--a--db"
   eq "what they may read" "$(yq -N 'select(.kind == "Policy") | .spec.forProvider | .name + ": " + (.policy | trim)' "$r")" "$c--team--a--db: path \"secret/data/$path\" { capabilities = [\"read\"] }"

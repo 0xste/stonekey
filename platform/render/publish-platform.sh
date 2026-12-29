@@ -199,6 +199,7 @@ if [ -n "${GITHUB_CLIENT_ID:-}" ]; then
     "config": {"clientID": strenv(GITHUB_CLIENT_ID), "clientSecret": "$GITHUB_CLIENT_SECRET", "redirectURI": .issuer + "/callback", "loadAllGroups": true, "teamNameField": "slug"}}] | to_yaml)' "$stage/hub/emulators/dex/dex.yaml"
   [ ! -f "$stage/telemetry/grafana.yaml" ] ||
     yq -i '(select(.kind == "Deployment") | .spec.template.spec.containers[] | select(.name == "workspaces") | .env[] | select(.name == "ADMINS") | .value) += "," + strenv(PLATFORM_ADMINS)' "$stage/telemetry/grafana.yaml"
+  yq -i '(select(.kind == "Deployment") | .spec.template.spec.containers[0].args) += (strenv(PLATFORM_ADMINS) | split(",") | map("--allowed-group=" + .))' "$stage/workload/traffic-map/proxy.yaml"
 fi
 
 # Everything Argo will apply must be a cluster object: no leftover placeholders, no fixtures or

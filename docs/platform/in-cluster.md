@@ -29,6 +29,7 @@ The local parts are built and tested in this repo. Parts marked **not built** de
 | Gateway `stonekey` and objects | `stonekey-gateway` | | Listener `http` on 8080 for `*.stonekey.localhost`, NodePort 30080. Only namespaces labelled `stonekey.xyz/gateway-access: "true"` may attach routes. |
 | Secrets Store CSI driver v1.6.2 and OpenBao's provider v2.0.3 | `secrets-store` | tenant nodes | Put values from OpenBao on the hub into a pod's memory, as files ([secrets.md](secrets.md)). |
 | `openbao`, `aws-emulator` and `s3-compatible` forwarding Services | the same names | | **Local only.** Selectorless Services to the hub's NodePorts (30820, 30566, 30900), so both sides use the same URL. Written by `register-cluster.sh`. |
+| Traffic map | `kube-system`, `traffic-map` | platform | Cilium's page (Hubble), and the sign-in in front of it: platform admins only, as it can't show a tenant just its own traffic. `make traffic-map CLUSTER=<c>`. |
 | Kyverno | `kyverno` | platform | Refuses a tenant's change to a platform-owned object, and reports images that break a policy in `platform/workload/policies/` ([kyverno.md](kyverno.md)). |
 | Tenant workloads | tenant namespaces | tenant | Rendered services. |
 | KEDA, OTel agent | | platform (agent on every node) | **Planned** (SK-6.3). |

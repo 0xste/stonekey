@@ -41,7 +41,7 @@ details are in the [spec](spec.md).
 | Image policy (digest), report only | Kyverno | ✅ | 🟡 | 🟡 | 🟡 |
 | Refusing a tenant's change to a platform-owned object | Kyverno | ✅ | 🟡 | 🟡 | 🟡 |
 | Refusing unsigned images, in production and on local clusters | Kyverno | ✅ | 🟡 | 🟡 | 🟡 |
-| One sign-in for the platform's tools (OpenBao, Argo CD, Grafana) | Dex, with GitHub | 🟡 [^github] | ⛔️ | ⛔️ | ⛔️ |
+| One sign-in for the platform's tools (OpenBao, Argo CD, Grafana, the traffic map) | Dex, with GitHub | 🟡 [^github] | ⛔️ | ⛔️ | ⛔️ |
 | Watching what runs: reports only | Tetragon ([design](runtime-security.md)) | ✅ [^tetragon] | ⛔️ | ⛔️ | ⛔️ |
 | Audit trail | OpenBao, Dex, Kubernetes ([design](audit.md)) | 🟡 | ⛔️ | ⛔️ | ⛔️ |
 | **Operating it** | | | | | |

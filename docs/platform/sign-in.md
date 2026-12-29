@@ -60,6 +60,8 @@ access to that one tenant.
 - **Access comes from the tenant's `CODEOWNERS`,** not a separate list: owners of `*` get full access, owners of a
   service's folder get it for that service, other owners read. Needed only once tenants sign in; until then there is one
   list of platform admins.
+- **The traffic map has no sign-in of its own,** so a small proxy asks for the shared one, and lets in platform admins only. Who may
+  see it is checked at sign-in, which lasts a day.
 - **Grafana has one workspace (organisation) per tenant,** so per repository, not per service, and one for the platform team
   that searches all of them. A workspace only holds its tenant's data sources. Signing in puts people in the right ones.
 - **To let another team see a tenant's data,** its owners add that team to their `CODEOWNERS`. It can then read that whole

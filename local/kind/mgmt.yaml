@@ -11,6 +11,7 @@
 #   NodePort 30900 -> S3-compatible server (local/emulators/s3-compatible), wired in as
 #                     Service s3-compatible.s3-compatible by local/scripts/register-cluster.sh
 #   NodePort 30820 -> OpenBao (local/emulators/openbao), wired in as Service openbao.openbao
+#   NodePort 30556 -> Dex (local/emulators/dex), wired in as Service dex.dex
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
 nodes:

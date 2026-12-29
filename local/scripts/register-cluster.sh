@@ -7,7 +7,7 @@
 # On the hub: an Argo CD cluster Secret, whose labels the ApplicationSets select on, and a kubeconfig for
 # Crossplane's provider-kubernetes.
 # In OpenBao on the hub: the cluster's public key, to check who asks for a secret.
-# On the workload cluster: Services pointing at OpenBao and the hub's storage emulators, so workloads use the
+# On the workload cluster: Services pointing at OpenBao, Dex and the hub's storage emulators, so workloads use the
 # same address as the hub. Both emulators are always there; the cluster's storage decides which one is used.
 #
 # LOCAL ONLY: both are cluster admins, each under its own name, so the audit trail can tell them from a person. A real target needs an identity with
@@ -111,4 +111,5 @@ forward openbao 8200 30820
 forward aws-emulator 4566 30566
 forward s3-compatible 3900 30900
 forward telemetry 4318 30318
+forward dex 5556 30556
 echo "registered $cluster ($env/$region) with $HUB: $server, openbao via $hub_ip:30820, aws-emulator via $hub_ip:30566, s3-compatible via $hub_ip:30900"

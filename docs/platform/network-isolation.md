@@ -54,7 +54,7 @@ everywhere:
 | --- | --- |
 | Rules by name | `hosts` above. Plain Kubernetes rules know only IP addresses |
 | Rules per request | "May read, may not write", for HTTP |
-| A live map of traffic (Hubble) | Which service talks to which, and what was refused |
+| A live map of traffic (Hubble) | Which service talks to which, and what was refused. In the browser with `make traffic-map CLUSTER=<c>`, for platform admins |
 | Encryption between nodes (WireGuard) | Traffic inside the cluster, without a mesh |
 | [Tetragon](runtime-security.md) | The same project, for what happens inside containers |
 

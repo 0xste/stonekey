@@ -61,7 +61,7 @@ UI_PORT ?= 8080
 MISE := $(if $(shell command -v bats),,mise exec --)
 running = grep -qx $(1) <<<"$$(kind get clusters 2>/dev/null)"
 
-.PHONY: help check-cluster up up-hub ensure-hub up-all up-prod up-preprod down down-hub down-all down-prod down-preprod \
+.PHONY: help traffic-map check-cluster up up-hub ensure-hub up-all up-prod up-preprod down down-hub down-all down-prod down-preprod \
         reset podman-up podman-resize gitops limits hub-cluster cluster register registry images emulator-image \
         publish-platform bootstrap-hub hub-sign-in sync wait wait-hub status github-sign-in ui telemetry-ui check-dashboards secrets-ui secrets-restore kubeconfig \
         edge-up edge-down test test-render test-crossplane test-chart test-manifests test-policies test-edge test-openbao test-geo test-all clean
@@ -249,6 +249,11 @@ telemetry-ui: ## Port-forward Grafana on the hub to http://localhost:3000, with 
 	@echo "http://localhost:3000  sign in as admin@example.com (every tenant) or owner@example.com (their own)  password: local-only"
 	@$(HKUBECTL) -n dex port-forward svc/dex 5556:5556 >/dev/null & trap "kill $$!" EXIT; \
 	  $(HKUBECTL) -n telemetry port-forward svc/grafana 3000:3000
+
+traffic-map: ## Port-forward the traffic map of CLUSTER to http://localhost:12000, with its sign-in, for platform admins
+	@echo "http://localhost:12000  sign in as admin@example.com  password: local-only, or with GitHub"
+	@$(HKUBECTL) -n dex port-forward svc/dex 5556:5556 >/dev/null & trap "kill $$!" EXIT; \
+	  kubectl --context $(KUBECTX) -n traffic-map port-forward svc/traffic-map 12000:80
 
 check-dashboards: ## Ask the hub every question in Grafana's dashboards, and fail for a panel without data (TENANT=<org>--<repo>)
 	@local/scripts/check-dashboards.sh $(TENANT)

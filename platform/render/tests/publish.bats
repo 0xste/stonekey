@@ -97,6 +97,7 @@ refuses() {
   [ "$(dex '.connectors[0].config | .clientID + " " + .clientSecret + " " + .redirectURI')" = 'Iv1.abc $GITHUB_CLIENT_SECRET http://dex.localhost:5556/callback' ]
   [ "$(dex '.staticPasswords | length')" = 4 ]
   [ "$(admins)" = example-admin,alice,bob ]
+  [ "$(yq 'select(.kind == "Deployment") | .spec.template.spec.containers[0].args[] | select(test("allowed-group"))' "$GITOPS_DIR/platform/workload/traffic-map/proxy.yaml" | sed 's/.*=//' | paste -sd, -)" = example-admin,alice,bob ]
   [ "$(yq '.configs.rbac."policy.csv"' "$GITOPS_DIR/platform/values/argocd-values.yaml" | grep -v '^$')" = "g, example-admin, role:admin
 g, alice, role:admin
 g, bob, role:admin" ]

@@ -1,0 +1,70 @@
+# The sign-in in front of Cilium's traffic map (platform/hub/addons/cilium.yaml), which has none of its own: the shared one, and only
+# for platform admins. It can't show a tenant just its own traffic.
+---
+apiVersion: v1
+kind: Namespace
+metadata: { name: traffic-map, labels: { pod-security.kubernetes.io/enforce: restricted } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: traffic-map, namespace: traffic-map }
+spec:
+  replicas: 1
+  strategy: { type: Recreate } # each start makes a new key, so everyone signs in again
+  selector: { matchLabels: { app.kubernetes.io/name: traffic-map } }
+  template:
+    metadata: { labels: { app.kubernetes.io/name: traffic-map } }
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      nodeSelector: { stonekey.xyz/node-pool: platform }
+      tolerations: [{ key: stonekey.xyz/platform, operator: Equal, value: "true", effect: NoSchedule }]
+      securityContext: { runAsNonRoot: true, runAsUser: 65532, runAsGroup: 65532, fsGroup: 65532, seccompProfile: { type: RuntimeDefault } }
+      initContainers:
+        - name: key
+          image: docker.io/library/busybox:1.37.0
+          command: [sh, -c, "head -c 24 /dev/urandom | base64 | tr -d '\\n' | tr '+/' '-_' >/key/cookie"]
+          resources: { limits: { memory: 16Mi } }
+          securityContext: &locked { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          volumeMounts: [{ name: key, mountPath: /key }]
+      containers:
+        - name: proxy
+          image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.6
+          args:
+            - --http-address=0.0.0.0:4180
+            - --upstream=http://hubble-ui.kube-system.svc.cluster.local
+            - --redirect-url=http://localhost:12000/oauth2/callback
+            - --provider=oidc
+            - --client-id=traffic-map
+            - --client-secret=local-only # LOCAL ONLY, like Dex's
+            - --cookie-secret-file=/key/cookie
+            - --cookie-secure=false # LOCAL ONLY: no HTTPS
+            - --cookie-expire=24h # who may see it is only checked at sign-in
+            # The browser goes to Dex by the first two, and this pod by the others (register-cluster.sh).
+            - --skip-oidc-discovery=true
+            - --oidc-issuer-url=http://dex.localhost:5556
+            - --login-url=http://dex.localhost:5556/auth
+            - --redeem-url=http://dex.dex.svc.cluster.local:5556/token
+            - --oidc-jwks-url=http://dex.dex.svc.cluster.local:5556/keys
+            - --scope=openid profile email
+            - --email-domain=*
+            - --insecure-oidc-allow-unverified-email=true # people are known by name, not by email
+            # A person's name counts as their group. publish-platform.sh adds the real admins.
+            - --oidc-groups-claim=preferred_username
+            - --allowed-group=example-admin
+            - --skip-provider-button=true
+            - --approval-prompt=auto # or Dex asks "grant access?" every time
+            - --request-logging=false
+          ports: [{ name: http, containerPort: 4180 }]
+          readinessProbe: { httpGet: { path: /ping, port: http } }
+          resources: { requests: { cpu: 10m, memory: 16Mi }, limits: { memory: 64Mi } }
+          securityContext: *locked
+          volumeMounts: [{ name: key, mountPath: /key, readOnly: true }]
+      volumes: [{ name: key, emptyDir: { medium: Memory, sizeLimit: 1Mi } }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: traffic-map, namespace: traffic-map }
+spec:
+  selector: { app.kubernetes.io/name: traffic-map }
+  ports: [{ name: http, port: 80, targetPort: http }]

@@ -50,6 +50,11 @@ spec:
                 logOptions: { level: warn }
                 nodeSelector: { stonekey.xyz/node-pool: platform }
                 tolerations: *platform
+              # Its page. The way in is platform/workload/traffic-map/proxy.yaml, with a sign-in.
+              ui:
+                enabled: true
+                nodeSelector: { stonekey.xyz/node-pool: platform }
+                tolerations: *platform
               # Helm would make new certificates on every render, and Argo CD would never be in sync.
               tls: { auto: { method: cronJob } }
             certgen:

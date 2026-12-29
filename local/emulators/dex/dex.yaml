@@ -36,6 +36,10 @@ data:
         name: Grafana
         secret: local-only
         redirectURIs: ["http://localhost:3000/login/generic_oauth"]
+      - id: traffic-map
+        name: Traffic map
+        secret: local-only
+        redirectURIs: ["http://localhost:12000/oauth2/callback"]
     staticPasswords:
       - { email: admin@example.com, preferredUsername: example-admin, username: example-admin, userID: "4", hash: "$2a$10$Kl/vrOZmvTB.6cODF/UkCOT3ZfoKRM6fSZ9635wlUntX0o1B45Mi2" } # a platform admin
       - { email: owner@example.com, preferredUsername: example-owner, username: example-owner, userID: "1", hash: "$2a$10$Kl/vrOZmvTB.6cODF/UkCOT3ZfoKRM6fSZ9635wlUntX0o1B45Mi2" }
@@ -92,7 +96,8 @@ metadata:
   namespace: dex
   annotations: { argocd.argoproj.io/sync-wave: "-2" }
 spec:
+  type: NodePort # the traffic map on a workload cluster asks it who signed in
   clusterIP: 10.96.55.56 # fixed, for the hostAliases of OpenBao and Argo CD
   selector: { app.kubernetes.io/name: dex }
   ports:
-    - { name: http, port: 5556, targetPort: http }
+    - { name: http, port: 5556, targetPort: http, nodePort: 30556 }

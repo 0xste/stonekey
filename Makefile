@@ -305,13 +305,15 @@ test: check-cluster ## End to end on CLUSTER via the hub: the example service, t
 NO_SCHEMA   := DNSEndpoint,EnvoyProxy,Gateway,GatewayClass,HTTPRoute,HTTPRouteFilter,ImageValidatingPolicy,ValidatingPolicy
 KUBECONFORM = $(MISE) kubeconform -strict -summary -skip $(NO_SCHEMA) -cache build/.kubeconform-cache -kubernetes-version 1.35.8
 
-test-manifests: ## Schema-check every target's rendered manifests and the plain workload manifests (kubeconform)
+test-manifests: ## Schema-check every target's rendered manifests and the platform's own (kubeconform)
 	@mkdir -p build/.kubeconform-cache
 	@for t in platform/targets/*.yaml; do echo "$$t"; \
 	  helm template example tenant/chart -f $$t --set image.name=x --set image.tag=y \
 	    | $(KUBECONFORM) || exit 1; done
 	@$(KUBECONFORM) platform/workload
 	@$(KUBECONFORM) platform/telemetry/*.yaml
+	@# One file here that Argo CD can't read stops the whole platform from syncing. Its reader is stricter than yq.
+	@$(KUBECONFORM) -ignore-missing-schemas $$(find platform/hub platform/bootstrap local/emulators -name '*.yaml' ! -path '*/tests/*')
 
 # The CLI also passes an object that no policy looked at, so count the results a policy did give ("Ok").
 POLICY_RESULTS := 10

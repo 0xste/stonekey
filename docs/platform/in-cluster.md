@@ -6,7 +6,7 @@ The local parts are built and tested in this repo. Parts marked **not built** de
 
 | Component | Namespace | Installed by | Role |
 | --- | --- | --- | --- |
-| Argo CD (chart 10.20.11) | `argocd` | Itself (`platform/hub/addons/argocd.yaml`); first install by `make bootstrap-hub` | One instance syncing every workload cluster. Reconciliation every 60 s; ApplicationSet generators requeue every 30 s. Health check for `platform.stonekey.xyz/Bucket` (Lua, `local/values/argocd-values.yaml`). |
+| Argo CD (chart 10.20.14) | `argocd` | Itself (`platform/hub/addons/argocd.yaml`); first install by `make bootstrap-hub` | One instance syncing every workload cluster. Reconciliation every 60 s; ApplicationSet generators requeue every 30 s. Health check for `platform.stonekey.xyz/Bucket` (Lua, `local/values/argocd-values.yaml`). |
 | Crossplane 2.5.0 | `crossplane-system` | Argo CD (`platform/hub/addons/crossplane.yaml`) | Reconciles claims (namespaced XRs) for every workload cluster. |
 | git-server | `stonekey-system` | `make bootstrap-hub` (`local/manifests/git-server.yaml`) | **Local only.** Serves the mounted GitOps repo over HTTP. |
 | Crossplane packages | cluster-scoped | Argo CD (`platform/hub/crossplane/packages`) | All pinned: provider-aws-s3, -iam and -eks v2.10.0, provider-gcp-storage v3.1.0, provider-vault v4.1.1 (for OpenBao), provider-kubernetes v1.4.1, function-environment-configs v0.9.3, function-go-templating v0.13.3, function-auto-ready v0.7.5. Locally the providers poll every minute (DeploymentRuntimeConfig `local-fast-poll`). |

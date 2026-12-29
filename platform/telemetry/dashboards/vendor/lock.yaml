@@ -6,9 +6,9 @@ argocd:
   repo: argoproj/argo-cd
   path: examples/dashboard.json
   licence: Apache-2.0
-  version: v3.6.6
-  chart: 10.20.11
-  commit: 3d73af9026d331c8f939192cf76d7114dd39d8b7
+  version: v3.6.7
+  chart: 10.20.14
+  commit: 803c55c4f03d8800ec228b9c24dd302c23df2ec1
   sha256: d25cc5a9f7d1c7409ed55b5d615a5b39775bc6e07389a00b69a9cb78c1e8bbd6
   gaps:
     "Operations": "only while something is syncing"

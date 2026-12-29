@@ -40,6 +40,12 @@ What comes next, in order. What works today is in [status.md](status.md). A phas
 - **Runtime security,** with Tetragon ([design](runtime-security.md)), after Cilium.
 - **Kafka topics as a claim.**
 - **Tenant quotas**, before there are many tenants.
+- **A copy of every image near each region,** so new pods still start when GitHub's registry is down. The cloud's own
+  registry where there is one; on bare metal [zot](https://zotregistry.dev), or [Harbor](https://goharbor.io) if we need
+  its access rules. Signatures have to be copied too.
+- **Rollouts and manual approval with Argo's own features,** in place of our workflow's one region at a time. Today
+  [Progressive Syncs](https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Progressive-Syncs/) turns
+  off reverting manual changes, and one unhealthy service would hold up the others.
 - **Custom hostnames**, `statefulset`, and building RKE2 clusters on bare metal.
 - **Making this repository public.**
 

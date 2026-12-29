@@ -36,9 +36,6 @@ jobs:
         with:
           version: 2026.12.21
 
-      # Several kind clusters on one host run out of inotify instances, and kube-proxy crashes.
-      - run: sudo sysctl -w fs.inotify.max_user_instances=1280 fs.inotify.max_user_watches=524288
-
       - name: Create the hub and workload cluster
         env:
           # shortcut: takes the newest emulator build, unpinned. AWS only publishes LTS/latest, so the
@@ -78,8 +75,6 @@ jobs:
       - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
           version: 2026.12.21
-
-      - run: sudo sysctl -w fs.inotify.max_user_instances=1280 fs.inotify.max_user_watches=524288
 
       - name: Create the hub and the production pair
         env:

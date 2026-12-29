@@ -38,6 +38,7 @@ make up-all       # hub + all four (may fit; not part of the tested path)
 - **Tools:** pinned in `.mise.toml` (kind, kubectl, helm, bats, crossplane CLI, yq, helm-docs). The Makefile uses `mise exec` when they aren't on `PATH`.
 - **Explicit kube contexts:** every `kubectl` and `helm` call names `--context kind-<cluster>`. Scripts never use the current context, so other clusters in your kubeconfig are never touched.
 - **A local-only kubeconfig:** `make kubeconfig` writes `build/kubeconfig` with only the running local clusters. `KUBECONFIG=build/kubeconfig k9s` then lets `:ctx` switch only between them.
+- **"Too many open files":** `make up` raises the container machine's file-watch limits, but restarting that machine (Podman, Colima) resets them and `kube-proxy` crashes. Run `make limits`; it recovers within five minutes.
 - **Clock drift:** if the Podman VM's clock falls behind after a restart or sleep, TLS fails with "certificate not yet valid". Reset the VM clock from the host.
 
 On Docker, set `KIND_EXPERIMENTAL_PROVIDER=docker`: the Podman VM step is skipped, so give Docker the memory yourself. CI runs the hub and `local-dev-1` this way (`.github/workflows/e2e.yml`).

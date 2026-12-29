@@ -61,7 +61,7 @@ MISE := $(if $(shell command -v bats),,mise exec --)
 running = grep -qx $(1) <<<"$$(kind get clusters 2>/dev/null)"
 
 .PHONY: help check-cluster up up-hub ensure-hub up-all up-prod up-preprod down down-hub down-all down-prod down-preprod \
-        reset podman-up podman-resize gitops hub-cluster cluster register registry images emulator-image \
+        reset podman-up podman-resize gitops limits hub-cluster cluster register registry images emulator-image \
         publish-platform bootstrap-hub sync wait wait-hub status ui kubeconfig \
         edge-up edge-down test test-render test-crossplane test-chart test-manifests test-policies test-edge test-geo test-all clean
 
@@ -138,7 +138,14 @@ podman-resize: ## Stop the Podman machine and set CPUs/memory (affects everythin
 gitops: ## Create the local GitOps repo (bot-only commits, post-commit hook refreshes Argo CD on the hub)
 	@GITOPS_DIR=$(GITOPS_DIR) local/scripts/gitops-init.sh
 
-hub-cluster: ## Create the hub KIND cluster (GitOps repo mounted) and wire the registry
+limits: ## Raise the file-watch limits of the machine the containers run in. A restart of that machine resets them
+	@# Several kind clusters run out of them, and kube-proxy crashes: https://kind.sigs.k8s.io/docs/user/known-issues/#pod-errors-due-to-too-many-open-files
+	@$(KIND_EXPERIMENTAL_PROVIDER) run --rm --privileged --entrypoint sh "$$(yq '.nodes[0].image' local/kind/mgmt.yaml)" -ec ' \
+	   for limit in max_user_instances=1280 max_user_watches=524288; do \
+	     f=/proc/sys/fs/inotify/$${limit%=*}; [ "$$(cat $$f)" -ge "$${limit#*=}" ] || echo "$${limit#*=}" >$$f; \
+	   done'
+
+hub-cluster: limits ## Create the hub KIND cluster (GitOps repo mounted) and wire the registry
 	@if ! $(call running,$(HUB)); then \
 	   mkdir -p build/$(HUB); \
 	   sed 's#$${GITOPS_DIR}#$(GITOPS_DIR)#' local/kind/mgmt.yaml >build/$(HUB)/kind.yaml; \
@@ -148,7 +155,7 @@ hub-cluster: ## Create the hub KIND cluster (GitOps repo mounted) and wire the r
 	@local/scripts/registry.sh up
 	@CLUSTER_NAME=$(HUB) KUBECTX=$(HUBCTX) local/scripts/registry.sh wire >/dev/null
 
-cluster: check-cluster ## Create workload CLUSTER (control plane + platform node + tenant node) and wire the registry
+cluster: check-cluster limits ## Create workload CLUSTER (control plane + platform node + tenant node) and wire the registry
 	@if ! $(call running,$(CLUSTER)); then \
 	   mkdir -p build/$(CLUSTER); cp local/kind/workload.yaml build/$(CLUSTER)/kind.yaml; \
 	   kind create cluster --name $(CLUSTER) --config build/$(CLUSTER)/kind.yaml --wait 120s; \

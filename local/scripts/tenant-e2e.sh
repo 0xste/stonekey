@@ -25,7 +25,8 @@ apps() { h -n argocd get applications -l "stonekey.xyz/cluster=$cluster,stonekey
 remove() {
   rm -rf "$GITOPS_DIR"/clusters/kind/*/*/*/"$repo" "$GITOPS_DIR"/clusters/kind/*/*/*/_cluster/tenants/{"$ns","$ns.yaml"} \
     "$GITOPS_DIR/clusters/kind/_hub/tenants/$ns.yaml"
-  if [ -n "${opened:-}" ]; then rm -f "$opened"; rmdir "$(dirname "$opened")" 2>/dev/null || true; fi
+  [ -z "${opened:-}" ] || cp "$original" "$opened"
+  h -n kube-system delete pod "$bad" --ignore-not-found --wait=false >/dev/null
   commit_as_bot "$GITOPS_DIR" "e2e: remove tenant $repo" >/dev/null
 }
 trap remove EXIT
@@ -99,6 +100,12 @@ opens "example-api.$ns.svc.cluster.local" 8080 "its own service, by name"
 closed "${theirs%% *}" 8080 "another tenant's pods"
 closed kubernetes.default.svc.cluster.local 443 "the Kubernetes API"
 closed 1.1.1.1 443 "the internet"
+# Nothing lists the storage: the claim opened it. Signed, or the emulator does not know it is for S3; any key works.
+bucket() { k -n "$ns" exec "$from" -- sh -c 'curl -sf -o /dev/null -m 5 --aws-sigv4 "aws:amz:$BUCKET_REGION:s3" -u e2e:e2e "$AWS_ENDPOINT_URL/$BUCKET_NAME"' >/dev/null 2>&1; }
+no_bucket() { ! bucket; }
+private="$(k -n aws-emulator get endpointslice aws-emulator-hub -o jsonpath='{.endpoints[0].addresses[0]}')"
+if bucket; then ok "its bucket answers, without listing it"; else bad "can't reach its bucket"; fi
+closed "$private" 6443 "the hub's API, at the storage's address"
 refusals() { # what Cilium saw, on any node
   for a in $(k -n kube-system get pods -l k8s-app=cilium -o name); do k -n kube-system exec "$a" -c cilium-agent -- hubble observe --from-namespace "$ns" --verdict DROPPED --last 100 -o compact 2>/dev/null; done | grep -F "$1"
 }
@@ -111,9 +118,10 @@ kill "$forward"; wait "$forward" 2>/dev/null || true
 
 echo "== what it can reach once listed"
 # The renderer's own output, for both tenants, from a copy of the example service.
-list() { # <org>/<repo> <network values>: that tenant's rules file, in $tmp
+list() { # <org>/<repo> <network values> [no-claims]: that tenant's rules file, in $tmp
   cp -R "$infra/tenant/example-service" "$tmp/svc"
   N="$2" yq -i '.network = env(N)' "$tmp/svc/deploy/base/values.yaml"
+  [ -z "${3:-}" ] || rm -r "$tmp/svc/deploy/base/claims"
   GITOPS_MODE=monorepo GITOPS_DIR="$tmp/out" REPOSITORY="$1" PROVIDERS=kind "$infra/platform/render/stonekey-render.sh" "$tmp/svc" >/dev/null
   rm -rf "$tmp/svc"
 }
@@ -125,24 +133,22 @@ commit_as_bot "$GITOPS_DIR" "e2e: $repo lists $other" >/dev/null
 if wait_for 120 reaches 1.1.1.1 443; then ok "reaches a listed range"; else bad "can't reach a listed range"; fi
 closed 1.0.0.1 443 "an address it didn't list"
 closed "${theirs%% *}" 8080 "a tenant that didn't list it back"
-if [ -e "$tenants/$other" ]; then bad "$other already has its own rules; not touching them"
-else
-  opened="$tenants/$other/example-api.yaml"
-  cp -R "$tmp/out/$path/$other" "$tenants/"
-  commit_as_bot "$GITOPS_DIR" "e2e: $other lists $repo" >/dev/null
-  if wait_for 120 reaches "${theirs%% *}" 8080; then ok "reaches a tenant when both list it"; else bad "can't reach a tenant when both list it"; fi
-fi
+original="$(mktemp)"; cp "$tenants/$other/example-api.yaml" "$original"; opened="$tenants/$other/example-api.yaml"   # put back by remove
+cp "$tmp/out/$path/$other/example-api.yaml" "$opened"
+commit_as_bot "$GITOPS_DIR" "e2e: $other lists $repo" >/dev/null
+if wait_for 120 reaches "${theirs%% *}" 8080; then ok "reaches a tenant when both list it"; else bad "can't reach a tenant when both list it"; fi
 
 echo "== what it can reach by name"
-# Open the hub's storage port, at a private address, to see it close again once names are listed.
-private="$(k -n aws-emulator get endpointslice aws-emulator-hub -o jsonpath='{.endpoints[0].addresses[0]}')"
+# Something private that answers on 443, opened by another rule, to see it close once names are listed.
+h -n kube-system run "$bad" --image=nginxinc/nginx-unprivileged:1.31-alpine --restart=Never --overrides='{"spec":{"hostNetwork":true,
+  "containers":[{"name":"a","image":"nginxinc/nginx-unprivileged:1.31-alpine","command":["nc","-lk","-p","443","-e","true"],"securityContext":{"runAsUser":0}}]}}' >/dev/null
 k apply -f - >/dev/null <<EOF
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata: { name: $bad, namespace: $ns }
 spec: { podSelector: {}, policyTypes: [Egress], egress: [{ to: [{ ipBlock: { cidr: $private/32 } }] }] }
 EOF
-if wait_for 30 reaches "$private" 30566; then ok "a private address is open, for this test"; else bad "can't open a private address to test with"; fi
+if wait_for 60 reaches "$private" 443; then ok "a private address is open, for this test"; else bad "can't open a private address to test with"; fi
 closed example.com 443 "example.com, before it is listed"
 list "$repo" "{allowTo: {hosts: [example.com], tenants: [${other/--//}]}}"
 cp "$tmp/out/$path/$ns/example-api.yaml" "$tenants/$ns/"
@@ -151,10 +157,15 @@ if wait_for 120 reaches example.com 443; then ok "reaches a listed name"; else b
 closed example.com 80 "the same name on another port"
 closed www.iana.org 443 "a name it didn't list"
 closed 1.1.1.1 443 "a range it no longer lists"
-closed "$private" 30566 "a private address, even where another rule opens it"
+closed "$private" 443 "a private address, even where another rule opens it"
+if bucket; then ok "still reaches its bucket"; else bad "no longer reaches its bucket"; fi
 opens "${own##* }" 8080 "its own pods"
 opens "${theirs%% *}" 8080 "the tenant they both list"
 k -n "$ns" delete networkpolicy "$bad" >/dev/null
+list "$repo" "{allowTo: {hosts: [example.com]}}" no-claims
+cp "$tmp/out/$path/$ns/example-api.yaml" "$tenants/$ns/"
+commit_as_bot "$GITOPS_DIR" "e2e: $repo without its claim" >/dev/null
+if wait_for 120 no_bucket && reaches example.com 443; then ok "closed: the bucket, without a claim"; else bad "the bucket is still open without a claim"; fi
 rm -rf "$tmp"
 
 echo "== after a bad deploy"

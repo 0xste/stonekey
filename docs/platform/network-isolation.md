@@ -1,6 +1,6 @@
 # Spec: network isolation
 
-Status: **partly built**. On KIND: step 1, and Cilium as the network. Not yet: connections for claims. No real cluster has been tried.
+Status: **partly built**. On KIND: steps 1 and 2, and connections for claims. No real cluster has been tried.
 
 ## Goal
 Nothing is open unless it is listed: not another tenant, not an address on the internet. The same on every cluster.
@@ -8,12 +8,14 @@ Nothing is open unless it is listed: not another tenant, not an address on the i
 ## Today
 A tenant's pods reach each other and DNS, and are reached through the gateway. Everything else is closed, both ways.
 
-**Claims connect by themselves.** A tenant that claims a bucket, or later a database, lists nothing: the platform opens
-exactly that connection, for that service, and closes it when the claim goes. **Not built yet,** and needed before the
-first real tenant with a claim:
-- **The address:** S3 and Cloud Storage are internet addresses, so opening them by name needs Cilium (step 2).
-- **Cloud sign-in without keys:** on GKE a pod asks the metadata address for its identity, and that is closed too. It is
-  opened for services with a claim, after checking what else it gives away.
+**Claims connect by themselves.** A service that claims a bucket lists nothing. The renderer opens the storage that
+cluster uses, over its one port, for that service, and it closes when the claim goes.
+- **It opens the storage service, not one bucket.** Buckets share addresses. What a service may do there is up to its
+  cloud identity (bucket access).
+- **Self-hosted sites:** the inventory has no storage address for them yet, so their buckets stay closed and the render
+  says so.
+- **Cloud sign-in without keys** isn't built. On GKE a pod asks the metadata address for its identity, and that is closed.
+  It has to open for services with a claim, after checking what else it gives away.
 
 ## Proposal
 **Step 1: plain Kubernetes `NetworkPolicy`.** The renderer writes it into each tenant's namespace, next to the

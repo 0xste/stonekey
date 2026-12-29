@@ -517,10 +517,11 @@ EOF
   [ "$(val eks/production/us-east/eks-us dnsTarget)" = lb.example.com ]
 }
 
-network() { yq -i "$1" "$SVC/deploy/base/values.yaml"; } # change the base values
+network() { rm -rf "$SVC/deploy/base/claims"; yq -i "$1" "$SVC/deploy/base/values.yaml"; } # change the base values
 rules="clusters/kind/production/us-east/loc-us/_cluster/tenants/team--a"
 
-@test "network: a service without a list gets no extra rules" {
+@test "network: a service without a list or a claim gets no extra rules" {
+  rm -r "$SVC/deploy/base/claims"
   render; [ "$status" -eq 0 ]
   [ ! -e "$GITOPS_DIR/$rules" ]
 }
@@ -625,6 +626,10 @@ spec:
         - 172.16.0.0/12
         - 192.168.0.0/16
         - 224.0.0.0/3
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
 EOF
   # With the plain rules, in one file.
   network '.network.allowFrom = ["acme/orders"]'
@@ -638,4 +643,27 @@ EOF
     network ".network.allowTo.hosts = [\"$h\"]"; render; echo "$h: $output"
     [ "$status" -ne 0 ]; grep -q "exact public name" <<<"$output"; [ ! -e "$GITOPS_DIR/$rules" ]
   done
+}
+
+@test "network: a claimed bucket's storage opens by itself, for this service, and closes with the claim" {
+  sed -i.bak '/cluster: eks-dev/s/storage: s3 /storage: gcs /' "$INVENTORY"
+  # The whole rule, without its DNS part.
+  opened() { yq -N -o json -I0 'select(.kind == "CiliumNetworkPolicy") | .spec | del(.egress[0])' "$GITOPS_DIR/clusters/$1/_cluster/tenants/team--a/api.yaml"; }
+  port() { echo "\"toPorts\":[{\"ports\":[{\"port\":\"$1\",\"protocol\":\"TCP\"}]}]"; }
+  render; [ "$status" -eq 0 ]
+  opened eks/production/us-east/eks-us; opened kind/production/us-east/loc-us
+  [ "$(opened eks/production/us-east/eks-us)" = "{\"endpointSelector\":{\"matchLabels\":{\"app.kubernetes.io/instance\":\"api\"}},\"egress\":[{\"toFQDNs\":[{\"matchName\":\"s3.us-east-1.amazonaws.com\"},{\"matchPattern\":\"*.s3.us-east-1.amazonaws.com\"}],$(port 443)}]}" ]
+  [ "$(opened eks/development/eu-west/eks-dev)" = "{\"endpointSelector\":{\"matchLabels\":{\"app.kubernetes.io/instance\":\"api\"}},\"egress\":[{\"toFQDNs\":[{\"matchName\":\"storage.googleapis.com\"},{\"matchPattern\":\"*.storage.googleapis.com\"}],$(port 443)}]}" ]
+  [ "$(opened kind/production/us-east/loc-us)" = "{\"endpointSelector\":{\"matchLabels\":{\"app.kubernetes.io/instance\":\"api\"}},\"egress\":[{\"toServices\":[{\"k8sService\":{\"serviceName\":\"aws-emulator\",\"namespace\":\"aws-emulator\"}}],$(port 30566)}]}" ]
+  [ "$(opened kind/production/eu-central/loc-eu)" = "{\"endpointSelector\":{\"matchLabels\":{\"app.kubernetes.io/instance\":\"api\"}},\"egress\":[{\"toServices\":[{\"k8sService\":{\"serviceName\":\"s3-compatible\",\"namespace\":\"s3-compatible\"}}],$(port 30900)}]}" ]
+  rm -r "$SVC/deploy/base/claims"
+  render; [ "$status" -eq 0 ]
+  [ ! -e "$GITOPS_DIR/$rules" ]
+}
+
+@test "network: storage at an address the platform doesn't know stays closed, and says so" {
+  sed -i.bak '/cluster: eks-us/s/storage: s3 /storage: s3-compatible /' "$INVENTORY"
+  render; [ "$status" -eq 0 ]
+  grep -q "^note: eks-us: api can't reach its bucket" <<<"$output"
+  [ ! -e "$GITOPS_DIR/clusters/eks/production/us-east/eks-us/_cluster/tenants/team--a" ]
 }

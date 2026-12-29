@@ -23,7 +23,7 @@ details are in the [spec](spec.md).
 | Automatic delivery, outside production | GitHub Actions | ➖ | 🟡 [^gke] | 🟡 | 🟡 |
 | Automatic delivery to production | GitHub Actions | ➖ | ⛔️ | ⛔️ | ⛔️ |
 | Freezing a tenant, region or cluster | Lock files | 🟡 | 🟡 | 🟡 | 🟡 |
-| Signed tenant images: the build signs, nothing refuses an unsigned one yet | Cosign | 🟡 [^sign] | 🟡 [^sign] | 🟡 [^sign] | 🟡 [^sign] |
+| Signed tenant images: the build signs and delivery reports an unsigned one, but nothing refuses it yet | Cosign | 🟡 [^sign] | 🟡 [^sign] | 🟡 [^sign] | 🟡 [^sign] |
 | Our own checked copies of others' images | Cosign, Trivy, Grype | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
 | **What a service can ask for** | | | | | |
 | Buckets | Crossplane | ✅ | 🟡 | 🟡 | 🟡 |

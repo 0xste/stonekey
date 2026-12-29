@@ -122,3 +122,36 @@ EOF
   [[ "$output" == *"locked since the render, at clusters/eks/development/LOCK (old)"* ]]
   [ "$(on_main rev-parse main)" = "$before" ]
 }
+
+# One line of `cosign download signature`, made on that kind of machine.
+signature() { # <good|bad> <github-hosted|self-hosted>
+  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -keyout /dev/null -subj /CN=t \
+    -addext "1.3.6.1.4.1.57264.1.11=ASN1:UTF8String:$2" -outform DER 2>/dev/null | base64 | tr -d '\n' |
+    sed 's/.*/{"by":"'"$1"'","verificationMaterial":{"certificate":{"rawBytes":"&"}}}/'; echo
+}
+
+@test "images: reports one without a digest or our signature, made on GitHub's own machine" {
+  digest="sha256:$(printf 'a%.0s' $(seq 64))"
+  # Stands in for Cosign: "good" verifies. What it is asked is checked at the end.
+  mkdir "$T/bin"; cat >"$T/bin/cosign" <<EOF
+#!/usr/bin/env bash
+if [ "\$1" = download ]; then [ -s "$T/signatures" ] || { echo "no signatures" >&2; exit 1; }; cat "$T/signatures"; exit; fi
+echo "\$*" >>"$T/asked"; grep -q '"by":"good"' "\$3"
+EOF
+  chmod +x "$T/bin/cosign"; PATH="$T/bin:$PATH"
+  values="$R/tenant/example-service/deploy/base/values.yaml"
+  warned() { # <text>, or nothing for no warning
+    git -C "$R" reset -q; deliver render "$R/tenant/example-service" "$PATCH"; [ "$status" -eq 0 ] && [ -s "$PATCH" ] || return 1
+    if [ -n "$1" ]; then grep -q "^warning: .* $1" <<<"$output"; else ! grep -q '^warning: ' <<<"$output"; fi
+  }
+  warned "has no digest"
+  D="$digest" yq -i '.image.digest = strenv(D)' "$values"
+  warned "has no signature"
+  signature bad github-hosted >"$T/signatures"; warned "is not signed by"
+  signature good self-hosted >"$T/signatures"; warned "is not signed by"
+  # Two signatures that are each half right don't add up to one.
+  { signature good self-hosted; signature bad github-hosted; } >"$T/signatures"; warned "is not signed by"
+  { signature bad self-hosted; signature good github-hosted; } >"$T/signatures"; warned ""
+  want="--digest ${digest#*:} --digestAlg sha256 --certificate-oidc-issuer https://token.actions.githubusercontent.com --certificate-identity https://github.com/0xste/stonekey/.github/workflows/build.yml@refs/heads/main --certificate-github-workflow-repository Org/Repo"
+  [ "$(sed 's/.*--type [^ ]* //' "$T/asked" | sort -u)" = "$want" ]
+}

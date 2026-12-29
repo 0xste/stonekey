@@ -12,6 +12,27 @@ set -euo pipefail
 infra="$(cd "$(dirname "$0")/../.." && pwd)"
 die() { echo "error: $*" >&2; exit 1; }
 
+# Built from this tenant's repository, by our build workflow on main, on GitHub's own machines. Says why not.
+# One signature has to prove all of it, so each is checked by itself and its machine read from its own certificate:
+# a tenant can run our workflow on a machine it controls, and Cosign has no option for that.
+signed() { # <image>
+  local tmp bundle
+  [[ "$1" =~ ^[^@]+@sha256:[a-f0-9]{64}$ ]] || { echo "has no digest"; return 1; }
+  tmp="$(mktemp -d)"
+  cosign download signature "$1" >"$tmp/all" 2>"$tmp/err" || { echo "has no signature we can read ($(tail -1 "$tmp/err"))"; rm -r "$tmp"; return 1; }
+  while IFS= read -r bundle; do
+    printf '%s\n' "$bundle" >"$tmp/one"
+    cosign verify-blob-attestation --bundle "$tmp/one" --type https://sigstore.dev/cosign/sign/v1 \
+      --digest "${1##*:}" --digestAlg sha256 --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+      --certificate-identity https://github.com/0xste/stonekey/.github/workflows/build.yml@refs/heads/main \
+      --certificate-github-workflow-repository "$REPOSITORY" >/dev/null 2>&1 || continue
+    yq -p json -oy '.verificationMaterial.certificate.rawBytes' "$tmp/one" | base64 -d | openssl x509 -inform DER -noout -text |
+      grep -A1 -F '1.3.6.1.4.1.57264.1.11:' | grep -c '[^-a-z]github-hosted$' >/dev/null || continue
+    rm -r "$tmp"; return 0
+  done <"$tmp/all"
+  rm -r "$tmp"; echo "is not signed by the platform's build of $REPOSITORY"; return 1
+}
+
 render() { # <service-dir> <patch>
   "$infra/platform/render/validate.sh" "$1"
   # Real providers with a cluster outside production.
@@ -26,6 +47,12 @@ render() { # <service-dir> <patch>
   git -C "$infra" add -A -- deploy ':(exclude,glob)deploy/clusters/*/production/**' \
     ':(exclude,glob)deploy/clusters/*/_hub/tenants/*/*/production/**'
   git -C "$infra" diff --cached --binary --no-renames >"$2"
+  # Only reported here. Production will refuse them.
+  local image why
+  for image in $(cd "$infra" && for f in $(git diff --cached --name-only --diff-filter=d -- '*/workload.yaml'); do
+      yq -N '.. | select(tag == "!!map" and has("image")) | .image | select(tag == "!!str")' "$f"; done | sort -u); do
+    why="$(signed "$image")" || echo "warning: $image $why" >&2
+  done
 }
 
 # Every staged change must be a regular file the renderer writes for this tenant, outside production.

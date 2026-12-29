@@ -29,7 +29,7 @@ but the validated output. Each commit records the tenant repository, the SHA and
 | Values match a schema | typos and unknown keys | done, `tenant/chart/values.schema.json` |
 | Chart rules, placement, platform identity | unsafe or spoofed settings | done, in the chart and renderer |
 | Claims are an allowed kind | arbitrary objects on the hub | done, in the renderer and the AppProject |
-| **Images are pinned by digest, built from the tenant's repository by the platform's build workflow** | images built elsewhere, or by altered build steps | digests and the build workflow done; signing with Cosign and verifying to build |
+| **Images are pinned by digest, built from the tenant's repository by the platform's build workflow** | images built elsewhere, or by altered build steps | done, `deliver.sh`; only reported until production is delivered |
 | No secrets in values or claims | credentials kept in git for good | done, `validate.sh` |
 | Within the tenant's quota | one tenant using up a cluster or the budget | to build |
 | Rendered objects match Kubernetes schemas | manifests the API server rejects | done, `validate.sh`; custom resources without a schema are skipped |
@@ -48,7 +48,7 @@ Tenants build with a **reusable workflow the platform owns**, called from their 
 jobs:
   build:
     permissions: { contents: read, packages: write, id-token: write }
-    uses: 0xste/stonekey/.github/workflows/build.yml@<commit SHA>
+    uses: 0xste/stonekey/.github/workflows/build.yml@main
 ```
 
 It builds, pushes and signs the image. The tenant controls the source and the Dockerfile, not the build
@@ -57,11 +57,11 @@ that passes. Signing uses Cosign without a key, which works for private
 repositories too. For each image digest the platform checks that:
 
 - the source is the repository being deployed, on its default branch
-- the platform's workflow built it, at an approved version
+- the platform's workflow built it, from this repository's `main`. No other version counts, so there is no list to keep, and
+  a change to the workflow reaches every tenant at once
 - it ran on GitHub's runners, not a machine the tenant controls
 
-Retiring a version of the workflow follows the rules below: warn first, or mandatory. Third-party images
-need an entry on a platform allowlist. The same rule runs at admission (SK-6.3).
+Third-party images need an entry on a platform allowlist. The same rule runs at admission (SK-6.3).
 
 This proves where and how an image was built, not that its source is safe. An attacker who can merge to
 the tenant's default branch still gets a valid image; onboarding can check that branch is protected.

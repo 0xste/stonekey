@@ -1,6 +1,6 @@
 # Spec: notice when a running container misbehaves
 
-Status: **proposed**. Planned for later, together with Cilium. Alerts need observability first.
+Status: **agreed**, not built yet. Cilium and [telemetry](observability.md), which it waited for, now run locally.
 
 ## Goal
 If someone breaks into a running service, we find out within minutes, know what they ran, and can stop it.
@@ -10,8 +10,8 @@ If someone breaks into a running service, we find out within minutes, know what 
 | Layer | Stops | Status |
 | --- | --- | --- |
 | Restricted pods, Argo CD limits per tenant | Privileged pods, reaching into another tenant | built |
-| Trusted images, Kyverno | Unknown images, unsafe settings | specs |
-| Network isolation | Moving on to another tenant | spec |
+| [Trusted images](image-trust.md), [Kyverno](kyverno.md) | Unknown images, unsafe settings | partly built, locally |
+| [Network isolation](network-isolation.md) | Moving on to another tenant | built, locally |
 | Audit trail | Nothing; records who changed what in Kubernetes | spec |
 | **Runtime security, this one** | A trusted image that is broken into **while it runs** | **missing** |
 | **Cluster setup check, this one** | A node or cluster set up unsafely | **missing** |
@@ -57,9 +57,19 @@ safe Kubernetes. It matters most for RKE2 on bare metal, where nobody else looks
 - **Later, together with [Cilium](https://cilium.io/),** when traffic between services gets encrypted. Tetragon doesn't
   need Cilium, so if we choose something else, or a provider brings its own network as GKE does, it still goes ahead.
 - **Tetragon,** not Falco.
+- **It is built before there are alerts.** Events show in Grafana first, and the rules get tuned before they can wake anyone.
+- **The four rules above** to start with.
+- **Events are kept for a day locally, and 30 days on real hubs.** A break-in is often noticed later than a day.
+- **Tenants see the commands that were run,** in their own services only, with passwords hidden.
 - **Report only at first.** A rule may block after a month without a false alarm.
 - **Alerts go to the platform team.** Tenants see events from their own services in Grafana.
 - **Off by default on laptops.** One command turns it on, and the cluster test uses it.
+
+## First version
+- **Tetragon on every node** of the workload clusters, off by default on a laptop, with the four rules, reporting only.
+- **Events go the way logs do:** Tetragon writes them, the collector on the node adds the tenant and sends them. They wait on the
+  node's disk while the hub is away. A tenant sees its own in Grafana, the platform team everyone's.
+- **Not in it:** blocking, the hub's own nodes, and the weekly cluster check. Each comes after this has run for a while.
 
 ## Done when
 In the cluster test, a shell started in the throwaway tenant's pod raises an alert with the tenant, pod and command, and

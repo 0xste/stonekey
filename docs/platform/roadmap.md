@@ -20,7 +20,7 @@ What comes next, in order. What works today is in [status.md](status.md). A phas
 | | Network isolation between tenants | spec | |
 | | Cilium as the network, before the first tenant that calls the internet | [design](network-isolation.md) | Network isolation; tried on a real GKE cluster before one that matters |
 | | One sign-in for Argo CD, Grafana and OpenBao | spec | |
-| | Secrets, with OpenBao | spec | |
+| | Secrets, with OpenBao, entered by the tenants themselves | spec | One sign-in, for the page |
 | | Bucket access and safety | [design](claims-next.md) | A Google Cloud project, for the last step |
 | | Never deleting data by accident | [design](data-deletion.md) | |
 | **2. Safe and visible** | Kyverno policies | spec | |
@@ -32,6 +32,7 @@ What comes next, in order. What works today is in [status.md](status.md). A phas
 | **4. More for tenants** | Several workloads in one service, config files | spec | |
 | | Scheduled and one-off jobs | spec | |
 | | Sharing a claim between services, and read-only access | to write | Bucket access |
+| | A second person approves changes to production secrets | to write, from this [goal](secrets.md#how-a-tenant-enters-a-value) | Tenants enter their own secrets |
 | | Postgres as a claim, with Flyway for schema changes, once a tenant needs it | to write, from this [design](claims-next.md) | Bucket access, secrets |
 | | KEDA | spec | #50, to scale on metrics |
 

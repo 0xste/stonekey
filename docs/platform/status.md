@@ -29,7 +29,8 @@ details are in the [spec](spec.md).
 | Buckets | Crossplane | ✅ | 🟡 | 🟡 | 🟡 |
 | Only its own service can use a bucket | Workload identity | ✅ [^access] | 🟡 | ⛔️ | 🟡 |
 | Encrypted, never public, old versions kept in production | Crossplane | ✅ [^access] | 🟡 | ⛔️ | 🟡 |
-| Secrets | OpenBao, External Secrets | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
+| Secrets | OpenBao, Secrets Store CSI driver | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
+| Tenants enter their own secrets | OpenBao's page, sign-in with GitHub | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
 | Postgres | Flyway for schema changes | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
 | Removing a claim never deletes data | Crossplane | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
 | **Safety** | | | | | |

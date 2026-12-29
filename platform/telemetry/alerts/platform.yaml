@@ -5,8 +5,9 @@
   says: "Nothing arrives from {{ $labels.k8s_cluster_name }}, so its other alerts can't start either"
   do: "Check that the cluster is up, then its collector, in namespace telemetry"
 - name: Argo CD can't reach a cluster
-  for: 10m
-  query: 1 - argocd_cluster_connection_status > 0
+  for: 5m
+  # Its own "connected" stays 1 when a cluster hangs. But then it hears of no more changes there, and even a quiet cluster has some.
+  query: max by (server) (1 - argocd_cluster_connection_status) > 0 or sum by (server) (increase(argocd_cluster_events_total[10m])) == 0
   says: "Nothing can be deployed to {{ $labels.server }}"
   do: "Check that the cluster is up, and its credentials on the hub"
 - name: Cloud resources aren't ready

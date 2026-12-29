@@ -23,7 +23,7 @@ Every alert says what broke, for whom, and what to do next. If there is nothing 
 | Tenant | Many of its requests fail | 5 minutes |
 | Tenant | A deploy is stuck | 15 minutes |
 | Platform | A cluster stopped sending | 10 minutes |
-| Platform | Argo CD can't reach a cluster | 10 minutes |
+| Platform | Argo CD can't reach a cluster | 15 minutes |
 | Platform | Cloud resources aren't ready | 15 minutes |
 | Platform | A node's disk is almost full | 10 minutes |
 

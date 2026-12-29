@@ -168,9 +168,10 @@ done
 for d in "$infra"/local/emulators/*/; do copy_manifests "${d%/}" "$stage/hub/emulators/$(basename "$d")"; done
 copy_manifests "$infra/platform/workload" "$stage/workload"
 trust_local_key "$stage/workload/policies/image-build.yaml"
-copy_manifests "$infra/platform/telemetry" "$stage/telemetry" -not -path "$infra/platform/telemetry/dashboards/*"
-# In Grafana's own file, so a change to a dashboard restarts it (below).
+copy_manifests "$infra/platform/telemetry" "$stage/telemetry" -not -path "$infra/platform/telemetry/dashboards/*" -not -path "$infra/platform/telemetry/alerts/*"
+# In Grafana's own file, so a change to one restarts it (below).
 "$infra/platform/render/dashboards.sh" >>"$stage/telemetry/grafana.yaml" || die "platform/telemetry/dashboards: can't be turned into Grafana's format"
+"$infra/platform/render/alerts.sh" >>"$stage/telemetry/grafana.yaml" || die "platform/telemetry/alerts: can't be turned into Grafana's format"
 # TELEMETRY=off, for a run that doesn't need it: the hub then removes it everywhere.
 [ "${TELEMETRY:-on}" != off ] || rm -rf "$stage/telemetry" "$stage"/hub/addons/telemetry*.yaml
 for kind in logs traces metrics; do

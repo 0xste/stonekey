@@ -1,0 +1,35 @@
+# Alerts every workspace gets, over that tenant's own data. The platform team's covers the platform's own.
+# What a rule can say, and how it reaches Grafana: ../../render/alerts.sh. Design: docs/platform/alerts.md
+- name: A service is down
+  for: 5m
+  query: kube_deployment_spec_replicas > 0 and kube_deployment_status_replicas_available == 0
+  says: "{{ $labels.service_name }} on {{ $labels.k8s_cluster_name }} has no copy running"
+  do: "Open the Services dashboard, and look at its latest logs"
+- name: Pods keep restarting
+  for: 5m
+  query: sum by (deployment_environment_name, k8s_cluster_name, k8s_namespace_name, k8s_pod_name) (increase(kube_pod_container_status_restarts_total[15m])) > 3
+  says: "{{ $labels.k8s_pod_name }} on {{ $labels.k8s_cluster_name }} restarted more than 3 times in 15 minutes"
+  do: "Look at its logs from just before a restart. Often it is out of memory, or can't start with its settings"
+- name: Many requests fail
+  for: 5m
+  # Only with some traffic, or one failed request at night would be all of them.
+  query: >-
+    sum by (deployment_environment_name, k8s_cluster_name, k8s_namespace_name, service_name) (rate(envoy_cluster_upstream_rq_xx{envoy_cluster_name=~"httproute/.+", envoy_response_code_class="5"}[5m]))
+    / sum by (deployment_environment_name, k8s_cluster_name, k8s_namespace_name, service_name) (rate(envoy_cluster_upstream_rq_xx{envoy_cluster_name=~"httproute/.+"}[5m])) > 0.05
+    and sum by (deployment_environment_name, k8s_cluster_name, k8s_namespace_name, service_name) (increase(envoy_cluster_upstream_rq_xx{envoy_cluster_name=~"httproute/.+"}[5m])) > 20
+  says: "More than 5% of requests to {{ $labels.service_name }} on {{ $labels.k8s_cluster_name }} fail on our side"
+  do: "Look at its latest logs and its last deploy. Rolling back is usually the quickest fix"
+- name: A deploy is stuck
+  for: 15m
+  # Its environment comes from what its cluster sends, and stays empty when that is nothing.
+  query: >-
+    label_replace(argocd_app_info{health_status!="Healthy"} or argocd_app_info{sync_status!="Synced"}, "k8s_cluster_name", "$1", "name", "(.+?)--.*")
+    * on (k8s_cluster_name) group_left (deployment_environment_name) max by (k8s_cluster_name, deployment_environment_name) (kube_deployment_spec_replicas > bool -1)
+    or on (name) argocd_app_info{health_status!="Healthy"} or on (name) argocd_app_info{sync_status!="Synced"}
+  says: "{{ $labels.name }} is {{ $labels.health_status }} and {{ $labels.sync_status }} for 15 minutes"
+  do: "Open it in Argo CD, which says what it waits for"
+- name: A pod can't start
+  for: 10m
+  query: sum by (deployment_environment_name, k8s_cluster_name, k8s_namespace_name, k8s_pod_name, reason) (kube_pod_container_status_waiting_reason{reason!~"ContainerCreating|PodInitializing"}) > 0
+  says: "{{ $labels.k8s_pod_name }} on {{ $labels.k8s_cluster_name }} can't start: {{ $labels.reason }}"
+  do: "ImagePullBackOff: check the image and its tag. CreateContainerConfigError: a setting or secret is missing. CrashLoopBackOff: its logs say why"

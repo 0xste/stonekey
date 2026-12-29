@@ -158,3 +158,10 @@ g, bob, role:admin" ]
   before="$(print)"; yq -i '.title = "Other"' "$d"; publish; [ "$(print)" != "$before" ]
   yq -i 'del(.panels[0].query)' "$d"; rm -rf "$GITOPS_DIR"; refuses "every panel needs a title"
 }
+
+@test "publish: Grafana's alerts go in its own file, and one that doesn't say what to do is refused" {
+  export NO_COMMIT=1; a="$R/platform/telemetry/alerts/everyone.yaml"
+  publish; [ "$status" -eq 0 ]; [ -z "$(find "$GITOPS_DIR" -path '*alerts*')" ]
+  [ "$(yq 'select(.metadata.name == "grafana-alerts") | .data | keys | join(" ")' "$GITOPS_DIR/platform/telemetry/grafana.yaml")" = "everyone.json platform.json" ]
+  yq -i 'del(.[0].do)' "$a"; rm -rf "$GITOPS_DIR"; refuses "every alert needs"
+}

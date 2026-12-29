@@ -84,7 +84,7 @@ asks for 96 MiB and may use 256:
 - **Data is on the pod's own disk,** at most 2 GiB each, and a new pod starts empty. Real hubs need object storage first.
 - **To leave it out:** `TELEMETRY=off make publish-platform`. The next publish without it puts it back.
 
-**Not built yet:** alerts, and letting only registered clusters send. Today anything that reaches the hub's port 30318 can, under any tenant's name.
+**Not built yet:** letting only registered clusters send. Today anything that reaches the hub's port 30318 can, under any tenant's name.
 
 ## Limits
 On a laptop with one tenant this adds about 0.7 GB: 0.4 GB on the hub (Grafana 160 MB, Loki 100, Mimir 90, Tempo 40,

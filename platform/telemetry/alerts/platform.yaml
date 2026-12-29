@@ -1,0 +1,21 @@
+# Alerts for the platform team only. See everyone.yaml.
+- name: A cluster stopped sending
+  for: 10m
+  query: max by (deployment_environment_name, k8s_cluster_name) (max_over_time(k8s_node_memory_available[1d])) unless max by (deployment_environment_name, k8s_cluster_name) (k8s_node_memory_available)
+  says: "Nothing arrives from {{ $labels.k8s_cluster_name }}, so its other alerts can't start either"
+  do: "Check that the cluster is up, then its collector, in namespace telemetry"
+- name: Argo CD can't reach a cluster
+  for: 10m
+  query: 1 - argocd_cluster_connection_status > 0
+  says: "Nothing can be deployed to {{ $labels.server }}"
+  do: "Check that the cluster is up, and its credentials on the hub"
+- name: Cloud resources aren't ready
+  for: 15m
+  query: sum by (gvk) (crossplane_managed_resource_exists - crossplane_managed_resource_ready) > 0
+  says: "{{ $value }} of {{ $labels.gvk }} not ready for 15 minutes"
+  do: "On the hub: kubectl get managed, then describe the ones that aren't ready"
+- name: A node is almost full
+  for: 10m
+  query: min by (deployment_environment_name, k8s_cluster_name, k8s_node_name) (k8s_node_filesystem_available / k8s_node_filesystem_capacity) < 0.1
+  says: "Less than 10% of the disk of {{ $labels.k8s_node_name }} is left"
+  do: "Find what fills it, or replace the node"

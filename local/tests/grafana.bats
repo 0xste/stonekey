@@ -34,6 +34,8 @@ until_is() { for _ in $(seq 20); do got="$(workspaces_of "$1")"; [ "$got" != "$2
   image="$(yq "$pod | .containers[0].image" "$M")"
   mkdir "$T/dashboards"; "$INFRA/platform/render/dashboards.sh" >"$T/dash.yaml"
   for f in $(yq '.data | keys | .[]' "$T/dash.yaml"); do F="$f" yq '.data[strenv(F)]' "$T/dash.yaml" >"$T/dashboards/$f"; done; chmod -R a+rX "$T/dashboards"
+  mkdir "$T/alerts"; "$INFRA/platform/render/alerts.sh" >"$T/alerts.yaml"
+  for f in everyone platform; do F="$f.json" yq '.data[strenv(F)]' "$T/alerts.yaml" >"$T/alerts/$f.json"; done; chmod -R a+rX "$T/alerts"
   mkdir "$T/admin"; echo test-only >"$T/admin/password"; chmod 644 "$T/admin/password"
   # Read-only but for the folders the manifest mounts, as on a cluster. No file can be copied in then, so the password is a value.
   folders="$(yq "$pod | .containers[] | select(.name == \"grafana\") | .volumeMounts[] | select(.readOnly != true) | \"--tmpfs \" + .mountPath + \":uid=472,exec\"" "$M" | xargs)"
@@ -50,7 +52,7 @@ until_is() { for _ in $(seq 20); do got="$(workspaces_of "$1")"; [ "$got" != "$2
   mkdir "$T/sa"; echo test >"$T/sa/token"; : >"$T/sa/ca.crt"; chmod 755 "$T/api.sh" "$T/loki.sh" "$T/sa"
   "$RUNTIME" create --name "$n-workspaces" --network "container:$n" --env-file "$T/workspaces.env" -e EVERY=1 -e SA=/sa -e KUBE=http://localhost:8001 --entrypoint sh "$image" \
     -c 'nc -lk -p 8001 -e /api.sh & nc -lk -p 3100 -e /loki.sh & exec sh /workspaces.sh' >/dev/null
-  for f in admin dashboards workspaces.sh api.sh loki.sh sa; do "$RUNTIME" cp "$T/$f" "$n-workspaces:/$f"; done
+  for f in admin dashboards alerts workspaces.sh api.sh loki.sh sa; do "$RUNTIME" cp "$T/$f" "$n-workspaces:/$f"; done
   viewers example-org--one example-owner,example-org:payments example-org--two example-owner example-org--three ""
   "$RUNTIME" start "$n-workspaces" >/dev/null
 
@@ -69,6 +71,10 @@ until_is() { for _ in $(seq 20); do got="$(workspaces_of "$1")"; [ "$got" != "$2
   lists() { for _ in $(seq 30); do [ "$(dashboards_in "$1")" != "$2" ] || return 0; sleep 1; done; echo "workspace $1: '$(dashboards_in "$1")', not '$2'"; return 1; }   # its search lags behind
   lists 3 stonekey-services   # the first tenant's, as Grafana numbers them
   lists 1 "$(yq -p json -N .uid "$T"/dashboards/*.json | sort | xargs)"
+  # And so with alerts. The platform team doesn't get every tenant's again.
+  rules_in() { "$RUNTIME" exec "$n" curl -s -u admin:test-only -H "X-Grafana-Org-Id: $1" http://localhost:3000/api/v1/provisioning/alert-rules | grep -oE '"ruleGroup":"[^"]*"' | cut -d'"' -f4 | sort | uniq -c | xargs; }
+  [ "$(rules_in 3)" = "$(yq length "$INFRA/platform/telemetry/alerts/everyone.yaml") everyone" ]
+  [ "$(rules_in 1)" = "$(yq length "$INFRA/platform/telemetry/alerts/platform.yaml") platform" ]
 
   viewers example-org--one example-org:payments example-org--two example-owner   # one repository drops them
   until_is owner "example-org--two Editor"

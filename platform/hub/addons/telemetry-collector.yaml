@@ -153,6 +153,7 @@ spec:
                   error_mode: propagate
                   trace_statements: &identity
                     - set(resource.attributes["k8s.cluster.name"], "{{ .name }}")
+                    - set(resource.attributes["deployment.environment.name"], "{{ index .metadata.labels "stonekey.xyz/env" }}")
                     - set(resource.attributes["cloud.region"], "{{ index .metadata.labels "stonekey.xyz/region" }}")
                     - set(resource.attributes["service.name"], resource.attributes["k8s.deployment.name"]) where resource.attributes["k8s.deployment.name"] != nil
                     - set(resource.attributes["service.namespace"], resource.attributes["k8s.namespace.name"]) where resource.attributes["k8s.namespace.name"] != nil

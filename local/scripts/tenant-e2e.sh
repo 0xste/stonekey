@@ -37,6 +37,9 @@ remove() {
   h -n aws-emulator delete pod "$bad" --ignore-not-found --wait=false >/dev/null
   commit_as_bot "$GITOPS_DIR" "e2e: remove tenant $repo" >/dev/null
 }
+# Adding a tenant while Argo CD still removes it blocks both: its project waits for the new applications to go.
+gone() { absent h -n argocd get appproject "$ns" "$ns.claims" && [ -z "$(apps -o name)" ] && absent k get ns "$ns"; }
+wait_for 300 gone || { bad "an earlier $repo is still being removed"; exit 1; }
 trap remove EXIT
 other="$(h get ns -l stonekey.xyz/tenant -o name | grep -v "/$ns$" | head -1)"; other="${other#*/}"
 [ -n "$other" ] || { bad "no other tenant to attack"; exit 1; }
@@ -73,7 +76,7 @@ signs_in() { # <person> <role>: their OpenBao token, or nothing
   jar="$(mktemp)"
   url="$(bao write -field=auth_url auth/oidc/oidc/auth_url role="$2" redirect_uri=http://localhost:8200/ui/vault/auth/oidc/oidc/callback 2>/dev/null)"
   web() { curl -s -L -m 10 -c "$jar" -b "$jar" --connect-to dex.localhost:5556:127.0.0.1:15556 "$@"; }
-  page="$(web -o /dev/null -w '%{url_effective}' "$url")"
+  page="$(web -o /dev/null -w '%{url_effective}' "$url&connector_id=local")"   # with GitHub set up too, Dex would ask which
   back="$(web -o /dev/null -w '%{url_effective}' --connect-to localhost:8200:127.0.0.1:1 --data-urlencode "login=$1@example.com" --data-urlencode password=local-only "$page" || true)"
   rm -f "$jar"
   bao read -field=token auth/oidc/oidc/callback "state=$(sed -n 's/.*[?&]state=\([^&]*\).*/\1/p' <<<"$back")" "code=$(sed -n 's/.*[?&]code=\([^&]*\).*/\1/p' <<<"$back")" 2>/dev/null || true

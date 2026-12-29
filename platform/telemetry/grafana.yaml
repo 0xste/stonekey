@@ -49,6 +49,11 @@ data:
         { printf '{"overwrite":true,"dashboard":'; cat "$f"; printf '}'; } | grafana -o /dev/null -H "X-Grafana-Org-Id: $1" -d @- "$G/api/dashboards/db" || return 1
       done
     }
+    alerts() { # <workspace> <everyone or platform>
+      grafana -o /dev/null -H "X-Grafana-Org-Id: $1" "$G/api/folders/stonekey" ||
+        grafana -o /dev/null -H "X-Grafana-Org-Id: $1" -d '{"uid":"stonekey","title":"Stonekey"}' "$G/api/folders" || return 1
+      grafana -o /dev/null -H "X-Grafana-Org-Id: $1" -X PUT -d @"/alerts/$2.json" "$G/api/v1/provisioning/folder/stonekey/rule-groups/$2"
+    }
     sync() {
       all=platform members=
       for who in $(echo "$ADMINS" | tr , ' '); do members="$members,$who:1:Admin"; done; members="${members#,}"
@@ -58,11 +63,13 @@ data:
         all="$all|$tenant"
         grafana "$G/api/orgs/name/$tenant" >/tmp/org || grafana -d "{\"name\":\"$tenant\"}" "$G/api/orgs" >/tmp/org || return 1
         id="$(sed -nE 's/.*"(id|orgId)":([0-9]+).*/\2/p' /tmp/org)"; [ "${id:-1}" != 1 ] || return 1
-        sources "$id" "$tenant" && dashboards "$id" everyone || return 1
+        sources "$id" "$tenant" && dashboards "$id" everyone && alerts "$id" everyone || return 1
         # A team is <org>:<team>. Grafana wants that ":" escaped, and so does JSON.
         for who in $(echo "$viewers" | tr , ' '); do members="$members,$(echo "$who" | sed 's/:/\\\\:/'):$id:Editor"; done
       done </tmp/tenants
       sources 1 "$all" && dashboards 1 everyone && dashboards 1 platform || return 1
+      # Not the ones for everyone: here they would repeat every tenant's.
+      alerts 1 platform || return 1
       grafana -o /dev/null -X PUT -d "{\"provider\":\"generic_oauth\",\"settings\":{$SIGN_IN,\"orgMapping\":\"$members\"}}" "$G/api/v1/sso-settings/generic_oauth" || return 1
       echo "workspaces: $all"
     }
@@ -111,6 +118,11 @@ spec:
             - { name: GF_AUTH_LOGIN_MAXIMUM_LIFETIME_DURATION, value: 1d } # who may see what is only checked at sign-in
             - { name: GF_PLUGINS_PREINSTALL_DISABLED, value: "true" } # it would download them at every start
             - { name: GF_PUBLIC_DASHBOARDS_ENABLED, value: "false" } # a link that needs no sign-in
+            # Each alert that starts or stops becomes a line in Loki, for the platform team: {from="state-history"}
+            - { name: GF_UNIFIED_ALERTING_STATE_HISTORY_ENABLED, value: "true" }
+            - { name: GF_UNIFIED_ALERTING_STATE_HISTORY_BACKEND, value: loki }
+            - { name: GF_UNIFIED_ALERTING_STATE_HISTORY_LOKI_REMOTE_URL, value: "http://loki:3100" }
+            - { name: GF_UNIFIED_ALERTING_STATE_HISTORY_LOKI_TENANT_ID, value: platform }
             - { name: GF_ANALYTICS_REPORTING_ENABLED, value: "false" }
             - { name: GF_ANALYTICS_CHECK_FOR_UPDATES, value: "false" }
             - { name: GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES, value: "false" }
@@ -143,6 +155,7 @@ spec:
             - { name: admin, mountPath: /admin, readOnly: true }
             - { name: config, mountPath: /config }
             - { name: dashboards, mountPath: /dashboards }
+            - { name: alerts, mountPath: /alerts }
             - { name: work, mountPath: /tmp }
             - { name: token, mountPath: /var/run/secrets/kubernetes.io/serviceaccount, readOnly: true }
       volumes:
@@ -155,6 +168,7 @@ spec:
               - configMap: { name: kube-root-ca.crt, items: [{ key: ca.crt, path: ca.crt }] }
         - { name: config, configMap: { name: grafana } }
         - { name: dashboards, configMap: { name: grafana-dashboards } }
+        - { name: alerts, configMap: { name: grafana-alerts } }
         - { name: tmp, emptyDir: {} }
         - { name: data, emptyDir: { sizeLimit: 2Gi } }
 ---

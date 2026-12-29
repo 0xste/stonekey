@@ -50,7 +50,7 @@ details are in the [spec](spec.md).
 | Hourly backups of secrets, and putting one back | OpenBao | 🟡 [^bao] | ⛔️ | ⛔️ | ⛔️ |
 | Recovery drills | Our own scripts | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
 | Dashboards | Ours, and the vendors' own ([list](observability.md#built-so-far)) | ✅ | ⛔️ | ⛔️ | ⛔️ |
-| Alerts | Grafana ([design](alerts.md)) | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
+| Alerts | Grafana ([list](alerts.md)) | 🟡 | ⛔️ | ⛔️ | ⛔️ |
 | Platform upgrades, in steps | Not decided | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
 
 [^geo]: Tested before Cilium became the network, and not since.

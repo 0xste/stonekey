@@ -1,14 +1,28 @@
 # Stonekey
 
-Stonekey is an open source pattern for giving service teams one declarative contract for deploying to any Kubernetes target, plus a reference implementation you can run on a laptop.
+A self-hosted, Heroku-style platform for your own Kubernetes clusters. A team describes its service in a small file, and Stonekey runs it on the right clusters and creates what it needs, such as buckets.
 
-A team writes a small values file and a few claims in its own repo. The platform renders a hardened Helm chart for every cluster the service belongs on, commits plain manifests to a GitOps repo that only a bot writes to, and lets Argo CD and Crossplane on a management cluster reconcile workloads and cloud resources. Teams say which regions they need, never which clusters. Every service gets regional hostnames and a global hostname routed by client geography, with failover only when a region is unhealthy.
+**Status:** runs on a laptop. Not tried on a real cloud yet; AWS is next. [What works, and where](docs/platform/status.md).
 
-The platform ships overlays for three deployment targets: `eks` (AWS), `gke` (Google Cloud) and `rke2` (self-hosted Kubernetes). The reference implementation runs on KIND with standard parts: Argo CD, Crossplane v2, Envoy Gateway, Helm, AWS Emulator in place of S3, and Garage as the S3-compatible store a self-hosted site would run.
+## Why
+Most platforms were designed for people filling in forms and tickets. I'm building one that agents can use as easily as people, with the same checks for both:
+- **Clear structure:** every service, tenant and cluster has a defined place and owner.
+- **Pragmatic zero trust:** tenants can't reach each other or change the platform. No service mesh, as it wasn't worth its cost.
+- **Speed:** automated checks instead of tickets.
+- **Little lock-in:** open source parts, and a service's files name no cloud. GitHub is the main exception.
+- **Built with agents:** they wrote most of the code. The design and the decisions are mine, based on patterns I've seen.
 
+## Example
+Deleting one small file, checked with `make review-change` (shortened):
+
+| Environment | Where | What changes | Risk |
+| --- | --- | --- | --- |
+| Production | eks in us-east, gke in eu-central, rke2 in eu-central | StoredBucket `assets` is removed, **but only if it is empty** | **High** |
+
+## Docs
+- **Structure, trade-offs and what is proven:** [docs/why.md](docs/why.md)
 - **For service teams:** [docs/tenant/](docs/tenant/README.md)
 - **Design:** [docs/platform/](docs/platform/README.md)
-- **What works, and where:** [docs/platform/status.md](docs/platform/status.md)
 - **Requirements:** [docs/platform/spec.md](docs/platform/spec.md)
 - **Geography:** [docs/platform/geo.md](docs/platform/geo.md)
 
@@ -115,7 +129,6 @@ The repo is split by who it's for:
 - **GCS is offline only.** The `stored-bucket-gcs` composition is rendered and schema-validated, never run.
 - **Real targets are render-only.** `make render` writes their output for review; `dnsTarget` values in the inventory are placeholders.
 - **Geo DNS on real targets is partial.** Route 53 geolocation alone can't do the strict next-region failover the local edge shows; GKE and RKE2 need geo records or a GSLB outside the chart ([geo.md](docs/platform/geo.md)).
-- **Open decision:** whether removing a bucket claim should ever delete the bucket (SK-4.9 in [spec.md](docs/platform/spec.md)).
 
 ## Licence
 

@@ -232,6 +232,9 @@ strays="$(h get providers.pkg.crossplane.io,functions.pkg.crossplane.io -o yaml 
 if [ -z "$strays" ]; then ok "Crossplane added none by itself"; else bad "without a pinned version: $strays"; fi
 
 echo "== hub: nothing repairs the same object without end"
-loops="$(busy)"; if [ -z "$loops" ]; then ok "no kind is written more than 5 times a second"; else bad "written all the time: $loops"; fi
+loops="$(busy)"
+# About once an hour Crossplane writes all its definitions again, in one go. A loop is still busy in the next minute.
+if [ -n "$loops" ]; then since=$(date +%s); writes0="$(writes)"; sleep 60; loops="$(busy)"; fi
+if [ -z "$loops" ]; then ok "no kind is written more than 5 times a second"; else bad "written all the time: $loops"; fi
 
 [ "$fail" = 0 ] && echo "PASS ($ctx, via $hub)" || { echo "FAILED ($ctx, via $hub)"; exit 1; }

@@ -35,23 +35,21 @@ What a real GKE cluster also needs:
    If the label is lost, the cluster keeps the add-on. What protects tenants can't be left out.
 3. A documented registration contract: the labels, and an identity with only the rights Argo CD and
    Crossplane need. Whatever creates the cluster fulfils it.
-4. Crossplane on the hub creates clusters, from files in the GitOps repo: a `Cluster` API like the Bucket one,
-   for the platform team only. It makes the GKE cluster and its node pools, then registers the cluster, which
-   gets its add-ons and services with no further steps.
+4. Cluster API on the hub creates clusters, from their rows in the inventory, for the platform team only
+   ([decision 19](../decisions/0019-cluster-api-makes-clusters.md)). Then the cluster is registered, and gets its add-ons and services with no
+   further steps.
 5. Only a hub is set up by hand, with one documented script. After that it is like the local one: install
    Argo CD, and the rest comes from git ([decision 0001](../decisions/0001-gitops-bootstrap.md)).
 
 ## Decided
-- **GKE first.** EKS and RKE2 stay render-only until it works.
-- **Crossplane creates cloud clusters,** not Cluster API or Terraform. It already runs on the hub and creates the
-  buckets, so there is nothing new to operate. Cluster API's GKE support is also still
-  [experimental](https://github.com/kubernetes-sigs/cluster-api-provider-gcp/blob/main/docs/book/src/managed/index.md).
+- **Hetzner first.** GKE, EKS and RKE2 stay render-only until it works.
+- **Cluster API creates every cluster,** managed or on plain machines. Crossplane makes what tenants claim. [Hetzner](hetzner.md) is first. Google waits, as its
+  support is still [experimental](https://github.com/kubernetes-sigs/cluster-api-provider-gcp/blob/main/docs/book/src/managed/index.md).
 - **Removing a cluster's file deletes the cluster.** That is a reviewed change by the platform team. Production
   clusters also have the provider's deletion protection on, so deleting one takes two changes: turn it off, then
   remove the file. Buckets are not part of a cluster and stay.
-- **Two hubs in total:** one for production, one for everything else, so hub changes are tried away from production. Each
-  serves every cloud: a pair per cloud is too much to look after. If a hub's cloud is down, services keep running and
-  only changes wait. Each cluster names its hub in the inventory, and a hub takes nothing of the other's.
+- **A hub per provider, and for now one hub in total** ([decision 20](../decisions/0020-a-hub-lives-with-its-provider.md)). Each cluster names its hub in the
+  inventory. If a hub is down, services keep running, and changes wait.
 - **A hub can be built again in another cloud.** Nothing it installs depends on where it runs, which a test checks. It
   still needs OpenBao's backup and unlock key from outside the lost cloud ([recovery](disaster-recovery.md)).
 
@@ -65,33 +63,30 @@ What a real GKE cluster also needs:
 - **No public control plane.** The hub reaches it over a [private network](private-network.md).
 
 ## A cluster's whole life
-What Crossplane and the cloud provider cover, and what we have to add:
+What Cluster API covers, and what we have to add:
 
-| Stage | GKE, EKS | RKE2 on bare metal |
+| Stage | Managed, such as EKS | On machines, such as Hetzner |
 | --- | --- | --- |
-| Create, register | Crossplane | **Missing:** nothing here can build machines |
-| Resize | Crossplane, with the provider's autoscaling | **Missing** |
-| Repair a broken node | The provider | **Missing** |
-| Upgrade Kubernetes | Provider does the work. **Ours:** control plane before nodes, one environment at a time, stop if unhealthy | **Missing** |
-| Change a setting that can't be changed | Crossplane refuses. **Ours:** build a new cluster, move services, remove the old one | The same |
-| Rebuild the hub | **Ours:** adopt the existing clusters, proven by a recovery drill | The same |
-| Delete | Crossplane, when its file is removed from git | **Missing** |
+| Create | Cluster API | Cluster API, Kubernetes included |
+| Register, add-ons | **Ours** | **Ours** |
+| Resize | Cluster API | Cluster API |
+| Replace a broken machine | The provider | Cluster API |
+| Upgrade Kubernetes | The provider, asked by Cluster API. **Ours:** one environment at a time, stop if unhealthy | Cluster API, one machine at a time. **Ours:** the same |
+| Change a setting that can't be changed | **Ours:** build a new cluster, move services, remove the old one | The same |
+| Rebuild the hub | **Ours:** hand the clusters over to the new one, proven by a [drill](recovery-drills.md) | The same |
+| Delete | Cluster API, when its row is removed from git | The same |
 
-**RKE2 later.** Its sites will be a mix, so we plan for the hardest case, bare metal. Until then those clusters are
-built outside the platform and only register here. When the platform has to build them, Cluster API is the likely
-tool: it manages machines, and has an [RKE2 provider](https://github.com/rancher/cluster-api-provider-rke2). That
-gets its own spec. The platform's `Cluster` API stays the same in front of both.
+None of it is tried here yet. Bare metal comes later, also with Cluster API.
 
 The hub gets the right to create and delete clusters, so its access to the cloud project matters more.
 
 ## Order
 1. Remove the local address, provider and folder depth from the bootstrap files and tenants' projects, publish the platform's files for any hub,
    and add the add-on labels. Tested locally.
-2. The `Cluster` API, tested offline like the Bucket one.
-3. A real GKE cluster, once there is a Google Cloud project to test in: a new, empty one with a budget alert.
-   Tests there create and delete clusters on request, not on every PR.
+2. Cluster API, tried on the laptop with throwaway clusters.
+3. The first real cluster, at [Hetzner](hetzner.md). Tests there create and delete clusters on request, not on every PR.
 
 ## Done when
 The local clusters use the same path with no local address in `platform/bootstrap/`, and an add-on can be
-turned off for one cluster in the inventory. A GKE cluster created from a file in git runs the example service with
-a real GCS bucket.
+turned off for one cluster in the inventory. A cluster at Hetzner, created from its row in git, runs the
+example service with a real bucket.

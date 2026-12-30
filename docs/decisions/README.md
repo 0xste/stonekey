@@ -23,6 +23,8 @@ are under "Decided" in each [design](../platform/README.md).
 | [16](0016-a-hub-serves-every-cloud.md) | A hub serves every cloud, and can move to another |
 | [17](0017-only-tenants-are-public.md) | Only tenants' web addresses are on the internet |
 | [18](0018-you-set-it-up-yourself.md) | You copy this and set it up yourself |
+| [19](0019-cluster-api-makes-clusters.md) | Cluster API makes clusters, Crossplane makes what tenants claim |
+| [20](0020-a-hub-lives-with-its-provider.md) | A hub lives with the provider of its clusters, and for now there is one |
 
 **To add one:** copy the headings of the newest, keep it to one screen, and add it here. A decision that is replaced stays, with
 "Status: replaced by" and a link.

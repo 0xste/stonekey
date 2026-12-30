@@ -1,6 +1,6 @@
 # 11. Crossplane creates clusters, and git deletes them
 
-Status: accepted.
+Status: the tool is replaced by [decision 19](0019-cluster-api-makes-clusters.md). The rest stands.
 
 ## Context
 Real clusters should join from a file in git, on more than one cloud.

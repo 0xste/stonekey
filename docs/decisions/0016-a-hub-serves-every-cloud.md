@@ -1,6 +1,6 @@
 # 16. A hub serves every cloud, and can move to another
 
-Status: accepted.
+Status: partly replaced by [decision 20](0020-a-hub-lives-with-its-provider.md): a hub stays with its provider. That it can move still stands.
 
 ## Context
 We have [two hubs](0002-two-hubs-no-standby.md) and expect clusters on more than one cloud. Something has to decide which hub looks after which

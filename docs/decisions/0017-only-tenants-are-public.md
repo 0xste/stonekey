@@ -20,6 +20,7 @@ hub's tools, and the hub gets to the clusters.
 - Everyone who opens Argo CD, Grafana or OpenBao needs the network's app, tenants' developers too.
 - The network's own sign-in page is public, but it is NetBird's and not on a hub. NetBird could add a machine to our network, so being on it
   gives no rights: everything behind it still signs in.
+- One exception until that network is there: an SSH port on the hub's machine, open to the owner's address only ([Hetzner](../platform/hetzner.md)).
 - GitHub can't call a hub. The hub tells GitHub how a deploy went.
 - The private network is an enterprise extra: designed, not built, and not planned for now. Until then, whoever runs a real hub has to bring
   their own.

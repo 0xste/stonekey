@@ -1,6 +1,6 @@
 # Spec: what an engineer sees before something changes
 
-Status: **agreed.** Built: step 1 of [the steps](#in-steps), `make review-change`. It doesn't check against each cluster's Kubernetes version, or the new policies, yet.
+Status: **agreed.** Built: step 1 of [the steps](#in-steps), `make review-change`. It also checks the Kubernetes version of each cluster, and the next one. The new policies aren't checked yet.
 
 ## Goal
 An engineer sees what will really change in Kubernetes, and how risky it is, before it happens. They are only asked about what they can judge and what matters.

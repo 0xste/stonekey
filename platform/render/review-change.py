@@ -137,10 +137,12 @@ def main():
         found = compare(old.get((env, where), {}), new.get((env, where), {}), details)
         if found: groups.setdefault((env, tuple(sorted(dict.fromkeys(found), key=lambda f: -f[0]))), []).append(where)
         if details: diffs.setdefault("\n".join(details), []).append(f"{env}: {where}")
+    warning = sys.argv[3] if len(sys.argv) > 3 else ""
     if not groups:
-        print("**Stonekey: nothing changes** ✅"); return
-    high = any(risk == HIGH for _, found in groups for risk, _ in found)
+        print("**Stonekey: nothing changes** " + ("⚠️\n\n" + warning if warning else "✅")); return
+    high = bool(warning) or any(risk == HIGH for _, found in groups for risk, _ in found)
     print("**Stonekey: " + ("look before you merge** ⚠️" if high else "safe to merge** ✅"))
+    if warning: print("\n" + warning)
     print("\n| Environment | Where | What changes | Risk |\n| --- | --- | --- | --- |")
     order = ["development", "beta", "acceptance", "production"]
     for (env, found), places in sorted(groups.items(), key=lambda g: (order.index(g[0][0]) if g[0][0] in order else 9, g[1])):

@@ -20,4 +20,24 @@ fi
 # On top of the old output, as in a real delivery: that is how the renderer sees what Kubernetes would refuse.
 cp -R "$work/old/." "$work/new/"
 render "$infra" "$work/new" || { printf '**Stonekey: refused** ⛔️\n\n~~~~\n%s\n~~~~\n' "$(grep -vE '^(rendered|note:|$)' "$work/log" | tail -15)"; exit 1; }
-"$infra/platform/render/review-change.py" "$work/old" "$work/new"
+
+# On the version each cluster runs, and on the next one. Also when nothing changed: an API can be on its way out.
+runs="$(awk '/^versions=/ { sub(/.*:-/, ""); print $1 }' "$infra/platform/render/check-schemas.sh")"
+next="$(awk '/^versions=/ { sub(/.*:-/, ""); sub(/}.*/, ""); print $NF }' "$infra/platform/render/check-schemas.sh")"
+fits() { KUBE_VERSIONS="$1" "$infra/platform/render/check-schemas.sh" "${@:2}" >"$work/log" 2>&1; } # <version> <file>...
+problem() { grep -vE '^(Summary|error):' "$work/log" | sed "s#$work/new/clusters/##" | sort -u | head -5; }
+: >"$work/versions"
+while IFS= read -r f; do
+  c="$(cut -d/ -f4 <<<"${f#"$work/new/clusters/"}")"
+  echo "$(C="$c" yq '.clusters[] | select(.cluster == strenv(C)) | .kubernetes // ""' "${INVENTORY:-$infra/platform/inventory/clusters.yaml}" | grep . || echo "$runs") $f" >>"$work/versions"
+done < <(find "$work/new/clusters" -name workload.yaml | sort)
+all=()
+for v in $(cut -d' ' -f1 "$work/versions" | sort -u); do
+  files=(); while IFS= read -r f; do files+=("$f"); done < <(awk -v v="$v" '$1 == v { print $2 }' "$work/versions")
+  fits "$v" "${files[@]}" || { printf '**Stonekey: refused** ⛔️\n\nNot valid on Kubernetes %s, which runs now:\n~~~~\n%s\n~~~~\n' "$v" "$(problem)"; exit 1; }
+  all+=("${files[@]}")
+done
+warning=""
+fits "$next" "${all[@]}" || warning="Works now, but not on Kubernetes $next, which is next:"$'\n~~~~\n'"$(problem)"$'\n~~~~'
+
+"$infra/platform/render/review-change.py" "$work/old" "$work/new" "$warning"

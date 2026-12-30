@@ -21,6 +21,8 @@ are under "Decided" in each [design](../platform/README.md).
 | [14](0014-baseline-before-features.md) | One real cloud, recovery and upgrades before features |
 | [15](0015-claims-own-their-data.md) | A claim owns its data, a cluster doesn't |
 | [16](0016-a-hub-serves-every-cloud.md) | A hub serves every cloud, and can move to another |
+| [17](0017-only-tenants-are-public.md) | Only tenants' web addresses are on the internet |
+| [18](0018-you-set-it-up-yourself.md) | You copy this and set it up yourself |
 
 **To add one:** copy the headings of the newest, keep it to one screen, and add it here. A decision that is replaced stays, with
 "Status: replaced by" and a link.

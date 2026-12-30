@@ -15,6 +15,7 @@ hold, so each phase is done locally as far as it goes.
 | Phase | Item | Spec | Waits for |
 | --- | --- | --- | --- |
 | **1. Clusters from git** | No local address or provider in the bootstrap files, and add-ons chosen per cluster | [agreed](gitops-bridge.md) | |
+| | The platform's files for a real hub, with nothing local in them | [agreed](real-hub.md) | |
 | | A `Cluster` API for the platform team, tested offline | [agreed](gitops-bridge.md) | |
 | **2. One real cloud: GKE** | TLS to OpenBao, and proof of which cluster sends telemetry | to write, one each | |
 | | A credential, so Kyverno can check private images | small | |
@@ -35,6 +36,8 @@ hold, so each phase is done locally as far as it goes.
 | | Postgres as a claim, with Flyway for schema changes, once a tenant needs it | to write, from this [design](claims-next.md) | |
 
 ## Later
+- **Enterprise: a [private network](private-network.md)** (VPN) for hubs, clusters and people. The design is agreed, but the example doesn't need it: on
+  a laptop nothing is public. Whoever runs a real hub needs this or a VPN of their own.
 - **Kafka, one technology for both uses:** topics as a claim for tenants, and a queue in front of the telemetry stores once
   many clusters send. Separate clusters, so a flood of logs can't slow a tenant down, and tenants' Kafka runs beside their
   services, not on the hub. We looked at NATS and chose one technology for both. Data in object storage: compare [AutoMQ](https://github.com/AutoMQ/automq) with Kafka's own

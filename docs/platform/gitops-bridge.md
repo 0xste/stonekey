@@ -55,6 +55,15 @@ What a real GKE cluster also needs:
 - **A hub can be built again in another cloud.** Nothing it installs depends on where it runs, which a test checks. It
   still needs OpenBao's backup and unlock key from outside the lost cloud ([recovery](disaster-recovery.md)).
 
+- **A cluster is described once, in its inventory row.** The rest is made from it. The row can choose the machine type and the fewest and most
+  nodes; the platform sets everything else.
+- **Three zones everywhere,** so every environment behaves like production.
+- **The Kubernetes version is exact, and in git.** Production gets it a day after the rest. Google still forces an upgrade once a version is too
+  old.
+- **One network per environment,** with its own address ranges for each cluster and no public addresses on machines. Clusters can't reach each
+  other through it unless a rule says so.
+- **No public control plane.** The hub reaches it over a [private network](private-network.md).
+
 ## A cluster's whole life
 What Crossplane and the cloud provider cover, and what we have to add:
 

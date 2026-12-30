@@ -101,6 +101,7 @@ All on the local clusters. The pattern: **one part waits for another that comes 
 | New clusters failed to start | An image registry kept timing out | The same images from another one |
 | Two apps ran on old settings after a change | They read them only when they start | They restart when their settings change |
 | A tenant removed and added back within minutes got stuck | Its project was still being deleted, and waited for the new applications to go | Not fixed. Remove it again, wait until its project is gone, then add it |
+| A tenant removed right after a failed deploy stayed on the hub | Argo CD finishes retrying the failed one first, which can take about 25 minutes | Not fixed, it goes by itself. The test waits for the retries to end |
 | A service now and then couldn't reach another by name | Each lookup asked the internet provider's DNS server first, and that one failed | The chart tries a full name as it is first |
 | A removed tenant hung | Its access went before the things that needed it for cleaning up | The project now goes last |
 

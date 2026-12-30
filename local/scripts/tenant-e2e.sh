@@ -449,7 +449,9 @@ arrived() { k -n "$other" get configmap "$bad" && h -n "$other" get configmap "$
 if wait_for 120 arrived && wait_for 60 both_broken; then ok "another tenant's setup still changes, on both"; else bad "it holds up another tenant"; fi
 for d in $setups; do rm "$d/$ns/$bad.yaml" "$d/$other/$bad.yaml"; done
 commit_as_bot "$GITOPS_DIR" "e2e: the setup of $repo is fixed" >/dev/null
-undone() { absent k -n "$other" get configmap "$bad" && absent h -n "$other" get configmap "$bad" && healthy; }
+# Argo CD deletes an application only after its retries, so removing the tenant below has to wait for the hub's part too.
+hub_synced() { [ "$(h -n argocd get application "${hub#kind-}--$ns" -o jsonpath='{.status.operationState.phase}')" = Succeeded ]; }
+undone() { absent k -n "$other" get configmap "$bad" && absent h -n "$other" get configmap "$bad" && healthy && hub_synced; }
 if wait_for 300 undone; then ok "fixed, and nothing is left of it"; else bad "not fixed: $(apps --no-headers)"; fi
 
 echo "== removing it"

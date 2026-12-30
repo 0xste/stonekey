@@ -80,7 +80,8 @@ The repo is split by who it's for:
 | Path | What it holds |
 | --- | --- |
 | `tenant/chart/` | The workload Helm chart: the only chart tenants use ([values reference](tenant/chart/README.md)) |
-| `tenant/apis/` | The claim APIs: Bucket and Secret (Crossplane XRDs) |
+| `capabilities/` | What a service can claim, one folder each: Bucket so far ([the form](docs/platform/capabilities.md)) |
+| `tenant/apis/` | The claim API of Secret (a Crossplane XRD), until it moves to `capabilities/` |
 | `tenant/crds/` | A draft for Kafka topics, not built |
 | `tenant/example-service/` | A complete service repo ([README](tenant/example-service/README.md)) |
 | `platform/inventory/` | `clusters.yaml` (clusters with their provider, target, storage and DNS target) and `regions.yaml` (logical regions, provider mapping, domains, geo routing) |

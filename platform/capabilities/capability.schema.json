@@ -1,0 +1,68 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "description": "The form every capability fills in, capabilities/<name>/capability.yaml (docs/platform/capabilities.md).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["apiVersion", "kind", "metadata", "stage", "owners", "platforms", "differences", "makes", "rights", "answers"],
+  "properties": {
+    "apiVersion": { "const": "platform.stonekey.xyz/v1alpha1" },
+    "kind": { "const": "Capability" },
+    "metadata": {
+      "type": "object", "additionalProperties": false, "required": ["name"],
+      "properties": { "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" } }
+    },
+    "stage": { "enum": ["experimental", "stable"] },
+    "owners": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/text" } },
+    "platforms": {
+      "description": "Every provider in the inventory it works on, and what it builds on there. Anything but what the platform has already needs the reason.",
+      "type": "object", "minProperties": 1,
+      "additionalProperties": {
+        "type": "object", "additionalProperties": false, "required": ["buildsOn", "what"],
+        "properties": {
+          "buildsOn": { "enum": ["platform", "managed service", "graduated CNCF project", "other project"] },
+          "what": { "$ref": "#/definitions/text" },
+          "why": { "$ref": "#/definitions/text" }
+        },
+        "if": { "properties": { "buildsOn": { "const": "platform" } } },
+        "else": { "required": ["why"] }
+      }
+    },
+    "differences": { "description": "What a tenant gets on one platform and not on another. [] if nothing.", "type": "array", "items": { "$ref": "#/definitions/text" } },
+    "makes": { "description": "Every kind of object it may make: <apiVersion> <kind>.", "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z0-9./-]+ [A-Z][A-Za-z0-9]*$" } },
+    "rights": { "description": "Every right it may give: <who>: <right> on <what>. [] if none.", "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^\\S+: \\S+ on \\S+$" } },
+    "answers": {
+      "type": "object", "additionalProperties": false,
+      "required": ["isolation", "security", "compliance", "recovery", "geo", "removal", "cost"],
+      "properties": {
+        "isolation": { "$ref": "#/definitions/answer" },
+        "security": { "$ref": "#/definitions/answer" },
+        "compliance": { "$ref": "#/definitions/answer" },
+        "recovery": { "$ref": "#/definitions/answer" },
+        "geo": { "$ref": "#/definitions/answer" },
+        "removal": { "$ref": "#/definitions/answer" },
+        "cost": { "$ref": "#/definitions/answer" }
+      }
+    }
+  },
+  "definitions": {
+    "text": { "type": "string", "pattern": "\\S.{2,}" },
+    "answer": {
+      "description": "Exactly one of supported (with the check that proves it), notApplicable (with the reason) and notProven (what is missing). Tenants read it.",
+      "type": "object",
+      "oneOf": [
+        {
+          "additionalProperties": false, "required": ["supported", "check"],
+          "properties": {
+            "supported": { "$ref": "#/definitions/text" },
+            "check": {
+              "type": "object", "additionalProperties": false, "required": ["file", "name"],
+              "properties": { "file": { "$ref": "#/definitions/text" }, "name": { "$ref": "#/definitions/text" } }
+            }
+          }
+        },
+        { "additionalProperties": false, "required": ["notApplicable"], "properties": { "notApplicable": { "$ref": "#/definitions/text" } } },
+        { "additionalProperties": false, "required": ["notProven"], "properties": { "notProven": { "$ref": "#/definitions/text" } } }
+      ]
+    }
+  }
+}

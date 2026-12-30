@@ -9,7 +9,7 @@
 # Steps:
 #   1. validate the platform manifests (packages, provider configs, XRD, composition, the
 #      generated per-cluster EnvironmentConfigs) against the Crossplane and pinned
-#      provider/function schemas (XRD from tenant/apis, compositions from platform/hub/crossplane/xrds);
+#      provider/function schemas (from capabilities, tenant/apis and platform/hub/crossplane/xrds);
 #      the hub tree publish-platform.sh assembles holds the XRD, compositions and emulators, no fixtures
 #   2. render the fixture claims in platform/hub/crossplane/tests/xrs (turned into hub XRs the way
 #      stonekey-render.sh does) for every kind workload cluster and one real cluster per
@@ -38,8 +38,9 @@ tests="$infra/platform/hub/crossplane/tests"
 out="$infra/build/crossplane-check"
 cache="$infra/build/.crossplane-cache"
 platform="$infra/platform/hub/crossplane"
-xrd="$infra/tenant/apis/bucket/definition.yaml" # the Bucket XRD (tenant contract); what a claim makes is in $platform/xrds/bucket, the bucket itself in $platform/xrds/stored-bucket
-stored_xrd="$platform/xrds/stored-bucket/definition.yaml"
+bucket_dir="$infra/capabilities/bucket"
+xrd="$bucket_dir/definition.yaml" # the Bucket XRD (tenant contract); what a claim makes is next to it, the bucket itself in stored-bucket/
+stored_xrd="$bucket_dir/stored-bucket/definition.yaml"
 inventory="$infra/platform/inventory/clusters.yaml"
 tenant_repo="$infra/tenant/example-service"
 GROUP_VERSION="platform.stonekey.xyz/v1alpha1"
@@ -97,7 +98,7 @@ packages | yq 'select(.kind == "Function")' >"$out/functions.yaml"
         | .spec.package |= sub("/provider-[a-z]+-[a-z0-9]+:", "/provider-family-" + strenv(F) + ":")' |
       yq 'select(di == 0)'
   done
-  for d in "$infra"/tenant/apis/*/definition.yaml "$stored_xrd"; do echo "---"; cat "$d"; done
+  for d in "$infra"/{capabilities,tenant/apis}/*/definition.yaml "$stored_xrd"; do echo "---"; cat "$d"; done
 } >"$out/extensions.yaml"
 
 # Per-cluster identity, written by publish-platform.sh itself (one per workload cluster, every
@@ -138,7 +139,7 @@ stored() { # <hub claim> <cluster> <out file>
 select_composition() { # <stored bucket> -> composition file
   local sel f matches=()
   sel="$(yq '.spec.crossplane.compositionSelector.matchLabels // {} | to_entries | map(.key + "=" + .value) | join(",")' "$1")"
-  for f in "$platform"/xrds/stored-bucket/composition-*.yaml; do
+  for f in "$bucket_dir"/stored-bucket/composition-*.yaml; do
     [ "$(S="$sel" yq '(strenv(S) | split(",")) - (.metadata.labels // {} | to_entries | map(.key + "=" + .value)) | length' "$f")" = 0 ] &&
       matches+=("$f")
   done
@@ -180,9 +181,9 @@ check_bucket_name() { # <name>
 # --- 1. platform manifests ----------------------------------------------------------------------
 echo "== platform manifests"
 manifests="$platform/packages/packages.yaml,$platform/config/provider-configs.yaml"
-for d in "$infra"/tenant/apis/*/definition.yaml; do manifests+=",$d"; done
+for d in "$infra"/{capabilities,tenant/apis}/*/definition.yaml; do manifests+=",$d"; done
 manifests+=",$stored_xrd"
-for f in "$platform"/xrds/*/composition*.yaml; do manifests+=",$f"; done
+for f in "$bucket_dir"/{,stored-bucket/}composition*.yaml "$platform"/xrds/*/composition*.yaml; do manifests+=",$f"; done
 for e in "$out"/envs-full/*.yaml; do manifests+=",$e"; done
 if ! "$XP" resource validate "${validate_flags[@]}" "$out/extensions.yaml" "$manifests" >"$out/platform.validate" 2>&1; then
   err "crossplane resource validate failed"
@@ -190,7 +191,7 @@ fi
 yq -e 'select(.kind == "Provider" and .metadata.name == "provider-kubernetes")' "$platform/packages/packages.yaml" >/dev/null 2>&1 ||
   err "provider-kubernetes is not pinned (it delivers ConfigMaps to workload clusters)"
 for s in s3 s3-compatible gcs; do
-  n="$(for f in "$platform"/xrds/stored-bucket/composition-*.yaml; do S="$s" yq 'select(.metadata.labels."stonekey.xyz/storage" == strenv(S)) | .metadata.name' "$f"; done | wc -l | tr -d ' ')"
+  n="$(for f in "$bucket_dir"/stored-bucket/composition-*.yaml; do S="$s" yq 'select(.metadata.labels."stonekey.xyz/storage" == strenv(S)) | .metadata.name' "$f"; done | wc -l | tr -d ' ')"
   [ "$n" = 1 ] || err "$n Compositions labelled stonekey.xyz/storage=$s, want exactly 1"
 done
 finish_case "validate packages, provider configs, XRDs, compositions (one per storage), EnvironmentConfigs" "$out/platform.validate"
@@ -202,7 +203,7 @@ NO_COMMIT=1 GITOPS_DIR="$pub" "$infra/platform/render/publish-platform.sh" >"$ou
 for f in crossplane/xrds/{bucket,secret,stored-bucket}/definition.yaml crossplane/xrds/{bucket,secret}/composition.yaml emulators/openbao/openbao.yaml; do
   [ -f "$pub/platform/hub/$f" ] || err "published hub tree has no $f"
 done
-for f in "$platform"/xrds/stored-bucket/composition-*.yaml; do
+for f in "$bucket_dir"/stored-bucket/composition-*.yaml; do
   [ -f "$pub/platform/hub/crossplane/xrds/stored-bucket/$(basename "$f")" ] || err "published hub tree has no $(basename "$f")"
 done
 [ -z "$(find "$pub/platform" -path '*/tests/*' -o -type f ! -name '*.yaml' 2>/dev/null)" ] || err "published platform tree holds tests or non-manifests"
@@ -212,7 +213,7 @@ finish_case "published hub tree: XRD + compositions + emulators, manifests only"
 # A claim, with a hub's EnvironmentConfigs and one bucket on it, which is Ready or not.
 use_bucket() { # <hub claim> <stored bucket> <True|False> <out file>
   { cat "$all_envs"; echo "---"; R="$3" yq '.status.conditions = [{"type": "Ready", "status": strenv(R), "reason": "Test", "lastTransitionTime": "2026-01-01T00:00:00Z"}]' "$2"; } >"$4.found"
-  "$XP" render "${engine_flags[@]}" --timeout=5m -x -r --required-resources="$4.found" --xrd="$xrd" "$1" "$platform/xrds/bucket/composition.yaml" "$out/functions.yaml" >"$4"
+  "$XP" render "${engine_flags[@]}" --timeout=5m -x -r --required-resources="$4.found" --xrd="$xrd" "$1" "$bucket_dir/composition.yaml" "$out/functions.yaml" >"$4"
 }
 render_case() { # <label> <hub claim> <cluster> <stored bucket>: the bucket, then the claim that uses it
   local label="$1" xr="$2" cluster="$3" bucket="$4" id res comp
@@ -389,7 +390,7 @@ finish_case "$(sort -u "$out/names.tsv" | wc -l | tr -d ' ') distinct (provider,
 # The two S3 templates are copies: apart from the storage name, tags and the bucket's managementPolicies (Garage
 # can't store tags), a fix to one belongs in both.
 s3_template() {
-  yq '.spec.pipeline[] | select(.step == "render") | .input.inline.template' "$infra/platform/hub/crossplane/xrds/stored-bucket/$1.yaml" |
+  yq '.spec.pipeline[] | select(.step == "render") | .input.inline.template' "$bucket_dir/stored-bucket/$1.yaml" |
     sed -e '/# Safety/,/# End of safety/d' -e '/storageKind := /d' -e '/storagePC := /d' -e '/^ *tags:$/,/managed-by/d' -e '/# No tags of our own/d' \
       -e '/^ *managementPolicies: \[Observe, Create, LateInitialize, Delete\]$/d'
 }
@@ -427,7 +428,7 @@ must_fail_render() { # <label> <xr> <required resources> <expected error text> [
   local r
   r="$out/renders/fail-$(echo "$1" | tr ' /' '__')"
   if "$XP" render "${engine_flags[@]}" --timeout=5m --required-resources="$3" \
-       "$2" "${5:-$platform/xrds/bucket/composition.yaml}" "$out/functions.yaml" >"$r.yaml" 2>"$r.err"; then
+       "$2" "${5:-$bucket_dir/composition.yaml}" "$out/functions.yaml" >"$r.yaml" 2>"$r.err"; then
     err "render succeeded"
   fi
   grep -qF "$4" "$r.err" || err "render did not report '$4'"

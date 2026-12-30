@@ -87,7 +87,7 @@ namespace; the platform provisions it per target.
 
 | Claim | Status | Spec |
 |---|---|---|
-| Bucket | Implemented (Crossplane v2) | [`tenant/apis/bucket/definition.yaml`](../apis/bucket/definition.yaml) |
+| Bucket | Implemented (Crossplane v2) | [`capabilities/bucket/definition.yaml`](../../capabilities/bucket/definition.yaml) |
 | Secret | Implemented (Crossplane v2, OpenBao) | [`tenant/apis/secret/definition.yaml`](../apis/secret/definition.yaml) |
 | KafkaTopicsClaim | Proposed | [`tenant/crds/kafka-topic/spec.yaml`](../crds/kafka-topic/spec.yaml) |
 

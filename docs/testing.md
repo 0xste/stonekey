@@ -18,6 +18,7 @@ Test at the lowest layer that can catch the failure.
 | Unit: publish | `make test-render` | what `publish-platform.sh` copies, and the inputs it refuses | every PR and `main` |
 | Unit: chart | `make test-chart` | chart logic per target, snapshots | every PR and `main` |
 | Unit: claims | `make test-crossplane` | compositions, bucket naming, invalid claims | every PR and `main` |
+| Capabilities | `make test-capabilities` | a [capability](platform/capabilities.md) whose form isn't complete | every PR and `main` |
 | Schema | `make test-manifests` | rendered objects the API server would reject | every PR and `main` |
 | Unit: policies | `make test-policies` | a policy that misses a bad object or reports a good one | every PR and `main` |
 | Config | `make test-edge` | invalid edge proxy config | every PR and `main` |
@@ -33,6 +34,7 @@ Test at the lowest layer that can catch the failure.
 | Chart or target overlay | helm-unittest case; snapshot if output changed |
 | Renderer or `publish-platform.sh` | bats case in `platform/render/tests/` |
 | Composition or claim API | a claim in `platform/hub/crossplane/tests/` |
+| A capability, or its form | `make check-capability NAME=<name>` has to pass. A new rule needs a broken example in `platform/capabilities/tests/` |
 | Kyverno policy | a good and a bad object in `platform/policy-tests/`, and the count in the Makefile |
 | Scripts, bootstrap, versions | the end-to-end run is the test |
 

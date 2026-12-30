@@ -1,6 +1,6 @@
 # Spec: anyone can add a capability, and nobody can weaken the platform
 
-Status: **agreed.** Nothing here is built.
+Status: **agreed, and started.** Built: [the form](#the-form), and Bucket lives in it. The rest isn't.
 
 ## Goal
 An engineer with an AI agent can add something new for tenants, such as Postgres or a queue, by changing the claim APIs and the Helm chart themselves. That goes fast,
@@ -18,13 +18,14 @@ One folder, `capabilities/<name>/`, with everything about it:
 | --- | --- |
 | `capability.yaml` | The answers below, and its owners |
 | `definition.yaml` | What a tenant can ask for |
-| one composition per platform | How each platform gives it |
+| one composition per platform | How each platform gives it. What it makes for itself, such as the bucket behind a claim, has its own definition and compositions in a folder inside |
 | `examples/` | The smallest claim, and one with everything set. The checks use them |
 
-`Bucket` and `Secret` move into this form first. If they don't fit, the form is wrong.
+`Bucket` has moved into this form, and `Secret` is next. If they don't fit, the form is wrong.
 
 ## Every capability answers these
-Each is **supported**, with a check that proves it, or **not applicable**, with a reason that tenants can read. Leaving one out fails the checks.
+Each is **supported**, with a check that proves it, or **not applicable**, with a reason that tenants can read. Until there is a check it is **not proven yet**, and the
+capability can't be stable. Leaving one out fails the checks.
 
 | | The question | The check |
 | --- | --- | --- |
@@ -37,6 +38,22 @@ Each is **supported**, with a check that proves it, or **not applicable**, with 
 | Cost | What makes it expensive, and what is the limit? | A claim over the limit is refused |
 
 This helps with SOC 2, but doesn't give it: that takes an auditor, and rules for people as well.
+
+### The form
+`capabilities/<name>/capability.yaml`, checked by `make check-capability NAME=<name>`. [Bucket's](../../capabilities/bucket/capability.yaml) is the example, and
+[the schema](../../platform/capabilities/capability.schema.json) has every field. Besides the answers:
+
+| Field | What it says |
+| --- | --- |
+| `stage`, `owners` | `experimental` or `stable`, and who helps when it breaks |
+| `platforms` | Each provider it works on, what it builds on there, and why if the platform didn't have it already |
+| `differences` | What a tenant gets on one platform and not on another |
+| `makes`, `rights` | Every kind of object it may make, and every right it may give |
+
+An answer is one of three:
+- **`supported`,** with a `check`: a file, and the name of a check in it. Both have to exist.
+- **`notApplicable`,** with the reason.
+- **`notProven`,** with what is missing. It is allowed, because an honest gap is worth more than a hopeful yes, but **not in a stable capability.**
 
 ## What to build on
 In this order. Taking a later one needs the reason in the spec.

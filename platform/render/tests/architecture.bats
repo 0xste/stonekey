@@ -40,7 +40,7 @@ none() { [ -z "$1" ] || { printf 'FOUND\n%s\n' "$1"; return 1; }; }
     yq '.regions[].providers[]' "$INFRA/platform/inventory/regions.yaml"; } | sort -u | paste -sd'|' -)"; some "$words"
   tenant="$(find "$EX/deploy" -name '*.yaml' -exec yq -N '.. | (key, select(tag == "!!str"))' {} +)"; some "$tenant"
   claims="$(yq -N '.spec.versions[].schema | .. | select(has("properties")) | .properties | to_entries[] | (.key, .value.enum[], .value.default)' \
-    "$INFRA"/tenant/apis/*/definition.yaml)"; some "$claims"
+    "$INFRA"/{capabilities,tenant/apis}/*/definition.yaml)"; some "$claims"
   none "$(printf '%s\n%s\n' "$tenant" "$claims" | grep -wiE "$words|aws|google|azure" | sort -u)"
 }
 

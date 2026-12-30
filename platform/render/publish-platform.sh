@@ -7,7 +7,7 @@
 #                                              provider, into <dir> (crossplane-check.sh)
 #
 # Copies only Kubernetes manifests, never tests or scripts, because Argo CD applies all of it:
-#   platform/hub/        from platform/hub/, platform/bootstrap/, the claim APIs in tenant/apis/ and local/emulators/
+#   platform/hub/        from platform/hub/, platform/bootstrap/, the claim APIs in tenant/apis/, capabilities/ and local/emulators/
 #   platform/hub/environments/<cluster>.yaml   generated from the inventory, for each local cluster
 #   platform/workload/   from platform/workload/
 #   platform/cluster-api/ from platform/cluster-api/
@@ -170,6 +170,17 @@ done
 optional="$(grep -rhoE 'stonekey\.xyz/without-[a-z-]+' "$infra/platform/hub/addons" | sed 's/.*without-//' | sort -u)"
 for a in $(yq '.clusters[] | select(.hub == strenv(HUB)) | .without // [] | .[]' "$INVENTORY" | sort -u); do
   grep -qxF -- "$a" <<<"$optional" || die "$INVENTORY: can't leave out '$a', only: $(xargs <<<"$optional")"
+done
+# A capability has both in one folder. What it makes for itself has a folder of its own in there (capabilities/bucket/stored-bucket/).
+for c in "$infra"/capabilities/*/; do
+  c="${c%/}"; steps=("$c"/composition*.yaml)
+  [ -f "$c/definition.yaml" ] && [ "${#steps[@]}" -gt 0 ] || die "${c#"$infra/"} needs definition.yaml and a composition"
+  for d in "$c" "$c"/*/; do
+    d="${d%/}"; to="$stage/hub/crossplane/xrds/$(basename "$d")"
+    [ "$d" != "$c/examples" ] || continue
+    [ ! -e "$to" ] || die "xrds/$(basename "$d") comes from more than one place"
+    if [ "$d" = "$c" ]; then copy_manifests "$d" "$to" -not -name capability.yaml -not -path "$d/*/*"; else copy_manifests "$d" "$to"; fi
+  done
 done
 # XRDs (the tenant contract) go next to their compositions; each API needs both.
 for api in "$infra"/tenant/apis/*/; do

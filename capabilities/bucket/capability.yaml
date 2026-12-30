@@ -1,0 +1,73 @@
+# The form: docs/platform/capabilities.md. Checked by `make check-capability NAME=bucket`.
+apiVersion: platform.stonekey.xyz/v1alpha1
+kind: Capability
+metadata:
+  name: bucket
+stage: experimental
+owners: [platform]
+platforms:
+  eks:
+    buildsOn: managed service
+    what: Amazon S3
+    why: The platform has no object storage of its own.
+  gke:
+    buildsOn: managed service
+    what: Google Cloud Storage
+    why: The platform has no object storage of its own.
+  rke2:
+    buildsOn: platform
+    what: The site's own S3-compatible storage. The platform doesn't install it.
+  kind:
+    buildsOn: platform
+    what: An AWS emulator, or Garage as the S3-compatible storage.
+differences:
+  - On self-hosted storage the platform doesn't set encryption.
+  - Old versions are kept for 30 days in production, but not on self-hosted storage.
+  - On self-hosted storage there is no permission for one service only yet.
+  - AWS_REGION and AWS_ENDPOINT_URL are not set on Google Cloud.
+# What its compositions make, and the rights they give. The names in <> are the platform's: a StoredBucket is the claim's own bucket.
+makes:
+  - s3.aws.m.upbound.io/v1beta1 Bucket
+  - s3.aws.m.upbound.io/v1beta1 BucketLifecycleConfiguration
+  - s3.aws.m.upbound.io/v1beta1 BucketPublicAccessBlock
+  - s3.aws.m.upbound.io/v1beta1 BucketServerSideEncryptionConfiguration
+  - s3.aws.m.upbound.io/v1beta1 BucketVersioning
+  - storage.gcp.m.upbound.io/v1beta2 Bucket
+  - iam.aws.m.upbound.io/v1beta1 RolePolicy
+  - storage.gcp.m.upbound.io/v1beta1 BucketIAMMember
+  - kubernetes.m.crossplane.io/v1alpha1 Object
+  - v1 ConfigMap
+rights:
+  - "<cluster>--<service>: s3:GetObject on arn:aws:s3:::<StoredBucket>/*"
+  - "<cluster>--<service>: s3:PutObject on arn:aws:s3:::<StoredBucket>/*"
+  - "<cluster>--<service>: s3:DeleteObject on arn:aws:s3:::<StoredBucket>/*"
+  - "<cluster>--<service>: s3:AbortMultipartUpload on arn:aws:s3:::<StoredBucket>/*"
+  - "<cluster>--<service>: s3:ListBucket on arn:aws:s3:::<StoredBucket>"
+  - "principal://iam.googleapis.com/projects/<projectNumber>/locations/global/workloadIdentityPools/<projectID>.svc.id.goog/subject/ns/<tenant>/sa/<service>: roles/storage.objectUser on <StoredBucket>"
+answers:
+  isolation:
+    notProven: >-
+      On a laptop, tenants have tried to claim and to open each other's buckets, and were refused. Not tried on a real cloud. Self-hosted
+      storage has no permission per service yet, and nothing stops one tenant from filling it up.
+  security:
+    notProven: >-
+      A service gets a role for its own buckets only, and no stored key. That role has never been used on a real cloud, where the network still
+      blocks it. It isn't built for self-hosted storage. Nothing refuses a connection without encryption.
+  compliance:
+    notProven: >-
+      Encryption and blocked public access are set on AWS and Google Cloud, but nobody has read them back from a real bucket, and no evidence is kept.
+      Who opened which file isn't recorded.
+  recovery:
+    notProven: >-
+      There is no backup. In production on AWS and Google Cloud an overwritten or deleted file can be brought back for 30 days, which hasn't been
+      tried. Losing the storage loses the data.
+  geo:
+    notProven: >-
+      Each region has its own bucket, and nothing is copied, so data stays in its region. When a region is lost its files can't be reached, and
+      a service that moves over finds the other region's bucket. Not tried with buckets.
+  removal:
+    notProven: >-
+      Removing the claim deletes the bucket with everything in it, in production too. Tried on a laptop with the AWS emulator. Self-hosted storage
+      that can't list old versions, such as Garage, doesn't delete a bucket with files in it. Removing the whole capability hasn't been tried.
+  cost:
+    notProven: What is stored, and what is read from outside the region. There is no limit, and no claim is refused for it.

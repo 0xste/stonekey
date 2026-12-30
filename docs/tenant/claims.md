@@ -22,7 +22,7 @@ spec:
 
 Unknown fields are rejected. Only the kinds on this page that are built are accepted; any other object in `claims/`, or a symlink, fails the render. A service can have as many buckets as it needs, one file each. Only `metadata.name` and `spec` are used: the renderer sets the namespace, labels and annotations, and drops anything else you write. A claim under `deploy/env/<env>/claims/` with the same filename as a base claim replaces it in that environment, for example a shorter retention in acceptance.
 
-The schema is [`tenant/apis/bucket/definition.yaml`](../../tenant/apis/bucket/definition.yaml).
+The schema is [`capabilities/bucket/definition.yaml`](../../capabilities/bucket/definition.yaml).
 
 ### What appears in your namespace
 

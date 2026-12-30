@@ -1,0 +1,7 @@
+apiVersion: platform.stonekey.xyz/v1alpha1
+kind: Bucket
+metadata:
+  name: everything
+spec:
+  lifecycle:
+    retentionDays: 30

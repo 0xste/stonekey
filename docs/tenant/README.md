@@ -10,7 +10,7 @@ Everything you build against lives under `tenant/` in the Stonekey repo:
 | Path | What it is |
 | --- | --- |
 | [`tenant/chart/`](../../tenant/chart/README.md) | The workload chart and its values reference |
-| [`tenant/apis/`](../../tenant/apis/) | The claim APIs: [Bucket](../../tenant/apis/bucket/definition.yaml) and [Secret](../../tenant/apis/secret/definition.yaml) |
+| [`capabilities/`](../../capabilities/), [`tenant/apis/`](../../tenant/apis/) | The claim APIs: [Bucket](../../capabilities/bucket/definition.yaml) and [Secret](../../tenant/apis/secret/definition.yaml) |
 | [`tenant/crds/`](../../tenant/crds/) | Draft schemas for claims that aren't built yet |
 | [`tenant/example-service/`](../../tenant/example-service/README.md) | A complete service repo to copy from |
 

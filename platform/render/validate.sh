@@ -31,7 +31,7 @@ GITOPS_MODE=monorepo GITOPS_DIR="$work/out" "$infra/platform/render/stonekey-ren
 
 # Claim schemas, from the APIs themselves. Unknown fields fail; the renderer adds spec.crossplane.
 mkdir "$work/schemas"
-for api in "$infra"/tenant/apis/*/definition.yaml; do
+for api in "$infra"/{capabilities,tenant/apis}/*/definition.yaml; do
   kind="$(yq '.spec.names.kind | downcase' "$api")"
   for v in $(yq '.spec.versions[] | select(.served) | .name' "$api"); do
     V="$v" yq -o=json '.spec.versions[] | select(.name == strenv(V)) | .schema.openAPIV3Schema

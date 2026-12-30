@@ -1,0 +1,5 @@
+apiVersion: platform.stonekey.xyz/v1alpha1
+kind: Bucket
+metadata:
+  name: smallest
+spec: {}

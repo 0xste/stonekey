@@ -7,7 +7,7 @@ setup() {
   T="$BATS_TEST_TMPDIR"; R="$T/repo"; PATCH="$T/patch"
   export REPOSITORY="Org/Repo" REPOSITORY_ID=42 SOURCE_SHA=abc123
   mkdir -p "$R/deploy/clusters" "$INFRA/build/.kubeconform-cache"
-  cp -R "$INFRA/platform" "$INFRA/tenant" "$INFRA/local" "$INFRA/.gitleaks.toml" "$INFRA/.gitignore" "$R/"
+  cp -R "$INFRA/capabilities" "$INFRA/platform" "$INFRA/tenant" "$INFRA/local" "$INFRA/.gitleaks.toml" "$INFRA/.gitignore" "$R/"
   touch "$R/deploy/clusters/.gitkeep"
   git init -q --bare -b main "$T/origin"
   git -C "$R" init -q -b main

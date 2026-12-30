@@ -13,7 +13,9 @@ Stonekey is a platform pattern for declarative services, in one monorepo split b
 | Path | What it is |
 |---|---|
 | `tenant/chart/` | The hardened workload Helm chart: the only chart tenants use. |
-| `tenant/apis/` | The claim APIs, Bucket and Secret (Crossplane v2 namespaced XRDs). |
+| `capabilities/` | What tenants can claim, one folder each with its form, claim API (a Crossplane v2 namespaced XRD), compositions and examples: Bucket so far ([spec](docs/platform/capabilities.md)). Run `make check-capability NAME=<name>` after every change. |
+| `platform/capabilities/` | The checks for those. Never change them to make a capability pass. |
+| `tenant/apis/` | Secret's claim API, until it moves to `capabilities/`. |
 | `tenant/crds/` | Proposed claim schemas not yet implemented (Kafka topics). |
 | `tenant/example-service/` | A tenant repo, used by the tests. |
 | `platform/inventory/` | `clusters.yaml` (clusters, and any reserved for some tenants; `role: mgmt` marks the hub), `regions.yaml` (regions, domains, geo routing). |

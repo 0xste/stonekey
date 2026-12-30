@@ -13,7 +13,7 @@ flowchart LR
   end
   subgraph contract["tenant/ (the contract)"]
     chart["tenant/chart"]
-    apis["tenant/apis (claims)"]
+    apis["capabilities, tenant/apis (claims)"]
   end
   subgraph platform["platform/ (platform-operated)"]
     inv["platform/inventory/clusters.yaml + regions.yaml"]
@@ -103,7 +103,7 @@ Teams never write to the GitOps repo or name a cluster or provider. The platform
 
 | Path | Argo CD object (on the hub) | Destination |
 | --- | --- | --- |
-| `platform/hub/` | Application `platform-mgmt` | Hub: Crossplane packages, provider configs, compositions and the XRDs from `tenant/apis/`, an EnvironmentConfig and ClusterProviderConfig per workload cluster, AWS Emulator and Garage from `local/emulators/` (local), the add-on ApplicationSets |
+| `platform/hub/` | Application `platform-mgmt` | Hub: Crossplane packages, provider configs, compositions and the XRDs from `capabilities/` and `tenant/apis/`, an EnvironmentConfig and ClusterProviderConfig per workload cluster, AWS Emulator and Garage from `local/emulators/` (local), the add-on ApplicationSets |
 | `platform/workload/` | ApplicationSet `platform-workload` | Every workload cluster: Gateway objects, policies, the traffic map's sign-in |
 | `clusters/_hub/<hub>/tenants/<org>--<repo>/` | ApplicationSet `hub-tenants`, one Application per tenant | Hub: its Namespace, AppProjects, secret access and AWS roles |
 | `clusters/<p>/<env>/<region>/<cluster>/_cluster/tenants/<org>--<repo>/` | ApplicationSet `tenants`, one Application per tenant | That workload cluster: its Namespace and network rules |

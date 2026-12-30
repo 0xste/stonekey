@@ -23,6 +23,6 @@ On plain machines it installs standard Kubernetes, with kubeadm.
 - One more thing runs on the hub, and has to be kept up to date.
 - Google's managed clusters are still experimental in it. They wait until that changes, or somebody needs one.
 - kubeadm takes more memory than k3s, and needs a machine image of our own, with Kubernetes on it, for each version.
-- Designed, not built.
+- [Tried once](../platform/hetzner.md) on a laptop, where it worked. Not built into the hub.
 
 Details: [Hetzner](../platform/hetzner.md)

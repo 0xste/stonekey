@@ -17,7 +17,7 @@ hold, so each phase is done locally as far as it goes.
 | **1. Clusters from git** | No local address or provider in the bootstrap files, and add-ons chosen per cluster | [agreed](gitops-bridge.md) | |
 | | The platform's files for a real hub, with nothing local in them | [agreed](real-hub.md) | |
 | | Cluster API on the hub, tried on the laptop | [agreed](gitops-bridge.md) | |
-| **2. First real clusters** | A workload cluster at Hetzner, with the hub on a second one | [agreed](hetzner.md) | A Hetzner account, for the last step |
+| **2. First real clusters** | A workload cluster at Hetzner, with the hub on a second one | [agreed](hetzner.md) | Parked, until somebody needs it |
 | | TLS to OpenBao, and proof of which cluster sends telemetry | to write, one each | |
 | | A credential, so Kyverno can check private images | small | |
 | | How long each kind of log is kept, and write-once storage for the audit trail | to write | |

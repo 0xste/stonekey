@@ -1,6 +1,6 @@
 # The first real cluster: three machines at Hetzner
 
-Status: **questions answered.** Nothing here is built, and nothing is tried at Hetzner.
+Status: **questions answered.** Parked until somebody needs it. Nothing here is built, and nothing is tried at Hetzner.
 
 ## Goal
 Someone copies this repository and runs their services on one cluster of three machines at [Hetzner](https://www.hetzner.com/cloud). What services
@@ -45,7 +45,17 @@ Standard Kubernetes on plain machines, made, repaired and upgraded from a file i
 - **A machine image per Kubernetes version.** For production the Hetzner part [asks for one of our own](https://github.com/syself/cluster-api-provider-hetzner/blob/main/docs/caph/02-topics/03-node-image.md),
   with Kubernetes already on it.
 
-**Tried first on the laptop,** with containers as machines: make a cluster of three, switch one off, upgrade it, delete it.
+**Tried on the laptop** (30 December 2026, Cluster API 1.15.1), with containers as machines and our own Cilium settings:
+
+| | Took |
+| --- | --- |
+| Three machines ready | 2 min 24 s |
+| One switched off: noticed, removed and replaced by itself | 3 min 8 s |
+| All three upgraded from Kubernetes 1.35 to 1.36, one at a time | 3 min 44 s |
+| Deleted | 13 s |
+
+Asked every second, the control plane didn't answer 3 times out of 178 during the repair, and once out of 209 during the upgrade. Whether the service on it missed requests
+wasn't measured. Cluster API itself took about 200 MiB. Nothing of this says how Hetzner behaves, and it isn't connected to our hub yet.
 
 ## Proposal: nothing private on the internet
 The hub reaches the cluster's control plane, and the cluster reaches OpenBao and telemetry on the hub, all over Hetzner's private network. Hetzner doesn't

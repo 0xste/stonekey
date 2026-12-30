@@ -1,7 +1,7 @@
 # Spec: platform upgrades
 
 Status: **agreed.** The first version was agreed. This one adds the whole fleet, in order and by itself. Nothing is built yet. Alerts are
-[their own design](alerts.md), and built.
+[their own design](alerts.md), and built. What can break, and how to be ahead of it: [the guides](upgrades/README.md).
 
 ## Goal
 **Upgrades do themselves.** People write rules and look at what was stopped. They don't approve, start or watch an upgrade.
@@ -49,7 +49,9 @@ nothing. It keeps no notes of its own, so it can stop at any time and be run by 
 - **It stops by itself** when a cluster isn't healthy, a check fails, or the example service misses requests. Nothing further on is touched.
 - **A [`LOCK`](locks.md) holds a cluster back,** as it does for services.
 - **One part at a time:** Kubernetes, Cilium, Argo CD, Crossplane, OpenBao, Kyverno, the gateway. The network goes last and most careful, as everything depends on it.
-- **Before Kubernetes moves,** it looks for APIs in use that the new version no longer has, and doesn't start if there are any.
+  **Whatever the next Kubernetes needs goes before it,** the network too. Cilium 1.20, for one, is tested up to 1.36 only, so it moves before 1.37.
+- **Before Kubernetes moves,** it looks for APIs in use that the new version no longer has, and doesn't start if there are any. Whoever uses one gets an alert as soon as
+  the next version is known to drop it, and then has 7 days. After that the platform team decides.
 
 Each cluster gets its own version of each part, instead of one folder for all.
 
@@ -75,7 +77,8 @@ fixes. Its owners get an alert. A service that has [used up its day's allowance]
 **What we can't promise:** a service with one copy is down while it moves, and one that can't stop cleanly loses requests.
 
 ## Going back
-- **A platform part** goes back by reverting the commit.
+- **Most platform parts** go back by reverting the commit.
+- **OpenBao, Cluster API and Crossplane can't be counted on to go back** ([what can](upgrades/README.md#what-can-go-back)). Each gets a fresh backup before its step. If the step fails, it stops and calls a person.
 - **Kubernetes can't be counted on to go back** a minor version. A cluster that is broken by it is made again from its row, and its region's traffic goes to the other one meanwhile.
   That is why the steps before production matter, and why two regions never go at once.
 
@@ -99,9 +102,15 @@ health, know no waiting time, and don't cover the machines.
 - **It comes after recovery drills,** and is done on the local clusters first ([order](roadmap.md)).
 - **An hour between production clusters.**
 - **Production starts on working days, in working hours,** by itself, when people are there if it stops. The rest at any time.
-- **A step that fails is undone,** and says so. Not Kubernetes: that stops and calls a person.
+- **A step that fails is undone,** and says so. Not Kubernetes, OpenBao, Cluster API and Crossplane: those stop and call a person, with a backup from just before.
 - **A service that is unhealthy and holds up a machine** is moved anyway after 15 minutes. **That raises an alarm,** for its owners and for the platform team.
+- **A part goes before Kubernetes** when the next version needs it. That goes for every part.
+- **A tenant who still uses a removed API has 7 days** from the alert. Then the platform team decides.
 - **Copies on different machines is forced in production,** by the chart and by Kyverno. Scheduled and one-off [jobs](jobs.md) are left out: they run once, in one place. So are local clusters, which have one machine for tenants.
+
+## Still open
+**Amazon lets Kubernetes [go back one minor version](https://docs.aws.amazon.com/eks/latest/userguide/rollback-cluster.html) for 7 days.** Do we use it? Suggested: yes, when a person decides so. To find out first: whether
+Cluster API can do it, or tries to upgrade again.
 
 ## Order
 1. Clusters as a ClusterClass, with a group of machines per zone.

@@ -1,6 +1,6 @@
 # Spec: the hub makes the clusters
 
-Status: **questions answered.** Nothing here is built. Local clusters are made by `make up`, which calls KIND.
+Status: **questions answered.** Cluster API runs on the hub, with nothing to do yet. Local clusters are made by `make up`, which calls KIND.
 
 ## Goal
 Your machine makes the hub. The hub makes every other cluster, repairs it and upgrades it, from its row in the

@@ -103,6 +103,12 @@ for b in $buckets; do
   fi
 done
 
+echo "== hub: Cluster API"
+for part in coreprovider/cluster-api/capi-system bootstrapprovider/kubeadm/capi-kubeadm-bootstrap-system controlplaneprovider/kubeadm/capi-kubeadm-control-plane-system; do
+  IFS=/ read -r kind name in <<<"$part"
+  if h -n "$in" wait "${kind}s.operator.cluster.x-k8s.io/$name" --for=condition=Ready --timeout=5m >/dev/null; then ok "$kind $name"; else bad "$kind $name isn't ready"; fi
+done
+
 echo "== hub: OpenBao keeps its values, and is backed up"
 bao() { h -n openbao exec deploy/openbao -- bao "$@"; }
 value="$RANDOM$RANDOM"; bao kv put secret/_hub/e2e VALUE="$value" >/dev/null

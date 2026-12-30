@@ -322,6 +322,7 @@ test-manifests: ## Schema-check every target's rendered manifests and the platfo
 	    | $(KUBECONFORM) || exit 1; done
 	@$(KUBECONFORM) platform/workload
 	@$(KUBECONFORM) platform/telemetry/*.yaml
+	@$(KUBECONFORM) -ignore-missing-schemas platform/cluster-api/*.yaml
 	@# One file here that Argo CD can't read stops the whole platform from syncing. Its reader is stricter than yq.
 	@$(KUBECONFORM) -ignore-missing-schemas $$(find platform/hub platform/bootstrap platform/tetragon local/emulators -name '*.yaml' ! -path '*/tests/*')
 

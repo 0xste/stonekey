@@ -1,0 +1,72 @@
+# Cluster API on the hub, which makes the other clusters (docs/platform/clusters.md). Its operator installs the versions that
+# platform/cluster-api names, so an upgrade is a change in git: https://cluster-api-operator.sigs.k8s.io
+# Three applications of their own, so a problem here holds up nothing else. Each tries until the one before it is there.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cert-manager
+  namespace: argocd
+  labels: { stonekey.xyz/cluster: "${HUB}" }
+spec:
+  project: default
+  source:
+    repoURL: https://charts.jetstack.io
+    chart: cert-manager
+    targetRevision: v1.22.0
+    helm:
+      releaseName: cert-manager
+      valuesObject:
+        global: { logLevel: 0 } # the quietest it has
+        crds: { enabled: true }
+        startupapicheck: { enabled: false } # a hook for people who install by hand
+        resources: { requests: { cpu: 10m, memory: 32Mi }, limits: { memory: 256Mi } }
+        webhook: { resources: { requests: { cpu: 10m, memory: 32Mi }, limits: { memory: 128Mi } } }
+        cainjector: { resources: { requests: { cpu: 10m, memory: 32Mi }, limits: { memory: 256Mi } } }
+  destination: { server: https://kubernetes.default.svc, namespace: cert-manager }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true, ServerSideApply=true]
+    retry: { limit: 10, backoff: { duration: 15s, factor: 2, maxDuration: 3m } }
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cluster-api-operator
+  namespace: argocd
+  labels: { stonekey.xyz/cluster: "${HUB}" }
+spec:
+  project: default
+  source:
+    repoURL: https://kubernetes-sigs.github.io/cluster-api-operator
+    chart: cluster-api-operator
+    targetRevision: 0.30.1
+    helm:
+      releaseName: cluster-api-operator
+      valuesObject:
+        logLevel: 0
+        enableHelmHook: false # what it would install is in platform/cluster-api
+        resources: { manager: { requests: { cpu: 10m, memory: 64Mi }, limits: { cpu: null, memory: 300Mi } } }
+  destination: { server: https://kubernetes.default.svc, namespace: capi-operator-system }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true, ServerSideApply=true]
+    retry: { limit: 10, backoff: { duration: 15s, factor: 2, maxDuration: 3m } }
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cluster-api
+  namespace: argocd
+  labels: { stonekey.xyz/cluster: "${HUB}" }
+spec:
+  project: default
+  source:
+    repoURL: ${GITOPS_URL}
+    targetRevision: main
+    path: platform/cluster-api
+  destination: { server: https://kubernetes.default.svc, namespace: capi-system }
+  syncPolicy:
+    # Never pruned by accident: without its provider a cluster can't be repaired, or deleted.
+    automated: { prune: false, selfHeal: true }
+    syncOptions: [SkipDryRunOnMissingResource=true, ServerSideApply=true]
+    retry: { limit: 10, refresh: true, backoff: { duration: 15s, factor: 2, maxDuration: 3m } }

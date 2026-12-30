@@ -52,6 +52,21 @@ configs:
       return hs
     # Argo CD already has health checks for *.crossplane.io and *.upbound.io.
     # Our platform XRs need their own, so a workload waits until its infra is Ready.
+    # Without these, Cluster API looks healthy while its parts crash.
+    resource.customizations.health.operator.cluster.x-k8s.io_CoreProvider: &ready |
+      hs = { status = "Progressing", message = "Waiting for the operator" }
+      if obj.status ~= nil and obj.status.conditions ~= nil then
+        for _, c in ipairs(obj.status.conditions) do
+          if c.type == "Ready" then
+            hs.message = c.message or ""
+            if c.status == "True" then hs.status = "Healthy" else hs.status = "Degraded" end
+          end
+        end
+      end
+      return hs
+    resource.customizations.health.operator.cluster.x-k8s.io_BootstrapProvider: *ready
+    resource.customizations.health.operator.cluster.x-k8s.io_ControlPlaneProvider: *ready
+    resource.customizations.health.operator.cluster.x-k8s.io_InfrastructureProvider: *ready
     resource.customizations.health.platform.stonekey.xyz_Bucket: |
       hs = { status = "Progressing", message = "Waiting for Crossplane to reconcile" }
       if obj.status ~= nil and obj.status.conditions ~= nil then

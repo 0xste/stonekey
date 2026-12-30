@@ -5,7 +5,7 @@
 setup() {
   INFRA="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
   R="$BATS_TEST_TMPDIR/repo"; mkdir -p "$R/platform" "$R/tenant" "$R/local"
-  cp -R "$INFRA"/platform/{render,bootstrap,hub,workload,inventory,telemetry,tetragon} "$R/platform/"
+  cp -R "$INFRA"/platform/{render,bootstrap,hub,cluster-api,workload,inventory,telemetry,tetragon} "$R/platform/"
   cp -R "$INFRA/tenant/apis" "$R/tenant/"
   cp -R "$INFRA"/local/{emulators,scripts,storage,values} "$R/local/"
   export GITOPS_DIR="$BATS_TEST_TMPDIR/gitops"

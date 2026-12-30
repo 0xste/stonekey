@@ -10,6 +10,7 @@
 #   platform/hub/        from platform/hub/, platform/bootstrap/, the claim APIs in tenant/apis/ and local/emulators/
 #   platform/hub/environments/<cluster>.yaml   generated from the inventory, for each local cluster
 #   platform/workload/   from platform/workload/
+#   platform/cluster-api/ from platform/cluster-api/
 #   platform/telemetry/  from platform/telemetry/, unless TELEMETRY=off
 #   platform/tetragon/   from platform/tetragon/, only with TETRAGON=on
 #
@@ -184,6 +185,7 @@ done
 # Local stand-ins for sign-in and secrets (harness only).
 for d in "$infra"/local/emulators/*/; do copy_manifests "${d%/}" "$stage/hub/emulators/$(basename "$d")"; done
 copy_manifests "$infra/platform/workload" "$stage/workload"
+copy_manifests "$infra/platform/cluster-api" "$stage/cluster-api"
 trust_local_key "$stage/workload/policies/image-build.yaml"
 copy_manifests "$infra/platform/telemetry" "$stage/telemetry" -not -path "$infra/platform/telemetry/dashboards/*" -not -path "$infra/platform/telemetry/alerts/*"
 # In Grafana's own file, so a change to one restarts it (below).

@@ -76,6 +76,7 @@ The split came before the first real bucket, so nothing had to be migrated. The 
 should be split the same way.
 
 ## To try before building
+- **Two hubs:** each must only take the buckets of its own environments ([GitOps bridge](gitops-bridge.md)).
 - What a handover does to a service that is using the bucket.
 - An outside bucket that doesn't exist: it should fail clearly, and make nothing.
 

@@ -4,6 +4,9 @@ Follows the [agent playbook](https://github.com/0xste/agent-playbook): a test py
 for charts, kubeconform for manifests, throwaway `kind` clusters for end to end, pinned versions, and
 one list of checks in pre-commit that CI runs.
 
+**For now the checks run on the maintainer's Mac,** not on GitHub, whose runners are on hold. The same commands, all of them, on exactly the
+code that gets merged. "Runs" below is what CI does once it is back.
+
 ## Layers
 Test at the lowest layer that can catch the failure.
 

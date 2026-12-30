@@ -12,6 +12,24 @@ services by label ([decision 0001](../decisions/0001-gitops-bootstrap.md)). What
 - Only KIND clusters can be registered, with a cluster-admin certificate.
 - `root-apps.yaml` has the local git server's address and `clusters/kind/` written into it.
 - Every workload cluster gets every add-on. There is no way to leave one out.
+- A hub takes the buckets of every environment. With two hubs, each may only take its own, or both would manage the same bucket.
+
+- The platform's own files are only published to a local hub. Delivery commits the tenants' and nothing else.
+- The committed output sits under `deploy/`, one folder deeper than locally, and names are read from the folder's depth.
+- Every tenant's Argo CD project only allows the local git server.
+- OpenBao, Dex, the gateway and Crossplane's access to the cloud exist only as local versions: plain HTTP, and test sign-ins.
+
+All of these can be built and tested on the local clusters.
+
+What a real GKE cluster also needs:
+- **HTTPS at the gateway, and external-dns,** or no service can be reached. The chart already expects both.
+- **Its own Cilium settings,** node labels, a real image registry, and a rule that lets pods reach Google's sign-in address.
+- **Telemetry in object storage.** Today it is lost when a pod moves.
+- **A development cluster first.** The only GKE cluster in the inventory is production.
+- **Standard, not Autopilot, and without Dataplane V2.** Our own [Cilium](network-isolation.md) has to be the network from the first minute:
+  it can't be changed later. Try that on a cluster that doesn't matter first.
+- **A Google project per environment,** so development can never use production's buckets ([why](claims-next.md)).
+- **TLS to OpenBao, and proof of which cluster sends telemetry,** as both cross a real network.
 
 ## Proposal
 1. The GitOps repo address and the provider folder come from the hub's setup and the cluster's labels.
@@ -55,7 +73,8 @@ gets its own spec. The platform's `Cluster` API stays the same in front of both.
 The hub gets the right to create and delete clusters, so its access to the cloud project matters more.
 
 ## Order
-1. Remove the local address from the bootstrap files, and add the add-on labels. Tested locally.
+1. Remove the local address, provider and folder depth from the bootstrap files and tenants' projects, publish the platform's files for any hub,
+   and add the add-on labels. Tested locally.
 2. The `Cluster` API, tested offline like the Bucket one.
 3. A real GKE cluster, once there is a Google Cloud project to test in: a new, empty one with a budget alert.
    Tests there create and delete clusters on request, not on every PR.

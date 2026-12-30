@@ -9,44 +9,36 @@ What comes next, in order. What works today is in [status.md](status.md). A phas
 4. **Code:** only then, in small PRs that link to the spec, tests first.
 
 ## Phases
+**A working base comes before features** ([why](../decisions/0014-baseline-before-features.md)). Google Cloud and GitHub's runners are on
+hold, so each phase is done locally as far as it goes.
 
-| Phase | Item | Spec | Needs |
+| Phase | Item | Spec | Waits for |
 | --- | --- | --- | --- |
-| **0. Finish** | Tests: tenant isolation, removing a tenant | none, tests only | |
+| **1. Clusters from git** | No local address or provider in the bootstrap files, and add-ons chosen per cluster | [agreed](gitops-bridge.md) | |
+| | A `Cluster` API for the platform team, tested offline | [agreed](gitops-bridge.md) | |
 | | Move code the platform scripts share out of `local/` | none, no change in behaviour | |
-| **1. First real tenant** | Automatic delivery from tenant repositories | spec | |
-| | Trusted images: signing, and our own copies of others' | spec | #51, for refusing the rest |
-| | Lock files in the GitOps repo | spec | |
-| | Network isolation between tenants | spec | |
-| | Cilium as the network, before the first tenant that calls the internet | [design](network-isolation.md) | Network isolation; tried on a real GKE cluster before one that matters |
-| | One sign-in for Argo CD, Grafana and OpenBao | spec | |
-| | Secrets, with OpenBao, entered by the tenants themselves | spec | One sign-in, for the page |
-| | Bucket access and safety | [design](claims-next.md) | A Google Cloud project, for the last step |
+| **2. One real cloud: GKE** | TLS to OpenBao, and proof of which cluster sends telemetry | to write, one each | |
+| | A credential, so Kyverno can check private images | small | |
+| | How long each kind of log is kept, and write-once storage for the audit trail | to write | |
+| | Our own copies of other people's images | [agreed](image-trust.md) | |
+| | People sign in to clusters under their own name, so the audit trail can say who | to write | |
+| | Everything on a real cluster: network, claims, sign-in, signing, delivery | none, it's the test | A Google Cloud project, GitHub's runners |
+| **3. Recovery** | The drills, one command each and timed, and a copy of the GitOps repo on another Git host | [agreed](recovery-drills.md) | |
+| **4. Upgrades** | One command that times each one and counts failed requests, and production as a pull request | [agreed](upgrades.md) | |
+| **5. Features** | A daily scan of every image that runs | [agreed](image-scanning.md) | |
+| | Canaries: a new version gets a little traffic first, and goes back by itself if requests fail | to write | |
+| | Scaling on requests, down to zero if a team asks, with KEDA | [agreed](keda.md) | |
+| | Scheduled and one-off jobs, each in one region | [agreed](jobs.md) | |
+| | Several workloads in one service, config files | [agreed](chart-next.md) | |
 | | Handing a bucket to another service or tenant | [agreed](moving-buckets.md) | |
-| **2. Safe and visible** | Kyverno policies | spec | |
-| | Metrics, logs and traces: OpenTelemetry and Grafana | spec | |
-| | Telemetry: a queue on each node's disk for when the hub is away, and a limit per tenant | [design](observability.md) | Before the first real hub |
-| | TLS to OpenBao, and proof of which cluster sends telemetry | to write, one spec each | Before the first real hub |
-| | Alerts, written to a log at first | [design](alerts.md) | #50 |
-| | Watching what runs, with Tetragon | [design](runtime-security.md) | |
-| | Cilium's traffic map (Hubble) in the browser, for the platform team only, behind the [shared sign-in](sign-in.md) | small, no spec | Tetragon |
-| | Canaries: a new version gets a little traffic first, and goes back by itself if requests fail | to write | Alerts, for the same measurements |
-| | KEDA | spec | #50, to scale on metrics |
-| **3. Day 2** | Finish the GitOps bridge, and create real clusters: GKE first, with Crossplane | spec | A Google Cloud project, for the last step |
-| | Audit trail, ready for SOC 2 and ISO 27001 | [design](audit.md) | |
-| | How long each kind of log is kept, and write-once storage for the audit trail | to write | Before the first real hub |
-| | Recovery drills | spec | |
-| | Platform upgrades, in steps | spec | |
-| **4. More for tenants** | Several workloads in one service, config files | spec | |
-| | Scheduled and one-off jobs | spec | |
-| | Sharing a claim between services, and read-only access | to write | Bucket access |
-| | A second person approves changes to production secrets | to write, from this [goal](secrets.md#how-a-tenant-enters-a-value) | Tenants enter their own secrets |
-| | Postgres as a claim, with Flyway for schema changes, once a tenant needs it | to write, from this [design](claims-next.md) | Bucket access, secrets |
+| | Sharing a claim between services, and read-only access | to write | |
+| | A second person approves changes to production secrets | to write, from this [goal](secrets.md#how-a-tenant-enters-a-value) | |
+| | Postgres as a claim, with Flyway for schema changes, once a tenant needs it | to write, from this [design](claims-next.md) | |
 
 ## Later
 - **Kafka, one technology for both uses:** topics as a claim for tenants, and a queue in front of the telemetry stores once
   many clusters send. Separate clusters, so a flood of logs can't slow a tenant down, and tenants' Kafka runs beside their
-  services, not on the hub. Data in object storage: compare [AutoMQ](https://github.com/AutoMQ/automq) with Kafka's own
+  services, not on the hub. We looked at NATS and chose one technology for both. Data in object storage: compare [AutoMQ](https://github.com/AutoMQ/automq) with Kafka's own
   [diskless topics](https://cwiki.apache.org/confluence/display/KAFKA/KIP-1150%3A+Diskless+Topics) by then.
 - **Tenant quotas**, before there are many tenants.
 - **A copy of every image near each region,** so new pods still start when GitHub's registry is down. The cloud's own
@@ -64,16 +56,8 @@ What comes next, in order. What works today is in [status.md](status.md). A phas
 - **eBPF instrumentation** (closed): no service needs it, and it can see every process on a node.
 
 ## Working in parallel
-After phase 0, up to three agents, each in its own Git worktree and with its own folders:
-
-| Agent | Works in |
-| --- | --- |
-| **Delivery** | `platform/render/`, `tenant/` |
-| **Add-ons** | `platform/hub/`, `platform/workload/` |
-| **Tests and recovery** | `local/`, test suites, recovery docs |
-
-- An agent starts only on an approved spec, and has one PR open at a time (a stack counts as one).
-- The inventory, bootstrap files, `Makefile`, CI and `spec.md` are shared. Change them in a small PR of their own
-  and merge it before work that depends on it.
-- PRs merge one at a time, each up to date with `main` and green.
-- One agent at a time uses the local clusters. The others rely on CI.
+- Each piece of work has its own Git worktree and its own folders, and starts only on an approved spec.
+- The inventory, bootstrap files, `Makefile`, CI and `spec.md` are shared. Change them in a small PR of their own, and merge it before
+  work that depends on it.
+- Only one heavy test at a time on one machine, and one user of the local clusters.
+- Several PRs may merge after one full run, if that run was on exactly the combined code.

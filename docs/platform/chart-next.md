@@ -13,8 +13,8 @@ security defaults. Network rules between tenants have their [own design](network
 1. **Several workloads in one service:** for example a web part and a worker with the same image, settings and
    claims.
 2. **Config files:** mount a file from the service's `deploy/` folder.
-3. **Jobs:** in their own spec.
-4. **Scaling on events:** in its own spec.
+3. **Jobs:** in their [own spec](jobs.md).
+4. **Scaling on requests:** in its [own spec](keda.md).
 
 Left out until someone needs them: `statefulset`, extra containers next to the app, and raw Kubernetes objects. The
 last one stays refused: it would get around every rule above.

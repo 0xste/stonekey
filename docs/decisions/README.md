@@ -12,6 +12,14 @@ are under "Decided" in each [design](../platform/README.md).
 | [5](0005-opentelemetry-and-grafana.md) | OpenTelemetry collects, Grafana stores and shows |
 | [6](0006-dashboards-in-git.md) | Dashboards and alerts live in git, the vendors' unedited |
 | [7](0007-kyverno-refuses.md) | Kyverno decides what may run, and refuses when it is down |
+| [8](0008-tenant-is-a-repository.md) | A tenant is a GitHub repository |
+| [9](0009-secrets-only-in-memory.md) | One OpenBao per hub, and secrets only in memory |
+| [10](0010-production-without-platform-approval.md) | Tenants reach production without asking the platform |
+| [11](0011-crossplane-creates-clusters.md) | Crossplane creates clusters, and git deletes them |
+| [12](0012-one-repository.md) | Everything for the platform in one repository |
+| [13](0013-only-images-we-built.md) | Only images our own workflow built |
+| [14](0014-baseline-before-features.md) | One real cloud, recovery and upgrades before features |
+| [15](0015-claims-own-their-data.md) | A claim owns its data, a cluster doesn't |
 
 **To add one:** copy the headings of the newest, keep it to one screen, and add it here. A decision that is replaced stays, with
 "Status: replaced by" and a link.

@@ -95,6 +95,7 @@ All on the local clusters. The pattern: **one part waits for another that comes 
 | --- | --- | --- |
 | A new hub never became healthy | Tenants were in git already, and their setup waited for a sign-in that a later step turned on | Its own step, before the wait |
 | A fix wasn't deployed for up to 20 minutes | Argo CD kept trying the broken commit first | It gives up as soon as there is a new one |
+| A deploy took over two minutes to start, once in 14 commits | The hub reads git through a folder shared with the laptop, which was seconds behind. Argo CD got a broken answer, and asked again much later | The commit is announced once the hub can read it |
 | Restoring secrets failed on every cluster | The server had no disk to unpack the backup on | The cluster test restores one each time |
 | Argo CD restarted over and over, and deploys were late | The machine was busy, so it answered slowly, and its health check gave up on it | More patience, and less memory for the API servers. Services were never affected |
 | A cluster's own network crashed after a restart | Restarting the machine reset a limit | `make up` sets it each time |

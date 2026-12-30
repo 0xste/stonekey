@@ -57,13 +57,13 @@ low() { is Low "$1"; [[ "$output" == *"safe to merge"* ]] || false; }
   high 'pod-security.kubernetes.io/enforce` changes'
 }
 
-@test "a stored bucket that goes takes its data, a claim that goes doesn't" {
+@test "a stored bucket that goes says what happens to its files, a claim that goes does not" {
   rm "$new"/clusters/eks/production/us-east/_buckets/*.yaml
-  high 'StoredBucket `assets` is removed, **with all its data**'
+  high 'StoredBucket `assets` is removed, **but only if it is empty**'
   cp "$old"/clusters/eks/production/us-east/_buckets/*.yaml "$new/clusters/eks/production/us-east/_buckets/"
   rm -r "$prod/claims"
   high 'Bucket `assets` is removed'
-  [[ "$output" != *"with all its data"* ]] || false
+  [[ "$output" != *"only if it is empty"* ]] || false
 }
 
 @test "the same change on many clusters is one row, and always the same text" {

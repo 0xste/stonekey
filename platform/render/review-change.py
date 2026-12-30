@@ -110,8 +110,8 @@ def compare(old, new, details):
             out.append((LOW if old else HIGH, f"new {name}"))
         elif b is None:
             details.append(f"- {name}")
-            # The claim going from one cluster only disconnects it. The stored bucket is where the data is.
-            out.append((HIGH, f"{name} is removed" + (", **with all its data**" if kind == "StoredBucket" else "")))
+            # The claim going from one cluster only disconnects it. The stored bucket is where the data is, and a full one stays (ADR 0023).
+            out.append((HIGH, f"{name} is removed" + (", **but only if it is empty**" if kind == "StoredBucket" else "")))
         else:
             x, y = dict(flat(a)), dict(flat(b))
             for path in sorted(x.keys() | y.keys()):

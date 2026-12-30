@@ -69,6 +69,7 @@ flowchart LR
 | [Policies](kyverno.md) | Kyverno refuses what the platform doesn't allow, such as [unsigned images](image-trust.md) |
 | [Telemetry](observability.md) | Logs, metrics and traces from every cluster, in Grafana on the hub, with [alerts](alerts.md) and an [audit trail](audit.md) |
 | [Delivery](tenant-delivery.md) | From a merge in the tenant's repository to a running service, with [locks](locks.md) |
+| [What an engineer sees](change-review.md) | The diff and its risk, before something changes (not built) |
 | [When things break](disaster-recovery.md) | What stops, what keeps running, and how to get it back |
 
 ## The two kinds of cluster

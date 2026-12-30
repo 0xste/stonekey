@@ -35,6 +35,7 @@ hold, so each phase is done locally as far as it goes.
 | | Network rules between the hub's own programs: everything closed that isn't listed | [agreed](hub-network.md) | |
 | **3. Recovery** | The drills, one command each and timed, and a copy of the GitOps repo on another Git host | [agreed](recovery-drills.md) | |
 | **4. Upgrades** | The whole fleet by itself: the hub, then development to production, cluster by cluster and zone by zone, each one timed | [agreed](upgrades.md) | |
+| | What an engineer sees before something changes: the real diff, its risk, and a sign-off only when the risk is high | [agreed](change-review.md) | |
 | **5. Features** | A daily scan of every image that runs | [agreed](image-scanning.md) | |
 | | Canaries: a new version gets a little traffic first, and goes back by itself if requests fail | to write | |
 | | Scaling on requests, down to zero if a team asks, with KEDA | [agreed](keda.md) | |

@@ -25,6 +25,7 @@ For service teams:
 For the platform:
 
 - [Architecture overview](platform/README.md): the process end to end.
+- [Architecture rules](architecture.md): what must stay true, and what to touch to add something.
 - [Decisions](decisions/README.md): what we chose, what we didn't, and why.
 - [Spec](platform/spec.md): the capabilities and their requirements.
 - [Geo placement and routing](platform/geo.md)

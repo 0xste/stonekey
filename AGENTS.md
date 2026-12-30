@@ -36,6 +36,7 @@ Stonekey is a platform pattern for declarative services, in one monorepo split b
 ## Hard rules
 
 - **Spec first, then code.** A new feature starts as a draft spec PR with its open questions. Don't build it until the owner has answered them and approved the spec. See the [roadmap](docs/platform/roadmap.md).
+- **Keep to the [architecture rules](docs/architecture.md).** It also says what to touch to add a cloud, claim, storage or add-on.
 - **Keep the [checklist](docs/platform/status.md) true.** A PR that adds or changes a capability updates its row. ✅ only for what was tested there.
 - **Always pass an explicit context:** `kubectl --context kind-<cluster>` and `helm --kube-context kind-<cluster>`. Never run `kubectl config use-context`, and never touch a context that isn't one of this repo's `kind-*` clusters: developer kubeconfigs often hold production clusters.
 - **The GitOps repo is bot-only.** Change it by rendering (`platform/render/stonekey-render.sh`, `make publish-platform`), never by hand-committing. Its pre-commit hook rejects other authors.

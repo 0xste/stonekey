@@ -12,7 +12,7 @@ deploymentTarget: ""
 # ---------------------------------------------------------------------------
 
 global:
-  # -- Container registry prepended to image references. Set per target.
+  # -- **Platform-set.** Container registry prepended to image references. Set per target.
   # @section -- Global
   imageRegistry: "registry.example.com"
   # -- **Platform-set** (last values layer, tenants can't override). Environment name, e.g. `production`.

@@ -1,0 +1,1 @@
+global: { imageRegistry: registry.example.test }

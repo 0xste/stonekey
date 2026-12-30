@@ -1,0 +1,108 @@
+#!/usr/bin/env bats
+# Each test protects a decision, not an output: docs/architecture.md says which, and what to do when one fails.
+# They find their own inputs, compare fresh output, and fail when there is nothing to check.
+
+setup_file() { # the example service, on every real cluster, once for all tests
+  export INFRA; INFRA="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
+  export A="$BATS_FILE_TMPDIR" EX="$INFRA/tenant/example-service"
+  export REAL="$A/real/deploy"
+  yq '.clusters |= map(select(.provider != "kind"))' "$INFRA/platform/inventory/clusters.yaml" >"$A/clusters.yaml"
+  render "$A/clusters.yaml" "$INFRA/platform/inventory/regions.yaml" "$REAL" "$EX"
+}
+render() { INVENTORY="$1" REGIONS="$2" GITOPS_DIR="$3" GITOPS_MODE=monorepo "$INFRA/platform/render/stonekey-render.sh" "$4" >/dev/null; }
+rule() { printf 'RULE  %s\nWHY   %s\nDO    %s\n' "$@"; } # bats shows this only when the test fails
+some() { [ -n "$1" ] || { echo "found nothing to check: this test has gone blind"; return 1; }; }
+none() { [ -z "$1" ] || { printf 'FOUND\n%s\n' "$1"; return 1; }; }
+
+@test "architecture: a new provider needs only data" {
+  rule "Nothing in the scripts depends on a provider's name" "The next cloud is a row in the inventory, not a code change" \
+    "Put the difference in the inventory or in platform/targets/"
+  yq '.clusters[].provider |= "madeup-" + .' "$A/clusters.yaml" >"$A/new-clusters.yaml"
+  yq '(.regions[].providers, .environments[].domain) |= with_entries(.key |= "madeup-" + .)' \
+    "$INFRA/platform/inventory/regions.yaml" >"$A/new-regions.yaml"
+  render "$A/new-clusters.yaml" "$A/new-regions.yaml" "$A/new/deploy" "$EX"
+  providers="$(yq '.clusters[].provider' "$A/clusters.yaml" | sort -u)"; some "$providers"
+  find "$A/new" -type f -exec sed -i.bak 's/madeup-//g' {} + ; find "$A/new" -name '*.bak' -delete
+  # Two differences are on purpose: a bucket's ID is made from the provider's name, and only EKS links a role to a pod by an object.
+  for t in real new; do
+    cp -R "$A/$t/deploy/clusters" "$A/$t-names"
+    find "$A/$t-names" -type d -name _buckets -prune -exec rm -rf {} +
+    find "$A/$t-names" -path '*/_hub/*' -name '*.yaml' -exec yq -i 'select(.kind != "PodIdentityAssociation")' {} \;
+  done
+  for p in $providers; do diff -r "$A/real-names/$p" "$A/new-names/madeup-$p"; done
+}
+
+@test "architecture: a tenant's files and the claims name no cloud" {
+  rule "Tenants say what they need, not where it runs" "The same files work on every provider, so a service can move" \
+    "Work it out in the renderer or a composition, from the cluster's row in the inventory"
+  words="$({ yq '.clusters[] | (.provider, .target, .storage)' "$A/clusters.yaml"
+    yq '.regions[].providers[]' "$INFRA/platform/inventory/regions.yaml"; } | sort -u | paste -sd'|' -)"; some "$words"
+  tenant="$(find "$EX/deploy" -name '*.yaml' -exec yq -N '.. | (key, select(tag == "!!str"))' {} +)"; some "$tenant"
+  claims="$(yq -N '.spec.versions[].schema | .. | select(has("properties")) | .properties | to_entries[] | (.key, .value.enum[], .value.default)' \
+    "$INFRA"/tenant/apis/*/definition.yaml)"; some "$claims"
+  none "$(printf '%s\n%s\n' "$tenant" "$claims" | grep -wiE "$words|aws|google|azure" | sort -u)"
+}
+
+@test "architecture: a tenant can't override what the platform sets" {
+  rule "Everything under global, and the service's names, come from the platform" \
+    "Otherwise a service could claim another's address, identity or image registry" "Set the value in platform_identity (stonekey-render.sh)"
+  cp -R "$EX" "$A/attack"
+  yq '{"global": .global, "fullnameOverride": "", "serviceAccount": {"name": ""}, "dns": {"target": ""}}
+    | (.. | select(tag == "!!str")) = "attacked" | (.. | select(tag == "!!seq")) = ["attacked"] | (.. | select(tag == "!!bool")) |= not' \
+    "$INFRA/tenant/chart/values.yaml" >"$A/attack.yaml"
+  some "$(grep attacked "$A/attack.yaml")"
+  for e in $(yq '.environments | keys | .[]' "$INFRA/platform/inventory/regions.yaml"); do
+    f="$A/attack/deploy/env/$e/values.yaml"; mkdir -p "${f%/*}"; [ -f "$f" ] || echo '{}' >"$f"
+    yq -i '. *= load(strenv(A) + "/attack.yaml")' "$f"
+  done
+  render "$A/clusters.yaml" "$INFRA/platform/inventory/regions.yaml" "$A/attacked/deploy" "$A/attack"
+  some "$(find "$REAL" -name workload.yaml)"
+  diff -r -x RENDER_INFO "$REAL" "$A/attacked/deploy" # that file names the values files used
+}
+
+@test "architecture: nothing local reaches a real cluster" {
+  rule "What is made for a laptop stays there" "Test keys and sign-ins are public" "Make it depend on the inventory, or keep it in local/"
+  # Known and not fixed yet, both needed before the first real hub. Delete the line with the fix.
+  known='http://localhost:8200/ui/vault/auth/oidc/oidc/callback
+http://git-server.stonekey-system.svc.cluster.local/gitops'
+  names="$( (cd "$INFRA/local/emulators" && ls -d */ | sed 's|/$|[.]|')
+    yq '.clusters[] | select(.provider == "kind") | .cluster' "$INFRA/platform/inventory/clusters.yaml")"; some "$names"
+  sed_known=(); while read -r k; do
+    grep -rqF "$k" "$REAL" || { echo "no longer there, so take it off the list: $k"; return 1; }
+    sed_known+=(-e "s|$k||g")
+  done <<<"$known"
+  found="$(find "$REAL" -type f -exec sed "${sed_known[@]}" {} + | grep -E "$(paste -sd'|' - <<<"$names")|git-server|localhost|local-only" || true)"
+  none "$found"
+}
+
+@test "architecture: everything Argo CD installs is pinned, and comes from git" {
+  rule "Every version is exact, and every source is our own repository or a pinned chart" \
+    "The same commit must give the same platform, on every hub and after a disaster" "Write the full version, or add the digest"
+  TETRAGON=on NO_COMMIT=1 GITOPS_DIR="$A/published" "$INFRA/platform/render/publish-platform.sh" >/dev/null
+  cp "$INFRA/platform/bootstrap/root-apps.yaml" "$A/published/"
+  all="$(find "$A/published" -name '*.yaml')"; some "$all"
+  repo="$(yq -N 'select(.kind == "Secret") | .stringData.url // ""' "$INFRA/platform/bootstrap/root-apps.yaml" | grep . | sort -u)"; some "$repo"
+
+  sources="$(yq -N '.. | select(has("repoURL")) | (.chart // "git") + " " + .repoURL + " " + (.targetRevision // .revision // "none")' $all | sort -u)"
+  some "$sources"
+  none "$(grep -vE '^[^ ]+ [^ ]+ v?[0-9]+\.[0-9]+\.[0-9]+$' <<<"$sources" | grep -vxE "git $repo (main|none)" || true)"
+
+  images="$(yq -N '(.. | select(tag == "!!map" and has("image")) | .image | (select(tag == "!!str"), (select(has("tag")) | .repository + ":" + .tag))),
+    (select(.kind == "Provider" or .kind == "Function") | .spec.package)' $all | sort -u)"; some "$images"
+  none "$(grep -vE '@sha256:[0-9a-f]{64}$|:v?[0-9]+\.[0-9]+\.[0-9]+([-+.][0-9A-Za-z.-]+)?$' <<<"$images" || true)"
+
+  # Argo CD must never remove itself.
+  [ "$(yq -N 'select(.kind == "Application" and .metadata.name == "argocd") | .spec.syncPolicy.automated.prune' $all | sort -u)" = false ]
+}
+
+@test "architecture: every policy refuses when Kyverno is down, and is tested" {
+  rule "No answer means no new pod, for tenants only" "Otherwise taking Kyverno down is the way in, or stops the platform repairing itself" \
+    "failurePolicy: Fail, a namespaceSelector on stonekey.xyz/tenant, and a case that must fail in platform/policy-tests/"
+  all="$(yq -N 'select(.kind == "*ValidatingPolicy") | .metadata.name' "$INFRA"/platform/workload/policies/*.yaml)"; some "$all"
+  for p in $all; do
+    echo "policy: $p"
+    [ "$(P="$p" yq -N 'select(.metadata.name == strenv(P)) | .spec.failurePolicy' "$INFRA"/platform/workload/policies/*.yaml)" = Fail ]
+    P="$p" yq -N 'select(.metadata.name == strenv(P)) | .spec.matchConstraints.namespaceSelector' "$INFRA"/platform/workload/policies/*.yaml | grep -q stonekey.xyz/tenant
+    P="$p" yq -e '.results[] | select(.policy == strenv(P) and .result == "fail")' "$INFRA/platform/policy-tests/kyverno-test.yaml" >/dev/null
+  done
+}

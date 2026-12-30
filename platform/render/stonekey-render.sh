@@ -203,14 +203,16 @@ platform_identity() {
   domain="$(E="$env" PR="$provider" yq '.environments[strenv(E)].domain[strenv(PR)] // ""' "$REGIONS")"
   # global.region(s) are logical; global.providerRegion is where this cluster really runs.
   preg="$(R="$region" PR="$provider" yq '.regions[strenv(R)].providers[strenv(PR)]' "$REGIONS")"
-  N="$name" P="$placed" E="$env" R="$region" PRR="$preg" M="$mode" U="$unlock" D="$domain" yq -n '
-    .fullnameOverride = strenv(N) | .serviceAccount.create = true | .serviceAccount.name = strenv(N) | .global.env = strenv(E) | .global.region = strenv(R) | .global.placementMode = strenv(M)
-    | .global.providerRegion = strenv(PRR)
-    | .global.regions = (strenv(P) | split(",")) | .global.regionalUnlock = strenv(U)
-    | .global.domain = strenv(D) | .global.secrets = []' >"$identity"
+  # The registry comes from the target, or else the chart.
+  registry="$(yq '.global.imageRegistry // ""' "$tf")"
+  [ -n "$registry" ] || registry="$(yq '.global.imageRegistry // ""' "$chart/values.yaml")"
   # The regional ingress address belongs to the cluster, not the target: inventory dnsTarget.
   dt="$(C="$cluster" yq '.clusters[] | select(.cluster == strenv(C)) | .dnsTarget // ""' "$INVENTORY")"
-  [ -z "$dt" ] || DT="$dt" yq -i '.dns.target = strenv(DT)' "$identity"
+  N="$name" P="$placed" E="$env" R="$region" PRR="$preg" M="$mode" U="$unlock" D="$domain" IR="$registry" DT="$dt" yq -n '
+    .fullnameOverride = strenv(N) | .serviceAccount.create = true | .serviceAccount.name = strenv(N) | .global.env = strenv(E) | .global.region = strenv(R) | .global.placementMode = strenv(M)
+    | .global.providerRegion = strenv(PRR) | .global.imageRegistry = strenv(IR) | .dns.target = strenv(DT)
+    | .global.regions = (strenv(P) | split(",")) | .global.regionalUnlock = strenv(U)
+    | .global.domain = strenv(D) | .global.secrets = []' >"$identity"
   # Its secret claims, which the chart mounts.
   for c in "$out"/claims/*.yaml; do yq -N 'select(.kind == "Secret") | .metadata.labels."stonekey.xyz/logical-name"' "$c" | grep . || true; done |
     while read -r c; do S="$c" yq -i '.global.secrets += [strenv(S)]' "$identity"; done

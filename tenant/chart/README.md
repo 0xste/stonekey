@@ -103,7 +103,7 @@ namespace; the platform provisions it per target.
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| global.imageRegistry | string | `"registry.example.com"` | Container registry prepended to image references. Set per target. |
+| global.imageRegistry | string | `"registry.example.com"` | **Platform-set.** Container registry prepended to image references. Set per target. |
 | global.env | string | `""` | **Platform-set** (last values layer, tenants can't override). Environment name, e.g. `production`. Sets the `stonekey.xyz/env` label. |
 | global.region | string | `""` | **Platform-set.** Logical region this release is rendered for (`us-east`, `eu-central`, `eu-west`, ...), the same name on every provider. Sets the `stonekey.xyz/region` label, the regional hostname and the `x-stonekey-region` header. |
 | global.providerRegion | string | `""` | **Platform-set.** The provider's own region behind `region`, e.g. `us-east-1` on EKS or `europe-west3` on GKE. Informational: sets the `stonekey.xyz/provider-region` label. |

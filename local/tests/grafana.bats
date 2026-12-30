@@ -31,12 +31,11 @@ until_is() { for _ in $(seq 20); do got="$(workspaces_of "$1")"; [ "$got" != "$2
   settings grafana; settings workspaces
   yq 'select(.kind == "ConfigMap") | .data."workspaces.sh"' "$M" >"$T/workspaces.sh"
   yq 'select(.kind == "ConfigMap") | .data."config.yaml"' "$INFRA/local/emulators/dex/dex.yaml" >"$T/dex.yaml"; chmod 644 "$T"/*
-  image="$(yq "$pod | .containers[0].image" "$M")"
+  image="$(yq "$pod | .containers[] | select(.name == \"grafana\") | .image" "$M")"
   mkdir "$T/dashboards"; "$INFRA/platform/render/dashboards.sh" >"$T/dash.yaml"
   for f in $(yq '.data | keys | .[]' "$T/dash.yaml"); do F="$f" yq '.data[strenv(F)]' "$T/dash.yaml" >"$T/dashboards/$f"; done; chmod -R a+rX "$T/dashboards"
   mkdir "$T/alerts"; "$INFRA/platform/render/alerts.sh" >"$T/alerts.yaml"
   for f in everyone platform; do F="$f.json" yq '.data[strenv(F)]' "$T/alerts.yaml" >"$T/alerts/$f.json"; done; chmod -R a+rX "$T/alerts"
-  mkdir "$T/admin"; echo test-only >"$T/admin/password"; chmod 644 "$T/admin/password"
   # Read-only but for the folders the manifest mounts, as on a cluster. No file can be copied in then, so the password is a value.
   folders="$(yq "$pod | .containers[] | select(.name == \"grafana\") | .volumeMounts[] | select(.readOnly != true) | \"--tmpfs \" + .mountPath + \":uid=472,exec\"" "$M" | xargs)"
   sed -i.bak '/PASSWORD__FILE/d' "$T/grafana.env"
@@ -44,15 +43,16 @@ until_is() { for _ in $(seq 20); do got="$(workspaces_of "$1")"; [ "$got" != "$2
   "$RUNTIME" run -d --name "$n" --read-only $folders --add-host dex.localhost:127.0.0.1 --add-host loki:127.0.0.1 --env-file "$T/grafana.env" -e GF_SECURITY_ADMIN_PASSWORD=test-only "$image" >/dev/null
   "$RUNTIME" create --name "$n-dex" --network "container:$n" --entrypoint dex "$(yq 'select(.kind == "Deployment") | .spec.template.spec.containers[0].image' "$INFRA/local/emulators/dex/dex.yaml")" serve /dex.yaml >/dev/null
   "$RUNTIME" cp "$T/dex.yaml" "$n-dex:/dex.yaml"; "$RUNTIME" start "$n-dex" >/dev/null
-  # Answers the one request the script makes, after checking the token.
+  # Answers the two requests the script makes, after checking the token. The password is in the Secret already.
+  printf 'apiVersion: v1\ndata:\n  password: %s\nkind: Secret\n' "$(printf test-only | base64)" >"$T/secret"; chmod 644 "$T/secret"
   printf '%s\n' '#!/bin/sh' 'read -r ask; t=; while read -r h; do h="$(printf %s "$h" | tr -d "\r")"; [ -n "$h" ] || break; case "$h" in "Authorization: Bearer test") t=1 ;; esac; done' \
-    'case "$t$ask" in "1GET /api/v1/namespaces?labelSelector=stonekey.xyz/tenant "*) printf "HTTP/1.0 200 OK\r\n\r\n"; cat /tmp/api ;; *) printf "HTTP/1.0 403 No\r\n\r\n" ;; esac' >"$T/api.sh"
+    'case "$t$ask" in "1GET /api/v1/namespaces?labelSelector=stonekey.xyz/tenant "*) printf "HTTP/1.0 200 OK\r\n\r\n"; cat /tmp/api ;; "1GET /api/v1/namespaces/telemetry/secrets/grafana-admin "*) printf "HTTP/1.0 200 OK\r\n\r\n"; cat /secret ;; *) printf "HTTP/1.0 403 No\r\n\r\n" ;; esac' >"$T/api.sh"
   printf '%s\n' '#!/bin/sh' 'read -r ask; of=; while read -r h; do h="$(printf %s "$h" | tr -d "\r")"; [ -n "$h" ] || break; case "$h" in [Xx]-[Ss]cope*) of="$of[${h#*: }]" ;; esac; done' \
     'printf "HTTP/1.0 200 OK\r\nContent-Type: application/json\r\n\r\n{\"asked\":\"%s\"}" "$of"' >"$T/loki.sh"
   mkdir "$T/sa"; echo test >"$T/sa/token"; : >"$T/sa/ca.crt"; chmod 755 "$T/api.sh" "$T/loki.sh" "$T/sa"
-  "$RUNTIME" create --name "$n-workspaces" --network "container:$n" --env-file "$T/workspaces.env" -e EVERY=1 -e SA=/sa -e KUBE=http://localhost:8001 --entrypoint sh "$image" \
+  "$RUNTIME" create --name "$n-workspaces" --network "container:$n" --tmpfs /admin:uid=472 --env-file "$T/workspaces.env" -e G=http://localhost:3000 -e EVERY=1 -e SA=/sa -e KUBE=http://localhost:8001 --entrypoint sh "$image" \
     -c 'nc -lk -p 8001 -e /api.sh & nc -lk -p 3100 -e /loki.sh & exec sh /workspaces.sh' >/dev/null
-  for f in admin dashboards alerts workspaces.sh api.sh loki.sh sa; do "$RUNTIME" cp "$T/$f" "$n-workspaces:/$f"; done
+  for f in secret dashboards alerts workspaces.sh api.sh loki.sh sa; do "$RUNTIME" cp "$T/$f" "$n-workspaces:/$f"; done
   viewers example-org--one example-owner,example-org:payments example-org--two example-owner example-org--three ""
   "$RUNTIME" start "$n-workspaces" >/dev/null
 

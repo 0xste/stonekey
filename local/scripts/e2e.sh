@@ -218,7 +218,7 @@ if [ -z "$(h -n audit get daemonset audit --ignore-not-found -o name 2>/dev/null
 else
   name="audit-e2e-$RANDOM"
   # Looked for as the platform team would, in Loki.
-  audited() { grep -q '"values"' <<<"$(h -n telemetry exec deploy/grafana -c workspaces -- curl -s -m 10 -G -H "X-Scope-OrgID: audit" --data-urlencode "query={service_name=\"kubernetes\", k8s_cluster_name=\"$1\"} |= \"$name\"${2:+ $2}" \
+  audited() { grep -q '"values"' <<<"$(h -n telemetry exec deploy/grafana -c grafana -- curl -s -m 10 -G -H "X-Scope-OrgID: audit" --data-urlencode "query={service_name=\"kubernetes\", k8s_cluster_name=\"$1\"} |= \"$name\"${2:+ $2}" \
     http://loki:3100/loki/api/v1/query_range)"; }
   for at in "$cluster" hub; do
     on() { if [ "$at" = hub ]; then h "$@"; else k "$@"; fi; }

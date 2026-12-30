@@ -5,7 +5,7 @@ setup() { INFRA="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"; RUNTIME="${KIND_EXPER
 teardown() { "$RUNTIME" rm -f "$n-proxy" "$n-dex" "$n" >/dev/null 2>&1 || true; }
 
 @test "traffic map: a platform admin gets in, and nobody else does" {
-  pod='select(.kind == "Deployment") | .spec.template.spec'; curl="$(yq "$pod | .containers[0].image" "$INFRA/platform/telemetry/grafana.yaml")"
+  pod='select(.kind == "Deployment") | .spec.template.spec'; curl="$(yq 'select(.kind == "Deployment" and .metadata.name == "grafana") | .spec.template.spec.containers[0].image' "$INFRA/platform/telemetry/grafana.yaml")"
   # Everything shares one network, where the map, Dex and the proxy have the names they have on a cluster.
   "$RUNTIME" run -d --name "$n" -u 0 --add-host dex.localhost:127.0.0.1 --add-host dex.dex.svc.cluster.local:127.0.0.1 --add-host hubble-ui.kube-system.svc.cluster.local:127.0.0.1 --entrypoint sh "$curl" \
     -c 'printf "#!/bin/sh\nwhile read -r l; do [ \${#l} -gt 1 ] || break; done\nprintf \"HTTP/1.0 200 OK\\r\\n\\r\\nthe map\"\n" >/m.sh; chmod +x /m.sh; exec nc -lk -p 80 -e /m.sh' >/dev/null

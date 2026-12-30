@@ -26,7 +26,7 @@ ask='t="$(printf "\t")"; q() { curl -s -m 20 -G -H "X-Scope-OrgID: $who" --data-
   done'
 found() { case "$1" in *'"status":"success"'*'"result":[]'*) return 1 ;; *'"status":"success"'*) ;; *) return 1 ;; esac; }
 all="$(questions | grep .)"   # yq prints an empty line for a panel that asks nothing
-answers="$(kubectl --context "${HUBCTX:-kind-local-mgmt-1}" -n telemetry exec -i deploy/grafana -c workspaces -- sh -c "$ask" <<<"$all"; echo end)"
+answers="$(kubectl --context "${HUBCTX:-kind-local-mgmt-1}" -n telemetry exec -i deploy/grafana -c grafana -- sh -c "$ask" <<<"$all"; echo end)"
 while IFS=$'\t' read -r dashboard title who _ <&3; do
   IFS= read -r answer <&4; IFS= read -r there <&4; state=EMPTY
   if found "$answer"; then state=ok; elif [[ "$answer" == *'"status":"success"'* ]] && found "$there"; then state=quiet; fi

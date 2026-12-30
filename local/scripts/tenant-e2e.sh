@@ -105,7 +105,7 @@ log="$(h -n openbao logs deploy/openbao --since=10m)"
 if grep '"operation":"patch"' <<<"$log" | grep -F "\"path\":\"secret/data/$at\"" | grep -c example-member >/dev/null && ! grep -q '"wrong"' <<<"$log"; then ok "the log says who changed it, not to what"
 else bad "the change is not in the log, or its value is"; fi
 # And in the audit trail, next to the sign-in. Both are looked for as the platform team would, in Loki.
-logged() { grep -q '"values"' <<<"$(h -n telemetry exec deploy/grafana -c workspaces -- curl -s -m 10 -G -H "X-Scope-OrgID: $1" --data-urlencode "since=${3:-1h}" --data-urlencode "query=$2" http://loki:3100/loki/api/v1/query_range)"; }
+logged() { grep -q '"values"' <<<"$(h -n telemetry exec deploy/grafana -c grafana -- curl -s -m 10 -G -H "X-Scope-OrgID: $1" --data-urlencode "since=${3:-1h}" --data-urlencode "query=$2" http://loki:3100/loki/api/v1/query_range)"; }
 audited() { logged audit "$@"; }
 if [ "$(h -n audit get daemonset audit --ignore-not-found -o name 2>/dev/null)" = "" ]; then echo "  skip  the audit trail: telemetry is off"
 elif wait_for 60 audited "{service_name=\"dex\"} |= \"login successful\" |= \"member@example.com\"" &&

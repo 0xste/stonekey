@@ -13,6 +13,6 @@ teardown() { "$RUNTIME" rm -f "$n" >/dev/null 2>&1 || true; }
   client='client_id=argocd&redirect_uri=http%3A%2F%2Flocalhost%3A8080%2Fauth%2Fcallback&response_type=code&scope=openid+groups&state=x'
   for _ in $(seq 20); do page="$(ask "http://127.0.0.1:5556/auth?$client")"; [[ "$page" != *"/auth/github"* ]] || break; sleep 1; done
   [[ "$page" == *"/auth/github"* ]] || false; [[ "$page" == *"/auth/local"* ]] || false
-  sent="$("$RUNTIME" run --rm --network "container:$n" --entrypoint curl "$(yq 'select(.kind == "Deployment") | .spec.template.spec.containers[0].image' "$INFRA/platform/telemetry/grafana.yaml")" -s -o /dev/null -w '%{redirect_url}' "http://127.0.0.1:5556/auth/github?$client")"
+  sent="$("$RUNTIME" run --rm --network "container:$n" --entrypoint curl "$(yq 'select(.kind == "Deployment" and .metadata.name == "grafana") | .spec.template.spec.containers[0].image' "$INFRA/platform/telemetry/grafana.yaml")" -s -o /dev/null -w '%{redirect_url}' "http://127.0.0.1:5556/auth/github?$client")"
   echo "$sent"; [[ "$sent" == https://github.com/login/oauth/authorize\?*client_id=Iv1.test* ]] || false; [[ "$sent" == *read%3Aorg* ]] || false
 }

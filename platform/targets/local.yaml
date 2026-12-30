@@ -7,6 +7,11 @@ global:
 
 imagePullSecrets: []
 
+# One machine for tenants, so different ones are only a wish here.
+topologySpreadConstraints:
+  - { maxSkew: 1, topologyKey: topology.kubernetes.io/zone, whenUnsatisfiable: ScheduleAnyway }
+  - { maxSkew: 1, topologyKey: kubernetes.io/hostname, whenUnsatisfiable: ScheduleAnyway }
+
 # Services that set httpRoute.enabled attach to the platform Gateway (platform/workload/gateway).
 httpRoute:
   parentRefs:

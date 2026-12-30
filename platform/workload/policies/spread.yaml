@@ -1,0 +1,23 @@
+# In production a service's copies run on two machines at least, so one can be replaced while the other answers
+# (docs/platform/upgrades.md). Only for what stays running: a job runs once, in one place.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: spread
+spec:
+  validationActions: [Deny]
+  failurePolicy: Fail
+  matchConstraints:
+    namespaceSelector:
+      matchLabels: { stonekey.xyz/spread: required } # from the renderer: production, not on KIND
+      matchExpressions: [{ key: stonekey.xyz/tenant, operator: Exists }]
+    resourceRules:
+      - apiGroups: [apps]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [deployments, statefulsets]
+  validations:
+    - expression: >-
+        object.spec.template.spec.?topologySpreadConstraints.orValue([]).exists(c,
+        c.topologyKey == "kubernetes.io/hostname" && c.whenUnsatisfiable == "DoNotSchedule" && c.maxSkew == 1 && c.?minDomains.orValue(1) >= 2)
+      message: In production, copies must run on different machines. Leave topologySpreadConstraints in the chart's values as it is.

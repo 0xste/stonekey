@@ -8,7 +8,7 @@ set:
   image.name: my-app
   image.tag: v1.0.0
 tests:
-  - it: spreads across zones and nodes with ScheduleAnyway and the pod selector
+  - it: prefers different zones, and insists on two machines
     asserts:
       - lengthEqual:
           path: spec.template.spec.topologySpreadConstraints
@@ -30,7 +30,8 @@ tests:
           value:
             maxSkew: 1
             topologyKey: kubernetes.io/hostname
-            whenUnsatisfiable: ScheduleAnyway
+            whenUnsatisfiable: DoNotSchedule
+            minDomains: 2
             labelSelector:
               matchLabels:
                 app.kubernetes.io/name: RELEASE-NAME

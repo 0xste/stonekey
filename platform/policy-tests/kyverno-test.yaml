@@ -8,6 +8,7 @@ policies:
   - ../workload/policies/image-build.yaml
   - ../workload/policies/image-digest.yaml
   - ../workload/policies/platform-owned.yaml
+  - ../workload/policies/spread.yaml
 clusterResources: [namespaces.yaml]
 resources: [resources.yaml]
 results:
@@ -21,3 +22,8 @@ results:
   - { policy: platform-owned, isValidatingPolicy: true, kind: ConfigMap, resources: [taken-bucket], result: fail }
   - { policy: platform-owned, isValidatingPolicy: true, kind: NetworkPolicy, resources: [platform-network], result: pass }
   - { policy: platform-owned, isValidatingPolicy: true, kind: NetworkPolicy, resources: [tenant-network], result: fail }
+  - { policy: spread, isValidatingPolicy: true, kind: Deployment, resources: [spread], result: pass }
+  - { policy: spread, isValidatingPolicy: true, kind: Deployment, resources: [spread-missing, spread-wish, spread-one-machine], result: fail }
+  # Not in production, and never for a job.
+  - { policy: spread, isValidatingPolicy: true, kind: Deployment, resources: [bad-deployment], result: skip }
+  - { policy: spread, isValidatingPolicy: true, kind: Job, resources: [a-job], result: skip }

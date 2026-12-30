@@ -37,6 +37,7 @@ First policies: images pinned by digest; no change to platform-owned objects in 
 | Policy | What it finds |
 | --- | --- |
 | `image-digest` | an image without a digest |
+| `spread`, refuses | in production, a service whose copies may run on one machine. Not jobs, and not on KIND |
 | `image-build`, refuses | an image our build didn't sign, from any repository, except where they are only reported |
 | `image-signature`, one per tenant, refuses in production | an image our build didn't make from the tenant's repository or the platform's |
 | `platform-owned`, refuses | a tenant's deploy that creates or changes a quota, limit range, network policy, role, role binding, or a ConfigMap labelled `stonekey.xyz/managed-by` |

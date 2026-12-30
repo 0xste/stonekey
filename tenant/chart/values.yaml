@@ -414,8 +414,8 @@ autoscaling:
 
 # -- Topology spread constraints. Any field of a Kubernetes `topologySpreadConstraint` is accepted.
 # `labelSelector` defaults to the pod selector labels and `matchLabelKeys` to `[pod-template-hash]`
-# (spread only the current rollout). Default spreads across zones and nodes with `ScheduleAnyway`,
-# so single-node and local clusters still schedule. Set per target; `[]` disables.
+# (spread only the current rollout). By default copies need two machines at least, or the second one waits, and
+# prefer different zones. Production refuses anything less. Set per target, for clusters with one machine.
 # @section -- Topology
 topologySpreadConstraints:
   - maxSkew: 1
@@ -423,7 +423,8 @@ topologySpreadConstraints:
     whenUnsatisfiable: ScheduleAnyway
   - maxSkew: 1
     topologyKey: kubernetes.io/hostname
-    whenUnsatisfiable: ScheduleAnyway
+    whenUnsatisfiable: DoNotSchedule
+    minDomains: 2
 
 # ---------------------------------------------------------------------------
 # Observability (OTel)

@@ -320,6 +320,13 @@ EOF
   [ "$(attestors eks)" = keyless ]
 }
 
+@test "tenancy: copies have to run on different machines in production, not elsewhere and not on kind" {
+  render
+  spread() { yq -N 'select(.kind == "Namespace") | .metadata.labels."stonekey.xyz/spread"' "$GITOPS_DIR"/clusters/$1/*/*/_cluster/tenants/team--a/_tenant.yaml | sort -u | xargs; }
+  [ "$(spread eks/production)" = required ]
+  [ "$(spread eks/development)" = null ]; [ "$(spread kind/production)" = null ]
+}
+
 @test "tenancy: an unsigned image is refused in production, and on kind clusters where we can sign; elsewhere reported" {
   unsigned() { # <provider>/<env>: the policy's action, what happens when Kyverno can't answer, and the label image-build goes by
     yq -N '(select(.kind == "NamespacedImageValidatingPolicy") | .spec | .validationActions[] + " " + .failurePolicy), (select(.kind == "Namespace") | .metadata.labels."stonekey.xyz/unsigned-images")' \

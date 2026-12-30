@@ -63,3 +63,44 @@ metadata:
   namespace: org--repo
   annotations: { argocd.argoproj.io/tracking-id: "c1--org--repo--api:networking.k8s.io/NetworkPolicy:org--repo/tenant-network" }
 spec: { podSelector: {} }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: spread, namespace: org--live }
+spec:
+  selector: { matchLabels: { app: a } }
+  template:
+    metadata: { labels: { app: a } }
+    spec: { containers: [{ name: a, image: "registry.example.com/apps/a:1@sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" }], topologySpreadConstraints: [{ maxSkew: 1, topologyKey: kubernetes.io/hostname, whenUnsatisfiable: DoNotSchedule, minDomains: 2 }] }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: spread-missing, namespace: org--live }
+spec:
+  selector: { matchLabels: { app: a } }
+  template:
+    metadata: { labels: { app: a } }
+    spec: { containers: [{ name: a, image: "registry.example.com/apps/a:1@sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" }] }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: spread-wish, namespace: org--live }
+spec:
+  selector: { matchLabels: { app: a } }
+  template:
+    metadata: { labels: { app: a } }
+    spec: { containers: [{ name: a, image: "registry.example.com/apps/a:1@sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" }], topologySpreadConstraints: [{ maxSkew: 1, topologyKey: kubernetes.io/hostname, whenUnsatisfiable: ScheduleAnyway }] }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: spread-one-machine, namespace: org--live }
+spec:
+  selector: { matchLabels: { app: a } }
+  template:
+    metadata: { labels: { app: a } }
+    spec: { containers: [{ name: a, image: "registry.example.com/apps/a:1@sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" }], topologySpreadConstraints: [{ maxSkew: 1, topologyKey: kubernetes.io/hostname, whenUnsatisfiable: DoNotSchedule }] }
+---
+apiVersion: batch/v1
+kind: Job
+metadata: { name: a-job, namespace: org--live }
+spec: { template: { spec: { restartPolicy: Never, containers: [{ name: a, image: "registry.example.com/apps/a:1@sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" }] } } }

@@ -5,4 +5,5 @@ metadata:
 spec:
   resources:
     - { apiVersion: v1, kind: Namespace, metadata: { name: org--repo, labels: { stonekey.xyz/tenant: org--repo } } }
+    - { apiVersion: v1, kind: Namespace, metadata: { name: org--live, labels: { stonekey.xyz/tenant: org--live, stonekey.xyz/spread: required } } }
     - { apiVersion: v1, kind: Namespace, metadata: { name: platform } }

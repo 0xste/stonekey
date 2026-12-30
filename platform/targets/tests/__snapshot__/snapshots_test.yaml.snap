@@ -138,8 +138,9 @@ eks:
               matchLabelKeys:
                 - pod-template-hash
               maxSkew: 1
+              minDomains: 2
               topologyKey: kubernetes.io/hostname
-              whenUnsatisfiable: ScheduleAnyway
+              whenUnsatisfiable: DoNotSchedule
           volumes:
             - emptyDir: {}
               name: rw-tmp
@@ -346,8 +347,9 @@ eks production eu-central exposed service with platform identity:
               matchLabelKeys:
                 - pod-template-hash
               maxSkew: 1
+              minDomains: 2
               topologyKey: kubernetes.io/hostname
-              whenUnsatisfiable: ScheduleAnyway
+              whenUnsatisfiable: DoNotSchedule
           volumes:
             - emptyDir: {}
               name: rw-tmp
@@ -632,8 +634,9 @@ gke:
               matchLabelKeys:
                 - pod-template-hash
               maxSkew: 1
+              minDomains: 2
               topologyKey: kubernetes.io/hostname
-              whenUnsatisfiable: ScheduleAnyway
+              whenUnsatisfiable: DoNotSchedule
           volumes:
             - emptyDir: {}
               name: rw-tmp
@@ -832,8 +835,9 @@ rke2:
               matchLabelKeys:
                 - pod-template-hash
               maxSkew: 1
+              minDomains: 2
               topologyKey: kubernetes.io/hostname
-              whenUnsatisfiable: ScheduleAnyway
+              whenUnsatisfiable: DoNotSchedule
           volumes:
             - emptyDir: {}
               name: rw-tmp

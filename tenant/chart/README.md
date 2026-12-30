@@ -243,7 +243,7 @@ namespace; the platform provisions it per target.
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| topologySpreadConstraints | list | `[{"maxSkew":1,"topologyKey":"topology.kubernetes.io/zone","whenUnsatisfiable":"ScheduleAnyway"},{"maxSkew":1,"topologyKey":"kubernetes.io/hostname","whenUnsatisfiable":"ScheduleAnyway"}]` | Topology spread constraints. Any field of a Kubernetes `topologySpreadConstraint` is accepted. `labelSelector` defaults to the pod selector labels and `matchLabelKeys` to `[pod-template-hash]` (spread only the current rollout). Default spreads across zones and nodes with `ScheduleAnyway`, so single-node and local clusters still schedule. Set per target; `[]` disables. |
+| topologySpreadConstraints | list | `[{"maxSkew":1,"topologyKey":"topology.kubernetes.io/zone","whenUnsatisfiable":"ScheduleAnyway"},{"maxSkew":1,"minDomains":2,"topologyKey":"kubernetes.io/hostname","whenUnsatisfiable":"DoNotSchedule"}]` | Topology spread constraints. Any field of a Kubernetes `topologySpreadConstraint` is accepted. `labelSelector` defaults to the pod selector labels and `matchLabelKeys` to `[pod-template-hash]` (spread only the current rollout). By default copies need two machines at least, or the second one waits, and prefer different zones. Production refuses anything less. Set per target, for clusters with one machine. |
 
 ### Observability
 

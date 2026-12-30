@@ -343,7 +343,7 @@ test-manifests: ## Schema-check every target's rendered manifests and the platfo
 	@$(MISE) platform/render/check-schemas.sh platform/cluster-api/*.yaml platform/clusters/*.yaml local/machines/docker.yaml $$(find platform/hub platform/bootstrap platform/tetragon local/emulators -name '*.yaml' ! -path '*/tests/*')
 
 # The CLI also passes an object that no policy looked at, so count the results a policy did give ("Ok").
-POLICY_RESULTS := 10
+POLICY_RESULTS := 14
 test-policies: ## Check every Kyverno policy against good and bad objects (no cluster)
 	@out="$$($(MISE) kyverno test platform/policy-tests --detailed-results --remove-color)" || { echo "$$out"; exit 1; }; \
 	 n="$$(grep -c '│ Ok ' <<<"$$out" || true)"; \

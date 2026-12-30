@@ -8,7 +8,7 @@ metadata:
   namespace: argocd
   labels: { stonekey.xyz/cluster: "${HUB}" }
 spec:
-  project: default
+  project: platform
   sources:
     - repoURL: https://argoproj.github.io/argo-helm
       chart: argo-cd

@@ -31,6 +31,44 @@ stringData:
   type: git
   url: ${GITOPS_URL}
 ---
+# The platform's own applications: any object on any cluster, but only from git and the charts we install.
+# Before every application, which can't start without it.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata: { name: platform, namespace: argocd, annotations: { argocd.argoproj.io/sync-wave: "-3", argocd.argoproj.io/sync-options: "Prune=false,Delete=false" } }
+spec:
+  description: The platform itself, from git and the charts it installs
+  sourceRepos:
+    - "${GITOPS_URL}"
+    - https://argoproj.github.io/argo-helm
+    - https://charts.crossplane.io/stable
+    - https://charts.jetstack.io
+    - https://helm.cilium.io
+    - https://kubernetes-sigs.github.io/cluster-api-operator
+    - https://kubernetes-sigs.github.io/secrets-store-csi-driver/charts
+    - https://kyverno.github.io/kyverno
+    - https://open-telemetry.github.io/opentelemetry-helm-charts
+    - https://openbao.github.io/openbao-helm
+    - https://prometheus-community.github.io/helm-charts
+    - registry-1.docker.io/envoyproxy
+  destinations: [{ server: "*", namespace: "*" }]
+  clusterResourceWhitelist: [{ group: "*", kind: "*" }]
+---
+# Argo CD makes this one itself, open to everything. An application that names no project lands here, and gets nothing.
+# Last, so that a hub which still uses it has moved over first.
+# Going back to a version before this one: publish it, then open this project, or Argo CD can't update anything, itself included:
+#   kubectl --context <hub> -n argocd patch appproject default --type merge -p \
+#     '{"spec":{"sourceRepos":["*"],"destinations":[{"server":"*","namespace":"*"}],"clusterResourceWhitelist":[{"group":"*","kind":"*"}],"namespaceResourceWhitelist":null}}'
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata: { name: default, namespace: argocd, annotations: { argocd.argoproj.io/sync-wave: "3", argocd.argoproj.io/sync-options: "Prune=false,Delete=false" } }
+spec:
+  description: Closed on purpose
+  sourceRepos: []
+  destinations: []
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist: []
+---
 # Hub platform: Crossplane packages/config, XRDs (from tenant/apis) and compositions, Dex and
 # OpenBao (from local/emulators), per-cluster EnvironmentConfigs
 # and provider-kubernetes ClusterProviderConfigs, and the addon ApplicationSets for workload clusters.
@@ -43,7 +81,7 @@ metadata:
   annotations: { argocd.argoproj.io/sync-options: "Prune=false,Delete=false" }
   labels: { stonekey.xyz/cluster: "${HUB}" }
 spec:
-  project: default
+  project: platform
   source:
     repoURL: ${GITOPS_URL}
     targetRevision: main
@@ -84,7 +122,7 @@ spec:
         stonekey.xyz/namespace: '{{ .path.basename }}'
       finalizers: [resources-finalizer.argocd.argoproj.io]
     spec:
-      project: default
+      project: platform
       source:
         repoURL: ${GITOPS_URL}
         targetRevision: main
@@ -118,7 +156,7 @@ spec:
         stonekey.xyz/cluster: '{{ .name }}'
         stonekey.xyz/component: platform
     spec:
-      project: default
+      project: platform
       source:
         repoURL: ${GITOPS_URL}
         targetRevision: main
@@ -161,7 +199,7 @@ spec:
         stonekey.xyz/namespace: '{{ .path.basename }}'
       finalizers: [resources-finalizer.argocd.argoproj.io]
     spec:
-      project: default
+      project: platform
       source:
         repoURL: ${GITOPS_URL}
         targetRevision: main

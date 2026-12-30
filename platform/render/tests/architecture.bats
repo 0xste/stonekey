@@ -126,3 +126,34 @@ none() { [ -z "$1" ] || { printf 'FOUND\n%s\n' "$1"; return 1; }; }
   name="$(yq .repository "$INFRA/platform/inventory/platform.yaml")"; some "$name"
   [ "$(cd "$INFRA" && git grep -lF "$name" -- ':!*.md')" = platform/inventory/platform.yaml ]
 }
+
+@test "architecture: Argo CD has no project that allows everything" {
+  rule "Applications name a project, and a project names its sources" \
+    "Argo CD is admin everywhere, so one wrong application would be enough" "Add the chart's repository to the project platform, in platform/bootstrap/root-apps.yaml"
+  TETRAGON=on NO_COMMIT=1 GITOPS_DIR="$A/published" "$INFRA/platform/render/publish-platform.sh" >/dev/null
+  all="$(find "$A/published" -name '*.yaml')"; some "$all"
+  project() { P="$1" yq -N "select(.kind == \"AppProject\" and .metadata.name == strenv(P)) | .spec | $2" $all; }
+  project_step() { step ".kind == \"AppProject\" and .metadata.name == \"$1\""; }
+
+  [ "$(project default '.description')" = "Closed on purpose" ]
+  none "$(project default '(.sourceRepos[], .destinations[], .clusterResourceWhitelist[], .namespaceResourceWhitelist[])')"
+  none "$(yq -N 'select(.kind == "AppProject") | select(.spec.sourceRepos[] | contains("*")) | .metadata.name' $all)"
+  used="$(yq -N '(select(.kind == "Application") | .spec.project), (select(.kind == "ApplicationSet") | .spec.template.spec.project)' $all | sort -u)"; some "$used"
+  none "$(grep -xE 'default|null|' <<<"$used" || true)"
+  # Before the first application (each a step of its own), and default closes after the last.
+  step() { yq -N "select($1) | .metadata.annotations.\"argocd.argoproj.io/sync-wave\" // \"0\"" $all | sort -n; }
+  apps="$(step '.kind == "Application" or .kind == "ApplicationSet"')"; some "$apps"
+  [ "$(project_step platform)" -lt "$(head -1 <<<"$apps")" ]
+  [ "$(project_step default)" -gt "$(tail -1 <<<"$apps")" ]
+  # The platform's list is what it installs: no more, no less.
+  [ "$(project platform '.sourceRepos[]' | sort -u)" = "$(yq -N 'select(.kind == "Application" or .kind == "ApplicationSet") | .. | select(has("repoURL")) | .repoURL' $all | sort -u)" ]
+}
+
+@test "architecture: Argo CD's page can't read Secrets, or change anything on the hub" {
+  rule "The page gets only what it shows" "People sign in there, so it is the likeliest way in" "Leave the change to the controller"
+  # One line each: <groups> <kinds> <verbs>
+  rules="$(yq -N '.server.clusterRoleRules.rules[] | (.apiGroups | join(",")) + " " + (.resources | join(",")) + " " + (.verbs | join(","))' "$INFRA/local/values/argocd-values.yaml")"; some "$rules"
+  none "$(grep -E '^[^ ]*\*|^ [^ ]*(secrets|configmaps|\*)' <<<"$rules" || true)"
+  none "$(grep -v ' get$' <<<"$rules" | grep -vx ' events list,create' || true)"
+  [ "$(yq '.server.clusterRoleRules.enabled' "$INFRA/local/values/argocd-values.yaml")" = true ]
+}

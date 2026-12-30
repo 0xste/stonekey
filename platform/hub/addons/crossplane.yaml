@@ -10,7 +10,7 @@ metadata:
     # Before everything that needs its CRDs. Argo CD waits for it (Application health check, argocd-values.yaml).
     argocd.argoproj.io/sync-wave: "-2"
 spec:
-  project: default
+  project: platform
   sources:
     - repoURL: https://charts.crossplane.io/stable
       chart: crossplane

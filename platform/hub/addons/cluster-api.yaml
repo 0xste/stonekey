@@ -8,7 +8,7 @@ metadata:
   namespace: argocd
   labels: { stonekey.xyz/cluster: "${HUB}" }
 spec:
-  project: default
+  project: platform
   source:
     repoURL: https://charts.jetstack.io
     chart: cert-manager
@@ -35,7 +35,7 @@ metadata:
   namespace: argocd
   labels: { stonekey.xyz/cluster: "${HUB}" }
 spec:
-  project: default
+  project: platform
   source:
     repoURL: https://kubernetes-sigs.github.io/cluster-api-operator
     chart: cluster-api-operator
@@ -59,7 +59,7 @@ metadata:
   namespace: argocd
   labels: { stonekey.xyz/cluster: "${HUB}" }
 spec:
-  project: default
+  project: platform
   source:
     repoURL: ${GITOPS_URL}
     targetRevision: main
@@ -79,7 +79,7 @@ metadata:
   namespace: argocd
   labels: { stonekey.xyz/cluster: "${HUB}" }
 spec:
-  project: default
+  project: platform
   source:
     repoURL: ${GITOPS_URL}
     targetRevision: main

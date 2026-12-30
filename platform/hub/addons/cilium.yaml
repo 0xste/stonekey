@@ -19,7 +19,7 @@ spec:
         stonekey.xyz/cluster: '{{ .name }}'
         stonekey.xyz/component: cilium
     spec:
-      project: default
+      project: platform
       source:
         repoURL: https://helm.cilium.io
         chart: cilium

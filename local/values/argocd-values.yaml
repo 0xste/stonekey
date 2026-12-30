@@ -20,6 +20,15 @@ applicationSet:
   metrics: { enabled: true }
 server:
   metrics: { enabled: true }
+  # What the page itself may do on the hub. The chart's own role reads, changes and deletes everything there, Secrets included.
+  # Deploys are the controller's. Without a rule here, the page can't show an object's details; use kubectl.
+  clusterRoleRules:
+    enabled: true
+    rules:
+      - { apiGroups: [""], resources: [pods, pods/log, services], verbs: [get] }
+      - { apiGroups: [""], resources: [events], verbs: [list, create] }
+      - { apiGroups: [apps, batch], resources: ["*"], verbs: [get] }
+      - { apiGroups: [platform.stonekey.xyz], resources: ["*"], verbs: [get] }
 configs:
   params:
     server.insecure: true

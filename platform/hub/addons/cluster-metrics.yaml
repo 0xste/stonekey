@@ -21,7 +21,7 @@ spec:
         stonekey.xyz/cluster: '{{ .name }}'
         stonekey.xyz/component: cluster-metrics
     spec:
-      project: default
+      project: platform
       sources:
         - repoURL: https://prometheus-community.github.io/helm-charts
           chart: kube-state-metrics

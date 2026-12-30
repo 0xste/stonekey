@@ -38,7 +38,7 @@ spec:
         stonekey.xyz/cluster: '{{ .name }}'
         stonekey.xyz/component: envoy-gateway
     spec:
-      project: default
+      project: platform
       source:
         repoURL: registry-1.docker.io/envoyproxy
         chart: gateway-helm

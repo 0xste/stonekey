@@ -8,4 +8,16 @@ metadata: { name: capd-system }
 apiVersion: operator.cluster.x-k8s.io/v1alpha2
 kind: InfrastructureProvider
 metadata: { name: docker, namespace: capd-system }
-spec: { version: v1.15.1, manager: { verbosity: 0 } }
+spec:
+  version: v1.15.1
+  manager: { verbosity: 0 }
+  # Without these a busy hub starves it, and restarts it for not answering within a second. Its operator then applies everything again,
+  # which keeps the hub busy.
+  patches:
+    - target: { kind: Deployment }
+      # Field by field: this operator doesn't merge lists by name, so a partial Deployment here would lose the image.
+      patch: |
+        - { op: add, path: /spec/template/spec/containers/0/resources, value: { requests: { cpu: 100m, memory: 64Mi } } }
+        - { op: add, path: /spec/template/spec/containers/0/livenessProbe/timeoutSeconds, value: 10 }
+        - { op: add, path: /spec/template/spec/containers/0/livenessProbe/failureThreshold, value: 6 }
+        - { op: add, path: /spec/template/spec/containers/0/readinessProbe/timeoutSeconds, value: 10 }

@@ -301,3 +301,9 @@ g, bob, role:admin" ]
   publish; guard; [ "$status" -eq 0 ]
   START=local-acceptance-1 publish; guard; [ "$status" -eq 1 ]; [[ "$output" == *"made local-acceptance-1,"* ]] || false
 }
+
+@test "Cluster API: every part has processor time of its own and ten seconds to answer" {
+  got="$(yq -N 'select(.kind == "*Provider") | .spec.patches[0].patch | from_yaml | map(.path + "=" + (.value.requests.cpu // .value | tostring)) | join(" ")' \
+    "$BATS_TEST_DIRNAME/../../cluster-api/providers.yaml" "$BATS_TEST_DIRNAME/../../../local/machines/docker.yaml" | grep .)"
+  [ "$(grep -c '/resources=100m .*/livenessProbe/timeoutSeconds=10 .*/readinessProbe/timeoutSeconds=10$' <<<"$got")" = 4 ] || { echo "$got"; false; }
+}

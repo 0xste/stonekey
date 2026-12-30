@@ -21,6 +21,7 @@ details are in the [spec](spec.md).
 | Canaries | Not decided | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
 | Scaling on events | KEDA | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
 | **Delivery** | | | | | |
+| What a change does to a service, and its risk ([`make review-change`](change-review.md)) | Our own script, no cluster needed | 🟡 | 🟡 | 🟡 | 🟡 |
 | Automatic delivery, outside production | GitHub Actions | ➖ | 🟡 [^gke] | 🟡 | 🟡 |
 | Automatic delivery to production, one region at a time | GitHub Actions, Argo CD | ➖ | 🟡 [^rollout] | 🟡 [^rollout] | 🟡 [^rollout] |
 | Freezing a tenant, region or cluster | Lock files | 🟡 | 🟡 | 🟡 | 🟡 |

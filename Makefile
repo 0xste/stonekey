@@ -68,7 +68,7 @@ FROM_ROW := $(filter-out null,$(call inv,kubernetes))
 .PHONY: help traffic-map check-cluster up up-hub ensure-hub up-all up-prod up-preprod down down-hub down-all down-prod down-preprod \
         reset podman-up podman-resize gitops limits hub-cluster cluster register registry images emulator-image \
         publish-platform bootstrap-hub hub-sign-in sync wait wait-hub status github-sign-in ui telemetry-ui check-dashboards secrets-ui secrets-restore drill-hub kubeconfig \
-        edge-up edge-down test test-render test-crossplane test-chart test-manifests test-policies test-edge test-openbao test-geo test-all clean
+        edge-up edge-down test test-render test-crossplane test-chart test-manifests test-policies test-edge test-openbao test-geo test-all clean review-change
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
@@ -312,6 +312,11 @@ edge-down: ## Remove the global edge
 	@local/edge/edge.sh down
 
 # --- Tests (fast to slow) ------------------------------------------------------
+
+SERVICE ?= tenant/example-service
+BASE    ?= origin/main
+review-change: ## What your change does to a service on every cluster, and its risk (SERVICE=, BASE=<git ref>). Deploys nothing
+	@$(MISE) platform/render/review-change.sh $(SERVICE) $(BASE)
 
 test-render: ## Renderer contract: placement, overlays, claims, tenancy, bot-only repo (no cluster)
 	@$(MISE) bats platform/render/tests

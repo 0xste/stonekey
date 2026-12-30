@@ -305,10 +305,11 @@ EOF
   t="$GITOPS_DIR/clusters/kind/production/us-east/loc-us/_cluster/tenants/team--a/_tenant.yaml"
   policy() { yq -N "select(.kind == \"NamespacedImageValidatingPolicy\") | $1" "$t"; }
   [ "$(policy .metadata.namespace)" = team--a ]
+  ours="$(yq .repository "$INFRA/platform/inventory/platform.yaml")"
   [ "$(policy .spec.validationConfigurations.mutateDigest)" = false ]
   # As GitHub writes the name: the check is case-sensitive.
-  [ "$(policy '.spec.attestors[] | .name + "=" + .cosign.keyless.additionalExtensions.githubWorkflowRepository' | xargs)" = "tenant=Team/A platform=0xste/stonekey" ]
-  [ "$(policy '.spec.attestors[].cosign.keyless.identities[] | .issuer + " " + .subject' | sort -u)" = "https://token.actions.githubusercontent.com https://github.com/0xste/stonekey/.github/workflows/build.yml@refs/heads/main" ]
+  [ "$(policy '.spec.attestors[] | .name + "=" + .cosign.keyless.additionalExtensions.githubWorkflowRepository' | xargs)" = "tenant=Team/A platform=$ours" ]
+  [ "$(policy '.spec.attestors[].cosign.keyless.identities[] | .issuer + " " + .subject' | sort -u)" = "https://token.actions.githubusercontent.com https://github.com/$ours/.github/workflows/build.yml@refs/heads/main" ]
 }
 
 @test "tenancy: this machine's signing key is trusted on kind clusters, and nowhere else" {

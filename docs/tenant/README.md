@@ -97,7 +97,7 @@ is reported. Call it from your own repository:
 jobs:
   build:
     permissions: { contents: read, packages: write, id-token: write }
-    uses: 0xste/stonekey/.github/workflows/build.yml@main
+    uses: <platform owner>/stonekey/.github/workflows/build.yml@main
 ```
 
 - **It signs only what is built from your default branch.** Copy the digest from the run's summary into `image.digest`.

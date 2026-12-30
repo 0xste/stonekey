@@ -3,7 +3,7 @@
 #   jobs:
 #     build:
 #       permissions: { contents: read, packages: write, id-token: write }
-#       uses: 0xste/stonekey/.github/workflows/build.yml@main
+#       uses: <owner of this repository>/stonekey/.github/workflows/build.yml@main
 #
 # Call it at main: the platform accepts no other version. Signed with Cosign, without a key. The signature names this
 # workflow, so the platform can tell its builds from any other (docs/platform/tenant-delivery.md, "Images"). Only the default branch is pushed and signed. Signing puts the
@@ -86,6 +86,7 @@ jobs:
         run: |
           docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<< "$TOKEN"
           cosign sign --yes "$IMAGE"
-          cosign verify --certificate-identity https://github.com/0xste/stonekey/.github/workflows/build.yml@refs/heads/main \
+          # Only that signing worked. Whose workflow it was is checked where images are used.
+          cosign verify --certificate-identity-regexp '^https://github\.com/[^/]+/[^/]+/\.github/workflows/build\.yml@refs/heads/main$' \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
             --certificate-github-workflow-repository "$GITHUB_REPOSITORY" "$IMAGE" > /dev/null

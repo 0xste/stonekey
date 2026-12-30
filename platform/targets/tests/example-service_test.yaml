@@ -9,7 +9,7 @@ set:
   team: platform
   partOf: example-service
   global.imageRegistry: registry.example.com
-  image.repositoryBase: 0xste/stonekey
+  image.repositoryBase: stonekey
   image.name: nginx
   image.tag: 1.31-alpine
   resources:
@@ -26,7 +26,7 @@ tests:
     asserts:
       - equal:
           path: spec.template.spec.containers[0].image
-          value: registry.example.com/0xste/stonekey/nginx:1.31-alpine
+          value: registry.example.com/stonekey/nginx:1.31-alpine
       - equal:
           path: spec.template.spec.securityContext.runAsUser
           value: 2000

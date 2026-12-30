@@ -37,6 +37,15 @@ Every `kubectl` and `helm` call names an explicit `--context kind-<cluster>`, so
 
 Anything specific to your machine or network (a proxy, a registry mirror, extra trust, extra chart values) goes in an optional, gitignored `.local/local.mk`. See [local.md](docs/platform/local.md#site-specific-setup-locallocalmk).
 
+## Make it yours
+
+Copy the repository, then change:
+1. **Its name:** `repository` in `platform/inventory/platform.yaml`. It decides whose images your clusters trust.
+2. **Who approves changes:** the owner in `.github/CODEOWNERS`.
+
+That is enough to run it on a laptop. For real clusters, also replace the example ones in `platform/inventory/clusters.yaml`, and the domains in
+`platform/inventory/regions.yaml`. A real hub can't be published yet ([what is missing](docs/platform/real-hub.md)).
+
 ## Targets
 
 | Target | Overlay | What it is |

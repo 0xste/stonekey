@@ -48,7 +48,7 @@ Tenants build with a **reusable workflow the platform owns**, called from their 
 jobs:
   build:
     permissions: { contents: read, packages: write, id-token: write }
-    uses: 0xste/stonekey/.github/workflows/build.yml@main
+    uses: <platform owner>/stonekey/.github/workflows/build.yml@main
 ```
 
 It builds, pushes and signs the image. The tenant controls the source and the Dockerfile, not the build

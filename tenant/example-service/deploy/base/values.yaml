@@ -5,7 +5,7 @@ partOf: example-service
 
 image:
   # The platform's own nginx (platform/images/nginx). The target overlay supplies the registry.
-  repositoryBase: 0xste/stonekey
+  repositoryBase: stonekey
   name: nginx
   tag: "1.31-alpine"
   digest: sha256:91ef99031c8597c197829080207d8c44cf057ec0f9bbd3b1bfe5824281b4900c

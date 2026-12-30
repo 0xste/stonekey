@@ -114,6 +114,17 @@ g, bob, role:admin" ]
   [ "$(yq '.spec.matchConstraints.namespaceSelector.matchExpressions[] | .key + " " + .operator + " " + (.values // [] | join(","))' "$p" | xargs)" = "stonekey.xyz/tenant Exists stonekey.xyz/unsigned-images NotIn reported" ]
 }
 
+@test "publish: whose images are trusted comes from one setting, and a bad one stops everything" {
+  f="$R/platform/inventory/platform.yaml"
+  yq -i '.repository = "Made-Up/platform"' "$f"
+  NO_COMMIT=1 publish; [ "$status" -eq 0 ]
+  [ "$(yq '.spec.attestors[].cosign.keyless.identities[] | .issuer + " " + .subject' "$GITOPS_DIR/platform/workload/policies/image-build.yaml")" = \
+    "https://token.actions.githubusercontent.com https://github.com/Made-Up/platform/.github/workflows/build.yml@refs/heads/main" ]
+  for bad in '""' '"*/*"' '"owner"' '"a/b/c"' '"a/b#c"'; do
+    yq -i ".repository = $bad" "$f"; NO_COMMIT=1 publish; [ "$status" -ne 0 ]; [[ "$output" == *"must be <owner>/<name>"* ]] || false
+  done
+}
+
 @test "refuses: files Argo CD would read but publish would not copy" {
   touch "$R/platform/workload/extra.yml"; refuses "platform/workload/extra.yml: use .yaml"
 }

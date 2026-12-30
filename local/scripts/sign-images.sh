@@ -15,7 +15,7 @@ if [ ! -s "$SIGNING_DIR/cosign.key" ]; then
 fi
 for dir in "$infra"/platform/images/*/; do
   from="$(sed -n 's/^FROM //p' "$dir/Dockerfile" | tail -1)"
-  image="$REGISTRY/0xste/stonekey/$(basename "$dir")"; ref="$image@${from##*@}"
+  image="$REGISTRY/stonekey/$(basename "$dir")"; ref="$image@${from##*@}"
   if ! cosign verify --key "$SIGNING_DIR/cosign.pub" --insecure-ignore-tlog=true "$ref" >/dev/null 2>&1; then
     crane copy --jobs 2 "$from" "$image:local" >/dev/null   # public registries refuse many requests at once
     cosign sign --yes --key "$SIGNING_DIR/cosign.key" --use-signing-config=false --tlog-upload=false "$ref" >/dev/null

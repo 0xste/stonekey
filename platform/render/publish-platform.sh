@@ -211,8 +211,8 @@ GITOPS_URL="$(hub git)"
 # Only the buckets of its own environments, never another hub's.
 BUCKETS="$(yq '.clusters[] | select(.hub == strenv(HUB)) | "clusters/" + .provider + "/" + .env + "/*/_buckets"' "$INVENTORY" | sort -u | paste -sd' ' -)" \
   yq -i '(select(.kind == "ApplicationSet" and .metadata.name == "buckets") | .spec.generators[0].git.directories) = (strenv(BUCKETS) | split(" ") | map({"path": .}))' "$stage/hub/root-apps.yaml"
-{ grep -rlE '\$\{(GITOPS_URL|HUB)\}' "$stage" || true; } | while read -r f; do
-  sed -i.bak "s#\${GITOPS_URL}#$GITOPS_URL#g; s#\${HUB}#$HUB#g" "$f" && rm -f "$f.bak"
+{ grep -rlE '\$\{(GITOPS_URL|HUB|BUILD_ISSUER|BUILD_WORKFLOW)\}' "$stage" || true; } | while read -r f; do
+  sed -i.bak "s#\${GITOPS_URL}#$GITOPS_URL#g; s#\${HUB}#$HUB#g; s#\${BUILD_ISSUER}#$BUILD_ISSUER#g; s#\${BUILD_WORKFLOW}#$BUILD_WORKFLOW#g" "$f" && rm -f "$f.bak"
 done
 { grep -rl '\${AWS_EMULATOR_IMAGE}' "$stage" || true; } | while read -r f; do
   sed -i.bak "s#\${AWS_EMULATOR_IMAGE}#$REGISTRY/stonekey/aws-emulator:$tag#g" "$f" && rm -f "$f.bak"

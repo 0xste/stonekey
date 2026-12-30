@@ -94,7 +94,7 @@ read_service() {
 # The workload chart: this repo's, or CHART_REF.
 load_chart() {
   if [ -n "${CHART_REF:-}" ]; then
-    repo="${CHART_REPO:-https://github.com/0xste/stonekey.git}"
+    repo="${CHART_REPO:-https://github.com/$PLATFORM_REPO.git}"
     git -c advice.detachedHead=false clone -q --depth 1 --branch "$CHART_REF" "$repo" "$work/charts"
     chart="$work/charts/tenant/chart"; chart_src="$repo@$CHART_REF"
   else
@@ -316,8 +316,8 @@ signed_from() { # <name> <repository>: images the platform's build made from it
       cosign:
         keyless:
           identities:
-            - issuer: https://token.actions.githubusercontent.com
-              subject: https://github.com/0xste/stonekey/.github/workflows/build.yml@refs/heads/main
+            - issuer: $BUILD_ISSUER
+              subject: $BUILD_WORKFLOW
           additionalExtensions: { githubWorkflowRepository: "$2" }
 EOF
 }
@@ -385,7 +385,7 @@ spec:
   matchImageReferences: [{ glob: "*" }]
   attestors:
 $(signed_from tenant "$source_repository")
-$(signed_from platform 0xste/stonekey)
+$(signed_from platform "$PLATFORM_REPO")
   validations:
     - expression: >-
         (images.containers + images.initContainers + images.ephemeralContainers)

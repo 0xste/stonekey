@@ -13,6 +13,8 @@
 set -euo pipefail
 
 infra="$(cd "$(dirname "$0")/../.." && pwd)"
+# shellcheck source=shared.sh
+. "$infra/platform/render/shared.sh"
 die() { echo "error: $*" >&2; exit 1; }
 
 # "<provider> <env> <region> <cluster> <hub>" for each real cluster, in the order of the inventory.
@@ -54,10 +56,10 @@ signed() { # <image>
   while IFS= read -r bundle; do
     printf '%s\n' "$bundle" >"$tmp/one"
     by=""
-    for repo in "$REPOSITORY" 0xste/stonekey; do
+    for repo in "$REPOSITORY" "$PLATFORM_REPO"; do
       cosign verify-blob-attestation --bundle "$tmp/one" --type https://sigstore.dev/cosign/sign/v1 \
-        --digest "${1##*:}" --digestAlg sha256 --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-        --certificate-identity https://github.com/0xste/stonekey/.github/workflows/build.yml@refs/heads/main \
+        --digest "${1##*:}" --digestAlg sha256 --certificate-oidc-issuer "$BUILD_ISSUER" \
+        --certificate-identity "$BUILD_WORKFLOW" \
         --certificate-github-workflow-repository "$repo" >/dev/null 2>&1 && { by="$repo"; break; }
     done
     [ -n "$by" ] || continue
@@ -132,8 +134,6 @@ finish() { # <patch> <message>
 
 copy() { # <patch> [region]
   [ -s "$1" ] || finish "$1" "nothing changed"
-  # shellcheck source=shared.sh
-  . "$infra/platform/render/shared.sh"
   # main can move before the push: start again from the new main, never force.
   for _ in 1 2 3 4 5; do
     git fetch -q origin main

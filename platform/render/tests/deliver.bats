@@ -137,14 +137,14 @@ fake_cosign() {
 #!/usr/bin/env bash
 if [ "\$1" = download ]; then [ -s "$T/signatures" ] || { echo "no signatures" >&2; exit 1; }; cat "$T/signatures"; exit; fi
 echo "\$*" >>"$T/asked"
-case "\$*" in *0xste/stonekey) grep -q '"by":"platform"' "\$3" ;; *) grep -q '"by":"good"' "\$3" ;; esac
+case "\$*" in *Made-Up/platform) grep -q '"by":"platform"' "\$3" ;; *) grep -q '"by":"good"' "\$3" ;; esac
 EOF
   chmod +x "$T/bin/cosign"; PATH="$T/bin:$PATH"
   digest="sha256:$(printf 'a%.0s' $(seq 64))"
 }
 
 @test "images: reports one without a digest or our signature, made on GitHub's own machine" {
-  fake_cosign
+  fake_cosign; yq -i '.repository = "Made-Up/platform"' "$R/platform/inventory/platform.yaml"
   values="$R/tenant/example-service/deploy/base/values.yaml"
   warned() { # <text>, or nothing for no warning
     git -C "$R" reset -q; deliver render "$R/tenant/example-service" "$PATCH"; [ "$status" -eq 0 ] && [ -s "$PATCH" ] || return 1
@@ -160,8 +160,8 @@ EOF
   { signature bad self-hosted; signature good github-hosted; } >"$T/signatures"; warned ""
   signature platform self-hosted >"$T/signatures"; warned "is not signed by"
   signature platform github-hosted >"$T/signatures"; warned ""
-  want="--digest ${digest#*:} --digestAlg sha256 --certificate-oidc-issuer https://token.actions.githubusercontent.com --certificate-identity https://github.com/0xste/stonekey/.github/workflows/build.yml@refs/heads/main --certificate-github-workflow-repository Org/Repo"
-  [ "$(sed 's/.*--type [^ ]* //' "$T/asked" | sort -u)" = "$(printf '%s\n' "${want/Org\/Repo/0xste/stonekey}" "$want" | sort)" ]
+  want="--digest ${digest#*:} --digestAlg sha256 --certificate-oidc-issuer https://token.actions.githubusercontent.com --certificate-identity https://github.com/Made-Up/platform/.github/workflows/build.yml@refs/heads/main --certificate-github-workflow-repository Org/Repo"
+  [ "$(sed 's/.*--type [^ ]* //' "$T/asked" | sort -u)" = "$(printf '%s\n' "${want/Org\/Repo/Made-Up/platform}" "$want" | sort)" ]
 }
 
 # --- production ---

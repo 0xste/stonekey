@@ -24,8 +24,8 @@ spec:
       cosign:
         keyless:
           identities:
-            - issuer: https://token.actions.githubusercontent.com
-              subject: https://github.com/0xste/stonekey/.github/workflows/build.yml@refs/heads/main
+            - issuer: "${BUILD_ISSUER}" # both from platform/render/shared.sh
+              subject: "${BUILD_WORKFLOW}"
   validations:
     - expression: >-
         (images.containers + images.initContainers + images.ephemeralContainers)

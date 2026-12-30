@@ -18,6 +18,6 @@ team can bring its repository, from any of your GitHub organisations.
 ## Consequences
 - Running it on a laptop has to stay easy, as that is how most people will meet it.
 - Taking over later changes means merging them into your copy.
-- The name of this repository is in the rules for signed images, so a copy has to change it in several places.
+- This repository's name decides whose images are trusted, so it is set in one place, and a test keeps it that way.
 
 Details: [README](../../README.md)

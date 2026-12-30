@@ -119,3 +119,10 @@ none() { [ -z "$1" ] || { printf 'FOUND\n%s\n' "$1"; return 1; }; }
   some "$(find "$A/hub-here" -name root-apps.yaml)"
   diff -r "$A/hub-here" "$A/hub-elsewhere"
 }
+
+@test "architecture: this repository's name is set in one place" {
+  rule "Only platform/inventory/platform.yaml has the name" "People copy this repository, and a name left behind trusts someone else's images" \
+    'Use $PLATFORM_REPO from platform/render/shared.sh'
+  name="$(yq .repository "$INFRA/platform/inventory/platform.yaml")"; some "$name"
+  [ "$(cd "$INFRA" && git grep -lF "$name" -- ':!*.md')" = platform/inventory/platform.yaml ]
+}

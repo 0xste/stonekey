@@ -17,6 +17,7 @@
 #              below are placeholders.
 #   role: mgmt - the management cluster (hub): Argo CD, Crossplane, emulators. No env or region;
 #                nothing is rendered for it. Entries without a role are workload clusters.
+#                git: the address its Argo CD reads the GitOps repo from.
 #                Scripts select them with (.role // "workload") == "workload".
 clusters:
   # --- real (render + diff only) ---------------------------------------------
@@ -30,7 +31,7 @@ clusters:
 
   # --- kind (local, synced) ------------------------------------------------------
   # Management cluster: syncs every kind workload cluster below (hub and spoke).
-  - { provider: kind, role: mgmt, cluster: local-mgmt-1 }
+  - { provider: kind, role: mgmt, cluster: local-mgmt-1, git: "http://git-server.stonekey-system.svc.cluster.local/gitops" }
   - { provider: kind, env: development, region: eu-west,    cluster: local-dev-1,        target: local, storage: s3 }
   - { provider: kind, env: acceptance,  region: eu-central, cluster: local-acceptance-1, target: local, storage: s3-compatible }
   # Production active/active pair (geo routing, see platform/inventory/regions.yaml). One EKS-like, one RKE2-like.

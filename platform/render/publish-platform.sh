@@ -7,7 +7,7 @@
 #                                              provider, into <dir> (crossplane-check.sh)
 #
 # Copies only Kubernetes manifests, never tests or scripts, because Argo CD applies all of it:
-#   platform/hub/        from platform/hub/, the claim APIs in tenant/apis/ and local/emulators/
+#   platform/hub/        from platform/hub/, platform/bootstrap/, the claim APIs in tenant/apis/ and local/emulators/
 #   platform/hub/environments/<cluster>.yaml   generated from the inventory, for each local cluster
 #   platform/workload/   from platform/workload/
 #   platform/telemetry/  from platform/telemetry/, unless TELEMETRY=off
@@ -27,6 +27,9 @@ INVENTORY="${INVENTORY:-$infra/platform/inventory/clusters.yaml}"
 REGIONS="${REGIONS:-$infra/platform/inventory/regions.yaml}"
 GITOPS_DIR="${GITOPS_DIR:-$infra/build/gitops}"
 REGISTRY="${REGISTRY:-localhost:5050}"
+HUB="${HUB:-$(yq '.clusters[] | select(.provider == "kind" and .role == "mgmt") | .cluster' "$INVENTORY")}"
+hub() { yq '.clusters[] | select(.cluster == strenv(HUB) and .role == "mgmt") | .'"$1"' // ""' "$INVENTORY"; }
+export HUB
 # Each URL works on the hub (the server's own Service) and on workload clusters (a selectorless
 # Service to the hub's NodePort, written by register-cluster.sh), so compositions hand it to workloads as is.
 AWS_EMULATOR_ENDPOINT="http://aws-emulator.aws-emulator.svc.cluster.local:4566"
@@ -153,6 +156,7 @@ copy_manifests() { # <src> <dst> [find predicates]
   done < <(find "$src" -type f -name '*.yaml' "$@" -print)
 }
 
+copy_manifests "$infra/platform/bootstrap" "$stage/hub"
 copy_manifests "$infra/platform/hub" "$stage/hub" -not -path "$infra/platform/hub/crossplane/tests/*"
 # XRDs (the tenant contract) go next to their compositions; each API needs both.
 for api in "$infra"/tenant/apis/*/; do
@@ -186,6 +190,11 @@ for kind in logs traces metrics; do
   done
 done
 
+GITOPS_URL="$(hub git)" HUB_PROVIDER="$(hub provider)"
+[ -n "$GITOPS_URL" ] && [ -n "$HUB_PROVIDER" ] || die "$INVENTORY: hub '$HUB' needs a provider and git"
+{ grep -rlE '\$\{(GITOPS_URL|HUB|HUB_PROVIDER)\}' "$stage" || true; } | while read -r f; do
+  sed -i.bak "s#\${GITOPS_URL}#$GITOPS_URL#g; s#\${HUB}#$HUB#g; s#\${HUB_PROVIDER}#$HUB_PROVIDER#g" "$f" && rm -f "$f.bak"
+done
 { grep -rl '\${AWS_EMULATOR_IMAGE}' "$stage" || true; } | while read -r f; do
   sed -i.bak "s#\${AWS_EMULATOR_IMAGE}#$REGISTRY/stonekey/aws-emulator:$tag#g" "$f" && rm -f "$f.bak"
 done

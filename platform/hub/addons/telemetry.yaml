@@ -5,12 +5,12 @@ kind: Application
 metadata:
   name: telemetry
   namespace: argocd
-  labels: { stonekey.xyz/cluster: local-mgmt-1 }
+  labels: { stonekey.xyz/cluster: "${HUB}" }
   finalizers: [resources-finalizer.argocd.argoproj.io]
 spec:
   project: default
   source:
-    repoURL: http://git-server.stonekey-system.svc.cluster.local/gitops
+    repoURL: ${GITOPS_URL}
     targetRevision: main
     path: platform/telemetry
   destination: { server: https://kubernetes.default.svc, namespace: telemetry }

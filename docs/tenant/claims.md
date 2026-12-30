@@ -51,7 +51,7 @@ The claim is ordered before the Deployment, so the ConfigMap normally exists whe
 
 The storage depends on the cluster, never on your repo. The same claim gives S3 on EKS clusters, GCS on GKE clusters and the site's S3-compatible store (Garage, MinIO, Ceph RGW) on RKE2 clusters. On the local harness it's AWS Emulator or Garage. Code that reads `STORAGE_PROVIDER` and the AWS variables works everywhere.
 
-The physical name is `<namespace>-<logical name>` plus a short hash of the environment, logical region, namespace and logical name. It's the same on every provider, unique per environment and region, and never changes once the bucket exists. Each region gets its own bucket, and nothing replicates between them, so a request that fails over to another region sees that region's data.
+The physical name is `<namespace>-<logical name>` plus a short hash of the provider, environment, logical region, namespace and logical name. It never changes once the bucket exists. **A service always uses the bucket of the region it runs in:** you write one claim, and each region's pods get their own bucket's name. Each region gets its own bucket, and nothing replicates between them, so a request that fails over to another region sees that region's data.
 
 ### Current gaps
 

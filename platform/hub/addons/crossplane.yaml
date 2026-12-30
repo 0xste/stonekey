@@ -5,7 +5,7 @@ kind: Application
 metadata:
   name: crossplane
   namespace: argocd
-  labels: { stonekey.xyz/cluster: local-mgmt-1 }
+  labels: { stonekey.xyz/cluster: "${HUB}" }
   annotations:
     # Before everything that needs its CRDs. Argo CD waits for it (Application health check, argocd-values.yaml).
     argocd.argoproj.io/sync-wave: "-2"
@@ -21,7 +21,7 @@ spec:
           - $values/platform/values/crossplane-values.yaml
           - $values/platform/values/crossplane-site.yaml # .local extras, if any
         ignoreMissingValueFiles: true
-    - repoURL: http://git-server.stonekey-system.svc.cluster.local/gitops
+    - repoURL: ${GITOPS_URL}
       targetRevision: main
       ref: values
   destination: { server: https://kubernetes.default.svc, namespace: crossplane-system }

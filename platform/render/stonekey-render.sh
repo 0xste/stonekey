@@ -48,7 +48,8 @@ GITOPS_DIR="${GITOPS_DIR:-$infra/build/gitops}"
 INVENTORY="${INVENTORY:-$infra/platform/inventory/clusters.yaml}"
 REGIONS="${REGIONS:-$infra/platform/inventory/regions.yaml}"
 TARGETS_DIR="${TARGETS_DIR:-$infra/platform/targets}"
-GIT_URL="http://git-server.stonekey-system.svc.cluster.local/gitops"
+# shortcut: the local hub's, until a cluster in the inventory names its hub. Real clusters get a wrong address until then.
+GIT_URL="$(yq '.clusters[] | select(.role == "mgmt") | .git' "$INVENTORY" | head -1)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 # shellcheck source=gitops-init.sh

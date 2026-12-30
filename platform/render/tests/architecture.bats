@@ -6,7 +6,7 @@ setup_file() { # the example service, on every real cluster, once for all tests
   export INFRA; INFRA="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
   export A="$BATS_FILE_TMPDIR" EX="$INFRA/tenant/example-service"
   export REAL="$A/real/deploy"
-  yq '.clusters |= map(select(.provider != "kind"))' "$INFRA/platform/inventory/clusters.yaml" >"$A/clusters.yaml"
+  yq '.clusters |= map(select(.provider != "kind" or .role == "mgmt"))' "$INFRA/platform/inventory/clusters.yaml" >"$A/clusters.yaml"
   render "$A/clusters.yaml" "$INFRA/platform/inventory/regions.yaml" "$REAL" "$EX"
 }
 render() { INVENTORY="$1" REGIONS="$2" GITOPS_DIR="$3" GITOPS_MODE=monorepo "$INFRA/platform/render/stonekey-render.sh" "$4" >/dev/null; }
@@ -17,11 +17,11 @@ none() { [ -z "$1" ] || { printf 'FOUND\n%s\n' "$1"; return 1; }; }
 @test "architecture: a new provider needs only data" {
   rule "Nothing in the scripts depends on a provider's name" "The next cloud is a row in the inventory, not a code change" \
     "Put the difference in the inventory or in platform/targets/"
-  yq '.clusters[].provider |= "madeup-" + .' "$A/clusters.yaml" >"$A/new-clusters.yaml"
+  yq '(.clusters[] | select(.provider != "kind") | .provider) |= "madeup-" + .' "$A/clusters.yaml" >"$A/new-clusters.yaml"
   yq '(.regions[].providers, .environments[].domain) |= with_entries(.key |= "madeup-" + .)' \
     "$INFRA/platform/inventory/regions.yaml" >"$A/new-regions.yaml"
   render "$A/new-clusters.yaml" "$A/new-regions.yaml" "$A/new/deploy" "$EX"
-  providers="$(yq '.clusters[].provider' "$A/clusters.yaml" | sort -u)"; some "$providers"
+  providers="$(yq '.clusters[].provider | select(. != "kind")' "$A/clusters.yaml" | sort -u)"; some "$providers"
   find "$A/new" -type f -exec sed -i.bak 's/madeup-//g' {} + ; find "$A/new" -name '*.bak' -delete
   # Two differences are on purpose: a bucket's ID is made from the provider's name, and only EKS links a role to a pod by an object.
   for t in real new; do
@@ -35,7 +35,7 @@ none() { [ -z "$1" ] || { printf 'FOUND\n%s\n' "$1"; return 1; }; }
 @test "architecture: a tenant's files and the claims name no cloud" {
   rule "Tenants say what they need, not where it runs" "The same files work on every provider, so a service can move" \
     "Work it out in the renderer or a composition, from the cluster's row in the inventory"
-  words="$({ yq '.clusters[] | (.provider, .target, .storage)' "$A/clusters.yaml"
+  words="$({ yq '.clusters[] | select(.provider != "kind") | (.provider, .target, .storage)' "$A/clusters.yaml"
     yq '.regions[].providers[]' "$INFRA/platform/inventory/regions.yaml"; } | sort -u | paste -sd'|' -)"; some "$words"
   tenant="$(find "$EX/deploy" -name '*.yaml' -exec yq -N '.. | (key, select(tag == "!!str"))' {} +)"; some "$tenant"
   claims="$(yq -N '.spec.versions[].schema | .. | select(has("properties")) | .properties | to_entries[] | (.key, .value.enum[], .value.default)' \
@@ -79,9 +79,8 @@ http://git-server.stonekey-system.svc.cluster.local/gitops'
   rule "Every version is exact, and every source is our own repository or a pinned chart" \
     "The same commit must give the same platform, on every hub and after a disaster" "Write the full version, or add the digest"
   TETRAGON=on NO_COMMIT=1 GITOPS_DIR="$A/published" "$INFRA/platform/render/publish-platform.sh" >/dev/null
-  cp "$INFRA/platform/bootstrap/root-apps.yaml" "$A/published/"
   all="$(find "$A/published" -name '*.yaml')"; some "$all"
-  repo="$(yq -N 'select(.kind == "Secret") | .stringData.url // ""' "$INFRA/platform/bootstrap/root-apps.yaml" | grep . | sort -u)"; some "$repo"
+  repo="$(yq -N 'select(.kind == "Secret") | .stringData.url // ""' "$A/published/platform/hub/root-apps.yaml" | grep . | sort -u)"; some "$repo"
 
   sources="$(yq -N '.. | select(has("repoURL")) | (.chart // "git") + " " + .repoURL + " " + (.targetRevision // .revision // "none")' $all | sort -u)"
   some "$sources"

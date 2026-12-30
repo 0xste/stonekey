@@ -17,7 +17,7 @@ environments:
 EOF
   cat >"$INVENTORY" <<'EOF'
 clusters:
-  - { provider: kind, role: mgmt, cluster: loc-mgmt }
+  - { provider: kind, role: mgmt, cluster: loc-mgmt, git: "http://git.example/gitops" }
   - { provider: eks,   env: development, region: eu-west,    cluster: eks-dev,  target: eks, storage: s3 }
   - { provider: eks,   env: production,  region: us-east,    cluster: eks-us,   target: eks, storage: s3 }
   - { provider: eks,   env: production,  region: eu-central, cluster: eks-eu,   target: eks, storage: s3 }

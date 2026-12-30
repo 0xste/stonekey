@@ -5,7 +5,7 @@
 setup() {
   INFRA="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
   R="$BATS_TEST_TMPDIR/repo"; mkdir -p "$R/platform" "$R/tenant" "$R/local/images/aws-emulator"
-  cp -R "$INFRA"/platform/{render,hub,workload,inventory,telemetry,tetragon} "$R/platform/"
+  cp -R "$INFRA"/platform/{render,bootstrap,hub,workload,inventory,telemetry,tetragon} "$R/platform/"
   cp -R "$INFRA/tenant/apis" "$R/tenant/"
   cp -R "$INFRA"/local/{emulators,scripts,values} "$R/local/"
   cp "$INFRA/local/images/aws-emulator/VERSION.lock" "$R/local/images/aws-emulator/"
@@ -171,4 +171,20 @@ g, bob, role:admin" ]
   publish; [ "$status" -eq 0 ]; [ -z "$(find "$GITOPS_DIR" -path '*alerts*')" ]
   [ "$(yq 'select(.metadata.name == "grafana-alerts") | .data | keys | join(" ")' "$GITOPS_DIR/platform/telemetry/grafana.yaml")" = "everyone.json platform.json" ]
   yq -i 'del(.[0].do)' "$a"; rm -rf "$GITOPS_DIR"; refuses "every alert needs"
+}
+
+@test "publish: what the hub starts from is filled in from the inventory, and Argo CD never removes it" {
+  yq -i '(.clusters[] | select(.role == "mgmt")) |= (.cluster = "hub-x" | .git = "https://git.example/gitops")' "$R/platform/inventory/clusters.yaml"
+  NO_COMMIT=1 publish; echo "$output"; [ "$status" -eq 0 ]
+  root="$GITOPS_DIR/platform/hub/root-apps.yaml"
+  [ "$(yq -N 'select(.kind == "Secret") | .stringData.url' "$root")" = https://git.example/gitops ]
+  [ "$(yq -N 'select(.kind == "Application") | .metadata.labels."stonekey.xyz/cluster"' "$root")" = hub-x ]
+  [ -z "$(grep -rlE 'local-mgmt-1|git-server\.stonekey-system' "$GITOPS_DIR/platform/hub/addons" "$root")" ]
+  # Removing one of these would remove every tenant with it.
+  [ "$(yq -N '.metadata.annotations."argocd.argoproj.io/sync-options"' "$root" | sort -u)" = Prune=false,Delete=false ]
+}
+
+@test "publish: refuses a hub without a git address" {
+  yq -i 'del(.clusters[] | select(.role == "mgmt") | .git)' "$R/platform/inventory/clusters.yaml"
+  refuses "needs a provider and git"
 }

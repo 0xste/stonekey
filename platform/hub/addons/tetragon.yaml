@@ -53,7 +53,7 @@ spec:
               tetragonOperator:
                 nodeSelector: { stonekey.xyz/node-pool: platform }
                 tolerations: [{ key: stonekey.xyz/platform, operator: Equal, value: "true", effect: NoSchedule }]
-        - repoURL: http://git-server.stonekey-system.svc.cluster.local/gitops
+        - repoURL: ${GITOPS_URL}
           targetRevision: main
           path: platform/tetragon
       destination:

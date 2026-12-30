@@ -43,7 +43,7 @@ Platform components select `stonekey.xyz/node-pool=platform` and tolerate `stone
 ## Bootstrap order
 
 The imperative steps are small:
-1. `make up-hub`: create the hub, run the optional `LOCAL_HOOK` stages, apply git-server, install Argo CD, make OpenBao's key, apply `platform/bootstrap/root-apps.yaml` (repository Secret, Application `platform-mgmt`, ApplicationSets `platform-workload`, `hub-tenants`, `tenants`, `services`, `claims`), and turn on OpenBao's sign-in.
+1. `make up-hub`: create the hub, run the optional `LOCAL_HOOK` stages, apply git-server, install Argo CD, make OpenBao's key, apply the published copy of `platform/bootstrap/root-apps.yaml`, filled in from the hub's row in the inventory (repository Secret, Application `platform-mgmt`, ApplicationSets `platform-workload`, `hub-tenants`, `tenants`, `services`, `claims`), and turn on OpenBao's sign-in.
 2. `make up CLUSTER=<workload>`: create the workload cluster and run `register-cluster.sh`.
 
 From then on Argo CD on the hub drives everything, including its own upgrades and Crossplane ([why](../decisions/0001-gitops-bootstrap.md)). Sync waves inside `platform/` order dependencies:

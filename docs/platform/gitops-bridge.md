@@ -8,14 +8,14 @@ everything it should run.
 
 ## Today
 Works locally: `register-cluster.sh` labels a cluster on the hub, and ApplicationSets install add-ons and
-services by label ([decision 0001](../decisions/0001-gitops-bootstrap.md)). What is missing:
+services by label ([decision 0001](../decisions/0001-gitops-bootstrap.md)). The hub's name, git address and provider come from its row in the inventory, and the
+file it starts from is in git like the rest. What is missing:
 - Only KIND clusters can be registered, with a cluster-admin certificate.
-- `root-apps.yaml` has the local git server's address and `clusters/kind/` written into it.
 - Every workload cluster gets every add-on. There is no way to leave one out.
 - A hub takes the buckets of every environment. With two hubs, each may only take its own, or both would manage the same bucket.
 
 - The platform's own files are only published to a local hub. Delivery commits the tenants' and nothing else.
-- The committed output sits under `deploy/`, one folder deeper than locally, and names are read from the folder's depth.
+- The committed output sits under `deploy/`, one folder deeper than locally, where nothing has been tried yet.
 - Every tenant's Argo CD project only allows the local git server.
 - OpenBao, Dex, the gateway and Crossplane's access to the cloud exist only as local versions: plain HTTP, and test sign-ins.
 

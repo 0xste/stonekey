@@ -197,7 +197,7 @@ bootstrap-hub: ## git-server, Argo CD and the root Applications, on the hub. Arg
 	   --version "$$(yq '.spec.sources[0].targetRevision' platform/hub/addons/argocd.yaml)" \
 	   -n argocd --create-namespace -f local/values/argocd-values.yaml $(addprefix -f ,$(ARGOCD_EXTRA_VALUES)) --wait --timeout 10m >/dev/null
 	@$(HKUBECTL) -n stonekey-system rollout status deploy/git-server --timeout=2m >/dev/null
-	@$(HKUBECTL) apply -f platform/bootstrap/root-apps.yaml
+	@$(HKUBECTL) apply -f $(GITOPS_DIR)/platform/hub/root-apps.yaml
 
 # --- Operate (Argo CD lives on the hub) -------------------------------------------
 

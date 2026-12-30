@@ -11,7 +11,7 @@
 #   platform/hub/environments/<cluster>.yaml   generated from the inventory, for each local cluster
 #   platform/workload/   from platform/workload/
 #   platform/cluster-api/ from platform/cluster-api/
-#   platform/telemetry/  from platform/telemetry/, unless TELEMETRY=off
+#   platform/telemetry/  from platform/telemetry/, unless TELEMETRY=off. Its agents.yaml only with TELEMETRY_AGENTS=on
 #   platform/tetragon/   from platform/tetragon/, only with TETRAGON=on
 #
 # The generated EnvironmentConfig is what compositions know about a cluster. Besides the inventory's
@@ -214,6 +214,8 @@ copy_manifests "$infra/platform/telemetry" "$stage/telemetry" -not -path "$infra
 # In Grafana's own file, so a change to one restarts it (below).
 "$infra/platform/render/dashboards.sh" >>"$stage/telemetry/grafana.yaml" || die "platform/telemetry/dashboards: can't be turned into Grafana's format"
 "$infra/platform/render/alerts.sh" >>"$stage/telemetry/grafana.yaml" || die "platform/telemetry/alerts: can't be turned into Grafana's format"
+# Off unless asked for, while there is only its sign-in.
+[ "${TELEMETRY_AGENTS:-off}" = on ] || rm -f "$stage/telemetry/agents.yaml"
 # TELEMETRY=off, for a run that doesn't need it: the hub then removes it everywhere.
 [ "${TELEMETRY:-on}" != off ] || rm -rf "$stage/telemetry" "$stage"/hub/addons/telemetry*.yaml
 # Off unless asked for, as it takes memory on every node. Without telemetry nobody would see what it reports.
@@ -243,8 +245,10 @@ if [ -n "${GITHUB_CLIENT_ID:-}" ]; then
   # With every organisation and team, as people's access comes from the names in CODEOWNERS.
   yq -i '(select(.kind == "ConfigMap") | .data."config.yaml") |= (from_yaml | .connectors = [{"type": "github", "id": "github", "name": "GitHub",
     "config": {"clientID": strenv(GITHUB_CLIENT_ID), "clientSecret": "$GITHUB_CLIENT_SECRET", "redirectURI": .issuer + "/callback", "loadAllGroups": true, "teamNameField": "slug"}}] | to_yaml)' "$stage/hub/emulators/dex/dex.yaml"
-  [ ! -f "$stage/telemetry/grafana.yaml" ] ||
-    yq -i '(select(.kind == "Deployment") | .spec.template.spec.containers[] | select(.name == "workspaces") | .env[] | select(.name == "ADMINS") | .value) += "," + strenv(PLATFORM_ADMINS)' "$stage/telemetry/grafana.yaml"
+  for f in grafana agents; do
+    [ ! -f "$stage/telemetry/$f.yaml" ] ||
+      yq -i '(select(.kind == "Deployment") | .spec.template.spec.containers[] | select(.name == "workspaces" or .name == "members") | .env[] | select(.name == "ADMINS") | .value) += "," + strenv(PLATFORM_ADMINS)' "$stage/telemetry/$f.yaml"
+  done
   yq -i '(select(.kind == "Deployment") | .spec.template.spec.containers[0].args) += (strenv(PLATFORM_ADMINS) | split(",") | map("--allowed-group=" + .))' "$stage/workload/traffic-map/proxy.yaml"
 fi
 

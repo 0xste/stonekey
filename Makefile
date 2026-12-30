@@ -68,7 +68,7 @@ FROM_ROW := $(filter-out null,$(call inv,kubernetes))
 .PHONY: help traffic-map check-cluster up up-hub ensure-hub up-all up-prod up-preprod down down-hub down-all down-prod down-preprod \
         reset podman-up podman-resize gitops limits hub-cluster cluster register registry images emulator-image \
         publish-platform bootstrap-hub hub-sign-in sync wait wait-hub status github-sign-in ui telemetry-ui check-dashboards secrets-ui secrets-restore drill-hub kubeconfig \
-        edge-up edge-down test test-render test-crossplane test-chart test-manifests test-policies test-edge test-openbao test-geo test-all clean review-change test-capabilities capability check-capability open-network
+        edge-up edge-down test test-render test-crossplane test-chart test-manifests test-policies test-edge test-openbao test-geo test-all clean review-change test-capabilities capability check-capability open-network telemetry-agents
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
@@ -269,6 +269,11 @@ telemetry-ui: ## Port-forward Grafana on the hub to http://localhost:3000, with 
 	@echo "http://localhost:3000  sign in as admin@example.com (every tenant) or owner@example.com (their own)  password: local-only"
 	@$(HKUBECTL) -n dex port-forward svc/dex 5556:5556 >/dev/null & trap "kill $$!" EXIT; \
 	  $(HKUBECTL) -n telemetry port-forward svc/grafana 3000:3000
+
+telemetry-agents: ## Open the way in for your AI agent on http://localhost:8000, with its sign-in (publish with TELEMETRY_AGENTS=on first)
+	@echo "http://localhost:8000/<org>--<repo>/mcp, or /platform-agents/mcp for platform admins. Leave this open. Setup: docs/platform/telemetry-agents-setup.md"
+	@$(HKUBECTL) -n dex port-forward svc/dex 5556:5556 >/dev/null & trap "kill $$!" EXIT; \
+	  $(HKUBECTL) -n telemetry port-forward svc/agents 8000:8000
 
 traffic-map: ## Port-forward the traffic map of CLUSTER to http://localhost:12000, with its sign-in, for platform admins
 	@echo "http://localhost:12000  sign in as admin@example.com  password: local-only, or with GitHub"

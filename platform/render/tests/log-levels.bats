@@ -15,6 +15,7 @@ platform/hub/addons/telemetry-collector.yaml  telemetry: { logs: { level: error 
 platform/hub/addons/tetragon.yaml            -
 platform/workload/gateway/gateway.yaml        logging: { level: { default: warn } }
 platform/workload/traffic-map/proxy.yaml      --request-logging=false
+platform/telemetry/agents.yaml                error_log /dev/stderr error;
 platform/telemetry/audit.yaml                 telemetry: { logs: { level: error }
 platform/telemetry/gateway.yaml               access_log off;
 platform/telemetry/grafana.yaml               { name: GF_LOG_LEVEL, value: error }

@@ -157,6 +157,8 @@ make status CLUSTER=local-prod-eu1             # apps and Crossplane objects (hu
 make ui                                        # Argo CD UI on the hub
 make telemetry-ui                              # Grafana on the hub: logs, metrics and traces
 make traffic-map CLUSTER=local-dev-1            # which service talks to which, for platform admins
+TELEMETRY_AGENTS=on make publish-platform      # the sign-in for engineers' AI agents, not more yet; without it, publishing turns that off
+make telemetry-agents                          # the way in for them
 TETRAGON=on make publish-platform              # report suspicious programs in tenants' pods; without it, publishing turns that off
 make kubeconfig                                # build/kubeconfig with only the local clusters
 make edge-up                                   # global edge

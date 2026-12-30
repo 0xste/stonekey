@@ -21,6 +21,7 @@ The local parts are built and tested in this repo. Parts marked **not built** de
 | Cluster API v1.15.1, its operator v0.30.1, and cert-manager v1.22.0 | `capi-*`, `cert-manager` | Argo CD (`platform/hub/addons/cluster-api.yaml`, `platform/cluster-api/`) | Makes the clusters whose row names a Kubernetes version ([clusters.md](clusters.md)). |
 | Loki, Tempo, Mimir, Grafana | `telemetry` | Argo CD (`platform/telemetry`) | Logs, traces, metrics, dashboards and alerts ([observability.md](observability.md)).  |
 | Grafana's helper `grafana-workspaces` | `telemetry` | Argo CD (`platform/telemetry/grafana.yaml`) | Makes each tenant's workspace in Grafana, and again when Grafana restarts. |
+| Agents' front door | `telemetry` | Argo CD (`platform/telemetry/agents.yaml`) | Off unless published with `TELEMETRY_AGENTS=on`. The sign-in for engineers' AI agents: nginx, oauth2-proxy and the list of who belongs to which tenant. It reaches no telemetry yet. |
 | Network rules | `openbao`, `telemetry`, `audit` | Argo CD (`network.yaml` next to each) | Everything closed but for a list ([hub-network.md](hub-network.md)). |
 | Audit collector | `audit` | Argo CD (`platform/telemetry/audit.yaml`) | Who did what ([audit.md](audit.md)). |
 

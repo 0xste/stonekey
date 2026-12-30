@@ -1,0 +1,204 @@
+# The way in for engineers' AI agents (docs/platform/telemetry-agents.md). So far only the sign-in, in front of a page that says who you
+# are: it reaches no telemetry. Off unless published with TELEMETRY_AGENTS=on.
+# A pod of its own, not Grafana's: there, a part that breaks would make Grafana unready, and each change would restart it.
+# LOCAL ONLY as it is: the addresses, plain HTTP and the platform admin are the local ones.
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: agents, namespace: telemetry }
+---
+# The same list of who belongs to a tenant as Grafana's (grafana.yaml).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: { name: agents-members }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: grafana-workspaces }
+subjects: [{ kind: ServiceAccount, name: agents, namespace: telemetry }]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: agents, namespace: telemetry }
+data:
+  # Writes who belongs where, as rules for nginx's "map" below. If it can't, the last list stays.
+  members.sh: |
+    set -euf # f: a "*" stays a "*"
+    # The same as in Grafana's workspaces.sh. A test compares them.
+    tenants() {
+      curl -sf -m 10 --cacert "$SA/ca.crt" -H "Authorization: Bearer $(cat "$SA/token")" -H 'Accept: application/yaml' \
+        "$KUBE/api/v1/namespaces?labelSelector=stonekey.xyz/tenant" >/tmp/namespaces || return 1
+      awk '/^- / { v = "" } /^      stonekey.xyz\/viewers: / { v = $2 } /^    name: / { print $2, v }' /tmp/namespaces | tr -d "\"'"
+    }
+    rules() { # from lines of <tenant> <viewers>. What they match is <name>|<team>,<team>|<tenant>
+      while read -r tenant viewers; do
+        for who in $(echo "$viewers" | tr , ' '); do
+          case "$who" in
+            *[!A-Za-z0-9._:-]*) continue ;;
+            *:*) who="[^|]*[|]([^|]*,)?$who(,[^|]*)?" ;; # a team, <org>:<team>
+            *) who="$who[|][^|]*" ;;
+          esac
+          echo "\"~^$who[|]$tenant\$\" 1;" | sed 's/\./[.]/g'
+        done
+      done
+    }
+    while :; do
+      if tenants >/tmp/tenants; then
+        { echo "platform-agents $ADMINS"; cat /tmp/tenants; } | rules >/members/new && mv /members/new /members/list
+      else echo "can't list the tenants, trying again"; fi
+      sleep "${EVERY:-20}"
+    done
+  # The front door. It asks oauth2-proxy whether the token is real, for this and still valid, and whose it is.
+  default.conf: |
+    error_log /dev/stderr error;
+    log_format who '$time_iso8601 $status "$name" $tenant';
+    map $status $sign_in {
+      401 'Bearer resource_metadata="http://localhost:8000/.well-known/oauth-protected-resource/$tenant/mcp"';
+      default "";
+    }
+    # Only we say who someone is, and later which Grafana token they get. Nobody honest sends these.
+    map "$http_x_name$http_x_teams$http_x_forwarded_user$http_x_auth_request_user$http_x_auth_request_preferred_username$http_x_auth_request_groups$http_x_access_token$http_x_grafana_id$http_x_grafana_url$http_x_grafana_org_id$http_x_grafana_api_key$http_x_grafana_service_account_token" $forged {
+      "" 0;
+      default 1;
+    }
+    server {
+      listen 8080;
+      access_log off;
+      large_client_header_buffers 4 32k; # a token names every team its person is in
+      location = /healthz { proxy_pass http://127.0.0.1:4180/ping; }
+      # Where to sign in, in the form agents look for (RFC 9728).
+      location ~ ^/\.well-known/oauth-protected-resource/(?<tenant>[a-z0-9-]+)/mcp$ {
+        default_type application/json;
+        return 200 '{"resource":"http://localhost:8000/$tenant/mcp","authorization_servers":["http://dex.localhost:5556"],"scopes_supported":["openid","profile","groups"]}';
+      }
+      location ~ ^/(?<tenant>[a-z0-9-]+)/mcp$ {
+        if ($forged) { return 403; }
+        auth_request /check;
+        auth_request_set $name $upstream_http_x_auth_request_preferred_username;
+        auth_request_set $teams $upstream_http_x_auth_request_groups;
+        access_log /dev/stdout who;
+        add_header WWW-Authenticate $sign_in always;
+        proxy_pass_request_headers off;
+        proxy_set_header X-Name $name;
+        proxy_set_header X-Teams $teams;
+        proxy_pass http://127.0.0.1:8081;
+      }
+      location / { return 404; }
+      location = /check {
+        internal;
+        proxy_pass http://127.0.0.1:4180/oauth2/auth;
+        proxy_buffer_size 16k;
+        proxy_buffers 8 16k;
+        proxy_pass_request_headers off;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header Authorization $http_authorization;
+      }
+    }
+    # Behind it, as nginx can only compare the name once the first part has it.
+    map "$http_x_name|$http_x_teams|$tenant" $belongs {
+      default 0;
+      include /tmp/list;
+    }
+    server {
+      listen 127.0.0.1:8081;
+      access_log off;
+      large_client_header_buffers 4 32k;
+      location ~ ^/(?<tenant>[a-z0-9-]+)/mcp$ {
+        default_type text/plain;
+        if ($belongs = 0) { return 403 "You are $http_x_name, and do not belong to $tenant.\n"; }
+        return 200 "You are $http_x_name, and belong to $tenant.\n";
+      }
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: agents, namespace: telemetry }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app.kubernetes.io/name: agents } }
+  template:
+    metadata: { labels: { app.kubernetes.io/name: agents } }
+    spec:
+      serviceAccountName: agents
+      automountServiceAccountToken: false # only the members container gets it
+      enableServiceLinks: false
+      securityContext: { runAsNonRoot: true, runAsUser: 101, runAsGroup: 101, fsGroup: 101, seccompProfile: { type: RuntimeDefault } }
+      initContainers:
+        - name: key
+          image: docker.io/library/busybox:1.37.0
+          command: [sh, -c, "head -c 24 /dev/urandom | base64 | tr -d '\\n' | tr '+/' '-_' >/key/cookie"]
+          resources: { limits: { memory: 16Mi } }
+          securityContext: &locked { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          volumeMounts: [{ name: key, mountPath: /key }]
+      containers:
+        - name: front-door
+          image: docker.io/nginxinc/nginx-unprivileged:1.31-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
+          # Starts once there is a list, and reads it again when it changes.
+          command:
+            - sh
+            - -c
+            - |
+              until cp /members/list /tmp/list 2>/dev/null; do sleep 1; done
+              while sleep 5; do cmp -s /members/list /tmp/list || { cp /members/list /tmp/list && nginx -s reload; }; done &
+              exec nginx -g 'daemon off;'
+          ports: [{ name: http, containerPort: 8080 }]
+          readinessProbe: { httpGet: { path: /healthz, port: http } }
+          resources: { requests: { cpu: 10m, memory: 16Mi }, limits: { memory: 64Mi } }
+          securityContext: *locked
+          volumeMounts:
+            - { name: config, mountPath: /etc/nginx/conf.d/default.conf, subPath: default.conf }
+            - { name: members, mountPath: /members, readOnly: true }
+            - { name: front-door, mountPath: /tmp }
+        - name: sign-in # only checks tokens. The agent gets them from Dex itself
+          image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.6
+          args:
+            - --http-address=127.0.0.1:4180
+            - --provider=oidc
+            - --client-id=telemetry-agents
+            - --client-secret=unused # it insists on one, and Dex has none for this client
+            - --cookie-secret-file=/key/cookie # nor does the front door pass on any cookie
+            - --skip-oidc-discovery=true
+            - --oidc-issuer-url=http://dex.localhost:5556
+            - --login-url=http://dex.localhost:5556/auth
+            - --redeem-url=http://dex.dex.svc.cluster.local:5556/token
+            - --oidc-jwks-url=http://dex.dex.svc.cluster.local:5556/keys
+            - --skip-jwt-bearer-tokens=true # its name for accepting a token instead of a cookie
+            - --bearer-token-login-fallback=true # 401 for an expired token, not 403, so the agent renews it
+            - --set-xauthrequest=true
+            - --email-domain=*
+            - --insecure-oidc-allow-unverified-email=true # people are known by name, not by email
+            - --request-logging=false
+          resources: { requests: { cpu: 10m, memory: 16Mi }, limits: { memory: 64Mi } }
+          securityContext: *locked
+          volumeMounts: [{ name: key, mountPath: /key, readOnly: true }]
+        - name: members
+          image: docker.io/nginxinc/nginx-unprivileged:1.31-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e # for its curl
+          command: [sh, /config/members.sh]
+          env:
+            - { name: KUBE, value: "https://kubernetes.default.svc" }
+            - { name: SA, value: /var/run/secrets/kubernetes.io/serviceaccount }
+            - { name: ADMINS, value: example-admin }
+          resources: { requests: { cpu: 5m, memory: 8Mi }, limits: { memory: 32Mi } }
+          securityContext: *locked
+          volumeMounts:
+            - { name: config, mountPath: /config }
+            - { name: members, mountPath: /members }
+            - { name: work, mountPath: /tmp }
+            - { name: token, mountPath: /var/run/secrets/kubernetes.io/serviceaccount, readOnly: true }
+      volumes:
+        - { name: config, configMap: { name: agents } }
+        - { name: key, emptyDir: { medium: Memory, sizeLimit: 1Mi } }
+        - { name: members, emptyDir: { sizeLimit: 8Mi } }
+        - { name: front-door, emptyDir: { sizeLimit: 64Mi } }
+        - { name: work, emptyDir: { sizeLimit: 64Mi } }
+        - name: token
+          projected:
+            sources:
+              - serviceAccountToken: { path: token }
+              - configMap: { name: kube-root-ca.crt, items: [{ key: ca.crt, path: ca.crt }] }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: agents, namespace: telemetry }
+spec:
+  selector: { app.kubernetes.io/name: agents }
+  ports: [{ name: http, port: 8000, targetPort: http }]

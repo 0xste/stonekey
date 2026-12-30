@@ -63,6 +63,14 @@ refuses() {
   TETRAGON=on TELEMETRY=off publish; [ -z "$(find "$GITOPS_DIR" -name '*tetragon*')" ]
 }
 
+@test "publish: the way in for agents is off unless asked for, and knows the real admins" {
+  export NO_COMMIT=1; f="$GITOPS_DIR/platform/telemetry/agents.yaml"
+  publish; [ "$status" -eq 0 ]; [ ! -e "$f" ]
+  TELEMETRY_AGENTS=on TELEMETRY=off publish; [ "$status" -eq 0 ]; [ ! -e "$f" ]
+  TELEMETRY_AGENTS=on GITHUB_CLIENT_ID=Iv1.abc PLATFORM_ADMINS=alice,bob publish; echo "$output"; [ "$status" -eq 0 ]
+  [ "$(yq 'select(.kind == "Deployment") | .spec.template.spec.containers[].env[] | select(.name == "ADMINS") | .value' "$f")" = example-admin,alice,bob ]
+}
+
 @test "publish: how long telemetry is kept comes from one file, for each store" {
   keep="$R/platform/inventory/telemetry.yaml"
   printf 'keep: { logs: 31h, traces: 32h, metrics: 33h }\n' >"$keep"

@@ -148,7 +148,7 @@ Ours is one process each: Loki 3.7.11, Tempo 3.1.2, Mimir 3.2.7, Grafana 13.4.1,
 **An alert without data looks like good news.** After a telemetry step, make one alert fire on purpose.
 
 ## Our own chart and claims
-A service gets a new chart when its team next delivers. A claim's API changes for everybody at once, as soon as the hub has it.
+Agreed: every service gets a new chart by itself, [rendered again by the platform](../upgrades.md#a-new-chart-for-every-service). Until that is built, only with its team's next delivery. A claim's API changes for everybody at once, as soon as the hub has it.
 
 | Real change | Touches us | Before | Fix ahead |
 | --- | --- | --- | --- |

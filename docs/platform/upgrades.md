@@ -76,6 +76,16 @@ fixes. Its owners get an alert. A service that has [used up its day's allowance]
 
 **What we can't promise:** a service with one copy is down while it moves, and one that can't stop cleanly loses requests.
 
+## A new chart for every service
+Tenants give us settings and claims, never Kubernetes objects. So when Kubernetes takes an API away, we change the chart, and no tenant has to do anything.
+
+1. **Every service is rendered again** with the new chart, from **the commit it was last delivered from** (it is in its `RENDER_INFO`). So nothing its team hasn't delivered yet goes along. Reading their repository is enough.
+2. **The old and the new output are compared,** for every service, before anything is delivered. What Kubernetes refuses to change on something that exists, such as a Deployment's selector, stops the chart. We
+   [made that mistake](upgrades/parts.md) once.
+3. **It goes the same way as every part:** development, acceptance, then production one region at a time. A [`LOCK`](locks.md) holds a service back, and it stops when services get worse.
+
+**A setting we rename keeps its old name working** until nobody uses it. Services may restart, as with any delivery. That is what two copies on different machines are for.
+
 ## Going back
 - **Most platform parts** go back by reverting the commit.
 - **OpenBao, Cluster API and Crossplane can't be counted on to go back** ([what can](upgrades/README.md#what-can-go-back)). Each gets a fresh backup before its step. If the step fails, it stops and calls a person.
@@ -96,7 +106,8 @@ health, know no waiting time, and don't cover the machines.
   pull request for production in the first version.
 - **New versions propose themselves:** a bot raises the version in Git, and it is merged once the tests pass, as Dependabot's changes are.
 - **A person is asked only when something stopped,** and then gets one message with what, where and why.
-- **The Helm chart isn't part of this.** A service gets a new chart when its team next delivers, so a chart never changes under a running service.
+- **The Helm chart is one of the parts.** The platform renders every service again with the new chart, and its team does nothing ([how](#a-new-chart-for-every-service)). This replaces the first version, where a service
+  only got a new chart with its team's next delivery.
 - **A day outside production,** then production.
 - **Problems are written to a log at first,** like every other [alert](alerts.md).
 - **It comes after recovery drills,** and is done on the local clusters first ([order](roadmap.md)).
@@ -105,7 +116,7 @@ health, know no waiting time, and don't cover the machines.
 - **A step that fails is undone,** and says so. Not Kubernetes, OpenBao, Cluster API and Crossplane: those stop and call a person, with a backup from just before.
 - **A service that is unhealthy and holds up a machine** is moved anyway after 15 minutes. **That raises an alarm,** for its owners and for the platform team.
 - **A part goes before Kubernetes** when the next version needs it. That goes for every part.
-- **A tenant who still uses a removed API has 7 days** from the alert. Then the platform team decides.
+- **A tenant who still uses a removed API has 7 days** from the alert. Then the platform team decides. That is only about what the chart can't fix: their own code that calls Kubernetes, and settings we take away.
 - **Copies on different machines is forced in production,** by the chart and by Kyverno. Scheduled and one-off [jobs](jobs.md) are left out: they run once, in one place. So are local clusters, which have one machine for tenants.
 
 ## Still open
@@ -117,6 +128,7 @@ Cluster API can do it, or tries to upgrade again.
 2. The timed test for one part, Kubernetes first.
 3. A version per cluster, and `make rollout` outside production.
 4. Production, and the throwaway hub.
+5. A new chart for every service. The comparison comes first.
 
 ## Done when
 A changed version goes from the hub to the last production cluster without anybody doing anything it doesn't ask for, a broken one stops in development, the example service misses no

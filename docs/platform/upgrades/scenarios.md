@@ -47,7 +47,7 @@ top of the audit policy. On GKE and EKS, use the cloud's own list ([GKE](https:/
 | --- | --- | --- |
 | The platform's file | Us | Change `apiVersion` in a pull request. Both versions show the same object, so nothing is made again |
 | A part we install | Us | Upgrade that part first. That is why Kubernetes goes last of the parts that must know it |
-| The Helm chart | Us, then every team | A new chart. **Running services keep the old form until their team next delivers,** so this one needs the longest notice |
+| The Helm chart | Us | A new chart, and [every service rendered again with it](../upgrades.md#a-new-chart-for-every-service). **Not built:** until then a service keeps the old form until its team next delivers |
 | A tenant's own object | Its owners | They get a warning in their pull request (**not built**), then an alert with the date. The platform doesn't change a tenant's repository |
 | Nobody knows | Us | Audit rule from step 3 |
 

@@ -269,7 +269,8 @@ spec:
       syncPolicy:
         automated: { prune: true, selfHeal: true }
         syncOptions: [ServerSideApply=true, SkipDryRunOnMissingResource=true]
-        retry: { limit: 10, refresh: true, backoff: { duration: 15s, factor: 2, maxDuration: 30s } }
+        # On a new hub it has to outlast Crossplane, which brings this kind. That took 8 minutes on a busy laptop, and 10 tries gave up just before.
+        retry: { limit: 20, refresh: true, backoff: { duration: 15s, factor: 2, maxDuration: 30s } }
 ---
 # Claims (Bucket XRs, ...) for one service on one cluster, applied on the hub where Crossplane runs.
 # The composition picks the target cluster's EnvironmentConfig and delivers outputs (the

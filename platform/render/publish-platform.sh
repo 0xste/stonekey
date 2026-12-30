@@ -158,6 +158,12 @@ copy_manifests() { # <src> <dst> [find predicates]
 
 copy_manifests "$infra/platform/bootstrap" "$stage/hub"
 copy_manifests "$infra/platform/hub" "$stage/hub" -not -path "$infra/platform/hub/crossplane/tests/*"
+# What only some clusters need, such as a cloud's provider, says so: annotation stonekey.xyz/only-for, a provider or a storage.
+used="$(yq '.clusters[] | select((.role // "workload") == "workload" and .provider == "kind") | (.provider, .storage)' "$INVENTORY" | sort -u | paste -sd' ' -)"
+{ grep -rl 'stonekey.xyz/only-for:' "$stage/hub" || true; } | while read -r f; do
+  USED="$used" yq -i 'select(.metadata.annotations."stonekey.xyz/only-for" == null or
+    (.metadata.annotations."stonekey.xyz/only-for" as $for | strenv(USED) | split(" ") | map(select(. == $for)) | length > 0))' "$f"
+done
 # XRDs (the tenant contract) go next to their compositions; each API needs both.
 for api in "$infra"/tenant/apis/*/; do
   api="$(basename "$api")"

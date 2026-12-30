@@ -105,8 +105,7 @@ spec:
   skip_requesting_account_id: true
   s3_use_path_style: true
 ---
-# Placeholder GCP credentials for composition stored-bucket-gcs. FOR REAL GKE ONLY: no local cluster
-# has storage gcs, so on the local hub this config is never used and nothing calls GCP. On a real
+# Placeholder GCP credentials for composition stored-bucket-gcs. FOR REAL GKE ONLY, so not on the local hub. On a real
 # hub, use InjectedIdentity (Workload Identity) and a real project instead of this Secret.
 apiVersion: v1
 kind: Secret
@@ -114,6 +113,7 @@ metadata:
   name: gcp-creds
   namespace: crossplane-system
   annotations:
+    stonekey.xyz/only-for: gcs
     argocd.argoproj.io/sync-wave: "1"
 stringData:
   credentials: "{}"
@@ -123,6 +123,7 @@ kind: ClusterProviderConfig
 metadata:
   name: gcp
   annotations:
+    stonekey.xyz/only-for: gcs
     argocd.argoproj.io/sync-wave: "1"
 spec:
   projectID: stonekey-placeholder

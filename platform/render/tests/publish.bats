@@ -188,3 +188,15 @@ g, bob, role:admin" ]
   yq -i 'del(.clusters[] | select(.role == "mgmt") | .git)' "$R/platform/inventory/clusters.yaml"
   refuses "needs a provider and git"
 }
+
+@test "publish: a hub gets only the providers its clusters need" {
+  packages() { yq -N 'select(.kind == "Provider") | .metadata.name' "$GITOPS_DIR/platform/hub/crossplane/packages/packages.yaml"; }
+  NO_COMMIT=1 publish; [ "$status" -eq 0 ]
+  packages | grep -qx provider-aws-s3
+  [ -z "$(packages | grep -E 'eks|gcp')" ]
+  [ -z "$(grep -r 'gcp.m.upbound.io/' "$GITOPS_DIR/platform/hub/crossplane/config")" ]
+  # The same one, once a cluster needs it.
+  sed -i.bak 's/only-for: gcs/only-for: s3-compatible/' "$R"/platform/hub/crossplane/*/*.yaml; rm "$R"/platform/hub/crossplane/*/*.bak
+  NO_COMMIT=1 publish; [ "$status" -eq 0 ]
+  packages | grep -qx provider-gcp-storage
+}

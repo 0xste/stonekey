@@ -9,7 +9,8 @@
 #               = the cluster's storage) and the pod sees BUCKET_NAME
 #            6. GitOps: self-heal of drift, and a bot commit applied / its revert pruned
 #            7. the audit trail has what was done by hand, on this cluster and on the hub
-#            8. nothing on the hub is written all the time, as a repair that never works would be
+#            8. Crossplane added no package by itself, which would be the newest and not the pinned version
+#            9. nothing on the hub is written all the time, as a repair that never works would be
 #
 #   e2e.sh <workload-context> <hub-context>
 set -euo pipefail
@@ -225,6 +226,10 @@ else
     if audited "$at" "|= \"\\\"resource\\\":\\\"secrets\\\"\" |= \"$name-value\"" || audited "$at" "|= \"\\\"resource\\\":\\\"secrets\\\"\" |= \"$(printf %s "$name-value" | base64)\""; then bad "$at: its value is in the audit trail"; else ok "$at: not what was in it"; fi
   done
 fi
+
+echo "== hub: every Crossplane package comes from git"
+strays="$(h get providers.pkg.crossplane.io,functions.pkg.crossplane.io -o yaml | yq '.items[].metadata | select(.annotations."argocd.argoproj.io/tracking-id" == null) | .name' | xargs)"
+if [ -z "$strays" ]; then ok "Crossplane added none by itself"; else bad "without a pinned version: $strays"; fi
 
 echo "== hub: nothing repairs the same object without end"
 loops="$(busy)"; if [ -z "$loops" ]; then ok "no kind is written more than 5 times a second"; else bad "written all the time: $loops"; fi

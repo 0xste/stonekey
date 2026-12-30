@@ -3,8 +3,8 @@
 # Every package is pinned to an exact tag with a fully qualified registry (Crossplane v2 has no
 # default registry). platform/hub/crossplane/tests/crossplane-check.sh renders and validates with these pins too.
 ---
-# Download from GitHub's registry: the same packages, but xpkg.crossplane.io often times out. A rewrite, because it
-# also covers the family providers, which Crossplane adds by itself.
+# Download from GitHub's registry: the same packages, but xpkg.crossplane.io often times out. A rewrite covers all
+# of them at once.
 apiVersion: pkg.crossplane.io/v1beta1
 kind: ImageConfig
 metadata:
@@ -40,6 +40,28 @@ spec:
     - policies.vault.vault.m.upbound.io
     - authbackendroles.jwt.vault.m.upbound.io
 ---
+# What the AWS providers share. Without a version here, Crossplane adds the newest by itself. So keep it, and the name it would
+# give it, and install it first.
+apiVersion: pkg.crossplane.io/v1
+kind: Provider
+metadata:
+  name: crossplane-contrib-provider-family-aws
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  package: xpkg.crossplane.io/crossplane-contrib/provider-family-aws:v2.10.0
+---
+# The same for the Google ones.
+apiVersion: pkg.crossplane.io/v1
+kind: Provider
+metadata:
+  name: crossplane-contrib-provider-family-gcp
+  annotations:
+    stonekey.xyz/only-for: gcs
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  package: xpkg.crossplane.io/crossplane-contrib/provider-family-gcp:v3.1.0
+---
 # AWS S3 family provider (provider-upjet-aws v2). Gives namespaced MRs at s3.aws.m.upbound.io, for
 # compositions stored-bucket-s3 (AWS / AWS Emulator) and stored-bucket-s3-compatible (an S3-compatible server).
 # v2.10.0 (2026-11-20).
@@ -67,13 +89,14 @@ spec:
   runtimeConfigRef:
     name: local-fast-poll
 ---
-# EKS Pod Identity, which ties a service's role to its ServiceAccount. No local cluster is EKS, so it manages
-# nothing here.
+# EKS Pod Identity, which ties a service's role to its ServiceAccount. Only on a hub with EKS clusters: a provider takes
+# 100 to 400 MB (only-for, in publish-platform.sh).
 apiVersion: pkg.crossplane.io/v1
 kind: Provider
 metadata:
   name: provider-aws-eks
   annotations:
+    stonekey.xyz/only-for: eks
     argocd.argoproj.io/sync-wave: "0"
 spec:
   package: xpkg.crossplane.io/crossplane-contrib/provider-aws-eks:v2.10.0
@@ -81,14 +104,14 @@ spec:
     name: local-fast-poll
 ---
 # GCS family provider (provider-upjet-gcp v3). Gives namespaced MRs at storage.gcp.m.upbound.io, for
-# composition stored-bucket-gcs (clusters with storage gcs, i.e. GKE). Installed on the local hub only so
-# its schemas and ClusterProviderConfig exist; no local cluster uses gcs, so it manages nothing here.
+# composition stored-bucket-gcs (clusters with storage gcs, i.e. GKE). Only on a hub that has such a cluster.
 # v3.1.0 (2026-10-08): v3.2.0 (2026-12-08) is too new to pin.
 apiVersion: pkg.crossplane.io/v1
 kind: Provider
 metadata:
   name: provider-gcp-storage
   annotations:
+    stonekey.xyz/only-for: gcs
     argocd.argoproj.io/sync-wave: "0"
 spec:
   package: xpkg.crossplane.io/crossplane-contrib/provider-gcp-storage:v3.1.0

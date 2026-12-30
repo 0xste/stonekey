@@ -25,6 +25,7 @@ hold, so each phase is done locally as far as it goes.
 | | People sign in to clusters under their own name, so the audit trail can say who | to write | |
 | | Everything on a real cluster: network, claims, sign-in, signing, delivery | none, it's the test | A Google Cloud project, GitHub's runners |
 | **A paved path** | Anyone can add a capability with an AI agent, and checks nobody can bend keep tenants safe. After the hub makes clusters, as its checks need them | [agreed](capabilities.md) | |
+| | Better telemetry without new programs: alerts for slow services and lack of memory, links between logs and traces, a target for every service, and noticing what got lost | [agreed](telemetry-shortlist.md) | |
 | | Agents can read telemetry: Grafana's own [MCP server](https://github.com/grafana/mcp-grafana), read-only, as the signed-in person. Then one that looks into an alert by itself, such as [HolmesGPT](https://github.com/HolmesGPT/holmesgpt). [What we looked at](observability.md#agents) | to write | |
 | **3. Recovery** | The drills, one command each and timed, and a copy of the GitOps repo on another Git host | [agreed](recovery-drills.md) | |
 | **4. Upgrades** | One command that times each one and counts failed requests, and production as a pull request | [agreed](upgrades.md) | |

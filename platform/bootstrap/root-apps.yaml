@@ -5,7 +5,7 @@
 # platform/render/publish-platform.sh (manifests only; see its header for what goes where).
 #
 #   platform/hub/**                                     -> Application    platform-mgmt     (hub)
-#   clusters/<provider>/_hub/tenants/<org>--<repo>/**         -> ApplicationSet hub-tenants       (hub)
+#   clusters/_hub/<hub>/tenants/<org>--<repo>/**              -> ApplicationSet hub-tenants       (hub)
 #   platform/workload/**                                 -> ApplicationSet platform-workload (each workload cluster)
 #   clusters/<provider>/<env>/<region>/<cluster>/_cluster/tenants/<org>--<repo>/ -> ApplicationSet tenants (that cluster)
 #   clusters/<provider>/<env>/<region>/<cluster>/<org>/<repo>/<svc>/  -> ApplicationSet services          (that cluster)
@@ -73,7 +73,7 @@ spec:
         revision: main
         requeueAfterSeconds: 30
         directories:
-          - path: clusters/${HUB_PROVIDER}/_hub/tenants/*
+          - path: clusters/_hub/${HUB}/tenants/*
   template:
     metadata:
       # Never <cluster>--<org>--<repo>--<service>: Kyverno knows a tenant's own Applications by that name.
@@ -250,8 +250,7 @@ spec:
         repoURL: ${GITOPS_URL}
         revision: main
         requeueAfterSeconds: 30
-        directories:
-          - path: clusters/${HUB_PROVIDER}/*/*/_buckets
+        directories: [] # those of its own environments, from publish-platform.sh
   template:
     metadata:
       name: '${HUB}--buckets--{{ index .path.segments (sub (len .path.segments) 3) }}--{{ index .path.segments (sub (len .path.segments) 2) }}'

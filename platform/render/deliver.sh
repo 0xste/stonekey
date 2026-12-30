@@ -15,26 +15,26 @@ set -euo pipefail
 infra="$(cd "$(dirname "$0")/../.." && pwd)"
 die() { echo "error: $*" >&2; exit 1; }
 
-# "<provider> <env> <region> <cluster>" for each real cluster, in the order of the inventory.
-clusters() { yq '.clusters[] | select(.provider != "kind") | [.provider, .env, .region, .cluster] | join(" ")' "$infra/platform/inventory/clusters.yaml"; }
+# "<provider> <env> <region> <cluster> <hub>" for each real cluster, in the order of the inventory.
+clusters() { yq '.clusters[] | select(.provider != "kind" and .role != "mgmt") | [.provider, .env, .region, .cluster, .hub] | join(" ")' "$infra/platform/inventory/clusters.yaml"; }
 production_regions() { clusters | awk '$2 == "production" && !seen[$3]++ { print $3 }'; }
 # The files of production, or of one region of it, as git patterns. A hub with only production clusters is production
 # too: a tenant's setup there goes with the first region that needs it.
 production() { # [region]
   if [ -z "${1:-}" ]; then
-    echo 'deploy/clusters/*/production/**'; echo 'deploy/clusters/*/_hub/tenants/*/*/production/**'
+    echo 'deploy/clusters/*/production/**'; echo 'deploy/clusters/_hub/*/tenants/*/*/production/**'
   fi
   clusters | R="${1:-}" awk '
-    { p[NR] = $1; e[NR] = $2; r[NR] = $3; c[NR] = $4; if ($2 != "production") shared[$1] = 1 }
+    { p[NR] = $1; e[NR] = $2; r[NR] = $3; c[NR] = $4; h[NR] = $5; if ($2 != "production") shared[$5] = 1 }
     END { for (i = 1; i <= NR; i++) if (e[i] == "production") {
       here = (ENVIRON["R"] == "" || ENVIRON["R"] == r[i])
       if (here && ENVIRON["R"] != "") {
         print "deploy/clusters/" p[i] "/production/" r[i] "/" c[i] "/**"
         print "deploy/clusters/" p[i] "/production/" r[i] "/_buckets/**"
-        print "deploy/clusters/" p[i] "/_hub/tenants/*/*/production/" c[i] ".yaml" }
-      if (!shared[p[i]] && !hub[p[i]]++ && here) {
-        print "deploy/clusters/" p[i] "/_hub/tenants/*/_tenant.yaml"
-        print "deploy/clusters/" p[i] "/_hub/tenants/*/*/_owners.yaml" } } }'
+        print "deploy/clusters/_hub/" h[i] "/tenants/*/*/production/" c[i] ".yaml" }
+      if (!shared[h[i]] && !hub[h[i]]++ && here) {
+        print "deploy/clusters/_hub/" h[i] "/tenants/*/_tenant.yaml"
+        print "deploy/clusters/_hub/" h[i] "/tenants/*/*/_owners.yaml" } } }'
 }
 # git diff --cached <args>, for the files in or outside production, or in or outside one region of it.
 staged() { # <in|out> <region, or nothing> <args...>
@@ -101,7 +101,7 @@ bucket_owner() { yq -N ea '[.] | select(length == 1) | .[0] | select(.kind == "S
 # Every staged change must be a regular file the renderer writes for this tenant, outside production or in this region.
 check_paths() { # [region]
   local ns="${repository/\//--}" n='[a-z0-9-]+' tab=$'\t' own changes bad
-  own="deploy/clusters/$n/(_hub/tenants/$ns/(_tenant|$n/_owners|$n/$n/$n)\.yaml|$n/$n/$n/(_cluster/tenants/$ns/(_tenant|$n)\.yaml|$repository/$n/(workload\.yaml|RENDER_INFO|claims/[^/]+\.yaml))|$n/$n/_buckets/$n\.yaml)"
+  own="deploy/clusters/(_hub/$n/tenants/$ns/(_tenant|$n/_owners|$n/$n/$n)\.yaml|$n/$n/$n/$n/(_cluster/tenants/$ns/(_tenant|$n)\.yaml|$repository/$n/(workload\.yaml|RENDER_INFO|claims/[^/]+\.yaml))|$n/$n/$n/_buckets/$n\.yaml)"
   changes="$(git diff --cached --raw --no-renames)"
   bad="$(grep -Ev "^:[0-7]+ (100644|000000) [^$tab]+$tab$own\$" <<<"$changes" || true
     if [ -n "${1:-}" ]; then staged out "$1" --name-only; else staged in "" --name-only; fi)"

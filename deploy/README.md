@@ -16,7 +16,7 @@ everything else). No hub reads it yet.
 deploy/clusters/<provider>/<env>/<region>/<cluster>/<org>/<repo>/<service>/   workload + RENDER_INFO
 deploy/clusters/<provider>/<env>/<region>/<cluster>/<org>/<repo>/<service>/claims/   hub claims
 deploy/clusters/<provider>/<env>/<region>/<cluster>/_cluster/                  per-cluster config
-deploy/clusters/<provider>/_hub/                                               hub tenancy
+deploy/clusters/_hub/<hub>/                                                    hub tenancy
 ```
 
 Point Argo CD at this repository with the `deploy/` path prefix, and set its webhook or

@@ -405,13 +405,13 @@ dups="$(cut -f1,2 "$out/hub-objects.tsv" | sort | uniq -d | tr '\t' ' ' | paste 
 finish_case "$(wc -l <"$out/hub-objects.tsv" | tr -d ' ') composed hub objects across ${#clusters[@]} clusters -> no kind/namespace/name collisions"
 
 # The AWS roles come from the renderer, not a composition.
-roles="$(printf '%s,' "$scratch"/clusters/*/_hub/tenants/*/*/*/*.yaml)"
+roles="$(printf '%s,' "$scratch"/clusters/_hub/*/tenants/*/*/*/*.yaml)"
 [ -n "${roles%,}" ] || err "no AWS roles rendered"
 "$XP" resource validate "${validate_flags[@]}" "$out/extensions.yaml" "${roles%,}" >"$out/roles.validate" 2>&1 || err "crossplane resource validate failed"
 finish_case "validate the AWS roles" "$out/roles.validate"
 
 # Crossplane turns on only the listed kinds. One that is missing would never be created on the hub.
-used="$({ cut -f1 "$out/hub-objects.tsv"; yq -N '.apiVersion + "/" + .kind' "$scratch"/clusters/*/_hub/tenants/*/*/*/*.yaml; } | grep -v "^$GROUP_VERSION/" | awk -F/ '{ k = tolower($3); sub(/y$/, "ie", k); print k "s." $1 }' | sort -u)"
+used="$({ cut -f1 "$out/hub-objects.tsv"; yq -N '.apiVersion + "/" + .kind' "$scratch"/clusters/_hub/*/tenants/*/*/*/*.yaml; } | grep -v "^$GROUP_VERSION/" | awk -F/ '{ k = tolower($3); sub(/y$/, "ie", k); print k "s." $1 }' | sort -u)"
 listed="$(yq -N 'select(.kind == "ManagedResourceActivationPolicy") | .spec.activate[]' "$platform/packages/packages.yaml" | sort -u)"
 eq "kinds turned on in packages.yaml" "$listed" "$used"
 finish_case "the kinds turned on are the kinds we create"

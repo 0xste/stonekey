@@ -6,7 +6,7 @@ setup_file() { # the example service, on every real cluster, once for all tests
   export INFRA; INFRA="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
   export A="$BATS_FILE_TMPDIR" EX="$INFRA/tenant/example-service"
   export REAL="$A/real/deploy"
-  yq '.clusters |= map(select(.provider != "kind" or .role == "mgmt"))' "$INFRA/platform/inventory/clusters.yaml" >"$A/clusters.yaml"
+  yq '.clusters |= map(select(.provider != "kind"))' "$INFRA/platform/inventory/clusters.yaml" >"$A/clusters.yaml"
   render "$A/clusters.yaml" "$INFRA/platform/inventory/regions.yaml" "$REAL" "$EX"
 }
 render() { INVENTORY="$1" REGIONS="$2" GITOPS_DIR="$3" GITOPS_MODE=monorepo "$INFRA/platform/render/stonekey-render.sh" "$4" >/dev/null; }
@@ -30,12 +30,13 @@ none() { [ -z "$1" ] || { printf 'FOUND\n%s\n' "$1"; return 1; }; }
     find "$A/$t-names" -path '*/_hub/*' -name '*.yaml' -exec yq -i 'select(.kind != "PodIdentityAssociation")' {} \;
   done
   for p in $providers; do diff -r "$A/real-names/$p" "$A/new-names/madeup-$p"; done
+  diff -r "$A/real-names/_hub" "$A/new-names/_hub"
 }
 
 @test "architecture: a tenant's files and the claims name no cloud" {
   rule "Tenants say what they need, not where it runs" "The same files work on every provider, so a service can move" \
     "Work it out in the renderer or a composition, from the cluster's row in the inventory"
-  words="$({ yq '.clusters[] | select(.provider != "kind") | (.provider, .target, .storage)' "$A/clusters.yaml"
+  words="$({ yq '.clusters[] | select(.provider != "kind") | (.provider, .target, .storage) | select(.)' "$A/clusters.yaml"
     yq '.regions[].providers[]' "$INFRA/platform/inventory/regions.yaml"; } | sort -u | paste -sd'|' -)"; some "$words"
   tenant="$(find "$EX/deploy" -name '*.yaml' -exec yq -N '.. | (key, select(tag == "!!str"))' {} +)"; some "$tenant"
   claims="$(yq -N '.spec.versions[].schema | .. | select(has("properties")) | .properties | to_entries[] | (.key, .value.enum[], .value.default)' \
@@ -62,9 +63,8 @@ none() { [ -z "$1" ] || { printf 'FOUND\n%s\n' "$1"; return 1; }; }
 
 @test "architecture: nothing local reaches a real cluster" {
   rule "What is made for a laptop stays there" "Test keys and sign-ins are public" "Make it depend on the inventory, or keep it in local/"
-  # Known and not fixed yet, both needed before the first real hub. Delete the line with the fix.
-  known='http://localhost:8200/ui/vault/auth/oidc/oidc/callback
-http://git-server.stonekey-system.svc.cluster.local/gitops'
+  # Known and not fixed yet, needed before the first real hub. Delete the line with the fix.
+  known='http://localhost:8200/ui/vault/auth/oidc/oidc/callback'
   names="$( (cd "$INFRA/local/emulators" && ls -d */ | sed 's|/$|[.]|')
     yq '.clusters[] | select(.provider == "kind") | .cluster' "$INFRA/platform/inventory/clusters.yaml")"; some "$names"
   sed_known=(); while read -r k; do
@@ -104,4 +104,18 @@ http://git-server.stonekey-system.svc.cluster.local/gitops'
     P="$p" yq -N 'select(.metadata.name == strenv(P)) | .spec.matchConstraints.namespaceSelector' "$INFRA"/platform/workload/policies/*.yaml | grep -q stonekey.xyz/tenant
     P="$p" yq -e '.results[] | select(.policy == strenv(P) and .result == "fail")' "$INFRA/platform/policy-tests/kyverno-test.yaml" >/dev/null
   done
+}
+
+@test "architecture: a hub can run in any cloud" {
+  rule "What a hub installs depends on the clusters it serves, never on where it runs itself" "If its cloud is lost, we build the same hub in another one" \
+    "Read it from the clusters that name this hub, not from the hub's own row"
+  for hub in $(yq '.clusters[] | select(.role == "mgmt") | .cluster' "$A/clusters.yaml"); do
+    for in in here elsewhere; do
+      IN="$in" yq '(.clusters[] | select(.role == "mgmt")).provider = strenv(IN)' "$A/clusters.yaml" >"$A/$in.yaml"
+      HUB="$hub" INVENTORY="$A/$in.yaml" NO_COMMIT=1 GITOPS_DIR="$A/hub-$in/$hub" "$INFRA/platform/render/publish-platform.sh" >/dev/null
+      INVENTORY="$A/$in.yaml" GITOPS_DIR="$A/hub-$in/tenants" GITOPS_MODE=monorepo "$INFRA/platform/render/stonekey-render.sh" "$EX" >/dev/null
+    done
+  done
+  some "$(find "$A/hub-here" -name root-apps.yaml)"
+  diff -r "$A/hub-here" "$A/hub-elsewhere"
 }

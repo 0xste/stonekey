@@ -17,10 +17,10 @@ environments:
 EOF
   cat >"$INVENTORY" <<'EOF'
 clusters:
-  - { provider: kind, role: mgmt, cluster: mgmt }
-  - { provider: kind, env: development, region: us-east,    cluster: dev, target: local, storage: s3 }
-  - { provider: kind, env: production,  region: us-east,    cluster: us,  target: local, storage: s3 }
-  - { provider: kind, env: production,  region: eu-central, cluster: eu,  target: local, storage: s3 }
+  - { provider: kind, role: mgmt, cluster: mgmt, git: "http://git.example/gitops" }
+  - { provider: kind, env: development, region: us-east,    cluster: dev, target: local, hub: mgmt, storage: s3 }
+  - { provider: kind, env: production,  region: us-east,    cluster: us,  target: local, hub: mgmt, storage: s3 }
+  - { provider: kind, env: production,  region: eu-central, cluster: eu,  target: local, hub: mgmt, storage: s3 }
 EOF
   printf 'apiVersion: backstage.io/v1alpha1\nkind: Component\nmetadata: { name: api, annotations: { stonekey.xyz/repository: team/a } }\n' >"$SVC/catalog-info.yaml"
   dev=clusters/kind/development/us-east/dev us=clusters/kind/production/us-east/us eu=clusters/kind/production/eu-central/eu

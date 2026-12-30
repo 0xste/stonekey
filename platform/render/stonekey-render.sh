@@ -18,7 +18,8 @@
 #   <env>/<region>/_buckets/<bucket>.yaml                     the buckets it claims, for the hub. Not under a cluster, so
 #                                                             they stay when the service moves to another one
 #   <env>/<region>/<cluster>/_cluster/tenants/<org>--<repo>/  the tenant's Namespace on that cluster
-#   _hub/tenants/<org>--<repo>/                               its Namespace and Argo CD projects on the hub,
+# and in clusters/_hub/<hub>/, for each hub that looks after one of those clusters:
+#   tenants/<org>--<repo>/                                    its Namespace and Argo CD projects on the hub,
 #                                                             and <org>--<repo>/<service>/<env>/: its AWS roles
 # Anything invalid fails the whole render before the repo is touched. Exit 3: a LOCK held part of it, the rest is
 # written (docs/platform/locks.md).
@@ -48,8 +49,6 @@ GITOPS_DIR="${GITOPS_DIR:-$infra/build/gitops}"
 INVENTORY="${INVENTORY:-$infra/platform/inventory/clusters.yaml}"
 REGIONS="${REGIONS:-$infra/platform/inventory/regions.yaml}"
 TARGETS_DIR="${TARGETS_DIR:-$infra/platform/targets}"
-# shortcut: the local hub's, until a cluster in the inventory names its hub. Real clusters get a wrong address until then.
-GIT_URL="$(yq '.clusters[] | select(.role == "mgmt") | .git' "$INVENTORY" | head -1)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 # shellcheck source=gitops-init.sh
@@ -57,6 +56,7 @@ trap 'rm -rf "$work"' EXIT
 
 die() { echo "error: $*" >&2; exit 1; }
 rel() { local p="$1"; echo "${p#"$root/"}"; }
+hub_of() { awk -v c="$1" '$1 == c { print $2 }' "$work/hubs"; } # <cluster>
 
 # Who this is: name, repository, namespace. Refuses a name that belongs to another repository.
 read_service() {
@@ -74,7 +74,7 @@ read_service() {
   repository="$(tr '[:upper:]' '[:lower:]' <<<"$repository")"
   id="${REPOSITORY_ID:-}"; [[ "$id" =~ ^[0-9]*$ ]] || die "REPOSITORY_ID '$id' must be a number"
   if [ -n "$id" ]; then
-    for t in "$GITOPS_DIR"/clusters/*/_hub/tenants/*/_tenant.yaml; do
+    for t in "$GITOPS_DIR"/clusters/_hub/*/tenants/*/_tenant.yaml; do
       grep -qxF "    stonekey.xyz/repository-id: \"$id\"" "$t" || continue
       first="$(basename "$(dirname "$t")")"; first="${first/--//}"
       [ "$first" = "$repository" ] || echo "note: $repository was deployed as $first and keeps that name (repository ID $id)" >&2
@@ -84,7 +84,7 @@ read_service() {
   ns="${repository/\//--}"
   [[ "$repository" =~ ^[a-z0-9]+(-[a-z0-9]+)*/[a-z0-9]+(-[a-z0-9]+)*$ ]] && [ "${#ns}" -le 63 ] \
     || die "repository '$repository' must be <org>/<repo>, only letters, digits and single dashes, at most 62 characters"
-  for t in "$GITOPS_DIR"/clusters/*/_hub/tenants/"$ns"/_tenant.yaml; do
+  for t in "$GITOPS_DIR"/clusters/_hub/*/tenants/"$ns"/_tenant.yaml; do
     owner="$(sed -n 's/^    stonekey.xyz\/repository-id: "\(.*\)"$/\1/p' "$t")"
     [ -z "$owner" ] || [ "$owner" = "$id" ] || die "$repository belongs to repository ID $owner, not '$id'"
   done
@@ -121,6 +121,14 @@ load_platform() {
       || die "inventory: region '$r' has no mapping for provider '$p' (cluster $c); add regions.$r.providers.$p"
   done < <(yq '.clusters[] | select((.role // "workload") == "workload") | .cluster + " " + .provider + " " + .region + " " + (.storage // "none")' "$INVENTORY")
 
+  # Every cluster names its hub. A region's buckets belong to no cluster, so all clusters of a provider in one environment
+  # have the same hub, or two hubs would manage the same bucket.
+  yq '.clusters[] | select((.role // "workload") == "workload") | .cluster + " " + (.hub // "none")' "$INVENTORY" >"$work/hubs"
+  hubs="$(yq '.clusters[] | select(.role == "mgmt" and .git) | .cluster' "$INVENTORY")"
+  while read -r c h; do grep -qxF -- "$h" <<<"$hubs" || die "inventory: cluster $c needs hub: a cluster with role: mgmt and git"; done <"$work/hubs"
+  bad="$(yq '.clusters[] | select((.role // "workload") == "workload") | .provider + "/" + .env + " " + .hub' "$INVENTORY" | sort -u | cut -d' ' -f1 | uniq -d | paste -sd, -)"
+  [ -z "$bad" ] || die "inventory: the clusters of $bad need the same hub"
+
   # A ServiceAccount is the same Google identity on every cluster of a project, so a project shared by
   # two environments would let a service in one use its bucket in the other.
   bad="$(yq '.clusters[] | select(.storage == "gcs" and ((.project.id and .project.number) | not)) | .cluster' "$INVENTORY" | paste -sd, -)"
@@ -132,7 +140,7 @@ load_platform() {
   # Every cluster takes every repository, unless it has a tenants list.
   RP="$repository" yq '.clusters[] | select((.role // "workload") == "workload" and ((has("tenants") | not) or (.tenants | any_c(. == strenv(RP)))))
     | .provider + " " + .env + " " + .region + " " + .cluster + " " + .target + " " + .storage' "$INVENTORY" >"$work/inventory"
-  providers="${PROVIDERS:-$(yq '.clusters[].provider' "$INVENTORY" | sort -u | tr '\n' ' ')}"
+  providers="${PROVIDERS:-$(yq '.clusters[] | select((.role // "workload") == "workload") | .provider' "$INVENTORY" | sort -u | tr '\n' ' ')}"
   envs="$(yq '.environments | keys | .[]' "$REGIONS")"
 }
 
@@ -423,7 +431,8 @@ storage_rule() {
 # its buckets. The delivery check keeps tenants out of this folder.
 aws_role() {
   [ "$storage" = s3 ] && grep -q '^kind: Bucket$' /dev/null "$out"/claims/*.yaml || return 0
-  local dir="$work/out/clusters/$provider/_hub/tenants/$ns/$name/$env" id="$ns-$name" hash
+  local dir id="$ns-$name" hash
+  dir="$work/out/clusters/_hub/$(hub_of "$cluster")/tenants/$ns/$name/$env"
   hash="$(printf '%s/%s/%s' "$cluster" "$ns" "$name" | git hash-object --stdin | cut -c1-8)"
   id="${id:0:55}"; mkdir -p "$dir"
   meta() { # <external name line>: same name and namespace for both. The kinds may not exist yet on a new hub.
@@ -529,8 +538,8 @@ dest() { # <provider> <cluster>  -> AppProject destination for a workload cluste
   esac
 }
 
-# The tenant's Namespace for claims and its AppProjects, per rendered provider.
-# <namespace>         workloads: the tenant namespace on every workload cluster of this provider that hosts
+# The tenant's Namespace for claims and its AppProjects, for each hub of a rendered cluster.
+# <namespace>         workloads: the tenant namespace on every workload cluster of this hub that hosts
 #                     it (inventory), so a later placement change needs no edit. Never the hub.
 # <namespace>.claims  the tenant namespace on the hub, and only the platform's claim APIs. A namespace
 #                     can't contain a dot, so this can't clash with another tenant's project.
@@ -611,13 +620,15 @@ EOF
 }
 
 hub_tenancy() {
-  for p in $(awk '{print $1}' "$work/plan" | sort -u); do
-    hdir="$work/out/clusters/$p/_hub/tenants/$ns"; mkdir -p "$hdir"
+  local h git
+  for h in $(awk 'NR == FNR { hub[$1] = $2; next } { print hub[$4] }' "$work/hubs" "$work/plan" | sort -u); do
+    hdir="$work/out/clusters/_hub/$h/tenants/$ns"; mkdir -p "$hdir"
+    git="$(H="$h" yq '.clusters[] | select(.cluster == strenv(H)) | .git' "$INVENTORY")"
     read_owners; viewers="$(printf '%s,%s' "$people" "$teams" | sed 's/^,//; s/,$//')"
     read_owners '*'
     {
       cat <<EOF
-# Generated by stonekey-render.sh. Tenancy for namespace $ns on the $p hub.
+# Generated by stonekey-render.sh. Tenancy for namespace $ns on hub $h.
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -640,10 +651,11 @@ metadata:
     stonekey.xyz/tenant: "$ns"
 spec:
   description: Stonekey tenant $ns (generated; only its own namespace, no cluster-scoped resources)
-  sourceRepos: [$GIT_URL]
+  sourceRepos: [$git]
   destinations:
 EOF
-      awk -v p="$p" '$1 == p {print $4}' "$work/inventory" | sort -u | while read -r c; do dest "$p" "$c"; done
+      awk -v h="$h" 'NR == FNR { hub[$1] = $2; next } hub[$4] == h { print $1, $4 }' "$work/hubs" "$work/inventory" | sort -u |
+        while read -r p c; do dest "$p" "$c"; done
       cat <<EOF
   clusterResourceWhitelist: []
   # Only what the chart renders. Everything else is the platform's, even inside the tenant namespace,
@@ -668,7 +680,7 @@ metadata:
     stonekey.xyz/tenant: "$ns"
 spec:
   description: Claims of Stonekey tenant $ns (generated; only the platform's claim APIs, on the hub)
-  sourceRepos: [$GIT_URL]
+  sourceRepos: [$git]
   destinations:
     - { server: https://kubernetes.default.svc, namespace: $ns }
   clusterResourceWhitelist: []
@@ -697,8 +709,8 @@ hold_locked() { # <the new state>
   while read -r path; do
     lock="$(lock_over "$GITOPS_DIR" "$path")"; [ -n "$lock" ] || continue
     case "$path" in
-      clusters/*/_hub/tenants/*/*/*/*) env="$(cut -d/ -f7 <<<"$path")" ;;
-      clusters/*/_hub/*) env="everything" ;;   # shared by all environments
+      clusters/_hub/*/tenants/*/*/*/*) env="$(cut -d/ -f7 <<<"$path")" ;;
+      clusters/_hub/*) env="everything" ;;   # shared by all environments
       *) env="$(cut -d/ -f3 <<<"$path")" ;;
     esac
     line="$env held: locked at $lock ($(tr '\n' ' ' <"$GITOPS_DIR/$lock" | sed 's/ *$//'))"
@@ -707,8 +719,8 @@ hold_locked() { # <the new state>
   done < <(cd "$work" && mkdir -p old && cp -R "$GITOPS_DIR/clusters" old/ && { diff -rqN old new || true; } | sed -nE 's/^Files old\/(.*) and new\/.* differ$/\1/p')
   case "$envs_held " in *" everything "*) rm -rf "$1/clusters"; cp -R "$GITOPS_DIR/clusters" "$1/"; return ;; esac
   for e in $(tr ' ' '\n' <<<"$envs_held" | sort -u); do
-    for path in "$1"/clusters/*/"$e" "$1"/clusters/*/_hub/tenants/"$ns/$name/$e"; do rm -rf "$path"; done
-    for path in "$GITOPS_DIR"/clusters/*/"$e" "$GITOPS_DIR"/clusters/*/_hub/tenants/"$ns/$name/$e"; do
+    for path in "$1"/clusters/*/"$e" "$1"/clusters/_hub/*/tenants/"$ns/$name/$e"; do rm -rf "$path"; done
+    for path in "$GITOPS_DIR"/clusters/*/"$e" "$GITOPS_DIR"/clusters/_hub/*/tenants/"$ns/$name/$e"; do
       line="$1/${path#"$GITOPS_DIR/"}"; mkdir -p "$(dirname "$line")"; cp -R "$path" "$line"
     done
   done
@@ -720,10 +732,18 @@ write_output() {
   # The new state is made next to the old one, so locked changes can be left out before anything is written.
   local new="$work/new"; mkdir -p "$new" "$GITOPS_DIR/clusters"; cp -R "$GITOPS_DIR/clusters" "$new/"
   for p in $providers; do
-    for old in "$new/clusters/$p/_hub/tenants/$ns/$name" "$new"/clusters/"$p"/*/*/*/{"$repository/$name","_cluster/tenants/$ns/$name.yaml"}; do
+    for old in "$new"/clusters/"$p"/*/*/*/{"$repository/$name","_cluster/tenants/$ns/$name.yaml"}; do
       [ ! -e "$old" ] || find "$old" -type f ! -name LOCK -delete
     done
     { grep -lE "^# Bucket [^ ]+ of $ns/$name\$" /dev/null "$new/clusters/$p"/*/*/_buckets/*.yaml || true; } | tr '\n' '\0' | xargs -0 rm -f
+  done
+  # On the hubs too, but not what belongs to a cluster this render leaves alone (PROVIDERS).
+  local other="" p c who
+  while read -r p c; do case " $providers " in *" $p "*) ;; *) other="$other $c $(hub_of "$c")" ;; esac
+  done < <(yq '.clusters[] | select((.role // "workload") == "workload") | .provider + " " + .cluster' "$INVENTORY")
+  for old in "$new"/clusters/_hub/*/tenants/"$ns/$name"/{_owners,*/*}.yaml; do
+    who="$(basename "$old" .yaml)"; [ "$who" != _owners ] || who="$(cut -d/ -f1 <<<"${old#"$new/clusters/_hub/"}")"
+    case "$other " in *" $who "*) ;; *) rm -f "$old" ;; esac
   done
   cp -R "$work/out/clusters" "$new/"
   # Drop tenancy for namespaces that no longer have any service on a cluster.
@@ -732,12 +752,16 @@ write_output() {
     [ -n "$(find "$cdir/${tns/--//}" -type f ! -name LOCK 2>/dev/null)" ] || rm -rf "$t"
   done
   hold_locked "$new"
-  # Drop hub tenancy for namespaces with no service left on any cluster of that provider. One with a
+  # Drop hub tenancy for namespaces with no service left on any cluster of that hub. One with a
   # repository ID stays, so nobody else can take the name and whatever data is left under it.
-  for t in "$new"/clusters/*/_hub/tenants/*/_tenant.yaml; do
-    tns="$(basename "$(dirname "$t")")"; pdir="${t%/_hub/tenants/*}"
-    left=("$pdir"/*/*/*/"${tns/--//}"/*)
-    [ "${#left[@]}" -gt 0 ] || grep -q '^    stonekey.xyz/repository-id: "[0-9]' "$t" || rm -f "$t"
+  local h left
+  for t in "$new"/clusters/_hub/*/tenants/*/_tenant.yaml; do
+    tns="$(basename "$(dirname "$t")")"; h="$(cut -d/ -f1 <<<"${t#"$new/clusters/_hub/"}")"; left=""
+    for old in "$new"/clusters/*/*/*/*/"${tns/--//}"/*; do
+      c="$(cut -d/ -f4 <<<"${old#"$new/clusters/"}")"; c="$(hub_of "$c")"
+      if [ -z "$c" ] || [ "$c" = "$h" ]; then left=yes; break; fi # a cluster no longer in the inventory counts for every hub
+    done
+    [ -n "$left" ] || grep -q '^    stonekey.xyz/repository-id: "[0-9]' "$t" || rm -f "$t"
   done
   find "$new/clusters" -type d -empty -delete 2>/dev/null || true
   rm -rf "$GITOPS_DIR/clusters"

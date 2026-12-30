@@ -15,7 +15,7 @@ setup() {
   git -C "$R" remote add origin "$T/origin"
   # Already running in production: a delivery must leave it alone.
   prod=deploy/clusters/eks/production/us-east/eks-prod-use1/org/repo/example-api
-  prodrole=deploy/clusters/eks/_hub/tenants/org--repo/example-api/production/eks-prod-use1.yaml
+  prodrole=deploy/clusters/_hub/hub-production/tenants/org--repo/example-api/production/eks-prod-use1.yaml
   add "$prod/workload.yaml"; add "$prodrole"
   git -C "$R" push -q origin main
   before="$(on_main rev-parse main)"
@@ -45,7 +45,7 @@ refused() {
     grep -qx "deploy/clusters/$c/_cluster/tenants/org--repo/_tenant.yaml" <<<"$files"
     grep -qx "deploy/clusters/$c/_cluster/tenants/org--repo/example-api.yaml" <<<"$files"
   done
-  grep -qx deploy/clusters/eks/_hub/tenants/org--repo/example-api/beta/eks-beta-use1.yaml <<<"$files"
+  grep -qx deploy/clusters/_hub/hub-other/tenants/org--repo/example-api/beta/eks-beta-use1.yaml <<<"$files"
   grep -qE "^deploy/clusters/eks/beta/us-east/_buckets/org-repo-assets-[0-9a-f]{8}.yaml$" <<<"$files"
   # Production is exactly as it was. gke only has production, and kind is not a real target.
   [ "$(grep /production/ <<<"$files" | sort)" = "$(printf '%s\n' "$prod/workload.yaml" "$prodrole" | sort)" ]
@@ -70,9 +70,9 @@ refused() {
 @test "copy: refuses anything but the tenant's own files" {
   c=deploy/clusters/eks/development/eu-west/eks-dev-euw1
   for f in "$c/other/repo/api/workload.yaml" "$c/_cluster/tenants/other--repo/_tenant.yaml" "$c/_cluster/tenants/other--repo/api.yaml" "$c/org/repo/LOCK" \
-           "$c/org/repo/api/LOCK" "$c/_cluster/tenants/org--repo.yaml" "$prod/RENDER_INFO" deploy/clusters/eks/_hub/tenants/other--repo/_tenant.yaml platform/x.yaml \
-           "${prodrole/use1/new}" deploy/clusters/eks/_hub/tenants/other--repo/api/beta/eks-beta-use1.yaml \
-           deploy/clusters/eks/_hub/tenants/other--repo/api/_owners.yaml; do
+           "$c/org/repo/api/LOCK" "$c/_cluster/tenants/org--repo.yaml" "$prod/RENDER_INFO" deploy/clusters/_hub/hub-other/tenants/other--repo/_tenant.yaml platform/x.yaml \
+           "${prodrole/use1/new}" deploy/clusters/_hub/hub-other/tenants/other--repo/api/beta/eks-beta-use1.yaml \
+           deploy/clusters/_hub/hub-other/tenants/other--repo/api/_owners.yaml; do
     echo "$f"; patch_adding "$f"; refused
     git -C "$R" checkout -q -f main
   done
@@ -206,8 +206,8 @@ in_production() { on_main log --reverse --format=%s main | sed -n 's/.* to produ
   for d in "$us" "$eu" "$gke"; do on_main show "main:$d/workload.yaml" | grep -q "$digest"; done
   # A hub with only production clusters waited too, and the first region brought nothing of the second.
   first="$(on_main log --format=%H --grep='production in us-east' main)"; files="$(on_main show --format= --name-only "$first")"
-  ! grep -qvE '/production/us-east/|/production/eks-prod-use1.yaml$' <<<"$files" || false
-  on_main show main:deploy/clusters/gke/_hub/tenants/org--repo/_tenant.yaml >/dev/null
+  ! grep -qvE '/production/us-east/|/production/eks-prod-use1.yaml$|/_hub/hub-production/tenants/org--repo/_tenant.yaml$' <<<"$files" || false
+  on_main show main:deploy/clusters/_hub/hub-production/tenants/org--repo/_tenant.yaml >/dev/null
   deliver rollout "$PATCH"; [ "$status" -ne 0 ]; grep -q "run the delivery again" <<<"$output"   # never twice
 }
 
@@ -273,7 +273,7 @@ bucket() { # <file name> <tenant> [claim]
 @test "production: a region's patch can't touch anything else" {
   ready; now="$(on_main rev-parse main)"
   for f in "$eu/workload.yaml" deploy/clusters/eks/development/eu-west/eks-dev-euw1/org/repo/example-api/new.yaml \
-           deploy/clusters/eks/_hub/tenants/org--repo/_tenant.yaml deploy/clusters/eks/production/us-east/other/org/repo/example-api/workload.yaml; do
+           deploy/clusters/_hub/hub-other/tenants/org--repo/_tenant.yaml deploy/clusters/eks/production/us-east/other/org/repo/example-api/workload.yaml; do
     git -C "$R" checkout -q -f --detach "$now"
     mkdir -p "$R/$(dirname "$f")"; echo x >"$R/$f"; git -C "$R" add -A deploy
     git -C "$R" diff --cached --binary >"$PATCH.us-east"; git -C "$R" reset -q --hard

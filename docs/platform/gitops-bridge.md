@@ -8,15 +8,13 @@ everything it should run.
 
 ## Today
 Works locally: `register-cluster.sh` labels a cluster on the hub, and ApplicationSets install add-ons and
-services by label ([decision 0001](../decisions/0001-gitops-bootstrap.md)). The hub's name, git address and provider come from its row in the inventory, and the
+services by label ([decision 0001](../decisions/0001-gitops-bootstrap.md)). The hub's name and git address come from its row in the inventory, and the
 file it starts from is in git like the rest. What is missing:
 - Only KIND clusters can be registered, with a cluster-admin certificate.
 - Every workload cluster gets every add-on. There is no way to leave one out.
-- A hub takes the buckets of every environment. With two hubs, each may only take its own, or both would manage the same bucket.
-
 - The platform's own files are only published to a local hub. Delivery commits the tenants' and nothing else.
 - The committed output sits under `deploy/`, one folder deeper than locally, where nothing has been tried yet.
-- Every tenant's Argo CD project only allows the local git server.
+- Two hubs side by side: each one's files are tested, but only one hub has ever run.
 - OpenBao, Dex, the gateway and Crossplane's access to the cloud exist only as local versions: plain HTTP, and test sign-ins.
 
 All of these can be built and tested on the local clusters.
@@ -50,7 +48,11 @@ What a real GKE cluster also needs:
 - **Removing a cluster's file deletes the cluster.** That is a reviewed change by the platform team. Production
   clusters also have the provider's deletion protection on, so deleting one takes two changes: turn it off, then
   remove the file. Buckets are not part of a cluster and stay.
-- **Two hubs:** one for production, one for everything else, so hub changes are tried away from production.
+- **Two hubs in total:** one for production, one for everything else, so hub changes are tried away from production. Each
+  serves every cloud: a pair per cloud is too much to look after. If a hub's cloud is down, services keep running and
+  only changes wait. Each cluster names its hub in the inventory, and a hub takes nothing of the other's.
+- **A hub can be built again in another cloud.** Nothing it installs depends on where it runs, which a test checks. It
+  still needs OpenBao's backup and unlock key from outside the lost cloud ([recovery](disaster-recovery.md)).
 
 ## A cluster's whole life
 What Crossplane and the cloud provider cover, and what we have to add:

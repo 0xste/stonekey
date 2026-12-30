@@ -134,20 +134,20 @@ setup() { service; }
 
 @test "identity: a service with a bucket on S3 gets one role, on EKS tied to its own ServiceAccount" {
   render; [ "$status" -eq 0 ]
-  role() { echo "$GITOPS_DIR/clusters/$1/_hub/tenants/team--a/api/production/$2.yaml"; }
-  f="$(role eks eks-us)"
+  role() { echo "$GITOPS_DIR/clusters/_hub/$1/tenants/team--a/api/production/$2.yaml"; }
+  f="$(role hub eks-us)"
   [ "$(yq -N '.kind + " " + .metadata.namespace + "/" + .metadata.name' "$f")" = "Role team--a/eks-us--api
 PodIdentityAssociation team--a/eks-us--api" ]
   link="$(yq -N -o=json -I=0 'select(.kind == "PodIdentityAssociation") | .spec.forProvider' "$f")"
   [ "$link" = '{"region":"us-east-1","clusterName":"eks-us","namespace":"team--a","serviceAccount":"api","roleArnRef":{"name":"eks-us--api"}}' ]
   [ "$(yq 'select(.kind == "Role") | .spec.forProvider.assumeRolePolicy' "$f" | yq -p=json '.Statement[0].Principal.Service')" = pods.eks.amazonaws.com ]
   # Role names are global in an account: different for every cluster, at most 64 characters.
-  names="$(yq -N 'select(.kind == "Role") | .metadata.annotations."crossplane.io/external-name"' "$GITOPS_DIR"/clusters/*/_hub/tenants/team--a/api/*/*.yaml | grep -v '^---$')"
+  names="$(yq -N 'select(.kind == "Role") | .metadata.annotations."crossplane.io/external-name"' "$GITOPS_DIR"/clusters/_hub/*/tenants/team--a/api/*/*.yaml | grep -v '^---$')"
   [ "$(wc -l <<<"$names")" -eq 5 ]; [ -z "$(sort <<<"$names" | uniq -d)" ]; ! grep -qE '^.{65,}$' <<<"$names" || false
-  [ "$(yq -N '.kind' "$(role kind loc-us)")" = Role ]   # no EKS to tie it to
-  [ ! -e "$(role kind loc-eu)" ]                        # not S3
+  [ "$(yq -N '.kind' "$(role loc-mgmt loc-us)")" = Role ]   # no EKS to tie it to
+  [ ! -e "$(role loc-mgmt loc-eu)" ]                        # not S3
   rm -r "$SVC/deploy/base/claims"; render; [ "$status" -eq 0 ]
-  [ -z "$(find "$GITOPS_DIR"/clusters/*/_hub/tenants/team--a -type f ! -name _tenant.yaml)" ]
+  [ -z "$(find "$GITOPS_DIR"/clusters/_hub/*/tenants/team--a -type f ! -name _tenant.yaml)" ]
 }
 
 @test "identity: a service runs as its own ServiceAccount, whatever its values say" {
@@ -297,7 +297,7 @@ EOF
   yq -i '(.clusters[] | select(.cluster == "loc-mgmt")).tenants = ["team/a"]' "$INVENTORY"
   render
   [ "$status" -eq 0 ]
-  [ -z "$(find "$GITOPS_DIR/clusters" -path '*loc-mgmt*' -print -quit)" ]
+  [ -z "$(find "$GITOPS_DIR/clusters" -path '*loc-mgmt*' -not -path '*/_hub/*' -print -quit)" ]
 }
 
 @test "tenancy: an image has to be signed by our build, from the tenant's repository or the platform's" {
@@ -374,7 +374,7 @@ spec:
           port: 53
 EOF
 
-  h="$GITOPS_DIR/clusters/kind/_hub/tenants/team--a/_tenant.yaml"
+  h="$GITOPS_DIR/clusters/_hub/loc-mgmt/tenants/team--a/_tenant.yaml"
   [ -f "$h" ]
   [ "$(yq 'select(.kind=="Namespace") | .metadata.labels."pod-security.kubernetes.io/enforce"' "$h")" = restricted ]
   # One document per file first: yq prints an empty result for the non-matching Namespace doc.
@@ -394,8 +394,8 @@ EOF
   [ "$(yq -o=json -I=0 '.spec.destinations' "$ap")" = '[{"server":"https://kubernetes.default.svc","namespace":"team--a"}]' ]
   [ "$(yq -o=json -I=0 '.spec.namespaceResourceWhitelist' "$ap")" = '[{"group":"platform.stonekey.xyz","kind":"Bucket"},{"group":"platform.stonekey.xyz","kind":"Secret"}]' ]
   [ "$(yq '.spec.clusterResourceWhitelist | length' "$ap")" = 0 ]
-  # EKS hub: workload clusters by registered name.
-  yq 'select(.kind=="AppProject" and .metadata.name=="team--a")' "$GITOPS_DIR/clusters/eks/_hub/tenants/team--a/_tenant.yaml" >"$ap"
+  # The other hub: workload clusters by registered name.
+  yq 'select(.kind=="AppProject" and .metadata.name=="team--a")' "$GITOPS_DIR/clusters/_hub/hub/tenants/team--a/_tenant.yaml" >"$ap"
   [ "$(yq '[.spec.destinations[] | select(has("name")) | .name] | sort | join(",")' "$ap")" = eks-dev,eks-eu,eks-us ]
 }
 
@@ -407,7 +407,7 @@ EOF
   [ "$status" -eq 0 ]
   [ ! -d "$(out kind/production/us-east/loc-us)" ]
   [ ! -f "$GITOPS_DIR/clusters/kind/production/us-east/loc-us/_cluster/tenants/team--a/_tenant.yaml" ]
-  [ -f "$GITOPS_DIR/clusters/kind/_hub/tenants/team--a/_tenant.yaml" ]   # still placed on other kind clusters
+  [ -f "$GITOPS_DIR/clusters/_hub/loc-mgmt/tenants/team--a/_tenant.yaml" ]   # still placed on other kind clusters
 }
 
 @test "no cluster hosts the namespace in a placed region: fails" {
@@ -436,8 +436,8 @@ EOF
 @test "identity: repositories that would share a namespace never do" {
   REPOSITORY=a-b/c render; [ "$status" -eq 0 ]
   REPOSITORY=a/b-c render; [ "$status" -eq 0 ]
-  [ -f "$GITOPS_DIR/clusters/kind/_hub/tenants/a-b--c/_tenant.yaml" ]
-  [ -f "$GITOPS_DIR/clusters/kind/_hub/tenants/a--b-c/_tenant.yaml" ]
+  [ -f "$GITOPS_DIR/clusters/_hub/loc-mgmt/tenants/a-b--c/_tenant.yaml" ]
+  [ -f "$GITOPS_DIR/clusters/_hub/loc-mgmt/tenants/a--b-c/_tenant.yaml" ]
 }
 
 @test "identity: names that can't form a safe namespace are rejected" {
@@ -500,7 +500,7 @@ EOF
   render
   eks_before="$(cat "$(out eks/production/us-east/eks-us)/workload.yaml")"
   printf '  beta: { regions: [eu-west] }\n' >>"$REGIONS"
-  printf '  - { provider: eks, env: beta, region: eu-west, cluster: eks-beta, target: eks, storage: s3 }\n' >>"$INVENTORY"
+  printf '  - { provider: eks, env: beta, region: eu-west, cluster: eks-beta, target: eks, hub: hub, storage: s3 }\n' >>"$INVENTORY"
   envdir development 'logLevel: debug'
   PROVIDERS=kind run "$INFRA/platform/render/stonekey-render.sh" "$SVC"
   [ "$status" -eq 0 ]
@@ -723,7 +723,7 @@ EOF
 }
 
 @test "owners: whoever owns * in CODEOWNERS may enter the tenant's secrets, and nobody else" {
-  h="$GITOPS_DIR/clusters/kind/_hub/tenants/team--a/_tenant.yaml"
+  h="$GITOPS_DIR/clusters/_hub/loc-mgmt/tenants/team--a/_tenant.yaml"
   who() { yq -N 'select(.kind == "AuthBackendRole") | .spec.forProvider | .roleName + " " + (.boundClaims | to_entries | .[] | .key + "=" + .value)' "$h" | grep . || true; }
   render; [ "$status" -eq 0 ]; [ -z "$(who)" ]; ! grep -q 'kind: Policy' "$h" || false   # no file: nobody
   printf '%s\n' '* @old' '# * @comment' '*  @Bo @team/core amy@example.com @amy # note' '*.js @js' '/docs/ @docs' >"$SVC/CODEOWNERS"
@@ -738,7 +738,7 @@ path "secret/metadata/team--a/*" { capabilities = ["read", "list"] }' ]
 }
 
 @test "owners: in Argo CD, whoever owns * sees, re-syncs and restarts their own applications, and nothing more" {
-  h="$GITOPS_DIR/clusters/kind/_hub/tenants/team--a/_tenant.yaml"
+  h="$GITOPS_DIR/clusters/_hub/loc-mgmt/tenants/team--a/_tenant.yaml"
   roles() { yq -N 'select(.kind == "AppProject") | .metadata.name + ": " + ((.spec.roles // []) | map((.groups | join(",")) + " | " + (.policies | join("; "))) | join(" / "))' "$h"; }
   render; [ "$status" -eq 0 ]; [ "$(roles)" = "$(printf 'team--a: \nteam--a.claims: ')" ]   # no file: nobody
   printf '%s\n' '* @Bo @team/core amy@example.com' '/docs/ @docs' >"$SVC/CODEOWNERS"
@@ -748,7 +748,7 @@ path "secret/metadata/team--a/*" { capabilities = ["read", "list"] }' ]
 }
 
 @test "owners: everyone in CODEOWNERS may see the tenant in Grafana" {
-  h="$GITOPS_DIR/clusters/kind/_hub/tenants/team--a/_tenant.yaml"
+  h="$GITOPS_DIR/clusters/_hub/loc-mgmt/tenants/team--a/_tenant.yaml"
   seen() { yq -N 'select(.kind == "Namespace") | .metadata.annotations."stonekey.xyz/viewers"' "$h"; }
   render; [ "$status" -eq 0 ]; [ -z "$(seen)" ]
   printf '%s\n' '# @comment' '* @old' '/docs/ @docs @team/core amy@example.com' '* @Bo' '/none/' >"$SVC/CODEOWNERS"
@@ -756,7 +756,7 @@ path "secret/metadata/team--a/*" { capabilities = ["read", "list"] }' ]
 }
 
 @test "owners: whoever owns a service's folder in CODEOWNERS may enter that service's secrets only" {
-  repo="$(dirname "$SVC")"; folder="$(basename "$SVC")"; h="$GITOPS_DIR/clusters/kind/_hub/tenants/team--a"
+  repo="$(dirname "$SVC")"; folder="$(basename "$SVC")"; h="$GITOPS_DIR/clusters/_hub/loc-mgmt/tenants/team--a"
   owners() { printf '%s\n' "$@" >"$repo/CODEOWNERS"; REPO_DIR="$repo" render; echo "$output"; [ "$status" -eq 0 ]; }
   who() { yq -N 'select(.kind == "AuthBackendRole") | .spec.forProvider | .roleName + " " + (.boundClaims | to_entries | .[] | .key + "=" + .value) + " " + .tokenPolicies[0]' "$1" | grep .; }
   owners '* @lead' "/$folder/ @old" "/$folder/ @amy @team/pay"
@@ -771,4 +771,42 @@ path "secret/metadata/team--a/api/*" { capabilities = ["read", "list"] }' ]
   owners "/$folder/ @amy"; [ -e "$h/api/_owners.yaml" ]; ! grep -q 'kind: Policy' "$h/_tenant.yaml" || false
   # The last line wins, also when it names nobody.
   owners "/$folder/ @amy" "/$folder/"; [ ! -e "$h/api/_owners.yaml" ]
+}
+
+hubs() { # production goes to a hub of its own, whatever the provider
+  yq -i '(.clusters[] | select(.env == "production")).hub = "hub-production" |
+    .clusters += [{"provider": "rke2", "role": "mgmt", "cluster": "hub-production", "git": "https://git.example/production"}]' "$INVENTORY"
+}
+hub_files() { (cd "$GITOPS_DIR/clusters/_hub/$1/tenants" && find . -name '*.yaml' | sort | xargs); }
+
+@test "hubs: one serves several providers, and only its own clusters" {
+  hubs; render; echo "$output"; [ "$status" -eq 0 ]
+  [ "$(hub_files hub-production)" = "./team--a/_tenant.yaml ./team--a/api/production/eks-eu.yaml ./team--a/api/production/eks-us.yaml ./team--a/api/production/loc-us.yaml" ]
+  [ "$(hub_files hub)" = "./team--a/_tenant.yaml ./team--a/api/development/eks-dev.yaml" ]
+  project() { yq -N 'select(.kind == "AppProject" and .metadata.name == "team--a") | .spec' "$GITOPS_DIR/clusters/_hub/$1/tenants/team--a/_tenant.yaml"; }
+  [ "$(project hub | yq '.destinations[].name')" = eks-dev ]
+  [ "$(project hub-production | yq '[.destinations[] | .name // .server] | sort | join(" ")')" = "eks-eu eks-us https://loc-eu-control-plane:6443 https://loc-us-control-plane:6443" ]
+  [ "$(project hub-production | yq '.sourceRepos[]')" = https://git.example/production ]
+}
+
+@test "hubs: a render of one provider leaves the others alone on the hub they share" {
+  hubs; render; before="$(hub_files hub-production)"
+  PROVIDERS=kind render; [ "$status" -eq 0 ]; [ "$(hub_files hub-production)" = "$before" ]
+  rm -r "$SVC/deploy/base/claims"; PROVIDERS=kind render; [ "$status" -eq 0 ]
+  [ "$(hub_files hub-production)" = "./team--a/_tenant.yaml ./team--a/api/production/eks-eu.yaml ./team--a/api/production/eks-us.yaml" ]
+}
+
+@test "hubs: a hub that no longer serves a tenant keeps nothing of it" {
+  render; [ -d "$GITOPS_DIR/clusters/_hub/hub/tenants/team--a" ]
+  yq -i '(.clusters[] | select(.provider == "eks" and .env)).hub = "loc-mgmt"' "$INVENTORY"
+  render; [ "$status" -eq 0 ]; [ ! -e "$GITOPS_DIR/clusters/_hub/hub" ]
+}
+
+@test "hubs: refuses a cluster without one, and two for the same buckets" {
+  cp "$INVENTORY" "$T/ok"
+  no() { render; echo "$output"; [ "$status" -ne 0 ] && [[ "$output" == *"$1"* ]] && [ ! -e "$GITOPS_DIR/clusters" ] && cp "$T/ok" "$INVENTORY"; }
+  yq -i 'del(.clusters[] | select(.cluster == "eks-dev") | .hub)' "$INVENTORY"; no "cluster eks-dev needs hub"
+  yq -i '(.clusters[] | select(.cluster == "eks-dev")).hub = "eks-us"' "$INVENTORY"; no "cluster eks-dev needs hub"      # not a hub
+  yq -i 'del(.clusters[] | select(.cluster == "hub") | .git)' "$INVENTORY"; no "needs hub: a cluster with role: mgmt and git"
+  yq -i '(.clusters[] | select(.cluster == "eks-us")).hub = "loc-mgmt"' "$INVENTORY"; no "the clusters of eks/production need the same hub"
 }

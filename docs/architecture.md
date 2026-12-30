@@ -35,14 +35,15 @@ Each part only knows the ones above it. Tenants never see a cluster, and cluster
 | What the platform sets, a tenant can't override | architecture test 3 |
 | What is made for a laptop never reaches a real cluster | architecture test 4 |
 | Every version is exact, and everything installed comes from our repository or a pinned chart | architecture test 5 |
+| A hub depends on the clusters it serves, not on the cloud it runs in, so it can be rebuilt in another one | architecture test 7 |
 | When a check can't answer, the answer is no | architecture test 6, and the tenant test on a cluster |
 | A tenant changes only its own space, on the hub too | `render.bats`, and real attacks in the tenant test |
 | A claim is the permission: claiming a bucket or a secret is what lets a service use it | `make test-crossplane`, and the tenant test |
 | A bucket belongs to a tenant, not to a cluster | `buckets.bats`, and the tenant test |
 | Everything is checked before anything is written | `render.bats`, `publish.bats` |
 
-**Not true yet:** `platform/` still uses scripts from `local/`, and the bootstrap files know one hub, one git address and one provider. That
-is the [next step](platform/gitops-bridge.md).
+**Not true yet:** `platform/` still uses scripts from `local/`, and a hub other than the local one has never run.
+That is the [next step](platform/gitops-bridge.md).
 
 ## To add...
 | | Touch | You shouldn't need to touch |

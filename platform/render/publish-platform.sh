@@ -117,8 +117,8 @@ YAML
 
 s3_compatible_region="$(s3_compatible_region)"
 [ -n "$s3_compatible_region" ] || die "no s3_region in $S3_COMPATIBLE_MANIFEST"
-workload_clusters() { # [provider]
-  P="${1:-}" yq '.clusters[] | select((.role // "workload") == "workload" and (strenv(P) == "" or .provider == strenv(P))) | .cluster' "$INVENTORY"
+workload_clusters() { # [hub]
+  H="${1:-}" yq '.clusters[] | select((.role // "workload") == "workload" and (strenv(H) == "" or .hub == strenv(H))) | .cluster' "$INVENTORY"
 }
 
 if [ "${1:-}" = "--environments" ]; then
@@ -141,9 +141,10 @@ tag="$(awk -F': ' '$1 == "tag" { print $2 }' "$infra/local/images/aws-emulator/V
 # GitOps repo is touched (Argo prunes: a half-written platform/hub would delete hub objects).
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 stage="$tmp/platform"
-kind_clusters="$(workload_clusters kind)"
+hub_clusters="$(workload_clusters "$HUB")"
+[ -n "$hub_clusters" ] || die "$INVENTORY: no cluster has hub: $HUB"
 mkdir -p "$tmp/envs"
-for c in $kind_clusters; do environment_yaml "$c" >"$tmp/envs/$c.yaml"; done
+for c in $hub_clusters; do environment_yaml "$c" >"$tmp/envs/$c.yaml"; done
 
 # Copy the manifests under <src> into <dst>, keeping relative paths. Argo CD would also read .yml
 # and .json, so refuse those rather than drop them silently. Extra find args exclude paths.
@@ -159,7 +160,7 @@ copy_manifests() { # <src> <dst> [find predicates]
 copy_manifests "$infra/platform/bootstrap" "$stage/hub"
 copy_manifests "$infra/platform/hub" "$stage/hub" -not -path "$infra/platform/hub/crossplane/tests/*"
 # What only some clusters need, such as a cloud's provider, says so: annotation stonekey.xyz/only-for, a provider or a storage.
-used="$(yq '.clusters[] | select((.role // "workload") == "workload" and .provider == "kind") | (.provider, .storage)' "$INVENTORY" | sort -u | paste -sd' ' -)"
+used="$(yq '.clusters[] | select((.role // "workload") == "workload" and .hub == strenv(HUB)) | (.provider, .storage)' "$INVENTORY" | sort -u | paste -sd' ' -)"
 { grep -rl 'stonekey.xyz/only-for:' "$stage/hub" || true; } | while read -r f; do
   USED="$used" yq -i 'select(.metadata.annotations."stonekey.xyz/only-for" == null or
     (.metadata.annotations."stonekey.xyz/only-for" as $for | strenv(USED) | split(" ") | map(select(. == $for)) | length > 0))' "$f"
@@ -196,10 +197,13 @@ for kind in logs traces metrics; do
   done
 done
 
-GITOPS_URL="$(hub git)" HUB_PROVIDER="$(hub provider)"
-[ -n "$GITOPS_URL" ] && [ -n "$HUB_PROVIDER" ] || die "$INVENTORY: hub '$HUB' needs a provider and git"
-{ grep -rlE '\$\{(GITOPS_URL|HUB|HUB_PROVIDER)\}' "$stage" || true; } | while read -r f; do
-  sed -i.bak "s#\${GITOPS_URL}#$GITOPS_URL#g; s#\${HUB}#$HUB#g; s#\${HUB_PROVIDER}#$HUB_PROVIDER#g" "$f" && rm -f "$f.bak"
+GITOPS_URL="$(hub git)"
+[ -n "$GITOPS_URL" ] || die "$INVENTORY: hub '$HUB' needs git"
+# Only the buckets of its own environments, never another hub's.
+BUCKETS="$(yq '.clusters[] | select(.hub == strenv(HUB)) | "clusters/" + .provider + "/" + .env + "/*/_buckets"' "$INVENTORY" | sort -u | paste -sd' ' -)" \
+  yq -i '(select(.kind == "ApplicationSet" and .metadata.name == "buckets") | .spec.generators[0].git.directories) = (strenv(BUCKETS) | split(" ") | map({"path": .}))' "$stage/hub/root-apps.yaml"
+{ grep -rlE '\$\{(GITOPS_URL|HUB)\}' "$stage" || true; } | while read -r f; do
+  sed -i.bak "s#\${GITOPS_URL}#$GITOPS_URL#g; s#\${HUB}#$HUB#g" "$f" && rm -f "$f.bak"
 done
 { grep -rl '\${AWS_EMULATOR_IMAGE}' "$stage" || true; } | while read -r f; do
   sed -i.bak "s#\${AWS_EMULATOR_IMAGE}#$REGISTRY/stonekey/aws-emulator:$tag#g" "$f" && rm -f "$f.bak"
@@ -239,7 +243,7 @@ done < <(find "$stage" -type f -name '*.yaml')
 
 envdir="$stage/hub/environments"
 mkdir -p "$envdir"
-for c in $kind_clusters; do cp "$tmp/envs/$c.yaml" "$envdir/$c.yaml"; done
+for c in $hub_clusters; do cp "$tmp/envs/$c.yaml" "$envdir/$c.yaml"; done
 
 # Chart values for the Argo CD and Crossplane Applications (platform/hub/addons). Copied after the
 # checks above: values files aren't cluster objects. Site extras (.local/local.mk) become one more

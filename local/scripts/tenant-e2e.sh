@@ -32,7 +32,7 @@ stored() { h -n stonekey-buckets get storedbuckets.platform.stonekey.xyz -l "sto
 remove() {
   kill ${dex:+"$dex"} ${forward:+"$forward"} ${permissions:+"$permissions"} ${policies:+"$policies"} ${rotation:+"$rotation"} ${recovery:+"$recovery"} 2>/dev/null || true
   rm -rf "$GITOPS_DIR"/clusters/kind/*/*/*/"$repo" "$GITOPS_DIR"/clusters/kind/*/*/*/_cluster/tenants/"$ns" \
-    "$GITOPS_DIR"/clusters/kind/_hub/tenants/"$ns" "$GITOPS_DIR"/clusters/kind/{_hub,*/*/*/_cluster}/tenants/*/"$bad.yaml"
+    "$GITOPS_DIR"/clusters/_hub/*/tenants/"$ns" "$GITOPS_DIR"/clusters/{_hub/*,kind/*/*/*/_cluster}/tenants/*/"$bad.yaml"
   { grep -lE "^# Bucket [^ ]+ of $ns/" /dev/null "$GITOPS_DIR"/clusters/kind/*/*/_buckets/*.yaml || true; } | xargs rm -f
   [ -z "${opened:-}" ] || cp "$original" "$opened"
   h -n kube-system delete pod "$bad" --ignore-not-found --wait=false >/dev/null
@@ -434,7 +434,7 @@ if wait_for 180 back && aws_cli head-object --bucket "$bucket" --key kept >/dev/
 
 echo "== when its setup is broken"
 # On the cluster and on the hub: an object that can't be applied, and after it a change for the other tenant.
-setups="$GITOPS_DIR/clusters/kind/_hub/tenants $(echo "$GITOPS_DIR"/clusters/kind/*/*/"$cluster"/_cluster/tenants)"
+setups="$GITOPS_DIR/clusters/_hub/${hub#kind-}/tenants $(echo "$GITOPS_DIR"/clusters/kind/*/*/"$cluster"/_cluster/tenants)"
 setup_apps() { # <namespace>: what Argo CD says about its setup, on the hub and on this cluster
   h -n argocd get applications -l "stonekey.xyz/component in (tenant, hub-tenant),stonekey.xyz/namespace=$1" -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.status.operationState.message}{"\n"}{end}' | grep -E "^($cluster|${hub#kind-})--"
 }

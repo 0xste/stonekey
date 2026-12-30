@@ -18,12 +18,13 @@ EOF
   cat >"$INVENTORY" <<'EOF'
 clusters:
   - { provider: kind, role: mgmt, cluster: loc-mgmt, git: "http://git.example/gitops" }
-  - { provider: eks,   env: development, region: eu-west,    cluster: eks-dev,  target: eks, storage: s3 }
-  - { provider: eks,   env: production,  region: us-east,    cluster: eks-us,   target: eks, storage: s3 }
-  - { provider: eks,   env: production,  region: eu-central, cluster: eks-eu,   target: eks, storage: s3 }
-  - { provider: kind, env: development, region: eu-west,    cluster: loc-dev,  target: local, storage: s3 }
-  - { provider: kind, env: production,  region: us-east,    cluster: loc-us,   target: local, storage: s3 }
-  - { provider: kind, env: production,  region: eu-central, cluster: loc-eu,   target: local, storage: s3-compatible }
+  - { provider: gke, role: mgmt, cluster: hub, git: "https://git.example/gitops" }
+  - { provider: eks,   env: development, region: eu-west,    cluster: eks-dev,  target: eks, hub: hub, storage: s3 }
+  - { provider: eks,   env: production,  region: us-east,    cluster: eks-us,   target: eks, hub: hub, storage: s3 }
+  - { provider: eks,   env: production,  region: eu-central, cluster: eks-eu,   target: eks, hub: hub, storage: s3 }
+  - { provider: kind, env: development, region: eu-west,    cluster: loc-dev,  target: local, hub: loc-mgmt, storage: s3 }
+  - { provider: kind, env: production,  region: us-east,    cluster: loc-us,   target: local, hub: loc-mgmt, storage: s3 }
+  - { provider: kind, env: production,  region: eu-central, cluster: loc-eu,   target: local, hub: loc-mgmt, storage: s3-compatible }
 EOF
   SVC="$T/svc"; mkdir -p "$SVC/deploy/base/claims"
   cat >"$SVC/catalog-info.yaml" <<'EOF'

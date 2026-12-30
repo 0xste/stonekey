@@ -133,7 +133,7 @@ until the tenant repository matches.
 - There is no tenant list: onboarding is the App installation. The workflow passes the repository it
   fetched (`REPOSITORY`), and `catalog-info.yaml` can't override it.
 - The workflow also passes GitHub's repository ID, which a rename doesn't change. The first render records
-  it on the tenant's Namespace in `clusters/<provider>/_hub/tenants/`:
+  it on the tenant's Namespace in `clusters/_hub/<hub>/tenants/`:
   - **Renamed repository:** keeps its first folder, namespace and hostnames, so nothing moves.
   - **Another repository with a name already in use:** refused, so whoever registers an abandoned
     organisation name can't inherit its namespace and data.

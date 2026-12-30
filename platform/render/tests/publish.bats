@@ -174,7 +174,7 @@ g, bob, role:admin" ]
 }
 
 @test "publish: what the hub starts from is filled in from the inventory, and Argo CD never removes it" {
-  yq -i '(.clusters[] | select(.role == "mgmt")) |= (.cluster = "hub-x" | .git = "https://git.example/gitops")' "$R/platform/inventory/clusters.yaml"
+  yq -i '(.clusters[] | select(.cluster == "local-mgmt-1")) |= (.cluster = "hub-x" | .git = "https://git.example/gitops") | (.clusters[] | select(.hub == "local-mgmt-1")).hub = "hub-x"' "$R/platform/inventory/clusters.yaml"
   NO_COMMIT=1 publish; echo "$output"; [ "$status" -eq 0 ]
   root="$GITOPS_DIR/platform/hub/root-apps.yaml"
   [ "$(yq -N 'select(.kind == "Secret") | .stringData.url' "$root")" = https://git.example/gitops ]
@@ -186,7 +186,7 @@ g, bob, role:admin" ]
 
 @test "publish: refuses a hub without a git address" {
   yq -i 'del(.clusters[] | select(.role == "mgmt") | .git)' "$R/platform/inventory/clusters.yaml"
-  refuses "needs a provider and git"
+  refuses "needs git"
 }
 
 @test "publish: a hub gets only the providers its clusters need" {
@@ -199,4 +199,19 @@ g, bob, role:admin" ]
   sed -i.bak 's/only-for: gcs/only-for: s3-compatible/' "$R"/platform/hub/crossplane/*/*.yaml; rm "$R"/platform/hub/crossplane/*/*.bak
   NO_COMMIT=1 publish; [ "$status" -eq 0 ]
   packages | grep -qx provider-gcp-storage
+}
+
+@test "publish: a hub takes the clusters and buckets that name it, no other hub's" {
+  export NO_COMMIT=1
+  takes() { # <hub>: its clusters, then where its buckets are
+    HUB="$1" GITOPS_DIR="$BATS_TEST_TMPDIR/$1" publish; [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+    (cd "$BATS_TEST_TMPDIR/$1/platform/hub/environments" && ls | xargs)
+    yq -N 'select(.metadata.name == "buckets" and .kind == "ApplicationSet") | .spec.generators[0].git.directories[].path' "$BATS_TEST_TMPDIR/$1/platform/hub/root-apps.yaml" | xargs -n1
+  }
+  [ "$(takes hub-production)" = "$(printf '%s\n' "eks-prod-use1.yaml gke-prod-euc1.yaml rke2-prod-euc1.yaml" 'clusters/eks/production/*/_buckets' 'clusters/gke/production/*/_buckets' 'clusters/rke2/production/*/_buckets')" ]
+  [ "$(takes hub-other)" = "$(printf '%s\n' "eks-beta-euw1.yaml eks-beta-use1.yaml eks-dev-euw1.yaml rke2-acc-euc1.yaml" 'clusters/eks/beta/*/_buckets' 'clusters/eks/development/*/_buckets' 'clusters/rke2/acceptance/*/_buckets')" ]
+  # And the tools for the clouds those clusters are on.
+  grep -q provider-gcp-storage "$BATS_TEST_TMPDIR/hub-production/platform/hub/crossplane/packages/packages.yaml"
+  ! grep -q 'provider-gcp-storage:' "$BATS_TEST_TMPDIR/hub-other/platform/hub/crossplane/packages/packages.yaml" || false
+  HUB=nobody refuses "no cluster has hub: nobody"
 }

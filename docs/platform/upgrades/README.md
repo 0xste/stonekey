@@ -54,7 +54,7 @@ So the order is: **first every part to a version that knows the next Kubernetes,
 
 | Exists | What it misses |
 | --- | --- |
-| `make test-manifests` checks the platform's files and the example service against Kubernetes 1.35.8, the version we run | The next version. And in the hub's and Cluster API's files, **a removed API is passed over in silence** ([tried](scenarios.md#a-kubernetes-removes-an-api-still-in-use)) |
+| `make test-manifests` checks the platform's files and the example service against the Kubernetes version we run **and the next one**. A removed API fails | Custom kinds, which have no published schema |
 | `platform/render/validate.sh` does the same for every tenant's delivery | The next version |
 | `make test-crossplane`, `make test-policies` and `make test-chart` run the real compositions, policies and chart | They are pinned too. They do show a break once the version is raised in the pull request |
 | [Nine alerts](../alerts.md), four of them for the platform | Nothing looks at deprecated APIs, stored versions or blocked machines |
@@ -67,7 +67,7 @@ Most valuable first. "Nothing new" means only tools we already have.
 
 | | Check | Needs | Where | What it stops |
 | --- | --- | --- | --- | --- |
-| 1 | **Our files against the next Kubernetes version.** The same check a second time with the next version. And instead of passing over anything without a schema, name the custom kinds we skip, so a removed API fails | Nothing new | `test-manifests` in the `Makefile`; `validate.sh` with a warning for the tenant; a test in `platform/render/tests/validate.bats` with a removed API that has to fail | The pull request that raises Kubernetes. For a tenant, nothing until then |
+| 1 | **Our files against the next Kubernetes version.** **Built for the platform's files** (`platform/render/check-schemas.sh`). To do: the same as a warning for tenants | Nothing new | `test-manifests` in the `Makefile`; `validate.sh` with a warning for the tenant; a test in `platform/render/tests/validate.bats` with a removed API that has to fail | The pull request that raises Kubernetes. For a tenant, nothing until then |
 | 2 | **The same check over the whole GitOps repo,** as it is what really runs | Nothing new | First thing `make rollout` does before a Kubernetes step | The Kubernetes step, for a cluster with a finding |
 | 3 | **Do the parts fit together?** The table above as data, and a test that our pins are inside it. Also: no minor version skipped, for parts that forbid it | Nothing new | A small YAML file next to the inventory, and a test in `architecture.bats` | The pull request that raises any part |
 | 4 | **What did a new chart change?** Render the old and the new chart with our values, and show the difference. Fail if a CRD loses a version we use or have stored | Nothing new; reads the charts from the internet | A script in `platform/render/`, run in CI when a `targetRevision` changes | A lost CRD version stops the pull request. The rest is shown, for whoever looks when something stops later |

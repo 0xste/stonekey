@@ -24,7 +24,7 @@ kubeconform -strict -summary -kubernetes-version 1.36.8 \
   -skip DNSEndpoint,EnvoyProxy,Gateway,GatewayClass,HTTPRoute,HTTPRouteFilter,ImageValidatingPolicy,ValidatingPolicy clusters/
 ```
 A removed API says `could not find schema for FlowSchema` (tried, on a made-up file). Our own kinds, such as `Bucket`, say the same, so add them to `-skip`.
-**Never use `-ignore-missing-schemas` here:** then the removed API only counts as "skipped", and the check passes (tried). Our `make test-manifests` uses it for the hub's files and Cluster API's.
+**Never use `-ignore-missing-schemas` here:** then the removed API only counts as "skipped", and the check passes (tried). `make test-manifests` does this check for the platform's own files, with the version we run and the next.
 
 **2. Look at what isn't in Git:** controllers, scripts and people. The API server [counts them](https://kubernetes.io/blog/2020/09/03/warnings/):
 ```sh

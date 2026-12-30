@@ -20,6 +20,7 @@ are under "Decided" in each [design](../platform/README.md).
 | [13](0013-only-images-we-built.md) | Only images our own workflow built |
 | [14](0014-baseline-before-features.md) | One real cloud, recovery and upgrades before features |
 | [15](0015-claims-own-their-data.md) | A claim owns its data, a cluster doesn't |
+| [16](0016-a-hub-serves-every-cloud.md) | A hub serves every cloud, and can move to another |
 
 **To add one:** copy the headings of the newest, keep it to one screen, and add it here. A decision that is replaced stays, with
 "Status: replaced by" and a link.

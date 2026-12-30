@@ -18,4 +18,4 @@ Tenants' services never depend on a hub to keep serving.
 - Rebuilding has to work, so it is [drilled](../platform/recovery-drills.md).
 - Hub changes are tried away from production first.
 
-Details: [GitOps bridge](../platform/gitops-bridge.md), [recovery](../platform/disaster-recovery.md)
+Which clusters each one serves: [decision 16](0016-a-hub-serves-every-cloud.md). Details: [GitOps bridge](../platform/gitops-bridge.md), [recovery](../platform/disaster-recovery.md)

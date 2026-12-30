@@ -146,7 +146,22 @@ An owner writes `@stonekey how do I fix this?`. The agent answers, and can start
 - **What it reads is never an instruction,** in an issue, a log or a release note. If somebody tricks it anyway, the worst it can do is start an approved workflow with allowed inputs, for that team.
 - **Every start is in the audit trail:** who asked, which workflow, and its inputs.
 
-A new workflow is added the way a [capability](capabilities.md) is: a form, tests and the maintainers' review.
+### A new workflow
+When nothing on the list fits, **the agent may propose one, and a person reviews it.** It opens a pull request here, with the issue that made it necessary. Until a maintainer merges that, it can't be started, not even to
+try it for that team.
+
+**It can only be put together from fixed steps,** whoever writes it:
+
+| May | May not |
+| --- | --- |
+| Read one team's settings, delivered output and telemetry | Read secrets, or another team |
+| Change a setting the chart allows, in one service | Change the platform, a policy, a right or a workflow |
+| Open a pull request in that team's repository | Merge, sign off, or push to a main branch |
+| Comment on the issue | Run a shell, or call an address that isn't listed |
+
+- **The form names its steps, its inputs and who may start it.** A check refuses one that does more than its form says, the way it works for a [capability](capabilities.md).
+- **A new kind of step isn't a workflow.** People design that, as it widens what every workflow could do.
+- **The agent can't change the check,** the list of steps or its own limits. Nor can a pull request that adds a workflow.
 
 Until then a team's own agent can read the issue, as everything it needs is in there.
 

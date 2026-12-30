@@ -1,5 +1,6 @@
 # Reads the state of every application from the hub's Argo CD, and keeps it under the tenant it belongs to. It covers deploys,
-# setup and claims, on all of the hub's clusters. Also Crossplane's and the stores' own numbers, for the platform's dashboards.
+# setup and claims, on all of the hub's clusters. Also Crossplane's and the stores' own numbers, for the platform's dashboards, and
+# for its alerts when certificates end and whether OpenBao answers.
 ---
 apiVersion: v1
 kind: ServiceAccount
@@ -48,6 +49,12 @@ data:
                   selectors: [{ role: pod, label: pkg.crossplane.io/provider }]
               relabel_configs: [{ source_labels: [__meta_kubernetes_pod_container_port_name], regex: metrics, action: keep }]
               metric_relabel_configs: [{ source_labels: [__name__], regex: crossplane_managed_resource_(exists|ready|synced), action: keep }]
+            - job_name: cert-manager
+              scrape_interval: 60s
+              static_configs: [{ targets: ["cert-manager.cert-manager.svc:9402"] }]
+              metric_relabel_configs: [{ source_labels: [__name__], regex: certmanager_certificate_expiration_timestamp_seconds, action: keep }]
+      # It only says 200 when it is unlocked. Locked, its pod isn't ready either, so nothing answers at all.
+      http_check: { targets: [{ endpoint: "http://openbao.openbao.svc:8200/v1/sys/health", timeout: 10s }] }
     processors:
       memory_limiter: { check_interval: 1s, limit_percentage: 75, spike_limit_percentage: 20 }
       # A tenant's applications are in its own project, <org>--<repo> or <org>--<repo>.claims. The rest is the platform's.
@@ -71,7 +78,7 @@ data:
       telemetry: { logs: { level: error }, metrics: { level: none } }
       extensions: [health_check, headers_setter]
       pipelines:
-        metrics: { receivers: [prometheus], processors: [memory_limiter, transform, groupbyattrs, partitioning], exporters: [otlp_http] }
+        metrics: { receivers: [prometheus, http_check], processors: [memory_limiter, transform, groupbyattrs, partitioning], exporters: [otlp_http] }
 ---
 apiVersion: apps/v1
 kind: Deployment

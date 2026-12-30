@@ -7,7 +7,7 @@
 - name: Argo CD can't reach a cluster
   for: 5m
   # Its own "connected" stays 1 when a cluster hangs. But then it hears of no more changes there, and even a quiet cluster has some.
-  query: max by (server) (1 - argocd_cluster_connection_status) > 0 or sum by (server) (increase(argocd_cluster_events_total[10m])) == 0
+  query: max by (server) (1 - argocd_cluster_connection_status) > 0 or (sum by (server) (increase(argocd_cluster_events_total[10m])) == bool 0) > 0
   says: "Nothing can be deployed to {{ $labels.server }}"
   do: "Check that the cluster is up, and its credentials on the hub"
 - name: Cloud resources aren't ready
@@ -17,6 +17,28 @@
   do: "On the hub: kubectl get managed, then describe the ones that aren't ready"
 - name: A node is almost full
   for: 10m
-  query: min by (deployment_environment_name, k8s_cluster_name, k8s_node_name) (k8s_node_filesystem_available / k8s_node_filesystem_capacity) < 0.1
+  query: 1 - min by (deployment_environment_name, k8s_cluster_name, k8s_node_name) (k8s_node_filesystem_available / k8s_node_filesystem_capacity) > 0.9
   says: "Less than 10% of the disk of {{ $labels.k8s_node_name }} is left"
   do: "Find what fills it, or replace the node"
+# The next three also start when their numbers or lines stop coming: "absent" answers when nothing else does. A tenant's always
+# have a namespace, so none of theirs can stand in for the hub's.
+- name: OpenBao is down or locked
+  for: 5m
+  query: absent(last_over_time(httpcheck_status{http_status_class="2xx", k8s_namespace_name=""}[2m]) == 1)
+  says: "OpenBao doesn't answer, or is locked. Services keep the secrets they have, but no new value reaches them"
+  do: "On the hub: kubectl -n openbao get pods, then its log, which says if it can't unlock. If it is well, look at hub-metrics in namespace telemetry"
+- name: OpenBao's backup is late
+  for: 5m
+  from: audit
+  # It runs every hour, and only says "upload: " once the file is in the bucket. A failed one says "upload failed: ".
+  query: >-
+    absent_over_time({service_name="upload"} |= "upload: " [65m])
+  says: "No backup of OpenBao reached its bucket in the last hour, so more than an hour of secret values can be lost"
+  do: "On the hub: kubectl -n openbao get jobs, then the last one's log. Once fixed: kubectl -n openbao create job backup-now --from=cronjob/openbao-backup. If it is well, look at the audit collector in namespace audit"
+- name: A certificate is about to expire
+  for: 15m
+  # They last 90 days and are renewed 30 days before the end, so by now that has failed for two weeks. One never made counts from 0.
+  # shortcut: one made for less than 6 weeks would be here while all is well. Compare with its renewal time once there is one.
+  query: (time() + 14 * 86400 - certmanager_certificate_expiration_timestamp_seconds{k8s_namespace_name=""}) > 0 or absent(certmanager_certificate_expiration_timestamp_seconds{k8s_namespace_name=""})
+  says: "{{ if $labels.name }}{{ $labels.name }} in {{ $labels.namespace }} has less than 14 days left, or was never made{{ else }}Nothing says when the hub's certificates end{{ end }}"
+  do: "On the hub: kubectl get certificates -A, then describe the one that isn't ready. If none is listed or all are well, look at cert-manager, then at hub-metrics in namespace telemetry"

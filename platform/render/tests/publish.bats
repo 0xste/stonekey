@@ -197,7 +197,21 @@ g, bob, role:admin" ]
   export NO_COMMIT=1; a="$R/platform/telemetry/alerts/everyone.yaml"
   publish; [ "$status" -eq 0 ]; [ -z "$(find "$GITOPS_DIR" -path '*alerts*')" ]
   [ "$(yq 'select(.metadata.name == "grafana-alerts") | .data | keys | join(" ")' "$GITOPS_DIR/platform/telemetry/grafana.yaml")" = "everyone.json platform.json" ]
+  # A rule asks Mimir, or the store it names. Loki's need to say that one answer is enough.
+  asks() { yq 'select(.metadata.name == "grafana-alerts") | .data."platform.json"' "$GITOPS_DIR/platform/telemetry/grafana.yaml" | T="$1" yq -p json '.rules[] | select(.title == strenv(T)) | .data[0] | .datasourceUid + " " + .model.queryType'; }
+  [ "$(asks "OpenBao is down or locked")" = "mimir instant" ]; [ "$(asks "OpenBao's backup is late")" = "audit instant" ]
   yq -i 'del(.[0].do)' "$a"; rm -rf "$GITOPS_DIR"; refuses "every alert needs"
+}
+
+@test "publish: what the platform's alerts ask about the hub is collected there" {
+  config="$(yq 'select(.kind == "ConfigMap") | .data."config.yaml"' "$INFRA/platform/telemetry/hub-metrics.yaml")"
+  kept="$(yq '.receivers.prometheus.config.scrape_configs[].metric_relabel_configs[] | select(.action == "keep") | .regex' <<<"$config")"
+  asked="$(yq '.[].query' "$INFRA/platform/telemetry/alerts/platform.yaml" | grep -oE '(argocd|crossplane|certmanager)_[a-z_]+' | sort -u)"
+  for prefix in argocd crossplane certmanager; do grep -q "^${prefix}_" <<<"$asked" || { echo "no alert asks about $prefix"; false; }; done
+  for metric in $asked; do grep -qxE "$(paste -sd'|' - <<<"$kept")" <<<"$metric" || { echo "$metric is not collected"; false; }; done
+  # OpenBao is asked itself, and its backup says when it is done.
+  [ "$(yq '[.receivers.http_check.targets[].endpoint, (.service.pipelines.metrics.receivers | contains(["http_check"]))] | join(" ")' <<<"$config")" = "http://openbao.openbao.svc:8200/v1/sys/health true" ]
+  yq 'select(.kind == "ConfigMap") | .data."config.yaml"' "$INFRA/platform/telemetry/audit.yaml" | yq '.receivers.file_log.include[]' | grep -qxF '/var/log/pods/openbao_*/upload/*.log'
 }
 
 @test "publish: what the hub starts from is filled in from the inventory, and Argo CD never removes it" {

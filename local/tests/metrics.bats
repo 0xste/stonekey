@@ -29,7 +29,7 @@ run_with() { # <the page's path>: node.yaml reads page.txt from http://page:8080
 got() { "$RUNTIME" logs "$n-hub" 2>&1 | awk -v want="$1" '
   function val() { v = $0; sub(/.*Str\(/, "", v); sub(/\)$/, "", v); return v }
   /^Resource attributes:/ { flush(); service = "-" } /-> service.name: / { service = val() }
-  /^NumberDataPoints/ { flush() } /^ +-> [a-z_]+: Str/ { key = $2; sub(/:$/, "", key); l[key] = val() }
+  /^NumberDataPoints/ { flush() } /^Value: / { l["value"] = $2 } /^ +-> [a-z_.]+: Str/ { key = $2; sub(/:$/, "", key); l[key] = val() }
   function flush(  k, i, o) { k = split(want, w, " "); if (w[1] in l) { o = l["stored_under"] ": " service; for (i = 1; i <= k; i++) o = o " " l[w[i]]; print o } delete l }
   END { flush() }' | sort -u; }
 until_got() { for _ in $(seq 40); do [ "$(got "$1")" != "$2" ] || return 0; sleep 1; done; diff <(echo "$2") <(got "$1"); "$RUNTIME" logs "$n" 2>&1 | tail -5; return 1; }
@@ -93,4 +93,20 @@ P
   until_got "name health_status sync_status" "org--one: argocd dev-1--org--one--api Degraded Synced
 org--one: argocd dev-1--org--one--api--claims Progressing OutOfSync
 platform: argocd dev-1--org--two Healthy Synced"
+}
+
+@test "metrics: whether OpenBao answers, and when certificates end, are the platform's" {
+  yq 'select(.kind == "ConfigMap") | .data."config.yaml"' "$INFRA/platform/telemetry/hub-metrics.yaml" |
+    yq '.exporters.otlp_http.endpoint = "http://hub:4318" | .receivers.prometheus.config.scrape_configs |= [.[] | select(.job_name == "cert-manager")] | .receivers.prometheus.config.scrape_configs[0] |= (.static_configs = [{"targets": ["page:8080"]}] | .scrape_interval = "2s" | .scrape_timeout = "2s")
+      | .receivers.http_check.collection_interval = "2s" | .receivers.http_check.targets = [{"endpoint": "http://page:8080/metrics", "timeout": "1s"}, {"endpoint": "http://page:8081/metrics", "timeout": "1s"}]' >"$T/node.yaml"
+  cat >"$T/page.txt" <<'P'
+# TYPE certmanager_certificate_expiration_timestamp_seconds gauge
+certmanager_certificate_expiration_timestamp_seconds{issuer_group="",issuer_kind="Issuer",issuer_name="capi-selfsigned-issuer",name="capi-serving-cert",namespace="capi-system"} 1.8e+09
+# TYPE certmanager_clock_time_seconds_gauge gauge
+certmanager_clock_time_seconds_gauge{name="not asked for"} 1
+P
+  run_with /metrics
+  until_got "name namespace" "platform: cert-manager capi-serving-cert capi-system"
+  # Nothing listens on the second one: then no answer is a good one.
+  until_got "http.status_class http.url value" "$(for c in 1 2 3 4 5; do echo "platform: - ${c}xx http://page:8080/metrics $((c == 2))"; echo "platform: - ${c}xx http://page:8081/metrics 0"; done | sort)"
 }

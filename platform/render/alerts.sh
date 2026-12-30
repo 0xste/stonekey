@@ -2,6 +2,7 @@
 # Grafana's alert rules, from the short form in platform/telemetry/alerts, as one ConfigMap (stdout): a rule group for every
 # workspace and one more for the platform team's.
 #   name, query   the alert, and a question that only answers for what is wrong, with a value above 0
+#   from          the store it asks, when that isn't Mimir: audit, for the audit trail in Loki
 #   for           how long that must last
 #   says, do      what broke and for whom, and what to do next
 # In production they are "act now". Anywhere else, and where that isn't known, "look today".
@@ -16,7 +17,7 @@ for group in everyone platform; do
     "labels": {"level": "{{ if eq $labels.deployment_environment_name \"production\" }}act now{{ else }}look today{{ end }}"},
     "annotations": {"summary": .says, "description": .do},
     "data": [
-      {"refId": "A", "datasourceUid": "mimir", "relativeTimeRange": {"from": 600, "to": 0}, "model": {"refId": "A", "expr": .query, "instant": true}},
+      {"refId": "A", "datasourceUid": (.from // "mimir"), "relativeTimeRange": {"from": 600, "to": 0}, "model": {"refId": "A", "expr": .query, "instant": true, "queryType": "instant"}},
       {"refId": "B", "datasourceUid": "__expr__", "relativeTimeRange": {"from": 0, "to": 0}, "model": {"refId": "B", "type": "threshold", "expression": "A", "conditions": [{"evaluator": {"type": "gt", "params": [0]}}]}}]}]}' "$f")"
   printf '  %s.json: |\n    %s\n' "$group" "$json"
 done

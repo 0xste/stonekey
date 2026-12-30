@@ -14,7 +14,8 @@ data:
   config.yaml: |
     receivers:
       file_log:
-        include: [/var/log/pods/openbao_openbao-*/openbao/*.log, /var/log/pods/dex_dex-*/dex/*.log]
+        # The last is OpenBao's backup, which says when it has left the hub.
+        include: [/var/log/pods/openbao_openbao-*/openbao/*.log, /var/log/pods/dex_dex-*/dex/*.log, /var/log/pods/openbao_*/upload/*.log]
         start_at: beginning
         include_file_path: true # says which pod
         storage: file_storage

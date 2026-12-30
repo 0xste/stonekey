@@ -53,7 +53,7 @@ details are in the [spec](spec.md).
 | Recovery drill: losing the hub | `make drill-hub` | ✅ | ⛔️ | ⛔️ | ⛔️ |
 | Recovery drills: losing a cluster, or the GitOps repo | Our own scripts | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
 | Dashboards | Ours, and the vendors' own ([list](observability.md#built-so-far)) | ✅ | ⛔️ | ⛔️ | ⛔️ |
-| Alerts | Grafana ([list](alerts.md)) | 🟡 | ⛔️ | ⛔️ | ⛔️ |
+| Alerts | Grafana ([list](alerts.md)) | 🟡 [^alerts] | ⛔️ | ⛔️ | ⛔️ |
 | Platform upgrades, in steps | Agreed ([design](upgrades.md)), not built | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
 
 [^geo]: Tested before Cilium became the network, and not since.
@@ -65,3 +65,4 @@ details are in the [spec](spec.md).
 [^rollout]: Tried on KIND with acceptance and two production regions. No workflow runs it yet: that needs a hub GitHub can ask.
 [^telemetry]: Real hubs need object storage, and a check of which cluster is sending.
 [^sign]: Not tested on GitHub: the signing identity only exists there. Locally the images are signed with a key made on the machine.
+[^alerts]: Those for OpenBao, its backup and certificates haven't been tried on a hub. There is none yet for clusters that the hub makes.

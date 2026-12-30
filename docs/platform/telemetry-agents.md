@@ -97,7 +97,7 @@ build, no key to keep and no memory to find.
   email addresses and commands.
 - **Only models under contract** may see telemetry, with terms that rule out training on it. Until later it is a rule for people, as we can't check it. Quite a bit later, agents reach their models only through one
   central service of ours, such as [LiteLLM](https://github.com/BerriAI/litellm), which can enforce it. It isn't looked into yet, and gets its own spec.
-- **HolmesGPT is tried, and meant for the hub.**
+- **HolmesGPT is tried on a laptop first,** later. It is meant for the hub.
 - **Our own Grafana stays the default,** for laptops and everything before production. Grafana Cloud is an option for production, not decided. It has
   [an MCP server of its own](https://grafana.com/docs/grafana-cloud/ai-tools/mcp-servers/cloud-mcp/), where people sign in with their browser and the agent gets no more than they have. So the front door, the MCP server
   and the tokens wouldn't be needed there. It is part of Grafana Assistant, each person counts as an active user of it, and
@@ -115,9 +115,6 @@ build, no key to keep and no memory to find.
   they send a Grafana token or workspace number of their own. So are a stranger, no token, an expired one, and one meant for Argo CD.
 - **Read-only:** the Viewer's token can't save a dashboard, and the server's list of tools is exactly the one we expect.
 - **On the local clusters:** a marked log line of tenant A is found at A's address and in `platform-agents`, not at B's. After A opts out, not in `platform-agents` either.
-
-## Question
-1. **HolmesGPT on a laptop once, before the hub?** Suggested: yes, for the reasons above. If you'd rather start on the hub, the job is the same as described. It holds nothing up.
 
 ## Done when
 An engineer goes from nothing to a first answer with only the guide, their agent finds the cause of a broken example service, and the tests above pass.

@@ -118,10 +118,8 @@ health, know no waiting time, and don't cover the machines.
 - **A part goes before Kubernetes** when the next version needs it. That goes for every part.
 - **A tenant who still uses a removed API has 7 days** from the alert. Then the platform team decides. That is only about what the chart can't fix: their own code that calls Kubernetes, and settings we take away.
 - **Copies on different machines is forced in production,** by the chart and by Kyverno. Scheduled and one-off [jobs](jobs.md) are left out: they run once, in one place. So are local clusters, which have one machine for tenants.
-
-## Still open
-**Amazon lets Kubernetes [go back one minor version](https://docs.aws.amazon.com/eks/latest/userguide/rollback-cluster.html) for 7 days.** Do we use it? Suggested: yes, when a person decides so. To find out first: whether
-Cluster API can do it, or tries to upgrade again.
+- **Amazon lets Kubernetes [go back one minor version](https://docs.aws.amazon.com/eks/latest/userguide/rollback-cluster.html) for 7 days.** That is an emergency exit which a person chooses, never automatic.
+  To find out first: whether Cluster API can do it, or tries to upgrade again.
 
 ## Order
 1. Clusters as a ClusterClass, with a group of machines per zone.

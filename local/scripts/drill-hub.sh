@@ -11,6 +11,7 @@ cluster="${CLUSTER:-local-dev-1}"; ns=example-org--example-service; claim="$clus
 h() { kubectl --context "kind-$hub" "$@"; }; k() { kubectl --context "kind-$cluster" "$@"; }
 running="$(kind get clusters 2>/dev/null)"
 others=(); while read -r c; do ! grep -qx "$c" <<<"$running" || others+=("$c"); done < <(yq '.clusters[] | select(.provider == "kind" and .role != "mgmt") | .cluster' "$inventory")
+local/scripts/hub-made-clusters.sh
 if [ "${CONFIRM:-}" != yes ]; then
   echo "would delete the cluster $hub, make it again, restore OpenBao, and register ${others[*]:-nothing}. Run it with CONFIRM=yes"; exit 0
 fi

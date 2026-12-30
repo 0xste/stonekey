@@ -1,6 +1,7 @@
 # Spec: the hub makes the clusters
 
-Status: **questions answered.** Cluster API runs on the hub, with nothing to do yet. Local clusters are made by `make up`, which calls KIND.
+Status: **steps 1 and 2 are built.** A row that names a Kubernetes version (`kubernetes: 1.35.8`) is made by the hub. Locally that is `local-acceptance-1`. A script still registers it,
+and KIND makes the others.
 
 ## Goal
 Your machine makes the hub. The hub makes every other cluster, repairs it and upgrades it, from its row in the
@@ -46,10 +47,25 @@ Each step is a pull request of its own, and the old way works until the last one
 4. Backup and restore, and the drill for it.
 5. Every local cluster is made this way, and the KIND file for them goes.
 
+## How it went
+On a laptop, on 30 December 2026. With 6 processors for everything the hub was overloaded most of the time. With 8 it wasn't.
+
+| Tried | Result |
+| --- | --- |
+| Making it from its row | Its control plane in 0:48, everything healthy in 4:25, with 8 processors |
+| The cluster test and the tenant test | The cluster test passes, on 1.35.8 and after the upgrade to 1.36.4. In the tenant test everything passes but the last check: a project stayed on the hub, because another cluster that had the same tenant was switched off. It went as soon as that one was back |
+| The tenant's machine switched off | Noticed and replaced in 3:15, without anyone. It was the only one, so the example service was down for about 4 minutes |
+| 1.35.8 to 1.36.4, by changing the row | **8:22, without anyone, and 0 of 522 requests failed** |
+| Removing it | 0:56 |
+
+**The first try at that upgrade went worse:** 16 minutes, with help, and 7 of 992 requests failed. Three things made the difference: two copies of the gateway, time and processor for Cluster
+API, and a hub that isn't overloaded.
+
+KIND's commands find such a cluster by its labels. Its address changes when the control plane is replaced: run `local/scripts/kubeconfig.sh <cluster>` again.
+
 ## To find out
 - Whether the machines work with Podman too. Tried with Docker only.
-- Whether a cluster made this way still answers to KIND's commands, which our tests use to find it.
-- How long `make up` takes this way. Today the example is up on a new development cluster in under 5 minutes.
+- Whether an upgrade still goes well with several clusters, and with more than one machine for tenants.
 - Whether the objects fit in one OpenBao value, or need several.
 
 ## Decided

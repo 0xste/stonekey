@@ -17,7 +17,8 @@ One management cluster and four workload clusters, all KIND, from `platform/inve
 | `local-prod-eu1` | workload | production | eu-central | `s3-compatible` (RKE2) |
 
 - **Hub:** one node (`local/kind/mgmt.yaml`), with the GitOps repo mounted. Runs Argo CD, Crossplane and git-server.
-- **Workload clusters:** a control plane, a platform node and a tenant node (`local/kind/workload.yaml`).
+- **Workload clusters:** a control plane, a platform node and a tenant node (`local/kind/workload.yaml`). The hub makes `local-acceptance-1`, because its row names a Kubernetes version
+  ([clusters.md](clusters.md)). `make up` and `make down` work the same for it.
 - **Prod pair:** `local-prod-us1` and `local-prod-eu1` are the active/active pair used by the geo tests.
 - **Real clusters:** the inventory also lists example `eks`, `gke` and `rke2` clusters. They're rendered into the GitOps repo for review and diff, never synced locally.
 

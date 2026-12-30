@@ -18,7 +18,7 @@ The local parts are built and tested in this repo. Parts marked **not built** de
 | Add-on ApplicationSets | `argocd` | Argo CD (`platform/hub/addons`) | Install what every workload cluster gets, by label: Cilium, Envoy Gateway, Kyverno, the Secrets Store CSI driver, the telemetry collector, kube-state-metrics and node-exporter, and Tetragon when it is on. Versions are in that folder. |
 | Dex v2.46.1 | `dex` | Argo CD (`local/emulators/dex`) | People's sign-in ([sign-in.md](sign-in.md)). **Local only** as it is: four made-up people, and real GitHub accounts after `make github-sign-in`. |
 | OpenBao v2.7.4 | `openbao` | Argo CD (`local/emulators/openbao`) | Tenants' secrets ([secrets.md](secrets.md)). **Local only** as it is: one copy, no TLS, a fixed root token, values on the hub's disk. On NodePort 30820. |
-| Cluster API v1.15.1, its operator v0.30.1, and cert-manager v1.22.0 | `capi-*`, `cert-manager` | Argo CD (`platform/hub/addons/cluster-api.yaml`, `platform/cluster-api/`) | Makes the other clusters ([clusters.md](clusters.md)). Nothing uses it yet. |
+| Cluster API v1.15.1, its operator v0.30.1, and cert-manager v1.22.0 | `capi-*`, `cert-manager` | Argo CD (`platform/hub/addons/cluster-api.yaml`, `platform/cluster-api/`) | Makes the clusters whose row names a Kubernetes version ([clusters.md](clusters.md)). |
 | Loki, Tempo, Mimir, Grafana | `telemetry` | Argo CD (`platform/telemetry`) | Logs, traces, metrics, dashboards and alerts ([observability.md](observability.md)).  |
 | Audit collector | `audit` | Argo CD (`platform/telemetry/audit.yaml`) | Who did what ([audit.md](audit.md)). |
 

@@ -38,6 +38,9 @@ Always on, with no tenant setting:
 **Not on self-hosted storage:** Garage, the local one, refuses the encryption and version settings, and serves nothing
 without a key. Another server might support them.
 
+**A bucket with files in it can't be deleted there yet.** Remove the claim, and the bucket and its files stay: Crossplane's AWS provider first
+lists old versions, and Garage doesn't have that call. Until that is solved, empty the bucket by hand. An empty one goes by itself.
+
 ## 3. Postgres
 The first claim an agent adds, once the [paved path](capabilities.md) is there, and in its own spec. Decided now: **schema changes run with
 [Flyway](https://github.com/flyway/flyway), as part of the platform.** A tenant keeps its changes in its repository, as

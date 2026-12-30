@@ -39,7 +39,7 @@ clusters:
   # Management cluster: syncs every kind workload cluster below (hub and spoke).
   - { provider: kind, role: mgmt, cluster: local-mgmt-1, git: "http://git-server.stonekey-system.svc.cluster.local/gitops" }
   - { provider: kind, env: development, region: eu-west,    cluster: local-dev-1,        target: local, hub: local-mgmt-1, storage: s3 }
-  - { provider: kind, env: acceptance,  region: eu-central, cluster: local-acceptance-1, target: local, hub: local-mgmt-1, storage: s3-compatible }
+  - { provider: kind, env: acceptance,  region: eu-central, cluster: local-acceptance-1, target: local, hub: local-mgmt-1, storage: s3-compatible, kubernetes: 1.35.8 }
   # Production active/active pair (geo routing, see platform/inventory/regions.yaml). One EKS-like, one RKE2-like.
   - { provider: kind, env: production,  region: us-east,    cluster: local-prod-us1,     target: local, hub: local-mgmt-1, storage: s3 }
   - { provider: kind, env: production,  region: eu-central, cluster: local-prod-eu1,     target: local, hub: local-mgmt-1, storage: s3-compatible }

@@ -531,12 +531,6 @@ EOF
 
 # --- Per provider, then the GitOps repo ---
 
-dest() { # <provider> <cluster>  -> AppProject destination for a workload cluster
-  case "$1" in
-    kind)  echo "    - { server: https://$2-control-plane:6443, namespace: $ns }" ;;
-    *)     echo "    - { name: $2, namespace: $ns }" ;;
-  esac
-}
 
 # The tenant's Namespace for claims and its AppProjects, for each hub of a rendered cluster.
 # <namespace>         workloads: the tenant namespace on every workload cluster of this hub that hosts
@@ -654,8 +648,8 @@ spec:
   sourceRepos: [$git]
   destinations:
 EOF
-      awk -v h="$h" 'NR == FNR { hub[$1] = $2; next } hub[$4] == h { print $1, $4 }' "$work/hubs" "$work/inventory" | sort -u |
-        while read -r p c; do dest "$p" "$c"; done
+      awk -v h="$h" 'NR == FNR { hub[$1] = $2; next } hub[$4] == h { print $4 }' "$work/hubs" "$work/inventory" | sort -u |
+        while read -r c; do echo "    - { name: $c, namespace: $ns }"; done
       cat <<EOF
   clusterResourceWhitelist: []
   # Only what the chart renders. Everything else is the platform's, even inside the tenant namespace,

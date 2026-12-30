@@ -186,6 +186,18 @@ done
 for d in "$infra"/local/emulators/*/; do copy_manifests "${d%/}" "$stage/hub/emulators/$(basename "$d")"; done
 copy_manifests "$infra/platform/workload" "$stage/workload"
 copy_manifests "$infra/platform/cluster-api" "$stage/cluster-api"
+copy_manifests "$infra/platform/clusters" "$stage/clusters"
+# Local clusters are made only when asked for, as a laptop can't hold them all: START=<cluster> adds one, STOP=<cluster> deletes it.
+local_clusters="$(H="$HUB" yq '.clusters[] | select(.hub == strenv(H) and .provider == "kind" and .kubernetes != null) | .cluster' "$INVENTORY")"
+if [ -n "$local_clusters" ]; then
+  cp "$infra/local/machines/docker.yaml" "$stage/cluster-api/docker.yaml"
+  "$infra/platform/render/clusters.sh" >"$stage/clusters/class.yaml"
+fi
+for c in $local_clusters; do
+  [ "$c" != "${STOP:-}" ] || continue
+  [ "$c" = "${START:-}" ] || [ -f "$GITOPS_DIR/platform/clusters/$c.yaml" ] || continue
+  "$infra/platform/render/clusters.sh" "$c" >"$stage/clusters/$c.yaml" || die "$c: can't be turned into Cluster API's objects"
+done
 trust_local_key "$stage/workload/policies/image-build.yaml"
 copy_manifests "$infra/platform/telemetry" "$stage/telemetry" -not -path "$infra/platform/telemetry/dashboards/*" -not -path "$infra/platform/telemetry/alerts/*"
 # In Grafana's own file, so a change to one restarts it (below).

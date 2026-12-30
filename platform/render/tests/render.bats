@@ -383,8 +383,7 @@ EOF
   [ "$(yq '.metadata.namespace' "$ap")" = argocd ]
   [ "$(yq -N 'select(.kind=="AppProject") | .metadata.finalizers[0]' "$h" | sort | uniq -c | awk '{print $1, $2}')" = "2 resources-finalizer.argocd.argoproj.io" ]
   [ "$(yq '[.spec.destinations[].namespace] | unique | join(",")' "$ap")" = team--a ]
-  [ "$(yq '[.spec.destinations[].server] | sort | join(",")' "$ap")" = \
-    "https://loc-dev-control-plane:6443,https://loc-eu-control-plane:6443,https://loc-us-control-plane:6443" ]
+  [ "$(yq '[.spec.destinations[].name] | sort | join(",")' "$ap")" = loc-dev,loc-eu,loc-us ]
   [ "$(yq '.spec.clusterResourceWhitelist | length' "$ap")" = 0 ]
   # Exactly the kinds the real chart renders, so a new template has to be added here on purpose.
   [ "$(yq '.spec.namespaceResourceWhitelist[] | .group + " " + .kind' "$ap" | sort)" = \
@@ -786,7 +785,7 @@ hub_files() { (cd "$GITOPS_DIR/clusters/_hub/$1/tenants" && find . -name '*.yaml
   [ "$(hub_files hub)" = "./team--a/_tenant.yaml ./team--a/api/development/eks-dev.yaml" ]
   project() { yq -N 'select(.kind == "AppProject" and .metadata.name == "team--a") | .spec' "$GITOPS_DIR/clusters/_hub/$1/tenants/team--a/_tenant.yaml"; }
   [ "$(project hub | yq '.destinations[].name')" = eks-dev ]
-  [ "$(project hub-production | yq '[.destinations[] | .name // .server] | sort | join(" ")')" = "eks-eu eks-us https://loc-eu-control-plane:6443 https://loc-us-control-plane:6443" ]
+  [ "$(project hub-production | yq '[.destinations[].name] | sort | join(" ")')" = "eks-eu eks-us loc-eu loc-us" ]
   [ "$(project hub-production | yq '.sourceRepos[]')" = https://git.example/production ]
 }
 

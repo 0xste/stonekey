@@ -117,11 +117,17 @@ if [ "$(h -n audit get daemonset audit --ignore-not-found -o name 2>/dev/null)" 
   else bad "a password in a command is in the audit trail, or the command is not"; fi
 fi
 
+envcfg() { h get environmentconfigs.apiextensions.crossplane.io "$cluster" -o jsonpath="{.data.$1}"; }
+storage="$(envcfg storage)"; s3key=e2e s3secret=e2e # the AWS emulator takes any key, Garage only its own
+# shellcheck source=../storage/garage.env
+[ "$storage" != s3-compatible ] || { . "$infra/local/storage/garage.env"; s3key="$GARAGE_DEFAULT_ACCESS_KEY"; s3secret="$GARAGE_DEFAULT_SECRET_KEY"; }
+
 healthy() { # its setup, service and claims
   [ "$(apps -o jsonpath='{range .items[*]}{.status.sync.status}/{.status.health.status}/{.status.operationState.phase} {end}' | tr ' ' '\n' | sort | uniq -c | xargs)" = "3 Synced/Healthy/Succeeded" ]
 }
 bucket_permissions() {
 echo "== who may use its bucket"
+[ "$storage" = s3 ] || { echo "  skip  permissions per service: not built for $storage storage (docs/platform/claims-next.md)"; return; }
 # The permissions Crossplane made for both tenants, tried on a second AWS emulator that enforces them. The shared
 # one doesn't: with that on, its keys change at every start. EKS isn't here, so the roles are assumed directly.
 granted() { h -n "$1" wait rolepolicies.iam.aws.m.upbound.io -l "crossplane.io/composite=$cluster--assets" --for=condition=Ready --timeout=120s; }
@@ -301,8 +307,8 @@ opens "example-api.$ns.svc.cluster.local" 8080 "its own service, by name"
 closed "${theirs%% *}" 8080 "another tenant's pods"
 closed kubernetes.default.svc.cluster.local 443 "the Kubernetes API"
 closed 1.1.1.1 443 "the internet"
-# Nothing lists the storage: the claim opened it. Signed, or the emulator does not know it is for S3; any key works.
-bucket() { k -n "$ns" exec "$from" -- sh -c 'curl -sf -o /dev/null -m 5 --aws-sigv4 "aws:amz:$BUCKET_REGION:s3" -u e2e:e2e "$AWS_ENDPOINT_URL/$BUCKET_NAME"' >/dev/null 2>&1; }
+# Nothing lists the storage: the claim opened it. Signed, or the emulator does not know it is for S3.
+bucket() { k -n "$ns" exec "$from" -- sh -c 'curl -sf -o /dev/null -m 5 --aws-sigv4 "aws:amz:$BUCKET_REGION:s3" -u "$1" "$AWS_ENDPOINT_URL/$BUCKET_NAME"' sh "$s3key:$s3secret" >/dev/null 2>&1; }
 no_bucket() { ! bucket; }
 private="$(k -n openbao get endpointslice openbao-hub -o jsonpath='{.endpoints[0].addresses[0]}')"
 if bucket; then ok "its bucket answers, without listing it"; else bad "can't reach its bucket"; fi
@@ -359,7 +365,7 @@ echo "== what it can reach once listed"
 list() { # <org>/<repo> <network values> [no-claims]: that tenant's rules file, in $tmp
   cp -R "$infra/tenant/example-service" "$tmp/svc"
   N="$2" yq -i '.network = env(N)' "$tmp/svc/deploy/base/values.yaml"
-  [ -z "${3:-}" ] || rm -r "$tmp/svc/deploy/base/claims"
+  [ -z "${3:-}" ] || rm -r "$tmp"/svc/deploy/{base,env/*}/claims
   GITOPS_MODE=monorepo GITOPS_DIR="$tmp/out" REPOSITORY="$1" PROVIDERS=kind "$infra/platform/render/stonekey-render.sh" "$tmp/svc" >/dev/null
   rm -rf "$tmp/svc"
 }
@@ -419,9 +425,9 @@ if wait_for 300 k -n "$ns" get service stonekey-e2e-fix && wait_for 60 healthy; 
 
 echo "== leaving a cluster"
 # What moving to another cluster does here: the claim goes, and comes back. Its bucket must not notice.
-aws_cli() { # <aws arguments>, on the shared emulator
-  h -n aws-emulator run "$bad-$RANDOM" --rm -i --quiet --restart=Never --image="$AWSCLI_IMAGE" --env AWS_ACCESS_KEY_ID=test --env AWS_SECRET_ACCESS_KEY=test --env AWS_DEFAULT_REGION=eu-west-1 \
-    --env AWS_ENDPOINT_URL="$(h get environmentconfigs.apiextensions.crossplane.io "$cluster" -o jsonpath='{.data.storageEndpoint}')" -- s3api "$@"
+aws_cli() { # <aws arguments>, on the cluster's storage
+  h -n aws-emulator run "$bad-$RANDOM" --rm -i --quiet --restart=Never --image="$AWSCLI_IMAGE" --env AWS_ACCESS_KEY_ID="$s3key" --env AWS_SECRET_ACCESS_KEY="$s3secret" --env AWS_DEFAULT_REGION="$(envcfg providerRegion)" \
+    --env AWS_ENDPOINT_URL="$(envcfg storageEndpoint)" -- s3api "$@"
 }
 bucket="$(k -n "$ns" get configmap assets-bucket -o jsonpath='{.data.BUCKET_NAME}')"; was="$(stored -o jsonpath='{.items[*].metadata.uid}')"
 aws_cli put-object --bucket "$bucket" --key kept --body /etc/hostname >/dev/null
@@ -455,6 +461,10 @@ undone() { absent k -n "$other" get configmap "$bad" && absent h -n "$other" get
 if wait_for 300 undone; then ok "fixed, and nothing is left of it"; else bad "not fixed: $(apps --no-headers)"; fi
 
 echo "== removing it"
+if [ "$storage" != s3 ]; then
+  echo "  skip  deleting a bucket with files in it: $storage storage can't yet (docs/platform/claims-next.md). Emptied by hand"
+  aws_cli delete-object --bucket "$bucket" --key kept >/dev/null
+fi
 remove; trap - EXIT
 no_apps() { absent apps; }
 gone() { absent "$@"; }

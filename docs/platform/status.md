@@ -46,7 +46,7 @@ details are in the [spec](spec.md).
 | Watching what runs: reports only | Tetragon ([design](runtime-security.md)) | ✅ [^tetragon] | ⛔️ | ⛔️ | ⛔️ |
 | Audit trail | OpenBao, Dex, Kubernetes ([design](audit.md)) | 🟡 | ⛔️ | ⛔️ | ⛔️ |
 | **Operating it** | | | | | |
-| Creating clusters | Scripts on KIND; Cluster API ([design](clusters.md)) | ✅ | ⛔️ | ⛔️ | ⛔️ |
+| Creating clusters | Scripts on KIND; Cluster API for one local cluster so far ([design](clusters.md)) | ✅ | ⛔️ | ⛔️ | ⛔️ |
 | Metrics, logs and traces | OpenTelemetry, Grafana | ✅ [^telemetry] | ⛔️ | ⛔️ | ⛔️ |
 | Hourly backups of secrets, and putting one back | OpenBao | 🟡 [^bao] | ⛔️ | ⛔️ | ⛔️ |
 | Recovery drill: losing the hub | `make drill-hub` | ✅ | ⛔️ | ⛔️ | ⛔️ |
@@ -57,7 +57,7 @@ details are in the [spec](spec.md).
 
 [^geo]: Tested before Cilium became the network, and not since.
 [^gke]: The only GKE cluster in the inventory is a production one, so nothing is delivered there yet.
-[^access]: On AWS-like storage. On the self-hosted kind (Garage) it isn't built.
+[^access]: On AWS-like storage. On the self-hosted kind (Garage) it isn't built, and a bucket with files in it isn't deleted with its claim ([why](claims-next.md#2-bucket-safety)).
 [^bao]: The claim is the same everywhere, but OpenBao only runs on a local hub so far: one copy, no TLS, and unlocked by a key made on the machine. Its hourly backups go to storage next to the hub.
 [^github]: With made-up people, and on a laptop [real GitHub accounts](local.md#signing-in-with-the-real-github) too; tried with one person in Grafana. Someone removed from `CODEOWNERS` keeps access until the next deploy; the daily check is not built.
 [^tetragon]: Off by default, as it takes about 170 MB of memory on each node that runs tenants.

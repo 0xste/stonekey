@@ -1,0 +1,11 @@
+# LOCAL ONLY: Cluster API makes containers as machines, through the container runtime of the machine the hub runs on (local/kind/mgmt.yaml
+# mounts its socket). Whoever controls the hub then controls everything that runs there. Made for tests:
+# https://github.com/kubernetes-sigs/cluster-api/tree/main/test/infrastructure/docker
+apiVersion: v1
+kind: Namespace
+metadata: { name: capd-system }
+---
+apiVersion: operator.cluster.x-k8s.io/v1alpha2
+kind: InfrastructureProvider
+metadata: { name: docker, namespace: capd-system }
+spec: { version: v1.15.1, manager: { verbosity: 0 } }

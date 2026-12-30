@@ -70,3 +70,24 @@ spec:
     automated: { prune: false, selfHeal: true }
     syncOptions: [SkipDryRunOnMissingResource=true, ServerSideApply=true]
     retry: { limit: 10, refresh: true, backoff: { duration: 15s, factor: 2, maxDuration: 3m } }
+---
+# The clusters themselves, one file each.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: clusters
+  namespace: argocd
+  labels: { stonekey.xyz/cluster: "${HUB}" }
+spec:
+  project: default
+  source:
+    repoURL: ${GITOPS_URL}
+    targetRevision: main
+    path: platform/clusters
+  destination: { server: https://kubernetes.default.svc, namespace: clusters }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    # Cluster API deletes a cluster in its own order. Argo CD's default deletes everything of it at once, the control plane before the machines,
+    # and those then stay behind.
+    syncOptions: [SkipDryRunOnMissingResource=true, ServerSideApply=true, PrunePropagationPolicy=background]
+    retry: { limit: 10, refresh: true, backoff: { duration: 15s, factor: 2, maxDuration: 3m } }

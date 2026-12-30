@@ -41,12 +41,17 @@ if [ -n "$remove" ]; then
   exit 0
 fi
 
+# By label, as the machines the hub makes have names of their own.
+node="$($RUNTIME ps --filter "label=io.x-k8s.kind.cluster=$cluster" --filter label=io.x-k8s.kind.role=control-plane --format '{{.Names}}' | head -1)"
+[ -n "$node" ] || { echo "error: $cluster has no control plane running" >&2; exit 1; }
+server="https://$node:6443"
+# In front of a cluster the hub made is a load balancer, with a port of its own (platform/render/clusters.sh).
+! $RUNTIME container inspect "$cluster-lb" >/dev/null 2>&1 || server="https://$cluster-lb:7443"
 # KIND's kubeconfig, but signed in as <name>.
-as() { USER="$($RUNTIME exec "$cluster-control-plane" kubeadm kubeconfig user --client-name "$1" --org kubeadm:cluster-admins 2>/dev/null | yq -o=json -I0 '.users[0].user')" \
-  yq '.users[0].user = env(USER)' <<<"$(kind get kubeconfig --internal --name "$cluster")"; }
+as() { SERVER="$server" USER="$($RUNTIME exec "$node" kubeadm kubeconfig user --client-name "$1" --org kubeadm:cluster-admins 2>/dev/null | yq -o=json -I0 '.users[0].user')" \
+  yq '.users[0].user = env(USER) | .clusters[0].cluster.server = strenv(SERVER)' <<<"$(kind get kubeconfig --internal --name "$cluster")"; }
 kubeconfig="$(as argocd)"
 kv() { echo "$kubeconfig" | yq "$1"; }
-server="$(kv '.clusters[0].cluster.server')"          # https://<cluster>-control-plane:6443
 ca="$(kv '.clusters[0].cluster."certificate-authority-data"')"
 cert="$(kv '.users[0].user."client-certificate-data"')"
 key="$(kv '.users[0].user."client-key-data"')"
@@ -71,7 +76,7 @@ hk -n crossplane-system create secret generic "kubeconfig-$cluster" --from-liter
 
 # OpenBao checks a namespace's token with this cluster's public key, so it never calls the cluster. This alone
 # opens nothing: each secret claim adds a role of its own.
-$RUNTIME exec "$cluster-control-plane" cat /etc/kubernetes/pki/sa.pub |
+$RUNTIME exec "$node" cat /etc/kubernetes/pki/sa.pub |
   hk -n openbao exec -i deploy/openbao -- env C="$cluster" sh -ec '
     bao auth list -format=json | grep -q "\"$C/\"" || bao auth enable -path="$C" jwt
     bao write "auth/$C/config" jwt_validation_pubkeys=-' >/dev/null

@@ -1,0 +1,4 @@
+# Where the clusters the hub makes are described (docs/platform/clusters.md). publish-platform.sh adds one file per cluster next to this one.
+apiVersion: v1
+kind: Namespace
+metadata: { name: clusters }

@@ -33,6 +33,8 @@ export IMAGE_BUILD_ARGS ARGOCD_EXTRA_VALUES CROSSPLANE_EXTRA_VALUES
 hook = $(if $(LOCAL_HOOK),$(LOCAL_HOOK) $(1),true)
 CLUSTER        ?= local-dev-1
 PODMAN_MACHINE ?= podman-machine-default
+# Where the container runtime listens, on the machine the containers run in.
+CONTAINER_SOCKET ?= $(if $(filter podman,$(KIND_EXPERIMENTAL_PROVIDER)),/run/podman/podman.sock,/var/run/docker.sock)
 PODMAN_CPUS    ?= 8
 PODMAN_MEMORY  ?= 14336
 REG_PORT       ?= 5050
@@ -60,6 +62,8 @@ UI_PORT ?= 8080
 # Tools are pinned in .mise.toml. Run them through mise when they aren't on PATH.
 MISE := $(if $(shell command -v bats),,mise exec --)
 running = grep -qx $(1) <<<"$$(kind get clusters 2>/dev/null)"
+# Made by the hub, from its row (docs/platform/clusters.md), and not by KIND.
+FROM_ROW := $(filter-out null,$(call inv,kubernetes))
 
 .PHONY: help traffic-map check-cluster up up-hub ensure-hub up-all up-prod up-preprod down down-hub down-all down-prod down-preprod \
         reset podman-up podman-resize gitops limits hub-cluster cluster register registry images emulator-image \
@@ -101,10 +105,16 @@ down-preprod: ## Deregister and delete the preprod clusters (the hub stays)
 
 down: check-cluster ## Deregister CLUSTER from the hub and delete it (hub, registry, images and the GitOps repo stay)
 	@if $(call running,$(HUB)); then local/scripts/register-cluster.sh --remove $(CLUSTER); fi
+ifneq ($(FROM_ROW),)
+	@STOP=$(CLUSTER) $(MAKE) --no-print-directory publish-platform
+	@! $(call running,$(HUB)) || $(HKUBECTL) -n clusters wait cluster.cluster.x-k8s.io/$(CLUSTER) --for=delete --timeout=5m
+else
 	kind delete cluster --name $(CLUSTER) || true
+endif
 	rm -rf build/$(CLUSTER)
 
 down-hub: ## Delete the hub. Workload clusters keep running their workloads, unmanaged, until it's back. Buckets stay
+	@local/scripts/hub-made-clusters.sh
 	kind delete cluster --name $(HUB) || true
 	rm -rf build/$(HUB)
 
@@ -150,7 +160,7 @@ limits: ## Raise the file-watch limits of the machine the containers run in. A r
 hub-cluster: limits ## Create the hub KIND cluster (GitOps repo mounted) and wire the registry
 	@if ! $(call running,$(HUB)); then \
 	   mkdir -p build/$(HUB); \
-	   sed 's#$${GITOPS_DIR}#$(GITOPS_DIR)#' local/kind/mgmt.yaml >build/$(HUB)/kind.yaml; \
+	   sed 's#$${GITOPS_DIR}#$(GITOPS_DIR)#; s#$${CONTAINER_SOCKET}#$(CONTAINER_SOCKET)#' local/kind/mgmt.yaml >build/$(HUB)/kind.yaml; \
 	   kind create cluster --name $(HUB) --config build/$(HUB)/kind.yaml --wait 120s; \
 	 fi
 	@local/scripts/api-server.sh $(HUB)
@@ -160,11 +170,19 @@ hub-cluster: limits ## Create the hub KIND cluster (GitOps repo mounted) and wir
 	@local/scripts/storage.sh up && local/scripts/storage.sh wire $(HUB) >/dev/null
 
 cluster: check-cluster limits ## Create workload CLUSTER (control plane + platform node + tenant node) and wire the registry
+ifneq ($(FROM_ROW),)
+	@START=$(CLUSTER) $(MAKE) --no-print-directory publish-platform
+	@# Its nodes are ready only once it is registered, as Argo CD then installs its network.
+	@for _ in $$(seq 100); do $(HKUBECTL) -n clusters get cluster.cluster.x-k8s.io/$(CLUSTER) >/dev/null 2>&1 && break; sleep 3; done
+	@$(HKUBECTL) -n clusters wait cluster.cluster.x-k8s.io/$(CLUSTER) --for=condition=ControlPlaneInitialized --timeout=10m
+	@local/scripts/kubeconfig.sh $(CLUSTER)
+else
 	@if ! $(call running,$(CLUSTER)); then \
 	   mkdir -p build/$(CLUSTER); cp local/kind/workload.yaml build/$(CLUSTER)/kind.yaml; \
 	   kind create cluster --name $(CLUSTER) --config build/$(CLUSTER)/kind.yaml; \
 	 fi
 	@local/scripts/api-server.sh $(CLUSTER)
+endif
 	@$(call hook,cluster-created $(CLUSTER))
 	@$(MAKE) --no-print-directory registry CLUSTER=$(CLUSTER)
 
@@ -279,7 +297,7 @@ kubeconfig: ## Write a kubeconfig with only the running local clusters, hub incl
 	@running="$$(kind get clusters 2>/dev/null)"; n=0; \
 	for c in $(LOCAL_CLUSTERS); do \
 	  grep -qx "$$c" <<<"$$running" || { echo "  skip $$c (not running)"; continue; }; \
-	  kind export kubeconfig --name $$c --kubeconfig $(LOCAL_KUBECONFIG) >/dev/null 2>&1 && echo "  + kind-$$c" && n=$$((n+1)); \
+	  local/scripts/kubeconfig.sh $$c $(LOCAL_KUBECONFIG) >/dev/null 2>&1 && echo "  + kind-$$c" && n=$$((n+1)); \
 	done; \
 	[ $$n -gt 0 ] || { echo "error: no local clusters running"; exit 1; }; \
 	chmod 600 $(LOCAL_KUBECONFIG); \
@@ -322,7 +340,7 @@ test-manifests: ## Schema-check every target's rendered manifests and the platfo
 	    | $(KUBECONFORM) || exit 1; done
 	@$(KUBECONFORM) platform/workload
 	@$(KUBECONFORM) platform/telemetry/*.yaml
-	@$(KUBECONFORM) -ignore-missing-schemas platform/cluster-api/*.yaml
+	@$(KUBECONFORM) -ignore-missing-schemas platform/cluster-api/*.yaml platform/clusters/*.yaml local/machines/docker.yaml
 	@# One file here that Argo CD can't read stops the whole platform from syncing. Its reader is stricter than yq.
 	@$(KUBECONFORM) -ignore-missing-schemas $$(find platform/hub platform/bootstrap platform/tetragon local/emulators -name '*.yaml' ! -path '*/tests/*')
 

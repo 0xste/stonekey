@@ -19,6 +19,9 @@ nodes:
       - hostPath: ${GITOPS_DIR}
         containerPath: /gitops
         readOnly: true
+      # Cluster API makes the other clusters' machines through it (local/machines/docker.yaml).
+      - hostPath: ${CONTAINER_SOCKET}
+        containerPath: /var/run/docker.sock
 # Lets containerd read /etc/containerd/certs.d/<host>/hosts.toml (written by local/scripts/registry.sh).
 containerdConfigPatches:
   - |-

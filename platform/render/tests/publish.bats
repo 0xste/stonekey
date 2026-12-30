@@ -5,9 +5,9 @@
 setup() {
   INFRA="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
   R="$BATS_TEST_TMPDIR/repo"; mkdir -p "$R/platform" "$R/tenant" "$R/local"
-  cp -R "$INFRA"/platform/{render,bootstrap,hub,cluster-api,workload,inventory,telemetry,tetragon} "$R/platform/"
+  cp -R "$INFRA"/platform/{render,bootstrap,hub,cluster-api,clusters,workload,inventory,telemetry,tetragon} "$R/platform/"
   cp -R "$INFRA/tenant/apis" "$R/tenant/"
-  cp -R "$INFRA"/local/{emulators,scripts,storage,values} "$R/local/"
+  cp -R "$INFRA"/local/{emulators,kind,machines,scripts,storage,values} "$R/local/"
   export GITOPS_DIR="$BATS_TEST_TMPDIR/gitops"
   unset INVENTORY REGIONS REGISTRY NO_COMMIT ARGOCD_EXTRA_VALUES CROSSPLANE_EXTRA_VALUES
   xrds="$R/platform/hub/crossplane/xrds"
@@ -238,4 +238,66 @@ g, bob, role:admin" ]
   HUB=hub-production publish
   [ "$status" -ne 0 ]; [[ "$output" == *"hub-production is not a local hub"* ]] || false
   [ ! -e "$GITOPS_DIR" ]
+}
+
+@test "publish: the hub makes a local cluster only when asked, keeps it, and deletes it only when asked" {
+  c=local-acceptance-1; f="$GITOPS_DIR/platform/clusters/$c.yaml"
+  publish; echo "$output"; [ "$status" -eq 0 ]; [ ! -e "$f" ]
+  START=$c publish; [ "$status" -eq 0 ]; [ -f "$f" ]
+  publish; [ "$status" -eq 0 ]; [ -f "$f" ]
+  STOP=$c publish; [ "$status" -eq 0 ]; [ ! -e "$f" ]
+}
+
+@test "clusters: a row becomes a cluster of the class, at its version and image" {
+  run "$R/platform/render/clusters.sh" local-acceptance-1; echo "$output"; [ "$status" -eq 0 ]
+  top() { yq -N "select(.kind == \"Cluster\") | .spec.topology | $1" <<<"$output"; }
+  v="v$(yq '.clusters[] | select(.cluster == "local-acceptance-1") | .kubernetes' "$R/platform/inventory/clusters.yaml")"
+  [ "$(top .version)" = "$v" ]
+  [ "$(top '.variables[] | select(.name == "image") | .value')" = "$(V="$v" yq '.[strenv(V)]' "$R/local/machines/images.yaml")" ]
+  # The platform's machines before the tenants', as that is the order they are upgraded in.
+  [ "$(top '[.workers.machineDeployments[].class] | join(" ")')" = "platform tenant" ]
+}
+
+@test "clusters: the class keeps tenants off the platform's machines, and another content gets another name" {
+  class() { "$R/platform/render/clusters.sh"; }
+  [ "$(class | yq -N 'select(.kind == "KubeadmConfigTemplate" and (.spec.template.spec.joinConfiguration.nodeRegistration.taints | length) > 0) | .metadata.name' | grep -c '^local-platform-')" = 1 ]
+  [ "$(class | yq -N 'select(.kind == "KubeadmControlPlaneTemplate") | .spec.template.spec.kubeadmConfigSpec.files[] | select(.path == "/etc/kubernetes/audit/policy.yaml") | .content' | yq -o=json)" = "$(yq -o=json "$R/local/kind/audit-policy.yaml")" ]
+  names() { class | yq -N 'select(.kind != "ClusterClass") | .metadata.name' | sort; }
+  # Every template the class asks for is there.
+  [ "$(class | yq -N 'select(.kind == "ClusterClass") | explode(.) | .. | select(has("templateRef")) | .templateRef | .kind + "/" + .name' | sort -u)" = "$(class | yq -N 'select(.kind | test("Template$")) | .kind + "/" + .metadata.name' | sort -u)" ]
+  [ "$(class | yq -N 'select(.kind == "DevClusterTemplate") | .spec.template.spec.backend.docker.loadBalancer.customHAProxyConfigTemplateRef.name')" = "$(class | yq -N 'select(.kind == "ConfigMap") | .metadata.name')" ]
+  before="$(names)"; [ "$before" = "$(names)" ]
+  echo '# changed' >>"$R/local/kind/audit-policy.yaml"; [ -z "$(comm -12 <(echo "$before") <(names))" ]
+}
+
+@test "clusters: nothing of a load balancer answers on the ports that are open to other networks" {
+  conf="$("$R/platform/render/clusters.sh" | yq -N 'select(.kind == "ConfigMap") | .data.value')"
+  port="$("$R/platform/render/clusters.sh" | yq -N 'select(.kind == "DevClusterTemplate") | .spec.template.spec.controlPlaneEndpoint.port')"
+  [ "$(grep -c '^ *bind ' <<<"$conf")" = 1 ]; [ "$port" != 6443 ]; [ "$port" != 8404 ]; ! grep -q stats <<<"$conf" || false
+}
+
+@test "clusters: Argo CD leaves the order of deleting a cluster to Cluster API" {
+  yq -e 'select(.metadata.name == "clusters") | .spec.syncPolicy.syncOptions[] | select(. == "PrunePropagationPolicy=background")' "$R/platform/hub/addons/cluster-api.yaml"
+}
+
+@test "clusters: refuses a version that isn't exact, has no image, or a cluster it doesn't make" {
+  inv="$R/platform/inventory/clusters.yaml"
+  no() { run "$R/platform/render/clusters.sh" "$1"; [ "$status" -ne 0 ] && [[ "$output" == *"$2"* ]] || { echo "$output"; return 1; }; }
+  no local-dev-1 "must be an exact version"
+  no local-mgmt-1 "must be an exact version"
+  set_version() { V="$1" yq -i '(.clusters[] | select(.cluster == "local-acceptance-1") | .kubernetes) = strenv(V)' "$inv"; }
+  set_version 1.35; no local-acceptance-1 "must be an exact version"
+  set_version 1.99.0; no local-acceptance-1 "no machine image for Kubernetes 1.99.0"
+}
+
+@test "clusters: make uses the hub only for a cluster whose row has a version" {
+  plan() { MAKEFLAGS='' make -n -C "$INFRA" cluster down CLUSTER="$1"; }
+  run plan local-acceptance-1; [[ "$output" == *START=* && "$output" == *STOP=* && "$output" != *"kind delete"* && "$output" != *"kind create"* ]] || { echo "$output"; false; }
+  run plan local-dev-1; [[ "$output" != *START=* && "$output" != *STOP=* && "$output" == *"kind delete"* && "$output" == *"kind create"* ]] || { echo "$output"; false; }
+}
+
+@test "clusters: the hub can't be deleted while it has clusters it made" {
+  guard() { run "$R/local/scripts/hub-made-clusters.sh"; }
+  publish; guard; [ "$status" -eq 0 ]
+  START=local-acceptance-1 publish; guard; [ "$status" -eq 1 ]; [[ "$output" == *"made local-acceptance-1,"* ]] || false
 }

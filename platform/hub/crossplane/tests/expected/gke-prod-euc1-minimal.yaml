@@ -33,7 +33,7 @@ metadata:
   namespace: stonekey-buckets
 spec:
   forProvider:
-    forceDestroy: true
+    forceDestroy: false
     labels:
       stonekey-environment: production
       stonekey-logical-name: exports

@@ -38,9 +38,6 @@ Always on, with no tenant setting:
 **Not on self-hosted storage:** Garage, the local one, refuses the encryption and version settings, and serves nothing
 without a key. Another server might support them.
 
-**A bucket with files in it can't be deleted there yet.** Remove the claim, and the bucket and its files stay: Crossplane's AWS provider first
-lists old versions, and Garage doesn't have that call. Until that is solved, empty the bucket by hand. An empty one goes by itself.
-
 ## 3. Postgres
 The first claim an agent adds, once the [paved path](capabilities.md) is there, and in its own spec. Decided now: **schema changes run with
 [Flyway](https://github.com/flyway/flyway), as part of the platform.** A tenant keeps its changes in its repository, as
@@ -68,4 +65,4 @@ local stand-in, and the [data rules](data-deletion.md).
 - **Locally:** the example service writes to and reads from its bucket and a second service is refused, on the S3-compatible
   server, which checks keys, and on a second AWS emulator that has its checks on. The shared one has them off.
 - **On a real GKE cluster:** the same, with no stored key. This needs a Google Cloud project.
-- Removing the claim deletes the data ([decided](data-deletion.md)).
+- Removing the claim ends the access and deletes no data ([decided](data-deletion.md)).

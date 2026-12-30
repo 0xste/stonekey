@@ -1,12 +1,12 @@
 # What happens to data when a claim changes
 
-## Decided: the claim owns its data
-**Removing a claim deletes what it made, with everything in it, in every environment.** A tenant who can add a bucket by merging a file
-can remove it by merging its removal. More protection can come later, if we turn out to need it.
+## Decided: no claim deletes data
+**Removing a claim ends the access. An empty bucket goes with it. One with files in it stays until a person empties it,** in every environment
+([why](../decisions/0023-no-claim-deletes-data.md)).
 
 | Event | A bucket | A secret |
 | --- | --- | --- |
-| The claim is removed or renamed, or its service or tenant is removed | Deleted with everything in it, old versions too | The values stay in OpenBao |
+| The claim is removed or renamed, or its service or tenant is removed | Deleted if it is empty. If not, it stays, and so do its safety settings | The values stay in OpenBao |
 | `retentionDays` is lowered | Older objects expire | |
 | The workload cluster is lost | Stays. Claims live on the hub | The same |
 | The hub is lost | Stays. The new hub finds it by its name | Restored from the backup |
@@ -14,8 +14,20 @@ can remove it by merging its removal. More protection can come later, if we turn
 
 To another region or cloud it is a new, empty bucket.
 
-**Turned down:** never deleting anything, with orphans reported and a separate approved request to delete each. It is safer, and a lot
-to build and run.
+## A bucket that waits
+The hub tries to delete it, storage refuses, and after 15 minutes the platform team gets the alert "Cloud resources aren't ready". Other
+tenants aren't held up. To see them:
+```sh
+kubectl --context <hub> -n stonekey-buckets get storedbuckets -o custom-columns=NAME:.metadata.name,DELETING:.metadata.deletionTimestamp
+```
+- **Nobody needs it:** ask its owners, then let everything in it expire with a lifecycle rule in the cloud, old versions too. Once it is
+  empty, it goes by itself.
+- **It was a mistake:** put the claim back first. Argo CD then says it is in sync, but the bucket is still marked for deletion. So let go of
+  it, without deleting it, and the claim finds it again with everything in it. That took 79 seconds on a laptop:
+  ```sh
+  kubectl --context <hub> -n stonekey-buckets patch buckets.s3.aws.m.upbound.io <name> --type merge -p '{"spec":{"managementPolicies":["Observe"]}}'
+  ```
+  On Google Cloud the kind is `buckets.storage.gcp.m.upbound.io`. That hasn't been tried.
 
 ## A definition is not a claim
 Kubernetes deletes every object of a kind together with its definition. One renamed file or removed chart would take every tenant's buckets
@@ -30,6 +42,4 @@ To really remove one:
 3. Merge the removal.
 
 ## Not covered yet
-- **Storage that can't list old versions,** such as Garage: a bucket with files in it isn't deleted until someone empties it. Check this for a
-  site's own storage before relying on it.
 - **Renaming a claim, or handing its bucket to another service or tenant, without losing the data:** [agreed, not built](moving-buckets.md).

@@ -33,7 +33,7 @@ metadata:
   namespace: stonekey-buckets
 spec:
   forProvider:
-    forceDestroy: true
+    forceDestroy: false
     region: eu-central-dc1
   managementPolicies:
     - Observe

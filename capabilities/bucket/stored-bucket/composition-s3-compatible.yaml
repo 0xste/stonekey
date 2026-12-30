@@ -48,8 +48,8 @@ spec:
               managementPolicies: [Observe, Create, LateInitialize, Delete]
               forProvider:
                 region: {{ $providerRegion }}
-                # When its claim goes, so does the bucket with everything in it, also in production (docs/platform/data-deletion.md).
-                forceDestroy: true
+                # Only an empty bucket goes with its claim. A full one stays until a person empties it (docs/platform/data-deletion.md).
+                forceDestroy: false
                 # No tags of our own; upjet's crossplane-* tags are dropped by the proxy (see the header).
               providerConfigRef:
                 kind: ClusterProviderConfig

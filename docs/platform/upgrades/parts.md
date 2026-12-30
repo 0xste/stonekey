@@ -161,4 +161,4 @@ Agreed: every service gets a new chart by itself, [rendered again by the platfor
 - Between two versions, no field may change. A new optional one is fine. A new required one isn't.
 - Only one version can be the one the compositions use, so the XRD and its compositions change together.
 - Add `v1beta1`, serve both, let the renderer write the new one, and drop the old one when nothing is [stored in it](scenarios.md#b-a-stored-version-is-dropped).
-- **Never rename or remove a kind to change it.** [Removing a claim deletes its data](../data-deletion.md).
+- **Never rename or remove a kind to change it.** [Every object of that kind goes with it](../data-deletion.md#a-definition-is-not-a-claim), so a hub refuses.

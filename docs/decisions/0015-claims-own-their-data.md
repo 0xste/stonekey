@@ -1,6 +1,6 @@
 # 15. A claim owns its data, a cluster doesn't
 
-Status: accepted.
+Status: accepted, but [no claim deletes data any more](0023-no-claim-deletes-data.md).
 
 ## Context
 Services move between clusters, and tenants stop needing things.

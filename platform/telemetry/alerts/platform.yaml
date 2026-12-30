@@ -14,7 +14,7 @@
   for: 15m
   query: sum by (gvk) (crossplane_managed_resource_exists - crossplane_managed_resource_ready) > 0
   says: "{{ $value }} of {{ $labels.gvk }} not ready for 15 minutes"
-  do: "On the hub: kubectl get managed, then describe the ones that aren't ready"
+  do: "On the hub: kubectl get managed, then describe the ones that aren't ready. A bucket whose claim is gone but has files in it waits for you: docs/platform/data-deletion.md"
 - name: A node is almost full
   for: 10m
   query: 1 - min by (deployment_environment_name, k8s_cluster_name, k8s_node_name) (k8s_node_filesystem_available / k8s_node_filesystem_capacity) > 0.9

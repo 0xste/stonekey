@@ -72,7 +72,7 @@ These shape every item below.
 | SK-4.6 | Environment-aware lifecycle defaults: short retention in preproduction, configurable in production. | Planned | Today no expiry is set unless the tenant sets `retentionDays` |
 | SK-4.7 | Access binding: the platform grants the service's workload identity read/write on its bucket. No IAM authoring by teams. | Partial | Built for `s3`, with refusals tested on the AWS emulator, and `gcs`, checked offline only ([design](claims-next.md)). Per provider: IAM (EKS Pod Identity), Workload Identity (GKE), per-site credentials (RKE2). |
 | SK-4.8 | Public access blocked, encryption set explicitly, and in production old versions kept for 30 days. No tenant setting. | Implemented (`s3` runs locally; `gcs` render and schema only; none of it on `s3-compatible`, where Garage has no such settings) | `capabilities/bucket/` |
-| SK-4.9 | Removing a claim deletes the bucket and everything in it, in every environment ([why, and what is next](data-deletion.md)). | Implemented | `capabilities/bucket/` |
+| SK-4.9 | Removing a claim deletes the bucket only if it is empty, in every environment. A full one stays until the platform team empties it ([why, and what is next](data-deletion.md)). | Implemented | `capabilities/bucket/` |
 | SK-4.10 | One Bucket API, one composition per storage behind it: `stored-bucket-s3` (S3), `stored-bucket-s3-compatible` (an S3-compatible store such as Garage, MinIO or Ceph RGW; no tags, the store's single region) and `stored-bucket-gcs` (GCS, uniform access and public access prevention). | Implemented (`s3` and `s3-compatible` run locally; `gcs` render and schema only) | `capabilities/bucket/`, `platform/hub/crossplane/tests/` |
 
 ## SK-5 Geography

@@ -431,6 +431,7 @@ aws_cli() { # <aws arguments>, on the cluster's storage
 }
 bucket="$(k -n "$ns" get configmap assets-bucket -o jsonpath='{.data.BUCKET_NAME}')"; was="$(stored -o jsonpath='{.items[*].metadata.uid}')"
 aws_cli put-object --bucket "$bucket" --key kept --body /etc/hostname >/dev/null
+trap 'remove; aws_cli delete-object --bucket "$bucket" --key kept >/dev/null' EXIT   # a full bucket would stay
 mv "$svcdir/claims/bucket.yaml" "$side/claim"; commit_as_bot "$GITOPS_DIR" "e2e: $repo leaves $cluster" >/dev/null
 left() { absent h -n "$ns" get buckets.platform.stonekey.xyz "$cluster--assets" && absent k -n "$ns" get configmap assets-bucket; }
 if wait_for 180 left && [ "$(stored -o jsonpath='{.items[*].metadata.uid}')" = "$was" ]; then ok "its claim is gone, and its bucket is not"; else bad "its claim is still there, or its bucket is gone"; fi
@@ -461,10 +462,6 @@ undone() { absent k -n "$other" get configmap "$bad" && absent h -n "$other" get
 if wait_for 300 undone; then ok "fixed, and nothing is left of it"; else bad "not fixed: $(apps --no-headers)"; fi
 
 echo "== removing it"
-if [ "$storage" != s3 ]; then
-  echo "  skip  deleting a bucket with files in it: $storage storage can't yet (docs/platform/claims-next.md). Emptied by hand"
-  aws_cli delete-object --bucket "$bucket" --key kept >/dev/null
-fi
 remove; trap - EXIT
 no_apps() { absent apps; }
 gone() { absent "$@"; }
@@ -472,10 +469,19 @@ if wait_for 300 no_apps; then ok "no applications left"; else bad "applications 
 if wait_for 300 gone k get ns "$ns"; then ok "namespace gone from $cluster"; else bad "$ns still on $cluster"; fi
 # Its claims and Crossplane's objects live in this namespace, so they are gone too.
 if wait_for 300 gone h get ns "$ns"; then ok "namespace gone from the hub"; else bad "$ns still on the hub"; fi
-if wait_for 120 absent stored; then ok "its bucket is deleted"; else bad "its bucket is still there"; fi
+refused() { [ -n "$(stored -o jsonpath='{.items[*].metadata.deletionTimestamp}')" ] &&
+  [[ "$(h -n stonekey-buckets get buckets.s3.aws.m.upbound.io "$bucket" -o jsonpath='{.status.conditions[?(@.type=="Synced")].message}')" == *"delete failed"* ]]; }
+if wait_for 120 refused && aws_cli head-object --bucket "$bucket" --key kept >/dev/null; then ok "its bucket has a file in it, so both stay"; else bad "its bucket or the file in it is gone"; fi
+aws_cli delete-object --bucket "$bucket" --key kept >/dev/null
+if wait_for 180 absent stored; then ok "once empty, the bucket goes by itself"; else bad "its bucket is still there"; fi
 no_access() { ! bao policy read "$cluster--$ns--db" && ! bao read "auth/$cluster/role/$ns--db"; }
 if wait_for 60 no_access && bao kv get "secret/$at" >/dev/null; then ok "nobody can read its secret any more, and the value is kept"; else bad "its secret: access is left, or the value is gone"; fi
 bao kv metadata delete "secret/$at" >/dev/null
-if wait_for 120 gone h -n argocd get appproject "$ns" "$ns.claims"; then ok "projects gone"; else bad "projects left on the hub"; fi
+# Argo CD keeps a project until its applications are gone, and those of a cluster that is off can't go.
+off() { h -n argocd get applications -l "stonekey.xyz/namespace=$ns,stonekey.xyz/cluster notin ($cluster,${hub#kind-})" -o jsonpath='{range .items[*]}{.metadata.labels.stonekey\.xyz/cluster}{"\n"}{end}' | sort -u |
+  while read -r c; do kubectl --context "kind-$c" --request-timeout=5s get --raw /readyz >/dev/null 2>&1 || echo "$c"; done; }
+if wait_for 120 gone h -n argocd get appproject "$ns" "$ns.claims"; then ok "projects gone"
+elif down="$(off | xargs)" && [ -n "$down" ]; then echo "  skip  projects gone: they wait for $down, which is off"
+else bad "projects left on the hub"; fi
 
 [ "$fail" = 0 ] && echo "PASS ($repo on $cluster)" || { echo "FAILED ($repo on $cluster)"; exit 1; }

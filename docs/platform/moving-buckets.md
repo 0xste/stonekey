@@ -65,7 +65,7 @@ Crossplane [only looks](https://docs.crossplane.io/latest/managed-resources/mana
 it keeps managing it, and Stonekey never changes or deletes it.
 
 ### What stays the same
-**Removing the last claim still [deletes the data](data-deletion.md).** The tenant's claim and its ConfigMap don't change.
+**Removing the last claim [deletes the bucket only if it is empty](data-deletion.md).** The tenant's claim and its ConfigMap don't change.
 
 ## Why one app for all buckets
 Argo CD deletes what disappears from an app. If a bucket's file moved from one tenant's app to another's, the first could delete it before

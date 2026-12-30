@@ -35,7 +35,7 @@ metadata:
   namespace: stonekey-buckets
 spec:
   forProvider:
-    forceDestroy: true
+    forceDestroy: false
     region: us-east-1
     tags:
       stonekey.xyz/environment: production
@@ -63,6 +63,11 @@ spec:
     rule:
       - applyServerSideEncryptionByDefault:
           sseAlgorithm: AES256
+  managementPolicies:
+    - Observe
+    - Create
+    - Update
+    - LateInitialize
   providerConfigRef:
     kind: ClusterProviderConfig
     name: default
@@ -116,6 +121,11 @@ spec:
     ignorePublicAcls: true
     region: us-east-1
     restrictPublicBuckets: true
+  managementPolicies:
+    - Observe
+    - Create
+    - Update
+    - LateInitialize
   providerConfigRef:
     kind: ClusterProviderConfig
     name: default
@@ -136,6 +146,11 @@ spec:
     region: us-east-1
     versioningConfiguration:
       status: Enabled
+  managementPolicies:
+    - Observe
+    - Create
+    - Update
+    - LateInitialize
   providerConfigRef:
     kind: ClusterProviderConfig
     name: default

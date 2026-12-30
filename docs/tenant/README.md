@@ -123,6 +123,23 @@ You sign in to each with GitHub. What you may do comes from your repository's `C
 **A deploy that doesn't arrive** may be held by a [lock](../platform/locks.md): the platform has frozen that cluster or folder, for example
 during an outage. The render says which lock and why.
 
+## What your app should send
+
+You get logs, request counts, response times, CPU and memory without doing anything. For traces, and links between them and your logs:
+
+1. **Send traces with [OpenTelemetry](https://opentelemetry.io/docs/languages/).** The chart already sets where to (`OTEL_EXPORTER_OTLP_ENDPOINT`) and your
+   service's name. In several languages you add it [without changing code](https://opentelemetry.io/docs/zero-code/).
+2. **Write logs to standard output, with the trace's ID in each line.** Call it
+   [`trace_id`](https://opentelemetry.io/docs/specs/otel/compatibility/logging_trace_context/), as in `{"level":"error","msg":"payment failed","trace_id":"0af7651916cd43dd8448eb211c80319c"}`.
+   `traceId=...` works too. Many logging libraries can add it for you.
+3. **Use OpenTelemetry's own names,** such as [`http.server.request.duration`](https://opentelemetry.io/docs/specs/semconv/http/http-metrics/). Libraries for
+   common frameworks do. Put what differs per request, such as a user's ID, in a trace or a log and never in a metric: each new value is stored as a new metric.
+
+In Grafana, open a log line and choose **Open the trace**. In a trace, open a span, one step of the request, and go to its logs. Both show only your own tenant's data.
+What an app says about its cluster, namespace or pod is replaced by what the platform knows. Never put passwords or personal data in any of them.
+
+The example service sends no traces yet.
+
 ## Rendering
 
 `scripts/render.sh` calls `platform/render/stonekey-render.sh` from a Stonekey checkout. A repo outside the Stonekey monorepo sets `STONEKEY_ROOT` to that checkout.

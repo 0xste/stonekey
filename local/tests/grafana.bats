@@ -73,6 +73,12 @@ until_is() { for _ in $(seq 20); do got="$(workspaces_of "$1")"; [ "$got" != "$2
   lists() { for _ in $(seq 30); do [ "$(dashboards_in "$1")" != "$2" ] || return 0; sleep 1; done; echo "workspace $1: '$(dashboards_in "$1")', not '$2'"; return 1; }   # its search lags behind
   lists 3 "stonekey-runtime-security stonekey-services"   # the first tenant's, as Grafana numbers them
   lists 1 "$(yq -p json -N .uid "$T"/dashboards/*.json | sort | xargs)"
+  # Grafana keeps the links between logs and traces, in a tenant's workspace and the platform's.
+  settings_in() { "$RUNTIME" exec "$n" curl -s -u admin:test-only -H "X-Grafana-Org-Id: $1" "http://localhost:3000/api/datasources/uid/$2"; }
+  for w in 1 3; do
+    [ "$(settings_in $w loki | yq -p json -o yaml '.jsonData.derivedFields[].datasourceUid' | xargs)" = "tempo tempo" ]
+    [ "$(settings_in $w tempo | yq -p json -o yaml '.jsonData.tracesToLogsV2.datasourceUid')" = loki ]
+  done
   # And so with alerts. The platform team doesn't get every tenant's again.
   rules_in() { "$RUNTIME" exec "$n" curl -s -u admin:test-only -H "X-Grafana-Org-Id: $1" http://localhost:3000/api/v1/provisioning/alert-rules | grep -oE '"ruleGroup":"[^"]*"' | cut -d'"' -f4 | sort | uniq -c | xargs; }
   [ "$(rules_in 3)" = "$(yq length "$INFRA/platform/telemetry/alerts/everyone.yaml") everyone" ]

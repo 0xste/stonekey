@@ -35,13 +35,19 @@ data:
         "$KUBE/api/v1/namespaces?labelSelector=stonekey.xyz/tenant" >/tmp/namespaces || return 1
       awk '/^- / { v = "" } /^      stonekey.xyz\/viewers: / { v = $2 } /^    name: / { print $2, v }' /tmp/namespaces | tr -d "\"'"
     }
-    data_source() { # <workspace> <name> <type> <uid> <url> <whose data>
-      body="{\"name\":\"$2\",\"type\":\"$3\",\"uid\":\"$4\",\"url\":\"$5\",\"access\":\"proxy\",\"isDefault\":$([ "$3" = prometheus ] && echo true || echo false),\"jsonData\":{\"httpHeaderName1\":\"X-Scope-OrgID\"},\"secureJsonData\":{\"httpHeaderValue1\":\"$6\"}}"
+    # From a log line to its trace, by the ID the app wrote in the line, or sent with it as OpenTelemetry. And from a trace to its
+    # logs. A link names a data source of the same workspace, so it stays in that tenant's data.
+    to_trace='"datasourceUid":"tempo","url":"${__value.raw}","urlDisplayLabel":"Open the trace"'
+    log_links='"derivedFields":[{"name":"Trace","matcherType":"regex","matcherRegex":"[tT]race_?[iI][dD]\"?[:=] ?\"?([0-9a-f]{32})",'"$to_trace"'},
+      {"name":"Trace (sent)","matcherType":"label","matcherRegex":"^trace_id$",'"$to_trace"'}]'
+    trace_links='"tracesToLogsV2":{"datasourceUid":"loki","tags":[{"key":"service.name","value":"service_name"}],"filterByTraceID":true,"customQuery":false,"spanStartTimeShift":"-5m","spanEndTimeShift":"5m"}'
+    data_source() { # <workspace> <name> <type> <uid> <url> <whose data> [links]
+      body="{\"name\":\"$2\",\"type\":\"$3\",\"uid\":\"$4\",\"url\":\"$5\",\"access\":\"proxy\",\"isDefault\":$([ "$3" = prometheus ] && echo true || echo false),\"jsonData\":{\"httpHeaderName1\":\"X-Scope-OrgID\"${7:+,$7}},\"secureJsonData\":{\"httpHeaderValue1\":\"$6\"}}"
       grafana -o /dev/null -H "X-Grafana-Org-Id: $1" -X PUT -d "$body" "$G/api/datasources/uid/$4" ||
         grafana -o /dev/null -H "X-Grafana-Org-Id: $1" -d "$body" "$G/api/datasources"
     }
     sources() { # <workspace> <whose data>
-      data_source "$1" Logs loki loki http://loki:3100 "$2" && data_source "$1" Traces tempo tempo http://tempo:3200 "$2" &&
+      data_source "$1" Logs loki loki http://loki:3100 "$2" "$log_links" && data_source "$1" Traces tempo tempo http://tempo:3200 "$2" "$trace_links" &&
         data_source "$1" Metrics prometheus mimir http://mimir:8080/prometheus "$2"
     }
     dashboards() { # <workspace> <everyone or platform>. Saved over, so changes made on screen don't stay (platform/render/dashboards.sh).

@@ -26,6 +26,7 @@ are under "Decided" in each [design](../platform/README.md).
 | [19](0019-cluster-api-makes-clusters.md) | Cluster API makes clusters, Crossplane makes what tenants claim |
 | [20](0020-a-hub-lives-with-its-provider.md) | A hub lives with the provider of its clusters, and for now there is one |
 | [21](0021-a-real-hub-manages-itself.md) | A real hub is made from a laptop, then manages itself |
+| [22](0022-how-hubs-grow.md) | How hubs grow: by provider, then production, then telemetry |
 
 **To add one:** copy the headings of the newest, keep it to one screen, and add it here. A decision that is replaced stays, with
 "Status: replaced by" and a link.

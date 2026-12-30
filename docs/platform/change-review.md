@@ -127,11 +127,26 @@ The [scenarios in our guide](upgrades/scenarios.md), as a team sees them:
 **Never writing code.** The issue has the fix as text, and the team makes the change.
 
 ## Later: ask an agent in the issue
-An owner writes `@stonekey how do I fix this?`, and an agent answers there with a proposed change. It comes once there is a [central model service](roadmap.md), with these limits:
-- **It proposes, the team decides.** It writes a patch in a comment. Turning that into a pull request is a permission each team gives by itself, and it goes through the same check as any other.
-- **Only owners can ask it.** Anybody who can comment could otherwise tell it what to do, so what it reads in an issue is never an instruction.
-- **It can't sign off,** change a status, a risk or a rollout.
-- **It sees one team only:** this repository, this issue, and that team's telemetry through the [read-only access](telemetry-agents.md) we build now.
+An owner writes `@stonekey how do I fix this?`. The agent answers, and can start **approved workflows, and nothing else.** It comes once there is a [central model service](roadmap.md).
+
+**A workflow is a fixed script with a name and a few inputs,** kept in this repository and reviewed like all our code. The agent chooses which one fits and fills in the inputs. The script does the work, the same way every time.
+
+| Workflow, for example | Inputs | Does |
+| --- | --- | --- |
+| Check again | Service | Compares once more and updates the issue |
+| Propose more copies | Service, environment, number | Opens a pull request with that one setting |
+| Propose the default | Service, setting | Opens a pull request that removes their own value |
+| Move to a new API | Claim, version | Opens a pull request with the new form |
+
+- **What isn't on the list, it can only explain.** It has no shell, no code of its own to run and no key. The workflow has the key, and only for what it does.
+- **The inputs are checked by the workflow,** not by the agent: only this team's services, and only values the chart allows.
+- **The person who asks needs the right themselves.** Only owners can ask, and the agent can never do more than they could.
+- **A pull request goes through the same check as any other,** and the team merges it. Workflows that open one need a permission each team gives by itself.
+- **No workflow signs off,** changes a risk, or moves a rollout.
+- **What it reads is never an instruction,** in an issue, a log or a release note. If somebody tricks it anyway, the worst it can do is start an approved workflow with allowed inputs, for that team.
+- **Every start is in the audit trail:** who asked, which workflow, and its inputs.
+
+A new workflow is added the way a [capability](capabilities.md) is: a form, tests and the maintainers' review.
 
 Until then a team's own agent can read the issue, as everything it needs is in there.
 

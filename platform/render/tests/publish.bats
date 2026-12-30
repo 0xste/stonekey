@@ -24,6 +24,11 @@ refuses() {
   [ "$(find "$GITOPS_DIR" -type f)" = "$GITOPS_DIR/platform/before" ]
 }
 
+@test "the gateway has two copies, and only one may leave at a time" {
+  got="$(yq -N 'select(.kind == "EnvoyProxy") | .spec.provider.kubernetes | [.envoyDeployment.replicas, .envoyPDB.maxUnavailable] | join(" ")' "$BATS_TEST_DIRNAME/../../workload/gateway/gateway.yaml" | xargs)"
+  [ "$got" = "2 1" ] || { echo "copies, and how many may leave: $got"; false; }
+}
+
 @test "publish: one bot commit per change, and files removed here are removed there" {
   echo '{ apiVersion: v1, kind: ConfigMap, metadata: { name: old } }' >"$R/platform/workload/old.yaml"
   publish; echo "$output"; [ "$status" -eq 0 ]

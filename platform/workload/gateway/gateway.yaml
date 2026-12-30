@@ -28,8 +28,10 @@ spec:
   provider:
     type: Kubernetes
     kubernetes:
+      # Two, and only one may leave at a time, so requests are answered while a machine is replaced.
+      envoyPDB: { maxUnavailable: 1 }
       envoyDeployment:
-        replicas: 1
+        replicas: 2
         container:
           resources:
             requests: { cpu: 50m, memory: 64Mi }
@@ -39,6 +41,11 @@ spec:
             stonekey.xyz/node-pool: platform
           tolerations:
             - { key: stonekey.xyz/platform, operator: Equal, value: "true", effect: NoSchedule }
+          topologySpreadConstraints: # apart where there are more machines; a local cluster has one for the platform
+            - maxSkew: 1
+              topologyKey: kubernetes.io/hostname
+              whenUnsatisfiable: ScheduleAnyway
+              labelSelector: { matchLabels: { gateway.envoyproxy.io/owning-gateway-name: stonekey } }
       # Exposed by the fixed NodePort Service below, so the generated one stays ClusterIP.
       envoyService:
         type: ClusterIP

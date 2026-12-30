@@ -1,0 +1,117 @@
+# Spec: anyone can add a capability, and nobody can weaken the platform
+
+Status: **agreed.** Nothing here is built.
+
+## Goal
+An engineer with an AI agent can add something new for tenants, such as Postgres or a queue, by changing the claim APIs and the Helm chart themselves. That goes fast,
+because machines check the guarantees. Other tenants notice nothing.
+
+Writing the code has become the cheap part. Trusting it is what takes time, so **what we build is the check, not the code**.
+
+**Uniform before special.** A claim offers what all its platforms can do, and nothing that only one has. That costs features. In return a tenant's service works the same
+everywhere, and can move.
+
+## What a capability is
+One folder, `capabilities/<name>/`, with everything about it:
+
+| File | What it says |
+| --- | --- |
+| `capability.yaml` | The answers below, and its owners |
+| `definition.yaml` | What a tenant can ask for |
+| one composition per platform | How each platform gives it |
+| `examples/` | The smallest claim, and one with everything set. The checks use them |
+
+`Bucket` and `Secret` move into this form first. If they don't fit, the form is wrong.
+
+## Every capability answers these
+Each is **supported**, with a check that proves it, or **not applicable**, with a reason that tenants can read. Leaving one out fails the checks.
+
+| | The question | The check |
+| --- | --- | --- |
+| Isolation | Can one tenant see, change, slow down or fill up another's? | Two tenants claim it, and each tries to get at the other's |
+| Security | Who can use it, with which rights, over what connection? Are there stored keys? | Its cloud rights are compared with what it declares. Anything wider fails |
+| Compliance | Which control does it meet, and where is the evidence? | Encryption, access and the audit trail are read back from the running thing, and kept with the date and commit |
+| Recovery | How much can be lost, and how long until it is back? | Data is written, the thing is lost and restored, and the data compared |
+| Geo | What happens when a region is lost, and may data leave its region? | The region is taken away, and the declared behaviour has to follow |
+| Removal | What happens to the data when the claim, or the capability, goes? | Both are removed. Data stays unless the tenant asked otherwise |
+| Cost | What makes it expensive, and what is the limit? | A claim over the limit is refused |
+
+This helps with SOC 2, but doesn't give it: that takes an auditor, and rules for people as well.
+
+## What to build on
+In this order. Taking a later one needs the reason in the spec.
+1. **What the platform supports already.** Can a claim, the chart or an add-on we run do it?
+2. **The cloud's managed service.** Somebody else patches it, backs it up and gets up at night.
+3. **A [graduated CNCF project](https://www.cncf.io/projects/),** where there is no managed service, such as on self-hosted clusters. It has to give tenants the same as the managed one.
+4. **Another project,** in the CNCF or not, if it is clearly the better one. The maintainers decide, on its licence, who is behind it, how often it is released and how we would leave it.
+
+## Stages
+
+| | Experimental | Stable |
+| --- | --- | --- |
+| Where | Development only, for tenants that ask for it | Everywhere |
+| Proven end to end on | One platform, local counts | Two, and at least one is a real cloud |
+| Who approves | Green checks and one maintainer | The maintainers |
+| Who gets called at night | Nobody. Its owners, by day | **The maintainers.** Accepting it means accepting that |
+| How long | Three months, then it becomes stable or goes, and its tenants hear that from the start | Until the maintainers stop it: no new claims, a year's notice, and a way to move the data out |
+| Changing the API | Any time | Only so that existing claims keep working |
+
+**New cloud rights always need the maintainers,** at any stage. So does anything that changes this list, or the checks.
+
+Because the maintainers get the call, they can say no to something that passes every check. They need a runbook, a dashboard and an alert first, and its owners for help.
+
+## The path
+1. **One page.** The agent drafts it: the answers above, what it builds on, and why. A person agrees before there is code.
+2. **`make capability NAME=<name>`** writes the folder, with every answer still open, so the checks fail from the start.
+3. **`make check-capability NAME=<name>`** runs everything that needs no cluster, for this capability only. An agent runs it after every change, so it has to take less than a minute.
+4. **`make prove-capability NAME=<name>`** runs the checks above on a throwaway cluster that the [hub makes](clusters.md), and deletes it.
+5. **A pull request** shows what was proven, where, at which commit. A checklist that is ticked by hand counts for nothing.
+
+## What keeps it safe
+- **The checks don't belong to the contributor.** They are in a folder of their own that only maintainers can change, and run from `main`, not from the pull request. An agent that can
+  change the test will.
+- **A capability can only make what it declares.** The kinds of cloud objects and the rights are listed in `capability.yaml`. Crossplane gets an identity per capability with
+  those rights and no others.
+- **One can be switched off alone.** Nothing new is made then, and what exists stays with its data.
+- **Nothing it does can hold up the hub.** Each is installed as an Argo CD application of its own.
+- **The chart stays one chart.** A capability can add values under its own name, and never change another's or a default.
+
+## Precedent
+- [Kubernetes' stages](https://kubernetes.io/docs/reference/command-line-tools-reference/feature-gates/): alpha is off by default and may change at any time. Its
+  [deprecation policy](https://kubernetes.io/docs/reference/using-api/deprecation-policy/) says what stable promises.
+- [Kubernetes' production readiness review](https://github.com/kubernetes/community/blob/main/sig-architecture/production-readiness.md): questions about running a feature, answered before it ships.
+- [Certified Kubernetes](https://github.com/cncf/k8s-conformance): one set of tests that nobody can adapt to their own product, and public results.
+- [Crossplane's uptest](https://github.com/crossplane/uptest): end to end tests made from the example claims. To look at before we write our own.
+- [AGENTS.md](https://agents.md): one place for what an agent has to know. We have [ours](../../AGENTS.md).
+
+## What stands in the way today
+- **No real cloud has been tried,** so nothing can be stable yet, buckets included.
+- **GitHub's runners are on hold.** Until they are back a maintainer runs the checks, which is the slow part this is meant to remove.
+- **All our tests together take about 9 minutes,** and the ones on a cluster need 12 GB of memory. An agent needs the part for its own capability, quickly.
+- **One identity makes everything.** Crossplane has the same rights for every kind of claim.
+
+## Order
+1. The form and the fast checks, with buckets and secrets moved into it.
+2. The checks on a cluster: isolation, removal, recovery, then geo.
+3. An identity per capability, and switching one off.
+4. **The real test, once the rest is finished: an agent adds Postgres** with only the docs and the checks. Every place it gets stuck is a fault in the path, not in the agent.
+5. A real cloud, and with it the first stable capability.
+
+## A real cloud, and what is free
+Looked up on 30 December 2026. We haven't tried any of these offers.
+
+| | New customers get | The cluster itself | For us |
+| --- | --- | --- | --- |
+| Google | [$300 for 90 days](https://docs.cloud.google.com/free/docs/free-cloud-features). Only if you never paid for Google Cloud, Maps or Firebase. No quota increases | [One zonal or Autopilot cluster's fee is free](https://cloud.google.com/kubernetes-engine/pricing) every month, also after the trial | Clusters wait for Cluster API's support, which is experimental |
+| AWS | [$100, and up to $100 more](https://aws.amazon.com/free/), for six months at most | [$0.10 an hour](https://aws.amazon.com/eks/pricing/). Whether the free plan includes EKS isn't clear | Cluster API's support is stable, and bucket access is built |
+| Azure | [$200 for 30 days](https://azure.microsoft.com/en-us/pricing/purchase-options/azure-account) | [Free](https://azure.microsoft.com/en-us/pricing/free-services) | Nothing of ours supports it yet |
+
+- **Machines, disks and traffic always cost money** once the credit is gone. So each run makes what it needs, and deletes it.
+- **The clock starts when the account is made.** So the tests on a cloud are finished first, as far as they can be without one.
+- Later, AWS has [credits for open source projects](https://aws.amazon.com/blogs/opensource/aws-cloud-credits-for-open-source-projects-affirming-our-commitment) with a recognised licence. This repository would have to be public.
+
+**AWS goes first.** It is what our clusters and buckets are closest to, and six months is the longest trial. An account with a spending limit, used for a change to stable and
+once a week. It is opened only when the tests for it are ready. To check before that: whether the free plan includes EKS.
+
+## Done when
+An agent that has only this repository adds a capability to experimental with one maintainer's review, and one that breaks isolation on purpose is stopped by the checks and not by a person.

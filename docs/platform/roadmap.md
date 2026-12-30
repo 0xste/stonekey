@@ -24,6 +24,7 @@ hold, so each phase is done locally as far as it goes.
 | | Our own copies of other people's images | [agreed](image-trust.md) | |
 | | People sign in to clusters under their own name, so the audit trail can say who | to write | |
 | | Everything on a real cluster: network, claims, sign-in, signing, delivery | none, it's the test | A Google Cloud project, GitHub's runners |
+| **A paved path** | Anyone can add a capability with an AI agent, and checks nobody can bend keep tenants safe. After the hub makes clusters, as its checks need them | [agreed](capabilities.md) | |
 | **3. Recovery** | The drills, one command each and timed, and a copy of the GitOps repo on another Git host | [agreed](recovery-drills.md) | |
 | **4. Upgrades** | One command that times each one and counts failed requests, and production as a pull request | [agreed](upgrades.md) | |
 | **5. Features** | A daily scan of every image that runs | [agreed](image-scanning.md) | |
@@ -34,7 +35,7 @@ hold, so each phase is done locally as far as it goes.
 | | Handing a bucket to another service or tenant | [agreed](moving-buckets.md) | |
 | | Sharing a claim between services, and read-only access | to write | |
 | | A second person approves changes to production secrets | to write, from this [goal](secrets.md#how-a-tenant-enters-a-value) | |
-| | Postgres as a claim, with Flyway for schema changes, once a tenant needs it | to write, from this [design](claims-next.md) | |
+| | Postgres as a claim, with Flyway for schema changes, as the test of the paved path | to write, from this [design](claims-next.md) | |
 
 ## Later
 - **Enterprise: a [private network](private-network.md)** (VPN) for hubs, clusters and people. The design is agreed, but the example doesn't need it: on

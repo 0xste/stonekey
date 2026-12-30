@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # What more than one platform script needs. Sourced, never run:
-#   PLATFORM_REPO, BUILD_ISSUER, BUILD_WORKFLOW, commit_as_bot <repo> <message>, lock_over <gitops dir> <path>, bucket_id <provider> <env> <region> <namespace> <claim>
+#   PLATFORM_REPO, BUILD_ISSUER, BUILD_WORKFLOW, commit_as_bot <repo> <message>, lock_over <gitops dir> <path>, bucket_id <provider> <env> <region> <namespace> <claim>, claim_schemas <folder>
 BOT_NAME="stonekey-bot"
 BOT_EMAIL="stonekey-bot@stonekey.local"
 
@@ -38,4 +38,19 @@ bucket_id() { # <provider> <env> <logical region> <namespace> <claim>
   local p
   p="$(printf '%s-%s' "$4" "$5" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9-]+/-/g; s/-{2,}/-/g; s/google/ggl/g; s/^(xn--|sthree|amzn-s3-demo-|goog)/sk-\1/')"
   echo "$(cut -c1-54 <<<"$p" | sed -E 's/-+$//')-$(printf '%s/%s/%s/%s/%s' "$@" | openssl dgst -sha256 -r | cut -c1-8)"
+}
+
+# A JSON schema for every claim API, <kind>_<version>.json, for kubeconform.
+claim_schemas() { # <folder>
+  local api kind v root; root="$(dirname "${BASH_SOURCE[0]}")/../.."
+  mkdir -p "$1"
+  for api in "$root"/{capabilities,tenant/apis}/*/definition.yaml; do
+    [ -f "$api" ] || continue
+    kind="$(yq '.spec.names.kind | downcase' "$api")"
+    for v in $(yq '.spec.versions[] | select(.served) | .name' "$api"); do
+      V="$v" yq -o=json '.spec.versions[] | select(.name == strenv(V)) | .schema.openAPIV3Schema
+        | (.properties.spec | .. | select(tag == "!!map" and .type == "object" and has("properties"))).additionalProperties = false
+        | .properties.spec.properties.crossplane = {}' "$api" >"$1/${kind}_$v.json"
+    done
+  done
 }

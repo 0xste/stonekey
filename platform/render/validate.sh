@@ -10,6 +10,8 @@ set -euo pipefail
 shopt -s nullglob
 
 infra="$(cd "$(dirname "$0")/../.." && pwd)"
+# shellcheck source=shared.sh
+. "$infra/platform/render/shared.sh" # claim_schemas
 svc="$(cd "${1:?usage: $0 <service-dir>}" && pwd)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -30,15 +32,7 @@ mkdir "$work/svc" && cp -R "$svc/catalog-info.yaml" "$svc/deploy" "$work/svc/"
 GITOPS_MODE=monorepo GITOPS_DIR="$work/out" "$infra/platform/render/stonekey-render.sh" "$work/svc"
 
 # Claim schemas, from the APIs themselves. Unknown fields fail; the renderer adds spec.crossplane.
-mkdir "$work/schemas"
-for api in "$infra"/{capabilities,tenant/apis}/*/definition.yaml; do
-  kind="$(yq '.spec.names.kind | downcase' "$api")"
-  for v in $(yq '.spec.versions[] | select(.served) | .name' "$api"); do
-    V="$v" yq -o=json '.spec.versions[] | select(.name == strenv(V)) | .schema.openAPIV3Schema
-      | (.properties.spec | .. | select(tag == "!!map" and .type == "object" and has("properties"))).additionalProperties = false
-      | .properties.spec.properties.crossplane = {}' "$api" >"$work/schemas/${kind}_$v.json"
-  done
-done
+claim_schemas "$work/schemas"
 
 # Output: schema-valid, and only in the tenant's own namespace.
 tenancy=("$work"/out/clusters/_hub/*/tenants/*/_tenant.yaml)

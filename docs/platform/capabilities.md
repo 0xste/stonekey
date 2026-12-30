@@ -1,6 +1,6 @@
 # Spec: anyone can add a capability, and nobody can weaken the platform
 
-Status: **agreed, and started.** Built: [the form](#the-form), and Bucket lives in it. The rest isn't.
+Status: **agreed, and started.** Built: [the form](#the-form), [the fast check](#the-fast-check) and `make capability`. Bucket has moved. The rest isn't built.
 
 ## Goal
 An engineer with an AI agent can add something new for tenants, such as Postgres or a queue, by changing the claim APIs and the Helm chart themselves. That goes fast,
@@ -34,7 +34,7 @@ capability can't be stable. Leaving one out fails the checks.
 | Compliance | Which control does it meet, and where is the evidence? | Encryption, access and the audit trail are read back from the running thing, and kept with the date and commit |
 | Recovery | How much can be lost, and how long until it is back? | Data is written, the thing is lost and restored, and the data compared |
 | Geo | What happens when a region is lost, and may data leave its region? | The region is taken away, and the declared behaviour has to follow |
-| Removal | What happens to the data when the claim, or the capability, goes? | Both are removed. Data stays unless the tenant asked otherwise |
+| Removal | What happens to the data when the claim, or the capability, goes? | Both are removed. **Removing the claim is asking for its data to be deleted,** in production too, for every capability. Removing a whole capability never deletes a tenant's data |
 | Cost | What makes it expensive, and what is the limit? | A claim over the limit is refused |
 
 This helps with SOC 2, but doesn't give it: that takes an auditor, and rules for people as well.
@@ -54,6 +54,26 @@ An answer is one of three:
 - **`supported`,** with a `check`: a file, and the name of a check in it. Both have to exist.
 - **`notApplicable`,** with the reason.
 - **`notProven`,** with what is missing. It is allowed, because an honest gap is worth more than a hopeful yes, but **not in a stable capability.**
+
+### The fast check
+`make check-capability NAME=<name>` needs no cluster and no container, and takes about 20 seconds. Its messages say what to change. It refuses:
+- **A form that isn't complete,** and an example that isn't valid or doesn't set every field.
+- **A platform it names but can't be rendered for.** The examples go through the same renderer as a tenant's claims, for one cluster of each provider, storage and environment.
+- **A kind of object, or a right, that the form doesn't declare,** and one it declares but never makes. Rights are compared by who gets them, what they may do, and on what.
+- **Anything written outside the tenant's namespace** on a cluster.
+- **A setting that changes nothing on one of its platforms.**
+- **What it can't read:** another kind that gives rights, a condition, or a composition that isn't one Go template. The maintainers then extend the check first.
+
+What it can't see:
+- **What a template does for special cases,** beyond the kinds it names. Only an [identity per capability](#what-keeps-it-safe) stops that.
+- **A feature that nobody asked for,** which only one platform gives, such as old versions of a bucket's files. Those go in `differences`.
+- **Whether a required setting does something,** as it can't be left out to compare.
+- **Whether Crossplane accepts it.** `make test-crossplane` does that for Bucket and Secret, in containers. A new capability has to be added there by hand.
+
+## Where platforms may differ in safety
+Some platforms can't do what others can: self-hosted storage has no setting for encryption. That is allowed, with two limits:
+- **Tenants see it before they choose,** in `differences`.
+- **Keeping tenants apart is the same everywhere,** and so is what a claim can ask for. A platform that can't do that doesn't get the capability.
 
 ## What to build on
 In this order. Taking a later one needs the reason in the spec.
@@ -77,9 +97,11 @@ In this order. Taking a later one needs the reason in the spec.
 
 Because the maintainers get the call, they can say no to something that passes every check. They need a runbook, a dashboard and an alert first, and its owners for help.
 
+**Bucket is the exception:** it is `experimental` and offered everywhere, because it was there before the form. It stays so until it is proven on a real cloud.
+
 ## The path
 1. **One page.** The agent drafts it: the answers above, what it builds on, and why. A person agrees before there is code.
-2. **`make capability NAME=<name>`** writes the folder, with every answer still open, so the checks fail from the start.
+2. **`make capability NAME=<name>`** writes the folder, with every answer still open, so the checks fail from the start. The definition, compositions and examples are for the agent to write.
 3. **`make check-capability NAME=<name>`** runs everything that needs no cluster, for this capability only. An agent runs it after every change, so it has to take less than a minute.
 4. **`make prove-capability NAME=<name>`** runs the checks above on a throwaway cluster that the [hub makes](clusters.md), and deletes it.
 5. **A pull request** shows what was proven, where, at which commit. A checklist that is ticked by hand counts for nothing.

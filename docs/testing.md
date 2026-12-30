@@ -18,7 +18,7 @@ Test at the lowest layer that can catch the failure.
 | Unit: publish | `make test-render` | what `publish-platform.sh` copies, and the inputs it refuses | every PR and `main` |
 | Unit: chart | `make test-chart` | chart logic per target, snapshots | every PR and `main` |
 | Unit: claims | `make test-crossplane` | compositions, bucket naming, invalid claims | every PR and `main` |
-| Capabilities | `make test-capabilities` | a [capability](platform/capabilities.md) whose form isn't complete | every PR and `main` |
+| Capabilities | `make test-capabilities` | a [capability](platform/capabilities.md) that isn't complete, makes more than it declares, or works on some platforms only | every PR and `main` |
 | Schema | `make test-manifests` | rendered objects the API server would reject | every PR and `main` |
 | Unit: policies | `make test-policies` | a policy that misses a bad object or reports a good one | every PR and `main` |
 | Config | `make test-edge` | invalid edge proxy config | every PR and `main` |

@@ -16,6 +16,7 @@
 #              renderer sets it as dns.target, which exposed services on eks/gke need. Example values
 #              below are placeholders.
 #   hub:     the management cluster that looks after this one. All clusters of a provider in one environment have the same.
+#   without: optional. Add-ons this cluster leaves out: telemetry (then also tetragon), tetragon. Register the cluster again after a change.
 #   role: mgmt - the management cluster (hub): Argo CD, Crossplane, emulators. No env or region;
 #                nothing is rendered for it. Entries without a role are workload clusters.
 #                git: the address its Argo CD reads the GitOps repo from.

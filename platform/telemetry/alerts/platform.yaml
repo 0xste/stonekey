@@ -3,7 +3,7 @@
   for: 10m
   query: max by (deployment_environment_name, k8s_cluster_name) (max_over_time(k8s_node_memory_available[1d])) unless max by (deployment_environment_name, k8s_cluster_name) (k8s_node_memory_available)
   says: "Nothing arrives from {{ $labels.k8s_cluster_name }}, so its other alerts can't start either"
-  do: "Check that the cluster is up, then its collector, in namespace telemetry"
+  do: "Check that the cluster is up, then its collector, in namespace telemetry. If it left telemetry out on purpose, this clears within a day"
 - name: Argo CD can't reach a cluster
   for: 5m
   # Its own "connected" stays 1 when a cluster hangs. But then it hears of no more changes there, and even a quiet cluster has some.

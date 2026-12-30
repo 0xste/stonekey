@@ -215,3 +215,15 @@ g, bob, role:admin" ]
   ! grep -q 'provider-gcp-storage:' "$BATS_TEST_TMPDIR/hub-other/platform/hub/crossplane/packages/packages.yaml" || false
   HUB=nobody refuses "no cluster has hub: nobody"
 }
+
+@test "publish: a cluster can leave out telemetry and Tetragon, and nothing that protects tenants" {
+  export NO_COMMIT=1; i="$R/platform/inventory/clusters.yaml"; cp "$i" "$i.ok"
+  without() { cp "$i.ok" "$i"; W="$1" yq -i '(.clusters[] | select(.cluster == "local-dev-1")).without = [strenv(W)]' "$i"; }
+  without telemetry; TETRAGON=on publish; [ "$status" -eq 0 ]
+  # Which add-ons a cluster with that label doesn't get.
+  skips() { L="stonekey.xyz/without-$1" yq -N 'select(.kind == "ApplicationSet" and (.spec.generators[].clusters.selector.matchExpressions[] | select(.key == strenv(L) and .operator == "DoesNotExist"))) | .metadata.name' \
+    "$GITOPS_DIR"/platform/hub/addons/*.yaml | sort | xargs; }
+  [ "$(skips telemetry)" = "cluster-metrics telemetry-collector tetragon" ]; [ "$(skips tetragon)" = tetragon ]
+  rm -rf "$GITOPS_DIR"
+  for a in cilium kyverno secrets-store envoy-gateway telemetri; do without "$a"; refuses "can't leave out '$a', only: telemetry tetragon"; done
+}

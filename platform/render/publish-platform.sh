@@ -165,6 +165,11 @@ used="$(yq '.clusters[] | select((.role // "workload") == "workload" and .hub ==
   USED="$used" yq -i 'select(.metadata.annotations."stonekey.xyz/only-for" == null or
     (.metadata.annotations."stonekey.xyz/only-for" as $for | strenv(USED) | split(" ") | map(select(. == $for)) | length > 0))' "$f"
 done
+# An add-on can be left out if its ApplicationSet asks for the label. The others protect tenants, so every cluster has them.
+optional="$(grep -rhoE 'stonekey\.xyz/without-[a-z-]+' "$infra/platform/hub/addons" | sed 's/.*without-//' | sort -u)"
+for a in $(yq '.clusters[] | select(.hub == strenv(HUB)) | .without // [] | .[]' "$INVENTORY" | sort -u); do
+  grep -qxF -- "$a" <<<"$optional" || die "$INVENTORY: can't leave out '$a', only: $(xargs <<<"$optional")"
+done
 # XRDs (the tenant contract) go next to their compositions; each API needs both.
 for api in "$infra"/tenant/apis/*/; do
   api="$(basename "$api")"

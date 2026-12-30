@@ -12,6 +12,8 @@ spec:
     - clusters:
         selector:
           matchLabels: { stonekey.xyz/role: workload }
+          matchExpressions:
+            - { key: stonekey.xyz/without-telemetry, operator: DoesNotExist }
   template:
     metadata:
       name: '{{ .name }}--cluster-metrics'

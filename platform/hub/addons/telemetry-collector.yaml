@@ -13,6 +13,8 @@ spec:
     - clusters:
         selector:
           matchLabels: { stonekey.xyz/role: workload }
+          matchExpressions:
+            - { key: stonekey.xyz/without-telemetry, operator: DoesNotExist }
         values:
           endpoint: http://telemetry.telemetry.svc.cluster.local:4318
   template:

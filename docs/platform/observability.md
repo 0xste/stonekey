@@ -83,6 +83,8 @@ asks for 96 MiB and may use 256:
   Who signed in and who touched a secret is always logged, for the [audit trail](audit.md). Crossplane can't be set lower than it is. Tenants choose for their own apps.
 - **Data is on the pod's own disk,** at most 2 GiB each, and a new pod starts empty. Real hubs need object storage first.
 - **To leave it out:** `TELEMETRY=off make publish-platform`. The next publish without it puts it back.
+  For one cluster: `without: [telemetry]` in the inventory, then register it again. Its audit log isn't collected either, so not for
+  production.
 
 **Not built yet:** letting only registered clusters send. Today anything that reaches the hub's port 30318 can, under any tenant's name.
 

@@ -11,7 +11,6 @@ Works locally: `register-cluster.sh` labels a cluster on the hub, and Applicatio
 services by label ([decision 0001](../decisions/0001-gitops-bootstrap.md)). The hub's name and git address come from its row in the inventory, and the
 file it starts from is in git like the rest. What is missing:
 - Only KIND clusters can be registered, with a cluster-admin certificate.
-- Every workload cluster gets every add-on. There is no way to leave one out.
 - The platform's own files are only published to a local hub. Delivery commits the tenants' and nothing else.
 - The committed output sits under `deploy/`, one folder deeper than locally, where nothing has been tried yet.
 - Two hubs side by side: each one's files are tested, but only one hub has ever run.
@@ -31,7 +30,8 @@ What a real GKE cluster also needs:
 
 ## Proposal
 1. The GitOps repo address and the provider folder come from the hub's setup and the cluster's labels.
-2. One label per optional add-on (`stonekey.xyz/addon-<name>: "true"`), taken from the inventory.
+2. A cluster leaves out an optional add-on with `without: [telemetry]` in the inventory, which becomes a label (`stonekey.xyz/without-<name>`).
+   If the label is lost, the cluster keeps the add-on. What protects tenants can't be left out.
 3. A documented registration contract: the labels, and an identity with only the rights Argo CD and
    Crossplane need. Whatever creates the cluster fulfils it.
 4. Crossplane on the hub creates clusters, from files in the GitOps repo: a `Cluster` API like the Bucket one,

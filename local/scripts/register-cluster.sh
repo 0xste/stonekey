@@ -25,6 +25,7 @@ cluster="${1:?usage: register-cluster.sh [--remove] <cluster>}"
 sel='.clusters[] | select(.provider == "kind" and (.role // "workload") == "workload" and .cluster == strenv(C))'
 env="$(C="$cluster" yq "$sel | .env" "$INVENTORY")"
 region="$(C="$cluster" yq "$sel | .region" "$INVENTORY")"
+without="$(C="$cluster" yq "$sel | .without // [] | join(\" \")" "$INVENTORY")"
 [ -n "$env" ] || { echo "error: $cluster is not a kind workload cluster in $INVENTORY" >&2; exit 1; }
 
 if [ -n "$remove" ]; then
@@ -53,7 +54,7 @@ config="$(CA="$ca" CERT="$cert" KEY="$key" yq -n -o=json -I=0 \
   '.tlsClientConfig.caData = strenv(CA) | .tlsClientConfig.certData = strenv(CERT) | .tlsClientConfig.keyData = strenv(KEY)')"
 
 hk create namespace crossplane-system --dry-run=client -o yaml | hk apply -f - >/dev/null
-SERVER="$server" CONFIG="$config" CLUSTER="$cluster" ENV="$env" REGION="$region" yq -n '
+SERVER="$server" CONFIG="$config" CLUSTER="$cluster" ENV="$env" REGION="$region" WITHOUT="$without" yq -n '
   .apiVersion = "v1" | .kind = "Secret"
   | .metadata.name = "cluster-" + strenv(CLUSTER) | .metadata.namespace = "argocd"
   | .metadata.labels."argocd.argoproj.io/secret-type" = "cluster"
@@ -62,6 +63,7 @@ SERVER="$server" CONFIG="$config" CLUSTER="$cluster" ENV="$env" REGION="$region"
   | .metadata.labels."stonekey.xyz/region" = strenv(REGION)
   | .metadata.labels."stonekey.xyz/provider" = "kind"
   | .metadata.labels."stonekey.xyz/cluster" = strenv(CLUSTER)
+  | .metadata.labels += (strenv(WITHOUT) | split(" ") | map(select(. != "")) | map({"key": "stonekey.xyz/without-" + ., "value": "true"}) | from_entries)
   | .stringData.name = strenv(CLUSTER) | .stringData.server = strenv(SERVER) | .stringData.config = strenv(CONFIG)
 ' | hk apply -f - >/dev/null
 hk -n crossplane-system create secret generic "kubeconfig-$cluster" --from-literal=kubeconfig="$(as crossplane)" \

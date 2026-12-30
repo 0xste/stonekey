@@ -243,6 +243,12 @@ render_workload() {
   args=(); for f in "${layers[@]}"; do args+=(-f "$f"); done
   helm template "$name" "$chart" --namespace "$ns" "${args[@]}" >"$out/workload.yaml" \
     || die "helm template failed for $provider/$env/$region/$cluster"
+  # Kubernetes never lets a Deployment's selector change, so Argo CD would fail on every cluster, one after another. A chart did this once.
+  local was="$GITOPS_DIR/clusters/$provider/$env/$region/$cluster/$repository/$name/workload.yaml" changed
+  [ -f "$was" ] || return 0
+  changed="$(yq ea -N '[select(.kind == "Deployment")] | group_by(.metadata.name) | .[] | select(length == 2)
+    | select((.[0].spec.selector | sort_keys(..) | to_json(0)) != (.[1].spec.selector | sort_keys(..) | to_json(0))) | .[0].metadata.name' "$was" "$out/workload.yaml")"
+  [ -z "$changed" ] || die "$cluster: the chart changes the selector of Deployment $changed, which Kubernetes refuses. Put the old labels back in the chart"
 }
 
 claim_names() { yq -N '.kind + " " + .metadata.labels."stonekey.xyz/logical-name"' "$1" | sort; } # <hub claim file>

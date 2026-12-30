@@ -81,7 +81,7 @@ Tenants give us settings and claims, never Kubernetes objects. So when Kubernete
 
 1. **Every service is rendered again** with the new chart, from **the commit it was last delivered from** (it is in its `RENDER_INFO`). So nothing its team hasn't delivered yet goes along. Reading their repository is enough.
 2. **The old and the new output are compared,** for every service, before anything is delivered. What Kubernetes refuses to change on something that exists, such as a Deployment's selector, stops the chart. We
-   [made that mistake](upgrades/parts.md) once.
+   [made that mistake](upgrades/parts.md) once. **Built** for the selector: the renderer refuses it, for every delivery.
 3. **It goes the same way as every part:** development, acceptance, then production one region at a time. A [`LOCK`](locks.md) holds a service back, and it stops when services get worse.
 
 **A setting we rename keeps its old name working** until nobody uses it. Services may restart, as with any delivery. That is what two copies on different machines are for.

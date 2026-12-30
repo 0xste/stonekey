@@ -514,6 +514,21 @@ EOF
   [[ "$output" == *"acceptance/eu-central: no cluster in any provider hosts team/a"* ]] || false
 }
 
+@test "a chart that changes a Deployment's selector fails before anything is written" {
+  export CHART_DIR="$T/chart"; cp -R "$INFRA/tenant/chart" "$CHART_DIR"; export TARGETS_DIR="$INFRA/platform/targets"
+  printf 'image: { name: api, tag: "1" }\n' >"$SVC/deploy/base/values.yaml"
+  render; echo "$output"; [ "$status" -eq 0 ]
+  # Another label on the pods is fine.
+  sed -i.bak 's/^{{- define "workload.podLabels" -}}/&\nextra: "1"/' "$CHART_DIR/templates/_helpers.tpl"
+  render; echo "$output"; [ "$status" -eq 0 ]
+  grep -q 'extra: "1"' "$(out kind/development/eu-west/loc-dev)/workload.yaml"
+  before="$(git -C "$GITOPS_DIR" rev-parse HEAD)"
+  sed -i.bak 's/^{{- define "workload.selectorLabels" -}}/&\nmore: "1"/' "$CHART_DIR/templates/_helpers.tpl"
+  render; echo "$output"; [ "$status" -ne 0 ]
+  [[ "$output" == *"changes the selector of Deployment api"* ]] || false
+  [ "$(git -C "$GITOPS_DIR" rev-parse HEAD)" = "$before" ]; [ -z "$(git -C "$GITOPS_DIR" status --porcelain)" ]
+}
+
 @test "GITOPS_MODE=monorepo: writes into a plain directory, no git init, no commit" {
   export GITOPS_DIR="$T/mono/deploy"; mkdir -p "$T/mono"
   git -C "$T/mono" init -q

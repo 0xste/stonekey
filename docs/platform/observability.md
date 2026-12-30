@@ -97,3 +97,20 @@ gateway 6) and about 90 MB for the collector on each workload node, which may us
   with the right tenant and cluster.
 - After signing in with GitHub, one tenant's access can't read another tenant's data, and an app that names another tenant doesn't get
   its data stored there.
+
+## Agents
+Not built. Looked up on 30 December 2026, none of it tried. All of these are Apache 2.0, apart from Grafana's Assistant.
+
+| | What it gives | For us |
+| --- | --- | --- |
+| [Grafana's MCP server](https://github.com/grafana/mcp-grafana) | An agent asks Grafana for metrics, logs, traces, alerts and dashboards. It has a switch for read-only | **First.** One server for all stores, with Grafana's rights |
+| [HolmesGPT](https://github.com/HolmesGPT/holmesgpt) | Looks into an alert and says what the cause may be. Read-only, knows Loki, Tempo and Argo CD, and works with most models | **Second,** as an experiment: it is a CNCF sandbox project |
+| [Argo CD's MCP server](https://github.com/argoproj-labs/mcp-for-argocd) | An agent asks what was deployed and why it isn't healthy | Later, if HolmesGPT isn't enough |
+| [Tempo's own MCP server](https://grafana.com/docs/tempo/latest/api_docs/mcp-server/) | Traces only | No: Grafana's covers it |
+| [kagent](https://github.com/kagent-dev/kagent) | Runs agents on Kubernetes | No: we don't need to run our own agents yet |
+| [Grafana Assistant](https://grafana.com/docs/grafana/latest/ai-tools/grafana-assistant/self-managed/) | A chat inside Grafana | No: the part that thinks runs in Grafana Cloud, and our telemetry would pass through it |
+
+To settle in its spec:
+- **What leaves the platform.** Whatever an agent reads goes to the company behind its model, tenants' logs included.
+- **Whose rights it has.** Those of the person who asks. A tenant's agent sees that tenant only.
+- **It believes what it reads.** Anyone who can write a log line can write instructions to the agent. So it reads, and never changes anything.

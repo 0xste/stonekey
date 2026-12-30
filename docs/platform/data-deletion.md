@@ -10,13 +10,14 @@ can remove it by merging its removal. More protection can come later, if we turn
 | `retentionDays` is lowered | Older objects expire | |
 | The workload cluster is lost | Stays. Claims live on the hub | The same |
 | The hub is lost | Stays. The new hub finds it by its name | Restored from the backup |
-| **A service moves to another cluster in the same region** | **Deleted.** Both claims mean the same bucket, and removing the old one deletes it | The values stay |
+| A service moves to another cluster in the same region | [Stays](moving-buckets.md). Only who may use it changes | The values stay |
 
-The last one is not what anybody wants. **Until there is a way to keep a bucket, don't move a service that has one, and don't replace
-its cluster.** To another region or cloud it is a new, empty bucket anyway.
+To another region or cloud it is a new, empty bucket.
 
 **Turned down:** never deleting anything, with orphans reported and a separate approved request to delete each. It is safer, and a lot
 to build and run.
 
 ## Not covered yet
-- **Moving a service, or handing over its bucket, without losing the data:** [agreed, not built](moving-buckets.md).
+- **Storage that can't list old versions,** such as Garage: a bucket with files in it isn't deleted until someone empties it. Check this for a
+  site's own storage before relying on it.
+- **Renaming a claim, or handing its bucket to another service or tenant, without losing the data:** [agreed, not built](moving-buckets.md).

@@ -46,6 +46,7 @@ refused() {
     grep -qx "deploy/clusters/$c/_cluster/tenants/org--repo/example-api.yaml" <<<"$files"
   done
   grep -qx deploy/clusters/eks/_hub/tenants/org--repo/example-api/beta/eks-beta-use1.yaml <<<"$files"
+  grep -qE "^deploy/clusters/eks/beta/us-east/_buckets/org-repo-assets-[0-9a-f]{8}.yaml$" <<<"$files"
   # Production is exactly as it was. gke only has production, and kind is not a real target.
   [ "$(grep /production/ <<<"$files" | sort)" = "$(printf '%s\n' "$prod/workload.yaml" "$prodrole" | sort)" ]
   [ "$(on_main show "main:$prodrole")" = old ]
@@ -245,6 +246,28 @@ in_production() { on_main log --reverse --format=%s main | sed -n 's/.* to produ
   git -C "$R" add -A; git -C "$R" commit -q -m lock; git -C "$R" push -q origin main
   ready
   deliver rollout "$PATCH"; [ "$status" -ne 0 ]; grep -q "^production held: .*ask Dana" <<<"$output"; [ -z "$(in_production)" ]
+}
+
+# A bucket's file is outside the tenant's folder, and its labels decide who gets in.
+bucket() { # <file name> <tenant> [claim]
+  mkdir -p "$R/$buckets"
+  printf 'apiVersion: platform.stonekey.xyz/v1alpha1\nkind: StoredBucket\nmetadata: { name: %s, namespace: stonekey-buckets, labels: { stonekey.xyz/tenant: %s, stonekey.xyz/logical-name: %s } }\nspec: {}\n' "$1" "$2" "${3:-assets}" >"$R/$buckets/$1.yaml"
+}
+@test "copy: a tenant's bucket is accepted, and nobody can take, change or delete another's" {
+  buckets=deploy/clusters/eks/development/eu-west/_buckets
+  . "$INFRA/local/scripts/gitops-init.sh"; set +u
+  mine="$(bucket_id eks development eu-west org--repo assets)"; theirs="$(bucket_id eks development eu-west other--repo assets)"
+  bucket "$theirs" other--repo; git -C "$R" add -A; git -C "$R" commit -q -m theirs; git -C "$R" push -q origin main; before="$(on_main rev-parse main)"
+  forge() { git -C "$R" add -A deploy; git -C "$R" diff --cached --binary >"$PATCH"; git -C "$R" reset -q --hard; }
+  no() { forge; refused; git -C "$R" reset -q --hard; [[ "$output" == *"$1"* ]] || false; }
+  bucket "$theirs" org--repo; no "another tenant"                             # take it over
+  bucket "$theirs" other--repo renamed; no "another tenant"                   # change it
+  rm "$R/$buckets/$theirs.yaml"; no "another tenant"                          # delete it
+  bucket finance-reports org--repo; no "not its bucket"                       # claim one that exists in the cloud
+  bucket "$theirs-2" org--repo; no "not its bucket"
+  bucket "$mine" org--repo; { echo ---; cat "$R/$buckets/$theirs.yaml"; } >>"$R/$buckets/$mine.yaml"; no "not its bucket"   # hide one in ours
+  bucket "$mine" org--repo; forge; deliver copy "$PATCH"; [ "$status" -eq 0 ]
+  on_main cat-file -e "main:$buckets/$mine.yaml"
 }
 
 @test "production: a region's patch can't touch anything else" {

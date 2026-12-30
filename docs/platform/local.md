@@ -113,8 +113,12 @@ provider-aws-s3 (hub) --> s3-compatible Service (hub, headless)
 
 - **What it stands in for:** the S3-compatible store an RKE2 site runs itself (Garage, MinIO, Ceph RGW). Garage v2.6.0 runs unmodified from its upstream image (`local/emulators/s3-compatible/`), one instance on the hub shared by every `s3-compatible` cluster.
 - **One URL everywhere:** `http://s3-compatible.s3-compatible.svc.cluster.local:3900`, through a forwarding Service that `register-cluster.sh` writes into each workload cluster, the same way as the emulator.
-- **Same provider, different config:** provider-aws-s3 talks to it through ClusterProviderConfig `s3-compatible`. Composition `bucket-s3-compatible` sets no tags, since Garage doesn't implement bucket tagging.
+- **Same provider, different config:** provider-aws-s3 talks to it through ClusterProviderConfig `s3-compatible`. Composition `stored-bucket-s3-compatible` sets no tags, since Garage doesn't implement bucket tagging.
 - **Tag shim:** provider-aws-s3 reads bucket tags through S3 Control and sends tags on CreateBucket, neither of which Garage supports. The nginx sidecar answers those reads with an empty tag set instead of letting Garage reply NoSuchBucket, which the provider would read as the bucket being gone.
+- **Never updated:** the provider would see its own tags missing and send them again, dozens of times a second, so Crossplane may only create,
+  watch and delete these buckets. The cluster test fails if anything on the hub is written all the time.
+- **A bucket with files in it can't be deleted.** To empty one, the provider needs to list old versions, and Garage can't. It stays, and
+  Crossplane keeps trying, until the files are gone.
 - **One region:** Garage serves only its configured `s3_region` (eu-central-1). Every `s3-compatible` kind cluster must map to that region; `publish-platform.sh` fails otherwise.
 - **State is in memory**, like the emulator. The access key comes from a Secret and is the same on every start, so a restart needs no bootstrap step.
 
@@ -169,7 +173,7 @@ They are in [testing.md](../testing.md).
 
 - **A pod's cloud identity:** what a service may do to a bucket is tested, on an emulator that enforces it. How a pod gets that identity on EKS or GKE needs a real cluster.
 - **DNS:** Route 53, Cloud DNS and external-dns aren't exercised. The edge models the routing intent, not a DNS provider's fallback behaviour.
-- **GCS:** the `bucket-gcs` composition is rendered and validated, never run.
+- **GCS:** the `stored-bucket-gcs` composition is rendered and validated, never run.
 - **Multi-AZ:** zone spread and PDBs apply but there's one tenant node, so zone behaviour isn't shown.
 - **Storage beyond buckets** hasn't been exercised through the providers.
 - **x86_64:** the emulator image has only been built for aarch64.

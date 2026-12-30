@@ -162,8 +162,8 @@ for api in "$infra"/tenant/apis/*/; do
   copy_manifests "$infra/tenant/apis/$api" "$stage/hub/crossplane/xrds/$api"
 done
 for d in "$infra"/platform/hub/crossplane/xrds/*/; do
-  [ -d "$infra/tenant/apis/$(basename "$d")" ] ||
-    die "platform/hub/crossplane/xrds/$(basename "$d") has compositions but no XRD in tenant/apis/$(basename "$d")/"
+  [ -d "$infra/tenant/apis/$(basename "$d")" ] || [ -f "$d/definition.yaml" ] ||
+    die "platform/hub/crossplane/xrds/$(basename "$d") has compositions but no XRD in tenant/apis/$(basename "$d")/, or next to them"
 done
 # Local stand-ins for cloud storage, run on the hub (harness only; real hubs use the cloud).
 for d in "$infra"/local/emulators/*/; do copy_manifests "${d%/}" "$stage/hub/emulators/$(basename "$d")"; done

@@ -1,0 +1,43 @@
+# A bucket itself, apart from who uses it (docs/platform/moving-buckets.md). Not for tenants: stonekey-render.sh writes
+# one for each claimed bucket, in a namespace no tenant can write to. Its name is the real bucket's, everywhere.
+# Labels say whose it is, and a claim finds its bucket by them (../bucket/composition.yaml).
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: storedbuckets.platform.stonekey.xyz
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  scope: Namespaced
+  group: platform.stonekey.xyz
+  names:
+    kind: StoredBucket
+    plural: storedbuckets
+    categories: [stonekey]
+  versions:
+    - name: v1alpha1
+      served: true
+      referenceable: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          x-kubernetes-validations:
+            - rule: size(self.metadata.name) <= 63
+              message: A bucket's name must be at most 63 characters.
+          properties:
+            spec:
+              type: object
+              required: [environment, providerRegion]
+              properties:
+                environment:
+                  type: string
+                providerRegion:
+                  type: string
+                  description: The provider's own name for the region, such as eu-central-1.
+                lifecycle:
+                  type: object
+                  properties:
+                    retentionDays:
+                      type: integer
+                      minimum: 1
+                      maximum: 3650

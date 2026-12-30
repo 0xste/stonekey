@@ -1,0 +1,91 @@
+# A bucket on Google Cloud Storage. Tested offline only: there is no local GCS, and the gcp ClusterProviderConfig is a
+# placeholder.
+#   - Encryption is always on in GCS and has no setting, unless we bring our own keys.
+#   - Retention is a rule on the bucket; GCS has no separate lifecycle resource.
+#   - Labels replace tags. GCS allows only [a-z0-9_-] in them, so other characters become "_".
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: stored-bucket-gcs
+  labels:
+    stonekey.xyz/storage: gcs
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  compositeTypeRef:
+    apiVersion: platform.stonekey.xyz/v1alpha1
+    kind: StoredBucket
+  mode: Pipeline
+  pipeline:
+    - step: render
+      functionRef:
+        name: function-go-templating
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- $xr := .observed.composite.resource }}
+            {{- /* Its own name is the real bucket's. The renderer makes it, and never changes it (bucket_id in gitops-init.sh). */}}
+            {{- $id := $xr.metadata.name }}
+            {{- $env := $xr.spec.environment }}
+            {{- $providerRegion := $xr.spec.providerRegion }}
+            {{- $ns := index $xr.metadata.labels "stonekey.xyz/tenant" }}
+            {{- $name := index $xr.metadata.labels "stonekey.xyz/logical-name" }}
+            {{- $storagePC := "gcp" }}
+            ---
+            {{- $labelValue := dict
+                  "env" (regexReplaceAll "[^a-z0-9_-]" (lower $env) "_" | trunc 63)
+                  "ns" (regexReplaceAll "[^a-z0-9_-]" (lower $ns) "_" | trunc 63)
+                  "name" (regexReplaceAll "[^a-z0-9_-]" (lower $name) "_" | trunc 63) }}
+            apiVersion: storage.gcp.m.upbound.io/v1beta2
+            kind: Bucket
+            metadata:
+              name: {{ $id }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: bucket
+                crossplane.io/external-name: {{ $id }}
+            spec:
+              forProvider:
+                # GCS reports locations in upper case; sending it that way avoids a perpetual diff.
+                location: {{ $providerRegion | upper }}
+                # When its claim goes, so does the bucket with everything in it, also in production (docs/platform/data-deletion.md).
+                forceDestroy: true
+                uniformBucketLevelAccess: true
+                publicAccessPrevention: enforced
+                labels:
+                  stonekey-environment: {{ $labelValue.env | quote }}
+                  stonekey-namespace: {{ $labelValue.ns | quote }}
+                  stonekey-logical-name: {{ $labelValue.name | quote }}
+                  stonekey-managed-by: crossplane
+                {{- $retention := dig "spec" "lifecycle" "retentionDays" 0 $xr }}
+                {{- $keepOld := eq $env "production" }}
+                {{- if $keepOld }}
+                versioning:
+                  enabled: true
+                {{- end }}
+                {{- if or $retention $keepOld }}
+                lifecycleRule:
+                  {{- if $retention }}
+                  - action:
+                      type: Delete
+                    condition:
+                      age: {{ $retention }}
+                      # Without this, an old version is gone as soon as it is this old.
+                      withState: LIVE
+                  {{- end }}
+                  {{- if $keepOld }}
+                  - action:
+                      type: Delete
+                    condition:
+                      daysSinceNoncurrentTime: 30
+                      withState: ARCHIVED
+                  {{- end }}
+                {{- end }}
+              providerConfigRef:
+                kind: ClusterProviderConfig
+                name: {{ $storagePC }}
+    - step: ready
+      functionRef:
+        name: function-auto-ready

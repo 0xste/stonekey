@@ -9,6 +9,7 @@
 #               = the cluster's storage) and the pod sees BUCKET_NAME
 #            6. GitOps: self-heal of drift, and a bot commit applied / its revert pruned
 #            7. the audit trail has what was done by hand, on this cluster and on the hub
+#            8. nothing on the hub is written all the time, as a repair that never works would be
 #
 #   e2e.sh <workload-context> <hub-context>
 set -euo pipefail
@@ -21,7 +22,13 @@ AWSCLI_IMAGE="docker.io/amazon/aws-cli:2.43.7"
 fail=0
 ok()  { echo "  ok    $*"; }
 bad() { echo "  FAIL  $*"; fail=1; }
+# Writes to the hub since it started, by kind. Something that never settles writes the same object again and again.
+writes() { h get --raw /metrics | sed -nE 's/^apiserver_request_total\{.*group="([^"]*)".*,resource="([^"]+)".*verb="(PUT|PATCH)".*\} (.*)$/\2.\1 \4/p' |
+  awk '$1 !~ /^(leases|events)\./ { n[$1] += $2 } END { for (k in n) printf "%s %d\n", k, n[k] }' | sort; }
+busy() { join <(echo "$writes0") <(writes) | awk -v s="$(( $(date +%s) - since ))" '($3 - $2) / s > 5 { printf "%s (%d a second) ", $1, ($3 - $2) / s }'; }
 apps() { h -n argocd get applications -l "stonekey.xyz/cluster=$cluster${1:+,$1}" -o name; }
+
+since=$(date +%s); writes0="$(writes)"; [ -n "$writes0" ] || bad "the hub doesn't say how much is written"
 
 # Argo CD creates a service's applications a little after the commit. Without them there is nothing to test.
 infra="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -218,5 +225,8 @@ else
     if audited "$at" "|= \"\\\"resource\\\":\\\"secrets\\\"\" |= \"$name-value\"" || audited "$at" "|= \"\\\"resource\\\":\\\"secrets\\\"\" |= \"$(printf %s "$name-value" | base64)\""; then bad "$at: its value is in the audit trail"; else ok "$at: not what was in it"; fi
   done
 fi
+
+echo "== hub: nothing repairs the same object without end"
+loops="$(busy)"; if [ -z "$loops" ]; then ok "no kind is written more than 5 times a second"; else bad "written all the time: $loops"; fi
 
 [ "$fail" = 0 ] && echo "PASS ($ctx, via $hub)" || { echo "FAILED ($ctx, via $hub)"; exit 1; }

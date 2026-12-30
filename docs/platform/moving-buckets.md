@@ -1,17 +1,17 @@
 # Spec: moving a bucket is changing a reference
 
-Status: **agreed**, not built yet.
+Status: **agreed, partly built.** The split, and moving to another cluster, work on the local clusters. Pointing at another bucket by its
+ID, handing one over, and outside buckets are not built.
 
 ## The idea
 **A bucket stands on its own and has an ID. A claim only points at it.** Moving a service, or handing its bucket to another tenant,
 changes who points at the ID. No data moves.
 
-## Why it doesn't work today
-The claim for each cluster owns the bucket. The hub has an object called `local-dev-1--assets`, so when the service moves to another
-cluster, that object goes, and the bucket with it.
+## Why it is split
+Before, the claim for each cluster owned the bucket: when a service moved to another cluster, the claim went, and the bucket with it.
 
 ## How it works
-Split today's one object on the hub into two:
+Two objects on the hub, where there was one:
 
 | | The bucket | The connection |
 | --- | --- | --- |
@@ -24,12 +24,14 @@ Split today's one object on the hub into two:
 **The ID is the bucket's real name,** such as `acme-shop-assets-1994e650`. It is already unique, never changes, and the service sees it as
 `BUCKET_NAME`. After a handover it still has the old tenant's name in it, because clouds can't rename a bucket.
 
+**A claim finds its bucket by its owner:** Crossplane looks for the one bucket labelled with this tenant, claim, environment and region. The
+claim itself says nothing about which bucket it wants, so it can't reach another tenant's.
+
 ### What each move looks like
 | Move | What the tenant does | What the platform does |
 | --- | --- | --- |
 | To another cluster in the region | Nothing: the claim is the same | Changes the cluster. The bucket isn't touched |
-| To another service in the same repository | Moves the claim's file | Nothing |
-| Renaming a claim, or handing the bucket to another tenant | Points at the ID | Approves the new owner |
+| Renaming a claim, or handing the bucket to another service or tenant | Points at the ID | Approves the new owner |
 | To another region or cloud | Claims a new bucket, and copies | Nothing. A bucket lives in one place, so this is a copy, not a move |
 
 Pointing at an ID is one line in the claim. Without it, the claim gets a bucket of its own, as now:
@@ -70,12 +72,11 @@ Argo CD deletes what disappears from an app. If a bucket's file moved from one t
 the second takes it. In one app, a handover never touches the file.
 
 ## When
-**Before the first real bucket.** Now only the example service has one, and nothing has to be migrated. The next claims, such as Postgres,
+The split came before the first real bucket, so nothing had to be migrated. The next claims, such as Postgres,
 should be split the same way.
 
 ## To try before building
-- The connection reads the bucket's name from an object in another namespace.
-- A move between clusters, with a file in the bucket that is still there afterwards.
+- What a handover does to a service that is using the bucket.
 - An outside bucket that doesn't exist: it should fail clearly, and make nothing.
 
 ## Decided

@@ -4,49 +4,9 @@
 # Uses a fixture chart that echoes values, so it tests the renderer and not the chart.
 #   mise exec -- bats platform/render/tests
 
-setup() {
-  INFRA="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
-  T="$BATS_TEST_TMPDIR"
-  export GITOPS_DIR="$T/gitops" CHART_DIR="$BATS_TEST_DIRNAME/fixtures/chart"
-  export TARGETS_DIR="$BATS_TEST_DIRNAME/fixtures/targets"
-  export INVENTORY="$T/clusters.yaml" REGIONS="$T/regions.yaml"
-  cat >"$REGIONS" <<'EOF'
-regions:
-  us-east:    { continents: [NA], failover: [eu-central], providers: { eks: us-east-1,    kind: us-east-1 } }
-  eu-central: { continents: [EU], failover: [us-east],    providers: { eks: eu-central-1, kind: eu-central-1 } }
-  eu-west:    { continents: [],   failover: [eu-central], providers: { eks: eu-west-1,    kind: eu-west-1 } }
-default: us-east
-environments:
-  development: { regions: [eu-west] }
-  production:  { regions: [us-east, eu-central] }
-EOF
-  cat >"$INVENTORY" <<'EOF'
-clusters:
-  - { provider: kind, role: mgmt, cluster: loc-mgmt }
-  - { provider: eks,   env: development, region: eu-west,    cluster: eks-dev,  target: eks, storage: s3 }
-  - { provider: eks,   env: production,  region: us-east,    cluster: eks-us,   target: eks, storage: s3 }
-  - { provider: eks,   env: production,  region: eu-central, cluster: eks-eu,   target: eks, storage: s3 }
-  - { provider: kind, env: development, region: eu-west,    cluster: loc-dev,  target: local, storage: s3 }
-  - { provider: kind, env: production,  region: us-east,    cluster: loc-us,   target: local, storage: s3 }
-  - { provider: kind, env: production,  region: eu-central, cluster: loc-eu,   target: local, storage: s3-compatible }
-EOF
-  SVC="$T/svc"; mkdir -p "$SVC/deploy/base/claims"
-  cat >"$SVC/catalog-info.yaml" <<'EOF'
-apiVersion: backstage.io/v1alpha1
-kind: Component
-metadata:
-  name: api
-  annotations: { stonekey.xyz/repository: Team/a }
-EOF
-  printf 'logLevel: info\n' >"$SVC/deploy/base/values.yaml"
-  printf 'apiVersion: platform.stonekey.xyz/v1alpha1\nkind: Bucket\nmetadata: { name: assets }\nspec: { lifecycle: { retentionDays: 30 } }\n' \
-    >"$SVC/deploy/base/claims/bucket.yaml"
-}
+load fixtures/service
 
-render() { run "$INFRA/platform/render/stonekey-render.sh" "$SVC"; }
-out() { echo "$GITOPS_DIR/clusters/$1/team/a/api"; }
-val() { yq ".data.$2" "$(out "$1")/workload.yaml"; }
-envdir() { mkdir -p "$SVC/deploy/env/$1"; printf '%s\n' "$2" >>"$SVC/deploy/env/$1/values.yaml"; }
+setup() { service; }
 
 @test "global is the default: every env region, every provider" {
   render
@@ -304,7 +264,8 @@ EOF
     >"$SVC/deploy/base/claims/bucket.yaml"
   render
   [ "$status" -eq 0 ]
-  [ "$(yq -o=json -I=0 '.spec.crossplane' "$(out kind/production/us-east/loc-us)/claims/bucket.yaml")" = '{"compositionSelector":{"matchLabels":{"stonekey.xyz/storage":"s3"}}}' ]
+  [ "$(yq .spec.crossplane "$(out kind/production/us-east/loc-us)/claims/bucket.yaml")" = null ]
+  [ "$(yq -o=json -I=0 '.spec.crossplane' "$GITOPS_DIR"/clusters/kind/production/us-east/_buckets/*.yaml)" = '{"compositionSelector":{"matchLabels":{"stonekey.xyz/storage":"s3"}}}' ]
 }
 
 @test "claims: a secret goes to the hub like a bucket, but the same way for every storage" {
@@ -593,17 +554,14 @@ EOF
     >"$SVC/deploy/base/claims/bucket.yaml"
   render
   [ "$status" -eq 0 ]
-  sel='.spec.crossplane.compositionSelector.matchLabels'
-  b="$(out kind/production/us-east/loc-us)/claims/bucket.yaml"
-  [ "$(yq '.metadata.labels."stonekey.xyz/storage"' "$b")" = s3 ]
-  [ "$(yq '.metadata.labels."stonekey.xyz/provider"' "$b")" = kind ]
-  [ "$(yq "$sel | to_entries | map(.key + \"=\" + .value) | join(\",\")" "$b")" = stonekey.xyz/storage=s3 ]
-  b="$(out kind/production/eu-central/loc-eu)/claims/bucket.yaml"
-  [ "$(yq '.metadata.labels."stonekey.xyz/storage"' "$b")" = s3-compatible ]
-  [ "$(yq "$sel.\"stonekey.xyz/storage\"" "$b")" = s3-compatible ]
-  b="$(out eks/production/us-east/eks-us)/claims/bucket.yaml"
-  [ "$(yq '.metadata.labels."stonekey.xyz/storage"' "$b")" = s3 ]
-  [ "$(yq '.metadata.labels."stonekey.xyz/provider"' "$b")" = eks ]
+  sel='.spec.crossplane.compositionSelector.matchLabels | to_entries | map(.key + "=" + .value) | join(",")'
+  while read -r path cluster storage; do
+    b="$(out "$path/$cluster")/claims/bucket.yaml"
+    [ "$(yq '.metadata.labels | ."stonekey.xyz/storage" + " " + ."stonekey.xyz/provider"' "$b")" = "$storage ${path%%/*}" ]
+    [ "$(yq "$sel" "$GITOPS_DIR/clusters/$path"/_buckets/*.yaml)" = "stonekey.xyz/storage=$storage" ]
+  done <<<"kind/production/us-east loc-us s3
+kind/production/eu-central loc-eu s3-compatible
+eks/production/us-east eks-us s3"
 }
 
 @test "dnsTarget from the inventory lands in the platform identity (dns.target)" {

@@ -41,7 +41,7 @@ spec:
     - authbackendroles.jwt.vault.m.upbound.io
 ---
 # AWS S3 family provider (provider-upjet-aws v2). Gives namespaced MRs at s3.aws.m.upbound.io, for
-# compositions bucket-s3 (AWS / AWS Emulator) and bucket-s3-compatible (an S3-compatible server).
+# compositions stored-bucket-s3 (AWS / AWS Emulator) and stored-bucket-s3-compatible (an S3-compatible server).
 # v2.10.0 (2026-11-20).
 apiVersion: pkg.crossplane.io/v1
 kind: Provider
@@ -55,7 +55,7 @@ spec:
     name: local-fast-poll
 ---
 # AWS roles: one per service with a bucket on S3 (stonekey-render.sh), and each bucket's permission on it
-# (composition-s3.yaml).
+# (xrds/bucket/composition.yaml).
 apiVersion: pkg.crossplane.io/v1
 kind: Provider
 metadata:
@@ -81,7 +81,7 @@ spec:
     name: local-fast-poll
 ---
 # GCS family provider (provider-upjet-gcp v3). Gives namespaced MRs at storage.gcp.m.upbound.io, for
-# composition bucket-gcs (clusters with storage gcs, i.e. GKE). Installed on the local hub only so
+# composition stored-bucket-gcs (clusters with storage gcs, i.e. GKE). Installed on the local hub only so
 # its schemas and ClusterProviderConfig exist; no local cluster uses gcs, so it manages nothing here.
 # v3.1.0 (2026-10-08): v3.2.0 (2026-12-08) is too new to pin.
 apiVersion: pkg.crossplane.io/v1

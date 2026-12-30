@@ -1,0 +1,197 @@
+# What a Bucket claim gives a service: the right to use its bucket, and a ConfigMap that says where it is, delivered to the
+# workload cluster by provider-kubernetes. The bucket itself is a StoredBucket (../stored-bucket/), which stays when the
+# service moves to another cluster (docs/platform/moving-buckets.md).
+#
+# It looks for the bucket that belongs to this tenant, by labels. A claim says nothing about whose bucket it wants, so
+# it can't reach another tenant's. The cluster's EnvironmentConfig (platform/render/publish-platform.sh) says where the cluster is.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: bucket
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  compositeTypeRef:
+    apiVersion: platform.stonekey.xyz/v1alpha1
+    kind: Bucket
+  mode: Pipeline
+  pipeline:
+    - step: environment
+      functionRef:
+        name: function-environment-configs
+      input:
+        apiVersion: environmentconfigs.fn.crossplane.io/v1beta1
+        kind: Input
+        spec:
+          environmentConfigs:
+            - type: Selector
+              selector:
+                mode: Single
+                minMatch: 1
+                matchLabels:
+                  - key: stonekey.xyz/cluster
+                    type: FromCompositeFieldPath
+                    valueFromFieldPath: metadata.labels[stonekey.xyz/cluster]
+    - step: render
+      functionRef:
+        name: function-go-templating
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- $xr := .observed.composite.resource }}
+            {{- $ns := $xr.metadata.namespace }}
+            {{- $xrName := $xr.metadata.name }}
+            {{- $labels := $xr.metadata.labels | default dict }}
+            {{- $name := index $labels "stonekey.xyz/logical-name" | default "" }}
+            {{- if not $name }}
+            {{- fail "Bucket XR must carry the stonekey.xyz/logical-name label (set by stonekey-render.sh)" }}
+            {{- end }}
+
+            {{- /* Cluster identity from the EnvironmentConfig selected by the cluster label. */}}
+            {{- $cfg := index .context "apiextensions.crossplane.io/environment" | default dict }}
+            {{- $cluster := dig "cluster" "" $cfg }}
+            {{- $env := dig "env" "" $cfg }}
+            {{- $region := dig "region" "" $cfg }}
+            {{- $provider := dig "provider" "" $cfg }}
+            {{- $providerRegion := dig "providerRegion" "" $cfg }}
+            {{- $storage := dig "storage" "" $cfg }}
+            {{- $endpoint := dig "storageEndpoint" "" $cfg }}
+            {{- $storagePC := dig "storageProviderConfig" "" $cfg }}
+            {{- $providerConfig := dig "providerConfig" "" $cfg }}
+            {{- if or (not $env) (not $region) (not $providerRegion) (not $storage) (not $storagePC) (not $providerConfig) }}
+            {{- fail "the cluster's EnvironmentConfig must set data.env, data.region, data.providerRegion, data.storage, data.storageProviderConfig and data.providerConfig" }}
+            {{- end }}
+            {{- $service := index $labels "stonekey.xyz/service" | default "" }}
+            {{- if not $service }}
+            {{- fail "Bucket XR must carry the stonekey.xyz/service label (set by stonekey-render.sh)" }}
+            {{- end }}
+            ---
+            apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
+            kind: ExtraResources
+            requirements:
+              stored:
+                apiVersion: platform.stonekey.xyz/v1alpha1
+                kind: StoredBucket
+                namespace: stonekey-buckets
+                matchLabels:
+                  stonekey.xyz/tenant: {{ $ns | quote }}
+                  stonekey.xyz/logical-name: {{ $name | quote }}
+                  stonekey.xyz/environment: {{ $env | quote }}
+                  stonekey.xyz/region: {{ $region | quote }}
+                  stonekey.xyz/provider: {{ $provider | quote }}
+            {{- /* Crossplane asks twice: the second time with what was found. */}}
+            {{- if hasKey (.extraResources | default dict) "stored" }}
+            {{- $stored := dig "stored" "items" list .extraResources }}
+            {{- if ne (len $stored) 1 }}
+            {{- fail (printf "found %d buckets for claim %s of %s in %s/%s, want 1 (stonekey-render.sh writes it)" (len $stored) $name $ns $env $region) }}
+            {{- end }}
+            {{- $bucket := (first $stored).resource }}
+            {{- $id := $bucket.metadata.name }}
+            {{- $ready := false }}
+            {{- range dig "status" "conditions" list $bucket }}
+            {{- if and (eq .type "Ready") (eq .status "True") }}{{ $ready = true }}{{ end }}
+            {{- end }}
+            {{- if eq $storage "s3" }}
+            # Access: the service that claims the bucket can use it, and nobody else. Its role is written by
+            # stonekey-render.sh, one for all its buckets.
+            ---
+            apiVersion: iam.aws.m.upbound.io/v1beta1
+            kind: RolePolicy
+            metadata:
+              name: {{ $xrName }}-access
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: access
+            spec:
+              forProvider:
+                roleRef:
+                  name: {{ $cluster }}--{{ $service }}
+                policy: |
+                  {
+                    "Version": "2012-10-17",
+                    "Statement": [
+                      {
+                        "Effect": "Allow",
+                        "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:AbortMultipartUpload"],
+                        "Resource": "arn:aws:s3:::{{ $id }}/*"
+                      },
+                      {
+                        "Effect": "Allow",
+                        "Action": "s3:ListBucket",
+                        "Resource": "arn:aws:s3:::{{ $id }}"
+                      }
+                    ]
+                  }
+              providerConfigRef:
+                kind: ClusterProviderConfig
+                name: {{ $storagePC }}
+            {{- else if eq $storage "gcs" }}
+            {{- $projectID := dig "projectID" "" $cfg }}
+            {{- $projectNumber := dig "projectNumber" "" $cfg }}
+            {{- if or (not $projectID) (not $projectNumber) }}
+            {{- fail "the cluster's EnvironmentConfig must set data.projectID and data.projectNumber" }}
+            {{- end }}
+            # Access on Google: the same, through Workload Identity Federation for GKE. No key exists.
+            ---
+            apiVersion: storage.gcp.m.upbound.io/v1beta1
+            kind: BucketIAMMember
+            metadata:
+              name: {{ $xrName }}-access
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: access
+            spec:
+              forProvider:
+                bucket: {{ $id }}
+                role: roles/storage.objectUser
+                member: principal://iam.googleapis.com/projects/{{ $projectNumber }}/locations/global/workloadIdentityPools/{{ $projectID }}.svc.id.goog/subject/ns/{{ $ns }}/sa/{{ $service }}
+              providerConfigRef:
+                kind: ClusterProviderConfig
+                name: {{ $storagePC }}
+            {{- end }}
+            ---
+            # Contract with the workload chart (envFrom), delivered to the workload cluster.
+            apiVersion: kubernetes.m.crossplane.io/v1alpha1
+            kind: Object
+            metadata:
+              name: {{ $xrName }}-bucket
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: connection
+                {{- if not $ready }}
+                gotemplating.fn.crossplane.io/ready: "False"
+                {{- end }}
+            spec:
+              forProvider:
+                manifest:
+                  apiVersion: v1
+                  kind: ConfigMap
+                  metadata:
+                    name: {{ $name }}-bucket
+                    namespace: {{ $ns }}
+                    labels:
+                      stonekey.xyz/logical-name: {{ $name | quote }}
+                      stonekey.xyz/managed-by: crossplane
+                  data:
+                    BUCKET_NAME: {{ $id | quote }}
+                    STORAGE_PROVIDER: {{ $storage | quote }}
+                    BUCKET_REGION: {{ $providerRegion | quote }}
+                    {{- if ne $storage "gcs" }}
+                    AWS_REGION: {{ $providerRegion | quote }}
+                    {{- end }}
+                    {{- if $endpoint }}
+                    AWS_ENDPOINT_URL: {{ $endpoint | quote }}
+                    {{- end }}
+              providerConfigRef:
+                kind: ClusterProviderConfig
+                name: {{ $providerConfig }}
+            ---
+            apiVersion: platform.stonekey.xyz/v1alpha1
+            kind: Bucket
+            status:
+              bucketName: {{ $id }}
+              configMapName: {{ $name }}-bucket
+            {{- end }}
+    - step: ready
+      functionRef:
+        name: function-auto-ready

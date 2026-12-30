@@ -112,7 +112,7 @@ The design recovers *placement and wiring*, not *data*:
 - **Buckets:** in production, S3 and GCS keep old versions for 30 days. Nothing is copied to another region, so a bucket lost with its
   region is lost. A copy elsewhere is up to the tenant.
 - **Removing a claim deletes the bucket and everything in it,** in production too ([data deletion](data-deletion.md)). Old versions go with it.
-- **Don't move a service to another cluster in the same region yet.** The old claim goes away, and takes the bucket the new one is using with it.
+- **Moving a service to another cluster in the same region keeps its bucket** ([how](moving-buckets.md)).
 - **Other capabilities:** no database or Kafka capability exists yet.
 
 ## Open questions

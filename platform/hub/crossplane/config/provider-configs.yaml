@@ -70,7 +70,7 @@ stringData:
     aws_access_key_id = GK5f8a0c31a7e2b4d69c0e1f3a
     aws_secret_access_key = 5b2d0f4e8c1a7f36d9e0b4c2a8f1d3e5c7b9a0f2e4d6c8b1a3f5e7d9c0b2a4f6
 ---
-# provider-aws-s3 pointed at the S3-compatible server (composition bucket-s3-compatible, storage
+# provider-aws-s3 pointed at the S3-compatible server (composition stored-bucket-s3-compatible, storage
 # s3-compatible: kind clusters standing in for RKE2). On an RKE2 site this object points at the
 # site's own object store instead; the composition and the XRs stay the same.
 apiVersion: aws.m.upbound.io/v1beta1
@@ -105,7 +105,7 @@ spec:
   skip_requesting_account_id: true
   s3_use_path_style: true
 ---
-# Placeholder GCP credentials for composition bucket-gcs. FOR REAL GKE ONLY: no local cluster
+# Placeholder GCP credentials for composition stored-bucket-gcs. FOR REAL GKE ONLY: no local cluster
 # has storage gcs, so on the local hub this config is never used and nothing calls GCP. On a real
 # hub, use InjectedIdentity (Workload Identity) and a real project instead of this Secret.
 apiVersion: v1

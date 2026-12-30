@@ -1,0 +1,95 @@
+# A bucket on an S3-compatible server: an RKE2 site's own, or Garage on kind (local/emulators/s3-compatible). Same as
+# composition-s3.yaml, except:
+#   - No safety settings: Garage refuses encryption and versioning, and serves nothing without a key.
+#   - No tags: Garage has none. The provider still sends its own; the proxy in front of Garage drops them.
+#   - Never updated: the provider would see its tags missing and send them again, 50 times a second. Nothing else can change.
+#   - providerRegion must be the server's own region: Garage rejects any other.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: stored-bucket-s3-compatible
+  labels:
+    stonekey.xyz/storage: s3-compatible
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  compositeTypeRef:
+    apiVersion: platform.stonekey.xyz/v1alpha1
+    kind: StoredBucket
+  mode: Pipeline
+  pipeline:
+    - step: render
+      functionRef:
+        name: function-go-templating
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- $xr := .observed.composite.resource }}
+            {{- /* Its own name is the real bucket's. The renderer makes it, and never changes it (bucket_id in gitops-init.sh). */}}
+            {{- $id := $xr.metadata.name }}
+            {{- $env := $xr.spec.environment }}
+            {{- $providerRegion := $xr.spec.providerRegion }}
+            {{- $ns := index $xr.metadata.labels "stonekey.xyz/tenant" }}
+            {{- $name := index $xr.metadata.labels "stonekey.xyz/logical-name" }}
+            {{- $storageKind := "s3-compatible" }}
+            {{- $storagePC := "s3-compatible" }}
+            ---
+            apiVersion: s3.aws.m.upbound.io/v1beta1
+            kind: Bucket
+            metadata:
+              name: {{ $id }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: bucket
+                crossplane.io/external-name: {{ $id }}
+            spec:
+              managementPolicies: [Observe, Create, LateInitialize, Delete]
+              forProvider:
+                region: {{ $providerRegion }}
+                # When its claim goes, so does the bucket with everything in it, also in production (docs/platform/data-deletion.md).
+                forceDestroy: true
+                # No tags of our own; upjet's crossplane-* tags are dropped by the proxy (see the header).
+              providerConfigRef:
+                kind: ClusterProviderConfig
+                name: {{ $storagePC }}
+            {{- $retention := dig "spec" "lifecycle" "retentionDays" 0 $xr }}
+            {{- $keepOld := and (eq $storageKind "s3") (eq $env "production") }}
+            {{- if or $retention $keepOld }}
+            ---
+            apiVersion: s3.aws.m.upbound.io/v1beta1
+            kind: BucketLifecycleConfiguration
+            metadata:
+              name: {{ $id }}-lifecycle
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: lifecycle
+            spec:
+              forProvider:
+                region: {{ $providerRegion }}
+                bucketRef:
+                  name: {{ $id }}
+                rule:
+                  {{- if $retention }}
+                  - id: retention
+                    status: Enabled
+                    filter:
+                      - prefix: ""
+                    expiration:
+                      - days: {{ $retention }}
+                  {{- end }}
+                  {{- if $keepOld }}
+                  - id: old-versions
+                    status: Enabled
+                    filter:
+                      - prefix: ""
+                    noncurrentVersionExpiration:
+                      - noncurrentDays: 30
+                  {{- end }}
+              providerConfigRef:
+                kind: ClusterProviderConfig
+                name: {{ $storagePC }}
+            {{- end }}
+    - step: ready
+      functionRef:
+        name: function-auto-ready

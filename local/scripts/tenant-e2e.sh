@@ -28,17 +28,19 @@ meanwhile() { ( fail=0; "$2"; exit "$fail" ) >"$side/$1" 2>&1 & eval "$1=$!"; }
 finish() { local pid="${!1}"; wait "$pid" || fail=1; cat "$side/$1"; eval "$1="; }
 absent() { local left; left="$("$@" --ignore-not-found -o name)" && [ -z "$left" ]; } # no answer is not "gone"
 apps() { h -n argocd get applications -l "stonekey.xyz/cluster=$cluster,stonekey.xyz/namespace=$ns" "$@"; }
+stored() { h -n stonekey-buckets get storedbuckets.platform.stonekey.xyz -l "stonekey.xyz/tenant=$ns" "$@"; }   # its bucket itself
 remove() {
   kill ${dex:+"$dex"} ${forward:+"$forward"} ${permissions:+"$permissions"} ${policies:+"$policies"} ${rotation:+"$rotation"} ${recovery:+"$recovery"} 2>/dev/null || true
   rm -rf "$GITOPS_DIR"/clusters/kind/*/*/*/"$repo" "$GITOPS_DIR"/clusters/kind/*/*/*/_cluster/tenants/"$ns" \
     "$GITOPS_DIR"/clusters/kind/_hub/tenants/"$ns" "$GITOPS_DIR"/clusters/kind/{_hub,*/*/*/_cluster}/tenants/*/"$bad.yaml"
+  { grep -lE "^# Bucket [^ ]+ of $ns/" /dev/null "$GITOPS_DIR"/clusters/kind/*/*/_buckets/*.yaml || true; } | xargs rm -f
   [ -z "${opened:-}" ] || cp "$original" "$opened"
   h -n kube-system delete pod "$bad" --ignore-not-found --wait=false >/dev/null
   h -n aws-emulator delete pod "$bad" --ignore-not-found --wait=false >/dev/null
   commit_as_bot "$GITOPS_DIR" "e2e: remove tenant $repo" >/dev/null
 }
 # Adding a tenant while Argo CD still removes it blocks both: its project waits for the new applications to go.
-gone() { absent h -n argocd get appproject "$ns" "$ns.claims" && [ -z "$(apps -o name)" ] && absent k get ns "$ns"; }
+gone() { absent h -n argocd get appproject "$ns" "$ns.claims" && [ -z "$(apps -o name)" ] && absent k get ns "$ns" && absent stored; }
 wait_for 300 gone || { bad "an earlier $repo is still being removed"; exit 1; }
 trap remove EXIT
 other="$(h get ns -l stonekey.xyz/tenant -o name | grep -v "/$ns$" | head -1)"; other="${other#*/}"
@@ -124,6 +126,7 @@ echo "== who may use its bucket"
 # one doesn't: with that on, its keys change at every start. EKS isn't here, so the roles are assumed directly.
 granted() { h -n "$1" wait rolepolicies.iam.aws.m.upbound.io -l "crossplane.io/composite=$cluster--assets" --for=condition=Ready --timeout=120s; }
 emulator="$(h -n aws-emulator get deploy aws-emulator -o jsonpath='{.spec.template.spec.containers[?(@.name=="emulator")].image}')"
+h -n aws-emulator delete pod "$bad" --ignore-not-found >/dev/null # left by a run that was stopped
 h -n aws-emulator apply -f - >/dev/null <<EOF
 apiVersion: v1
 kind: Pod
@@ -394,7 +397,7 @@ closed example.com 80 "the same name on another port"
 closed www.iana.org 443 "a name it didn't list"
 closed 1.1.1.1 443 "a range it no longer lists"
 closed "$private" 443 "a private address, even where another rule opens it"
-if bucket; then ok "still reaches its bucket"; else bad "no longer reaches its bucket"; fi
+if wait_for 30 bucket; then ok "still reaches its bucket"; else bad "no longer reaches its bucket"; fi
 opens "${own##* }" 8080 "its own pods"
 opens "${theirs%% *}" 8080 "the tenant they both list"
 k -n "$ns" delete networkpolicy "$bad" >/dev/null
@@ -413,6 +416,21 @@ echo "{ apiVersion: v1, kind: Service, metadata: { name: stonekey-e2e-fix, names
 commit_as_bot "$GITOPS_DIR" "e2e: $repo fixes its deploy" >/dev/null
 # Argo CD is still retrying the bad commit. The fix must not wait for that to end.
 if wait_for 300 k -n "$ns" get service stonekey-e2e-fix && wait_for 60 healthy; then ok "the fix is deployed"; else bad "the fix is not deployed: $(apps --no-headers)"; fi
+
+echo "== leaving a cluster"
+# What moving to another cluster does here: the claim goes, and comes back. Its bucket must not notice.
+aws_cli() { # <aws arguments>, on the shared emulator
+  h -n aws-emulator run "$bad-$RANDOM" --rm -i --quiet --restart=Never --image="$AWSCLI_IMAGE" --env AWS_ACCESS_KEY_ID=test --env AWS_SECRET_ACCESS_KEY=test --env AWS_DEFAULT_REGION=eu-west-1 \
+    --env AWS_ENDPOINT_URL="$(h get environmentconfigs.apiextensions.crossplane.io "$cluster" -o jsonpath='{.data.storageEndpoint}')" -- s3api "$@"
+}
+bucket="$(k -n "$ns" get configmap assets-bucket -o jsonpath='{.data.BUCKET_NAME}')"; was="$(stored -o jsonpath='{.items[*].metadata.uid}')"
+aws_cli put-object --bucket "$bucket" --key kept --body /etc/hostname >/dev/null
+mv "$svcdir/claims/bucket.yaml" "$side/claim"; commit_as_bot "$GITOPS_DIR" "e2e: $repo leaves $cluster" >/dev/null
+left() { absent h -n "$ns" get buckets.platform.stonekey.xyz "$cluster--assets" && absent k -n "$ns" get configmap assets-bucket; }
+if wait_for 180 left && [ "$(stored -o jsonpath='{.items[*].metadata.uid}')" = "$was" ]; then ok "its claim is gone, and its bucket is not"; else bad "its claim is still there, or its bucket is gone"; fi
+mv "$side/claim" "$svcdir/claims/bucket.yaml"; commit_as_bot "$GITOPS_DIR" "e2e: $repo is back on $cluster" >/dev/null
+back() { [ "$(k -n "$ns" get configmap assets-bucket -o jsonpath='{.data.BUCKET_NAME}')" = "$bucket" ]; }
+if wait_for 180 back && aws_cli head-object --bucket "$bucket" --key kept >/dev/null; then ok "back, with the same bucket and the file in it"; else bad "its bucket or the file in it is lost"; fi
 
 echo "== when its setup is broken"
 # On the cluster and on the hub: an object that can't be applied, and after it a change for the other tenant.
@@ -442,6 +460,7 @@ if wait_for 300 no_apps; then ok "no applications left"; else bad "applications 
 if wait_for 300 gone k get ns "$ns"; then ok "namespace gone from $cluster"; else bad "$ns still on $cluster"; fi
 # Its claims and Crossplane's objects live in this namespace, so they are gone too.
 if wait_for 300 gone h get ns "$ns"; then ok "namespace gone from the hub"; else bad "$ns still on the hub"; fi
+if wait_for 120 absent stored; then ok "its bucket is deleted"; else bad "its bucket is still there"; fi
 no_access() { ! bao policy read "$cluster--$ns--db" && ! bao read "auth/$cluster/role/$ns--db"; }
 if wait_for 60 no_access && bao kv get "secret/$at" >/dev/null; then ok "nobody can read its secret any more, and the value is kept"; else bad "its secret: access is left, or the value is gone"; fi
 bao kv metadata delete "secret/$at" >/dev/null

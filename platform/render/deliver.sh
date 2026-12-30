@@ -30,6 +30,7 @@ production() { # [region]
       here = (ENVIRON["R"] == "" || ENVIRON["R"] == r[i])
       if (here && ENVIRON["R"] != "") {
         print "deploy/clusters/" p[i] "/production/" r[i] "/" c[i] "/**"
+        print "deploy/clusters/" p[i] "/production/" r[i] "/_buckets/**"
         print "deploy/clusters/" p[i] "/_hub/tenants/*/*/production/" c[i] ".yaml" }
       if (!shared[p[i]] && !hub[p[i]]++ && here) {
         print "deploy/clusters/" p[i] "/_hub/tenants/*/_tenant.yaml"
@@ -94,16 +95,30 @@ images() { # <in|out>: the images in changed workloads, in or outside production
   done | sort -u
 }
 
+# Whose bucket a file on stdin is, or nothing if it is anything but one bucket.
+bucket_owner() { yq -N ea '[.] | select(length == 1) | .[0] | select(.kind == "StoredBucket" and .metadata.namespace == "stonekey-buckets") | .metadata.labels."stonekey.xyz/tenant"'; }
+
 # Every staged change must be a regular file the renderer writes for this tenant, outside production or in this region.
 check_paths() { # [region]
   local ns="${repository/\//--}" n='[a-z0-9-]+' tab=$'\t' own changes bad
-  own="deploy/clusters/$n/(_hub/tenants/$ns/(_tenant|$n/_owners|$n/$n/$n)\.yaml|$n/$n/$n/(_cluster/tenants/$ns/(_tenant|$n)\.yaml|$repository/$n/(workload\.yaml|RENDER_INFO|claims/[^/]+\.yaml)))"
+  own="deploy/clusters/$n/(_hub/tenants/$ns/(_tenant|$n/_owners|$n/$n/$n)\.yaml|$n/$n/$n/(_cluster/tenants/$ns/(_tenant|$n)\.yaml|$repository/$n/(workload\.yaml|RENDER_INFO|claims/[^/]+\.yaml))|$n/$n/_buckets/$n\.yaml)"
   changes="$(git diff --cached --raw --no-renames)"
   bad="$(grep -Ev "^:[0-7]+ (100644|000000) [^$tab]+$tab$own\$" <<<"$changes" || true
     if [ -n "${1:-}" ]; then staged out "$1" --name-only; else staged in "" --name-only; fi)"
   [ -z "$bad" ] || die "not allowed for $repository: $bad"
+  # A bucket's file isn't in the tenant's own folder, and gives its owner access. So it must have been this tenant's already,
+  # or have the name that only this tenant's claim can get.
+  local path file provider env region
+  while read -r path; do
+    IFS=/ read -r _ _ provider env region _ file <<<"$path"
+    if git cat-file -e "HEAD:$path" 2>/dev/null; then [ "$(git show "HEAD:$path" | bucket_owner)" = "$ns" ] || die "not allowed for $repository: $path is another tenant's"; fi
+    git cat-file -e ":$path" 2>/dev/null || continue
+    [ "$(git show ":$path" | bucket_owner)" = "$ns" ] && { git cat-file -e "HEAD:$path" 2>/dev/null ||
+      [ "$file" = "$(bucket_id "$provider" "$env" "$region" "$ns" "$(git show ":$path" | yq '.metadata.labels."stonekey.xyz/logical-name"')").yaml" ]; } ||
+      die "not allowed for $repository: $path is not its bucket"
+  done < <(git diff --cached --name-only --no-renames | grep '/_buckets/' || true)
   # The renderer leaves out what is locked. This catches a lock added since then.
-  local path lock
+  local lock
   while read -r path; do
     lock="$(lock_over "$infra/deploy" "${path#deploy/}")"
     [ -z "$lock" ] || die "locked since the render, at $lock ($(cat "deploy/$lock")); run the delivery again"

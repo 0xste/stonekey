@@ -101,7 +101,7 @@ The repo is split by who it's for:
 - **A pod's cloud identity isn't tested.** The permissions are, on an emulator that enforces them. How a pod gets them on EKS or GKE needs a real cluster.
 - **Local storage state is in memory.** Restarting AWS Emulator or Garage wipes its buckets until Crossplane's next poll (one minute locally).
 - **Garage doesn't support bucket tagging,** so `s3-compatible` buckets carry no ownership tags, and it serves one region (eu-central-1).
-- **GCS is offline only.** The `bucket-gcs` composition is rendered and schema-validated, never run.
+- **GCS is offline only.** The `stored-bucket-gcs` composition is rendered and schema-validated, never run.
 - **Real targets are render-only.** `make render` writes their output for review; `dnsTarget` values in the inventory are placeholders.
 - **Geo DNS on real targets is partial.** Route 53 geolocation alone can't do the strict next-region failover the local edge shows; GKE and RKE2 need geo records or a GSLB outside the chart ([geo.md](docs/platform/geo.md)).
 - **Open decision:** whether removing a bucket claim should ever delete the bucket (SK-4.9 in [spec.md](docs/platform/spec.md)).

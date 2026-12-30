@@ -1,5 +1,93 @@
 ---
 apiVersion: platform.stonekey.xyz/v1alpha1
+kind: StoredBucket
+metadata:
+  labels:
+    stonekey.xyz/environment: development
+    stonekey.xyz/logical-name: exports
+    stonekey.xyz/provider: eks
+    stonekey.xyz/region: eu-west
+    stonekey.xyz/service: example-api
+    stonekey.xyz/storage: s3
+    stonekey.xyz/tenant: transaction-tracing
+  name: transaction-tracing-exports-61c251e2
+  namespace: stonekey-buckets
+spec:
+  crossplane:
+    compositionSelector:
+      matchLabels:
+        stonekey.xyz/storage: s3
+  environment: development
+  providerRegion: eu-west-1
+status: {}
+---
+apiVersion: s3.aws.m.upbound.io/v1beta1
+kind: Bucket
+metadata:
+  annotations:
+    crossplane.io/composition-resource-name: bucket
+    crossplane.io/external-name: transaction-tracing-exports-61c251e2
+  labels:
+    crossplane.io/composite: transaction-tracing-exports-61c251e2
+  name: transaction-tracing-exports-61c251e2
+  namespace: stonekey-buckets
+spec:
+  forProvider:
+    forceDestroy: true
+    region: eu-west-1
+    tags:
+      stonekey.xyz/environment: development
+      stonekey.xyz/logical-name: exports
+      stonekey.xyz/managed-by: crossplane
+      stonekey.xyz/namespace: transaction-tracing
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: default
+---
+apiVersion: s3.aws.m.upbound.io/v1beta1
+kind: BucketServerSideEncryptionConfiguration
+metadata:
+  annotations:
+    crossplane.io/composition-resource-name: encryption
+  labels:
+    crossplane.io/composite: transaction-tracing-exports-61c251e2
+  name: transaction-tracing-exports-61c251e2-encryption
+  namespace: stonekey-buckets
+spec:
+  forProvider:
+    bucketRef:
+      name: transaction-tracing-exports-61c251e2
+    region: eu-west-1
+    rule:
+      - applyServerSideEncryptionByDefault:
+          sseAlgorithm: AES256
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: default
+---
+apiVersion: s3.aws.m.upbound.io/v1beta1
+kind: BucketPublicAccessBlock
+metadata:
+  annotations:
+    crossplane.io/composition-resource-name: public-access
+  labels:
+    crossplane.io/composite: transaction-tracing-exports-61c251e2
+  name: transaction-tracing-exports-61c251e2-public-access
+  namespace: stonekey-buckets
+spec:
+  forProvider:
+    blockPublicAcls: true
+    blockPublicPolicy: true
+    bucketRef:
+      name: transaction-tracing-exports-61c251e2
+    ignorePublicAcls: true
+    region: eu-west-1
+    restrictPublicBuckets: true
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: default
+---
+apiVersion: platform.stonekey.xyz/v1alpha1
 kind: Bucket
 metadata:
   annotations:
@@ -14,12 +102,9 @@ metadata:
   name: eks-dev-euw1--exports
   namespace: transaction-tracing
 spec:
-  crossplane:
-    compositionSelector:
-      matchLabels:
-        stonekey.xyz/storage: s3
+  crossplane: {}
 status:
-  bucketName: transaction-tracing-exports-5149196b
+  bucketName: transaction-tracing-exports-61c251e2
   configMapName: exports-bucket
 ---
 apiVersion: iam.aws.m.upbound.io/v1beta1
@@ -40,40 +125,17 @@ spec:
           {
             "Effect": "Allow",
             "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:AbortMultipartUpload"],
-            "Resource": "arn:aws:s3:::transaction-tracing-exports-5149196b/*"
+            "Resource": "arn:aws:s3:::transaction-tracing-exports-61c251e2/*"
           },
           {
             "Effect": "Allow",
             "Action": "s3:ListBucket",
-            "Resource": "arn:aws:s3:::transaction-tracing-exports-5149196b"
+            "Resource": "arn:aws:s3:::transaction-tracing-exports-61c251e2"
           }
         ]
       }
     roleRef:
       name: eks-dev-euw1--example-api
-  providerConfigRef:
-    kind: ClusterProviderConfig
-    name: default
----
-apiVersion: s3.aws.m.upbound.io/v1beta1
-kind: Bucket
-metadata:
-  annotations:
-    crossplane.io/composition-resource-name: bucket
-    crossplane.io/external-name: transaction-tracing-exports-5149196b
-  labels:
-    crossplane.io/composite: eks-dev-euw1--exports
-  name: eks-dev-euw1--exports
-  namespace: transaction-tracing
-spec:
-  forProvider:
-    forceDestroy: true
-    region: eu-west-1
-    tags:
-      stonekey.xyz/environment: development
-      stonekey.xyz/logical-name: exports
-      stonekey.xyz/managed-by: crossplane
-      stonekey.xyz/namespace: transaction-tracing
   providerConfigRef:
     kind: ClusterProviderConfig
     name: default
@@ -93,7 +155,7 @@ spec:
       apiVersion: v1
       data:
         AWS_REGION: eu-west-1
-        BUCKET_NAME: transaction-tracing-exports-5149196b
+        BUCKET_NAME: transaction-tracing-exports-61c251e2
         BUCKET_REGION: eu-west-1
         STORAGE_PROVIDER: s3
       kind: ConfigMap
@@ -106,46 +168,3 @@ spec:
   providerConfigRef:
     kind: ClusterProviderConfig
     name: eks-dev-euw1
----
-apiVersion: s3.aws.m.upbound.io/v1beta1
-kind: BucketServerSideEncryptionConfiguration
-metadata:
-  annotations:
-    crossplane.io/composition-resource-name: encryption
-  labels:
-    crossplane.io/composite: eks-dev-euw1--exports
-  name: eks-dev-euw1--exports-encryption
-  namespace: transaction-tracing
-spec:
-  forProvider:
-    bucketRef:
-      name: eks-dev-euw1--exports
-    region: eu-west-1
-    rule:
-      - applyServerSideEncryptionByDefault:
-          sseAlgorithm: AES256
-  providerConfigRef:
-    kind: ClusterProviderConfig
-    name: default
----
-apiVersion: s3.aws.m.upbound.io/v1beta1
-kind: BucketPublicAccessBlock
-metadata:
-  annotations:
-    crossplane.io/composition-resource-name: public-access
-  labels:
-    crossplane.io/composite: eks-dev-euw1--exports
-  name: eks-dev-euw1--exports-public-access
-  namespace: transaction-tracing
-spec:
-  forProvider:
-    blockPublicAcls: true
-    blockPublicPolicy: true
-    bucketRef:
-      name: eks-dev-euw1--exports
-    ignorePublicAcls: true
-    region: eu-west-1
-    restrictPublicBuckets: true
-  providerConfigRef:
-    kind: ClusterProviderConfig
-    name: default

@@ -1,5 +1,77 @@
 ---
 apiVersion: platform.stonekey.xyz/v1alpha1
+kind: StoredBucket
+metadata:
+  labels:
+    stonekey.xyz/environment: acceptance
+    stonekey.xyz/logical-name: backfill-output
+    stonekey.xyz/provider: rke2
+    stonekey.xyz/region: eu-central
+    stonekey.xyz/service: example-api
+    stonekey.xyz/storage: s3-compatible
+    stonekey.xyz/tenant: transaction-tracing
+  name: transaction-tracing-backfill-output-99f8adad
+  namespace: stonekey-buckets
+spec:
+  crossplane:
+    compositionSelector:
+      matchLabels:
+        stonekey.xyz/storage: s3-compatible
+  environment: acceptance
+  lifecycle:
+    retentionDays: 2
+  providerRegion: eu-central-dc1
+status: {}
+---
+apiVersion: s3.aws.m.upbound.io/v1beta1
+kind: Bucket
+metadata:
+  annotations:
+    crossplane.io/composition-resource-name: bucket
+    crossplane.io/external-name: transaction-tracing-backfill-output-99f8adad
+  labels:
+    crossplane.io/composite: transaction-tracing-backfill-output-99f8adad
+  name: transaction-tracing-backfill-output-99f8adad
+  namespace: stonekey-buckets
+spec:
+  forProvider:
+    forceDestroy: true
+    region: eu-central-dc1
+  managementPolicies:
+    - Observe
+    - Create
+    - LateInitialize
+    - Delete
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: s3-compatible
+---
+apiVersion: s3.aws.m.upbound.io/v1beta1
+kind: BucketLifecycleConfiguration
+metadata:
+  annotations:
+    crossplane.io/composition-resource-name: lifecycle
+  labels:
+    crossplane.io/composite: transaction-tracing-backfill-output-99f8adad
+  name: transaction-tracing-backfill-output-99f8adad-lifecycle
+  namespace: stonekey-buckets
+spec:
+  forProvider:
+    bucketRef:
+      name: transaction-tracing-backfill-output-99f8adad
+    region: eu-central-dc1
+    rule:
+      - expiration:
+          - days: 2
+        filter:
+          - prefix: ""
+        id: retention
+        status: Enabled
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: s3-compatible
+---
+apiVersion: platform.stonekey.xyz/v1alpha1
 kind: Bucket
 metadata:
   annotations:
@@ -14,33 +86,12 @@ metadata:
   name: rke2-acc-euc1--backfill-output
   namespace: transaction-tracing
 spec:
-  crossplane:
-    compositionSelector:
-      matchLabels:
-        stonekey.xyz/storage: s3-compatible
+  crossplane: {}
   lifecycle:
     retentionDays: 2
 status:
-  bucketName: transaction-tracing-backfill-output-f2447d5b
+  bucketName: transaction-tracing-backfill-output-99f8adad
   configMapName: backfill-output-bucket
----
-apiVersion: s3.aws.m.upbound.io/v1beta1
-kind: Bucket
-metadata:
-  annotations:
-    crossplane.io/composition-resource-name: bucket
-    crossplane.io/external-name: transaction-tracing-backfill-output-f2447d5b
-  labels:
-    crossplane.io/composite: rke2-acc-euc1--backfill-output
-  name: rke2-acc-euc1--backfill-output
-  namespace: transaction-tracing
-spec:
-  forProvider:
-    forceDestroy: true
-    region: eu-central-dc1
-  providerConfigRef:
-    kind: ClusterProviderConfig
-    name: s3-compatible
 ---
 apiVersion: kubernetes.m.crossplane.io/v1alpha1
 kind: Object
@@ -57,7 +108,7 @@ spec:
       apiVersion: v1
       data:
         AWS_REGION: eu-central-dc1
-        BUCKET_NAME: transaction-tracing-backfill-output-f2447d5b
+        BUCKET_NAME: transaction-tracing-backfill-output-99f8adad
         BUCKET_REGION: eu-central-dc1
         STORAGE_PROVIDER: s3-compatible
       kind: ConfigMap
@@ -70,28 +121,3 @@ spec:
   providerConfigRef:
     kind: ClusterProviderConfig
     name: rke2-acc-euc1
----
-apiVersion: s3.aws.m.upbound.io/v1beta1
-kind: BucketLifecycleConfiguration
-metadata:
-  annotations:
-    crossplane.io/composition-resource-name: lifecycle
-  labels:
-    crossplane.io/composite: rke2-acc-euc1--backfill-output
-  name: rke2-acc-euc1--backfill-output-lifecycle
-  namespace: transaction-tracing
-spec:
-  forProvider:
-    bucketRef:
-      name: rke2-acc-euc1--backfill-output
-    region: eu-central-dc1
-    rule:
-      - expiration:
-          - days: 2
-        filter:
-          - prefix: ""
-        id: retention
-        status: Enabled
-  providerConfigRef:
-    kind: ClusterProviderConfig
-    name: s3-compatible

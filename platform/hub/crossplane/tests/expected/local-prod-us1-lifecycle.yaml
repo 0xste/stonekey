@@ -1,72 +1,38 @@
 ---
 apiVersion: platform.stonekey.xyz/v1alpha1
-kind: Bucket
+kind: StoredBucket
 metadata:
-  annotations:
-    argocd.argoproj.io/sync-wave: "-1"
   labels:
-    stonekey.xyz/cluster: local-prod-us1
+    stonekey.xyz/environment: production
     stonekey.xyz/logical-name: backfill-output
     stonekey.xyz/provider: kind
+    stonekey.xyz/region: us-east
     stonekey.xyz/service: example-api
     stonekey.xyz/storage: s3
     stonekey.xyz/tenant: transaction-tracing
-  name: local-prod-us1--backfill-output
-  namespace: transaction-tracing
+  name: transaction-tracing-backfill-output-2fb921d9
+  namespace: stonekey-buckets
 spec:
   crossplane:
     compositionSelector:
       matchLabels:
         stonekey.xyz/storage: s3
+  environment: production
   lifecycle:
     retentionDays: 2
-status:
-  bucketName: transaction-tracing-backfill-output-e3924e9b
-  configMapName: backfill-output-bucket
----
-apiVersion: iam.aws.m.upbound.io/v1beta1
-kind: RolePolicy
-metadata:
-  annotations:
-    crossplane.io/composition-resource-name: access
-  labels:
-    crossplane.io/composite: local-prod-us1--backfill-output
-  name: local-prod-us1--backfill-output-access
-  namespace: transaction-tracing
-spec:
-  forProvider:
-    policy: |
-      {
-        "Version": "2012-10-17",
-        "Statement": [
-          {
-            "Effect": "Allow",
-            "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:AbortMultipartUpload"],
-            "Resource": "arn:aws:s3:::transaction-tracing-backfill-output-e3924e9b/*"
-          },
-          {
-            "Effect": "Allow",
-            "Action": "s3:ListBucket",
-            "Resource": "arn:aws:s3:::transaction-tracing-backfill-output-e3924e9b"
-          }
-        ]
-      }
-    roleRef:
-      name: local-prod-us1--example-api
-  providerConfigRef:
-    kind: ClusterProviderConfig
-    name: default
+  providerRegion: us-east-1
+status: {}
 ---
 apiVersion: s3.aws.m.upbound.io/v1beta1
 kind: Bucket
 metadata:
   annotations:
     crossplane.io/composition-resource-name: bucket
-    crossplane.io/external-name: transaction-tracing-backfill-output-e3924e9b
+    crossplane.io/external-name: transaction-tracing-backfill-output-2fb921d9
   labels:
-    crossplane.io/composite: local-prod-us1--backfill-output
-  name: local-prod-us1--backfill-output
-  namespace: transaction-tracing
+    crossplane.io/composite: transaction-tracing-backfill-output-2fb921d9
+  name: transaction-tracing-backfill-output-2fb921d9
+  namespace: stonekey-buckets
 spec:
   forProvider:
     forceDestroy: true
@@ -80,49 +46,19 @@ spec:
     kind: ClusterProviderConfig
     name: default
 ---
-apiVersion: kubernetes.m.crossplane.io/v1alpha1
-kind: Object
-metadata:
-  annotations:
-    crossplane.io/composition-resource-name: connection
-  labels:
-    crossplane.io/composite: local-prod-us1--backfill-output
-  name: local-prod-us1--backfill-output-bucket
-  namespace: transaction-tracing
-spec:
-  forProvider:
-    manifest:
-      apiVersion: v1
-      data:
-        AWS_ENDPOINT_URL: http://aws-emulator.aws-emulator.svc.cluster.local:4566
-        AWS_REGION: us-east-1
-        BUCKET_NAME: transaction-tracing-backfill-output-e3924e9b
-        BUCKET_REGION: us-east-1
-        STORAGE_PROVIDER: s3
-      kind: ConfigMap
-      metadata:
-        labels:
-          stonekey.xyz/logical-name: backfill-output
-          stonekey.xyz/managed-by: crossplane
-        name: backfill-output-bucket
-        namespace: transaction-tracing
-  providerConfigRef:
-    kind: ClusterProviderConfig
-    name: local-prod-us1
----
 apiVersion: s3.aws.m.upbound.io/v1beta1
 kind: BucketServerSideEncryptionConfiguration
 metadata:
   annotations:
     crossplane.io/composition-resource-name: encryption
   labels:
-    crossplane.io/composite: local-prod-us1--backfill-output
-  name: local-prod-us1--backfill-output-encryption
-  namespace: transaction-tracing
+    crossplane.io/composite: transaction-tracing-backfill-output-2fb921d9
+  name: transaction-tracing-backfill-output-2fb921d9-encryption
+  namespace: stonekey-buckets
 spec:
   forProvider:
     bucketRef:
-      name: local-prod-us1--backfill-output
+      name: transaction-tracing-backfill-output-2fb921d9
     region: us-east-1
     rule:
       - applyServerSideEncryptionByDefault:
@@ -137,13 +73,13 @@ metadata:
   annotations:
     crossplane.io/composition-resource-name: lifecycle
   labels:
-    crossplane.io/composite: local-prod-us1--backfill-output
-  name: local-prod-us1--backfill-output-lifecycle
-  namespace: transaction-tracing
+    crossplane.io/composite: transaction-tracing-backfill-output-2fb921d9
+  name: transaction-tracing-backfill-output-2fb921d9-lifecycle
+  namespace: stonekey-buckets
 spec:
   forProvider:
     bucketRef:
-      name: local-prod-us1--backfill-output
+      name: transaction-tracing-backfill-output-2fb921d9
     region: us-east-1
     rule:
       - expiration:
@@ -168,15 +104,15 @@ metadata:
   annotations:
     crossplane.io/composition-resource-name: public-access
   labels:
-    crossplane.io/composite: local-prod-us1--backfill-output
-  name: local-prod-us1--backfill-output-public-access
-  namespace: transaction-tracing
+    crossplane.io/composite: transaction-tracing-backfill-output-2fb921d9
+  name: transaction-tracing-backfill-output-2fb921d9-public-access
+  namespace: stonekey-buckets
 spec:
   forProvider:
     blockPublicAcls: true
     blockPublicPolicy: true
     bucketRef:
-      name: local-prod-us1--backfill-output
+      name: transaction-tracing-backfill-output-2fb921d9
     ignorePublicAcls: true
     region: us-east-1
     restrictPublicBuckets: true
@@ -190,16 +126,101 @@ metadata:
   annotations:
     crossplane.io/composition-resource-name: versioning
   labels:
-    crossplane.io/composite: local-prod-us1--backfill-output
-  name: local-prod-us1--backfill-output-versioning
-  namespace: transaction-tracing
+    crossplane.io/composite: transaction-tracing-backfill-output-2fb921d9
+  name: transaction-tracing-backfill-output-2fb921d9-versioning
+  namespace: stonekey-buckets
 spec:
   forProvider:
     bucketRef:
-      name: local-prod-us1--backfill-output
+      name: transaction-tracing-backfill-output-2fb921d9
     region: us-east-1
     versioningConfiguration:
       status: Enabled
   providerConfigRef:
     kind: ClusterProviderConfig
     name: default
+---
+apiVersion: platform.stonekey.xyz/v1alpha1
+kind: Bucket
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+  labels:
+    stonekey.xyz/cluster: local-prod-us1
+    stonekey.xyz/logical-name: backfill-output
+    stonekey.xyz/provider: kind
+    stonekey.xyz/service: example-api
+    stonekey.xyz/storage: s3
+    stonekey.xyz/tenant: transaction-tracing
+  name: local-prod-us1--backfill-output
+  namespace: transaction-tracing
+spec:
+  crossplane: {}
+  lifecycle:
+    retentionDays: 2
+status:
+  bucketName: transaction-tracing-backfill-output-2fb921d9
+  configMapName: backfill-output-bucket
+---
+apiVersion: iam.aws.m.upbound.io/v1beta1
+kind: RolePolicy
+metadata:
+  annotations:
+    crossplane.io/composition-resource-name: access
+  labels:
+    crossplane.io/composite: local-prod-us1--backfill-output
+  name: local-prod-us1--backfill-output-access
+  namespace: transaction-tracing
+spec:
+  forProvider:
+    policy: |
+      {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Allow",
+            "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:AbortMultipartUpload"],
+            "Resource": "arn:aws:s3:::transaction-tracing-backfill-output-2fb921d9/*"
+          },
+          {
+            "Effect": "Allow",
+            "Action": "s3:ListBucket",
+            "Resource": "arn:aws:s3:::transaction-tracing-backfill-output-2fb921d9"
+          }
+        ]
+      }
+    roleRef:
+      name: local-prod-us1--example-api
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: default
+---
+apiVersion: kubernetes.m.crossplane.io/v1alpha1
+kind: Object
+metadata:
+  annotations:
+    crossplane.io/composition-resource-name: connection
+  labels:
+    crossplane.io/composite: local-prod-us1--backfill-output
+  name: local-prod-us1--backfill-output-bucket
+  namespace: transaction-tracing
+spec:
+  forProvider:
+    manifest:
+      apiVersion: v1
+      data:
+        AWS_ENDPOINT_URL: http://aws-emulator.aws-emulator.svc.cluster.local:4566
+        AWS_REGION: us-east-1
+        BUCKET_NAME: transaction-tracing-backfill-output-2fb921d9
+        BUCKET_REGION: us-east-1
+        STORAGE_PROVIDER: s3
+      kind: ConfigMap
+      metadata:
+        labels:
+          stonekey.xyz/logical-name: backfill-output
+          stonekey.xyz/managed-by: crossplane
+        name: backfill-output-bucket
+        namespace: transaction-tracing
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: local-prod-us1

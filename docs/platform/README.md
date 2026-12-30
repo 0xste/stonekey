@@ -53,11 +53,11 @@ flowchart LR
 1. **Declare.** The service repo holds `catalog-info.yaml` (service name and repository) and Helm values and claims under `deploy/`. `tenant/example-service` is a complete tenant; the [tenant guide](../tenant/README.md) describes the contract.
 2. **Place.** The renderer reads `placement.regions` from the base and env values, expands the default `[global]` to the environment's regions, and picks a cluster per provider and logical region from the inventory. Any error fails the whole render before anything is written ([geo.md](geo.md)).
 3. **Render.** Per cluster, `helm template` runs against `tenant/chart` with layers target overlay from `platform/targets/` (`eks`, `gke`, `rke2`, or `local` for the KIND harness), base, env, env/region, then a platform identity layer that tenants can't override (SK-2.3). The identity carries the logical region, the provider's real region and the cluster's ingress address from the inventory.
-4. **Copy claims.** Claims go to `<org>/<repo>/<service>/claims/`, renamed `<cluster>--<logical>`, labelled with cluster, logical name, tenant, provider and storage, and given a composition selector for the cluster's storage. Claims for the same bucket name from different clusters never collide on the hub.
+4. **Copy claims.** Claims go to `<org>/<repo>/<service>/claims/`, renamed `<cluster>--<logical>`, labelled with cluster, logical name, tenant, provider and storage. The bucket behind a claim is its own object, `<env>/<region>/_buckets/<bucket>.yaml`, outside any cluster, so it stays when the service moves ([why](moving-buckets.md)). Claims for the same bucket name from different clusters never collide on the hub.
 5. **Write tenancy.** Each workload cluster gets a restricted-PSS Namespace per tenant (`_cluster/tenants/`). The hub gets the Namespace plus two AppProjects, one for workloads on every cluster that hosts the tenant and one for claims on the hub (`clusters/<provider>/_hub/tenants/`).
 6. **Commit.** Output replaces the service's previous output, orphaned tenancy is pruned, and the result is committed as `stonekey-bot`. Each service folder gets a `RENDER_INFO`. Locally the target is the separate `build/gitops/` repo; for real targets CI writes the same layout into this repo's `deploy/` (`GITOPS_MODE=monorepo`).
 7. **Reconcile.** Argo CD on the hub runs ApplicationSets that select workload clusters by label: platform components, tenant setup, services (sent to the workload cluster) and claims (kept on the hub). Tenant setup has one Application per tenant on the hub and on each cluster, so one tenant's mistake can't hold up another. Every Application syncs automatically with prune, self-heal and server-side apply. A commit triggers an immediate refresh.
-8. **Provision.** Crossplane on the hub composes each Bucket XR with the composition for its storage (`bucket-s3`, `bucket-s3-compatible` or `bucket-gcs`) into a bucket, an optional lifecycle configuration, and a provider-kubernetes `Object` that writes ConfigMap `<logical>-bucket` into the tenant namespace on the workload cluster. The workload reads it with `envFrom`.
+8. **Provision.** Crossplane on the hub makes each `StoredBucket` with the composition for its storage (`stored-bucket-s3`, `stored-bucket-s3-compatible` or `stored-bucket-gcs`): the bucket, its safety settings and its lifecycle. For each claim it looks up the tenant's bucket, gives the service the right to use it, and writes ConfigMap `<logical>-bucket` into the tenant namespace on the workload cluster. The workload reads it with `envFrom`.
 
 ## Around it
 
@@ -107,7 +107,8 @@ Teams never write to the GitOps repo or name a cluster or provider. The platform
 | `clusters/<p>/_hub/tenants/<org>--<repo>/` | ApplicationSet `hub-tenants`, one Application per tenant | Hub: its Namespace, AppProjects, secret access and AWS roles |
 | `clusters/<p>/<env>/<region>/<cluster>/_cluster/tenants/<org>--<repo>/` | ApplicationSet `tenants`, one Application per tenant | That workload cluster: its Namespace and network rules |
 | `clusters/<p>/<env>/<region>/<cluster>/<org>/<repo>/<svc>/` | ApplicationSet `services` | That workload cluster: rendered workload |
-| `clusters/<p>/<env>/<region>/<cluster>/<org>/<repo>/<svc>/claims/` | ApplicationSet `claims` | Hub: Bucket XRs |
+| `clusters/<p>/<env>/<region>/<cluster>/<org>/<repo>/<svc>/claims/` | ApplicationSet `claims` | Hub: claims |
+| `clusters/<p>/<env>/<region>/_buckets/` | ApplicationSet `buckets`, one Application per region | Hub: the buckets themselves, in `stonekey-buckets` |
 
 ## Further reading
 

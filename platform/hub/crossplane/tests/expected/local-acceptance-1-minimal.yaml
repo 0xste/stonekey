@@ -1,5 +1,50 @@
 ---
 apiVersion: platform.stonekey.xyz/v1alpha1
+kind: StoredBucket
+metadata:
+  labels:
+    stonekey.xyz/environment: acceptance
+    stonekey.xyz/logical-name: exports
+    stonekey.xyz/provider: kind
+    stonekey.xyz/region: eu-central
+    stonekey.xyz/service: example-api
+    stonekey.xyz/storage: s3-compatible
+    stonekey.xyz/tenant: transaction-tracing
+  name: transaction-tracing-exports-9d596f93
+  namespace: stonekey-buckets
+spec:
+  crossplane:
+    compositionSelector:
+      matchLabels:
+        stonekey.xyz/storage: s3-compatible
+  environment: acceptance
+  providerRegion: eu-central-1
+status: {}
+---
+apiVersion: s3.aws.m.upbound.io/v1beta1
+kind: Bucket
+metadata:
+  annotations:
+    crossplane.io/composition-resource-name: bucket
+    crossplane.io/external-name: transaction-tracing-exports-9d596f93
+  labels:
+    crossplane.io/composite: transaction-tracing-exports-9d596f93
+  name: transaction-tracing-exports-9d596f93
+  namespace: stonekey-buckets
+spec:
+  forProvider:
+    forceDestroy: true
+    region: eu-central-1
+  managementPolicies:
+    - Observe
+    - Create
+    - LateInitialize
+    - Delete
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: s3-compatible
+---
+apiVersion: platform.stonekey.xyz/v1alpha1
 kind: Bucket
 metadata:
   annotations:
@@ -14,31 +59,10 @@ metadata:
   name: local-acceptance-1--exports
   namespace: transaction-tracing
 spec:
-  crossplane:
-    compositionSelector:
-      matchLabels:
-        stonekey.xyz/storage: s3-compatible
+  crossplane: {}
 status:
-  bucketName: transaction-tracing-exports-8edbce65
+  bucketName: transaction-tracing-exports-9d596f93
   configMapName: exports-bucket
----
-apiVersion: s3.aws.m.upbound.io/v1beta1
-kind: Bucket
-metadata:
-  annotations:
-    crossplane.io/composition-resource-name: bucket
-    crossplane.io/external-name: transaction-tracing-exports-8edbce65
-  labels:
-    crossplane.io/composite: local-acceptance-1--exports
-  name: local-acceptance-1--exports
-  namespace: transaction-tracing
-spec:
-  forProvider:
-    forceDestroy: true
-    region: eu-central-1
-  providerConfigRef:
-    kind: ClusterProviderConfig
-    name: s3-compatible
 ---
 apiVersion: kubernetes.m.crossplane.io/v1alpha1
 kind: Object
@@ -56,7 +80,7 @@ spec:
       data:
         AWS_ENDPOINT_URL: http://s3-compatible.s3-compatible.svc.cluster.local:3900
         AWS_REGION: eu-central-1
-        BUCKET_NAME: transaction-tracing-exports-8edbce65
+        BUCKET_NAME: transaction-tracing-exports-9d596f93
         BUCKET_REGION: eu-central-1
         STORAGE_PROVIDER: s3-compatible
       kind: ConfigMap

@@ -1,7 +1,7 @@
 # S3-compatible object store on the hub: Garage (https://garagehq.deuxfleurs.fr/, AGPL-3.0, run
 # unmodified from its upstream image). It stands in for an RKE2 site's own S3-compatible store:
 # kind clusters with storage s3-compatible (platform/inventory/clusters.yaml) get their buckets here, through
-# composition bucket-s3-compatible and ClusterProviderConfig s3-compatible. One instance, shared by
+# composition stored-bucket-s3-compatible and ClusterProviderConfig s3-compatible. One instance, shared by
 # every such cluster.
 #
 #   provider-aws (hub)        --HTTP:3900-->  Service s3-compatible (headless) ---+

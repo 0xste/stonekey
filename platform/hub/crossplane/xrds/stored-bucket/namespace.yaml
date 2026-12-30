@@ -1,0 +1,7 @@
+# Where every StoredBucket lives. No tenant can write to it: only the Argo CD project "buckets" can (root-apps.yaml).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: stonekey-buckets
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"

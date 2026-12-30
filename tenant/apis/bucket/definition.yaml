@@ -2,7 +2,7 @@
 #
 # Crossplane v2 has no separate Claim kind: what the tenant writes is the resource itself. On the hub it
 # is named <cluster>--<logical name>, because one hub holds the buckets of every cluster. The renderer
-# adds the labels and the selector that picks a composition (platform/hub/crossplane/xrds/bucket/).
+# adds the labels. The bucket itself is a separate object (platform/hub/crossplane/xrds/stored-bucket/).
 apiVersion: apiextensions.crossplane.io/v2
 kind: CompositeResourceDefinition
 metadata:
@@ -16,10 +16,8 @@ spec:
     kind: Bucket
     plural: buckets
     categories: [stonekey]
-  # Used only for an XR that carries no compositionSelector. stonekey-render.sh always sets one,
-  # so in practice every XR is matched to its cluster's storage by label.
   defaultCompositionRef:
-    name: bucket-s3
+    name: bucket
   versions:
     - name: v1alpha1
       served: true

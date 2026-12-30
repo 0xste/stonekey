@@ -1,0 +1,8 @@
+# The bucket behind a claim (hub-claim.yq), as its own object on the hub. Env: L claim, ID the bucket's name, E environment,
+# R logical region, PR the provider's region.
+select(.kind == "Bucket" and .metadata.labels."stonekey.xyz/logical-name" == strenv(L))
+| .kind = "StoredBucket" | del(.metadata.labels."stonekey.xyz/cluster", .metadata.annotations)
+| .metadata.name = strenv(ID) | .metadata.namespace = "stonekey-buckets"
+| .metadata.labels."stonekey.xyz/environment" = strenv(E) | .metadata.labels."stonekey.xyz/region" = strenv(R)
+| .spec = {"environment": strenv(E), "providerRegion": strenv(PR)} * .spec
+| .spec.crossplane = {"compositionSelector": {"matchLabels": {"stonekey.xyz/storage": .metadata.labels."stonekey.xyz/storage"}}}

@@ -1,0 +1,152 @@
+# A bucket on AWS S3, or the AWS Emulator on kind, with its safety settings and lifecycle. Who may use it is up to
+# the claims (../bucket/composition.yaml). One composition per storage; the others are next to this one.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: stored-bucket-s3
+  labels:
+    stonekey.xyz/storage: s3
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  compositeTypeRef:
+    apiVersion: platform.stonekey.xyz/v1alpha1
+    kind: StoredBucket
+  mode: Pipeline
+  pipeline:
+    - step: render
+      functionRef:
+        name: function-go-templating
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- $xr := .observed.composite.resource }}
+            {{- /* Its own name is the real bucket's. The renderer makes it, and never changes it (bucket_id in gitops-init.sh). */}}
+            {{- $id := $xr.metadata.name }}
+            {{- $env := $xr.spec.environment }}
+            {{- $providerRegion := $xr.spec.providerRegion }}
+            {{- $ns := index $xr.metadata.labels "stonekey.xyz/tenant" }}
+            {{- $name := index $xr.metadata.labels "stonekey.xyz/logical-name" }}
+            {{- $storageKind := "s3" }}
+            {{- $storagePC := "default" }}
+            ---
+            apiVersion: s3.aws.m.upbound.io/v1beta1
+            kind: Bucket
+            metadata:
+              name: {{ $id }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: bucket
+                crossplane.io/external-name: {{ $id }}
+            spec:
+              forProvider:
+                region: {{ $providerRegion }}
+                # When its claim goes, so does the bucket with everything in it, also in production (docs/platform/data-deletion.md).
+                forceDestroy: true
+                tags:
+                  stonekey.xyz/environment: {{ $env }}
+                  stonekey.xyz/namespace: {{ $ns }}
+                  stonekey.xyz/logical-name: {{ $name }}
+                  stonekey.xyz/managed-by: crossplane
+              providerConfigRef:
+                kind: ClusterProviderConfig
+                name: {{ $storagePC }}
+            {{- $retention := dig "spec" "lifecycle" "retentionDays" 0 $xr }}
+            {{- $keepOld := and (eq $storageKind "s3") (eq $env "production") }}
+            {{- if or $retention $keepOld }}
+            ---
+            apiVersion: s3.aws.m.upbound.io/v1beta1
+            kind: BucketLifecycleConfiguration
+            metadata:
+              name: {{ $id }}-lifecycle
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: lifecycle
+            spec:
+              forProvider:
+                region: {{ $providerRegion }}
+                bucketRef:
+                  name: {{ $id }}
+                rule:
+                  {{- if $retention }}
+                  - id: retention
+                    status: Enabled
+                    filter:
+                      - prefix: ""
+                    expiration:
+                      - days: {{ $retention }}
+                  {{- end }}
+                  {{- if $keepOld }}
+                  - id: old-versions
+                    status: Enabled
+                    filter:
+                      - prefix: ""
+                    noncurrentVersionExpiration:
+                      - noncurrentDays: 30
+                  {{- end }}
+              providerConfigRef:
+                kind: ClusterProviderConfig
+                name: {{ $storagePC }}
+            {{- end }}
+            # Safety: always on, and nothing a tenant can change.
+            ---
+            apiVersion: s3.aws.m.upbound.io/v1beta1
+            kind: BucketPublicAccessBlock
+            metadata:
+              name: {{ $id }}-public-access
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: public-access
+            spec:
+              forProvider:
+                region: {{ $providerRegion }}
+                bucketRef:
+                  name: {{ $id }}
+                blockPublicAcls: true
+                blockPublicPolicy: true
+                ignorePublicAcls: true
+                restrictPublicBuckets: true
+              providerConfigRef:
+                kind: ClusterProviderConfig
+                name: {{ $storagePC }}
+            ---
+            apiVersion: s3.aws.m.upbound.io/v1beta1
+            kind: BucketServerSideEncryptionConfiguration
+            metadata:
+              name: {{ $id }}-encryption
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: encryption
+            spec:
+              forProvider:
+                region: {{ $providerRegion }}
+                bucketRef:
+                  name: {{ $id }}
+                rule:
+                  - applyServerSideEncryptionByDefault:
+                      sseAlgorithm: AES256
+              providerConfigRef:
+                kind: ClusterProviderConfig
+                name: {{ $storagePC }}
+            {{- if $keepOld }}
+            ---
+            apiVersion: s3.aws.m.upbound.io/v1beta1
+            kind: BucketVersioning
+            metadata:
+              name: {{ $id }}-versioning
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: versioning
+            spec:
+              forProvider:
+                region: {{ $providerRegion }}
+                bucketRef:
+                  name: {{ $id }}
+                versioningConfiguration:
+                  status: Enabled
+              providerConfigRef:
+                kind: ClusterProviderConfig
+                name: {{ $storagePC }}
+            {{- end }}
+            # End of safety.
+    - step: ready
+      functionRef:
+        name: function-auto-ready

@@ -33,11 +33,14 @@ set -euo pipefail
 shopt -s nullglob
 
 infra="$(cd "$(dirname "$0")/../../../.." && pwd)"
+. "$infra/local/scripts/gitops-init.sh" # bucket_id. It sets infra from $0, so set it again
+infra="$(cd "$(dirname "$0")/../../../.." && pwd)"
 tests="$infra/platform/hub/crossplane/tests"
 out="$infra/build/crossplane-check"
 cache="$infra/build/.crossplane-cache"
 platform="$infra/platform/hub/crossplane"
-xrd="$infra/tenant/apis/bucket/definition.yaml" # the Bucket XRD (tenant contract); compositions in $platform/xrds/bucket
+xrd="$infra/tenant/apis/bucket/definition.yaml" # the Bucket XRD (tenant contract); what a claim makes is in $platform/xrds/bucket, the bucket itself in $platform/xrds/stored-bucket
+stored_xrd="$platform/xrds/stored-bucket/definition.yaml"
 inventory="$infra/platform/inventory/clusters.yaml"
 tenant_repo="$infra/tenant/example-service"
 GROUP_VERSION="platform.stonekey.xyz/v1alpha1"
@@ -95,7 +98,7 @@ packages | yq 'select(.kind == "Function")' >"$out/functions.yaml"
         | .spec.package |= sub("/provider-[a-z]+-[a-z0-9]+:", "/provider-family-" + strenv(F) + ":")' |
       yq 'select(di == 0)'
   done
-  for d in "$infra"/tenant/apis/*/definition.yaml; do echo "---"; cat "$d"; done
+  for d in "$infra"/tenant/apis/*/definition.yaml "$stored_xrd"; do echo "---"; cat "$d"; done
 } >"$out/extensions.yaml"
 
 # Per-cluster identity, written by publish-platform.sh itself (one per workload cluster, every
@@ -123,20 +126,23 @@ hubify() { # <claim file> <cluster> <out file> [storage]
     yq --from-file "$infra/platform/render/hub-claim.yq" "$1" >"$3"
 }
 
+# The bucket behind a hub claim, as the renderer writes it.
+stored() { # <hub claim> <cluster> <out file>
+  local name ns; name="$(yq '.metadata.labels."stonekey.xyz/logical-name"' "$1")"; ns="$(yq '.metadata.namespace' "$1")"
+  L="$name" E="$(envdata "$2" env)" R="$(envdata "$2" region)" PR="$(envdata "$2" providerRegion)" \
+    ID="$(bucket_id "$(envdata "$2" provider)" "$(envdata "$2" env)" "$(envdata "$2" region)" "$ns" "$name")" \
+    yq --from-file "$infra/platform/render/stored-bucket.yq" "$1" >"$3"
+}
+
 # What Crossplane does with spec.crossplane.compositionSelector: the Composition whose labels
-# contain every selector label. Exactly one must match; no selector means the XRD default.
-select_composition() { # <xr file> -> composition file
+# contain every selector label. Exactly one must match.
+select_composition() { # <stored bucket> -> composition file
   local sel f matches=()
   sel="$(yq '.spec.crossplane.compositionSelector.matchLabels // {} | to_entries | map(.key + "=" + .value) | join(",")' "$1")"
-  if [ -z "$sel" ]; then
-    sel="$(yq '.spec.defaultCompositionRef.name' "$xrd")"
-    for f in "$platform"/xrds/bucket/composition-*.yaml; do [ "$(yq '.metadata.name' "$f")" = "$sel" ] && matches+=("$f"); done
-  else
-    for f in "$platform"/xrds/bucket/composition-*.yaml; do
-      [ "$(S="$sel" yq '(strenv(S) | split(",")) - (.metadata.labels // {} | to_entries | map(.key + "=" + .value)) | length' "$f")" = 0 ] &&
-        matches+=("$f")
-    done
-  fi
+  for f in "$platform"/xrds/stored-bucket/composition-*.yaml; do
+    [ "$(S="$sel" yq '(strenv(S) | split(",")) - (.metadata.labels // {} | to_entries | map(.key + "=" + .value)) | length' "$f")" = 0 ] &&
+      matches+=("$f")
+  done
   [ "${#matches[@]}" = 1 ] || { echo "selector '$sel' matches ${#matches[@]} compositions" >&2; return 1; }
   echo "${matches[0]}"
 }
@@ -148,13 +154,13 @@ if [ -f "$tenant_repo/catalog-info.yaml" ]; then
     { echo "error: stonekey-render.sh failed for $tenant_repo (see ${out#"$infra/"}/tenant-render.log)" >&2; exit 1; }
 fi
 
-# The physical-name convention, written independently of the compositions (see composition-s3.yaml).
-physical_name() { # <env> <logical region> <namespace> <name>
+# The physical-name convention, written independently of the renderer (bucket_id in local/scripts/gitops-init.sh).
+physical_name() { # <provider> <env> <logical region> <namespace> <name>
   local p h
-  p="$(printf '%s-%s' "$3" "$4" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9-]+/-/g; s/-{2,}/-/g; s/google/ggl/g')"
+  p="$(printf '%s-%s' "$4" "$5" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9-]+/-/g; s/-{2,}/-/g; s/google/ggl/g')"
   if [[ "$p" =~ ^(xn--|sthree|amzn-s3-demo-|goog) ]]; then p="sk-$p"; fi
   p="$(printf '%s' "${p:0:54}" | sed -E 's/-+$//')"
-  h="$(printf '%s/%s/%s/%s' "$1" "$2" "$3" "$4" | sha256 | cut -c1-8)"
+  h="$(printf '%s/%s/%s/%s/%s' "$@" | sha256 | cut -c1-8)"
   printf '%s-%s' "$p" "$h"
 }
 
@@ -176,7 +182,8 @@ check_bucket_name() { # <name>
 echo "== platform manifests"
 manifests="$platform/packages/packages.yaml,$platform/config/provider-configs.yaml"
 for d in "$infra"/tenant/apis/*/definition.yaml; do manifests+=",$d"; done
-for f in "$platform"/xrds/*/composition-*.yaml; do manifests+=",$f"; done
+manifests+=",$stored_xrd"
+for f in "$platform"/xrds/*/composition*.yaml; do manifests+=",$f"; done
 for e in "$out"/envs-full/*.yaml; do manifests+=",$e"; done
 if ! "$XP" resource validate "${validate_flags[@]}" "$out/extensions.yaml" "$manifests" >"$out/platform.validate" 2>&1; then
   err "crossplane resource validate failed"
@@ -184,7 +191,7 @@ fi
 yq -e 'select(.kind == "Provider" and .metadata.name == "provider-kubernetes")' "$platform/packages/packages.yaml" >/dev/null 2>&1 ||
   err "provider-kubernetes is not pinned (it delivers ConfigMaps to workload clusters)"
 for s in s3 s3-compatible gcs; do
-  n="$(for f in "$platform"/xrds/bucket/composition-*.yaml; do S="$s" yq 'select(.metadata.labels."stonekey.xyz/storage" == strenv(S)) | .metadata.name' "$f"; done | wc -l | tr -d ' ')"
+  n="$(for f in "$platform"/xrds/stored-bucket/composition-*.yaml; do S="$s" yq 'select(.metadata.labels."stonekey.xyz/storage" == strenv(S)) | .metadata.name' "$f"; done | wc -l | tr -d ' ')"
   [ "$n" = 1 ] || err "$n Compositions labelled stonekey.xyz/storage=$s, want exactly 1"
 done
 finish_case "validate packages, provider configs, XRDs, compositions (one per storage), EnvironmentConfigs" "$out/platform.validate"
@@ -193,19 +200,24 @@ finish_case "validate packages, provider configs, XRDs, compositions (one per st
 # it must carry the XRD, every composition and the emulators, and none of these test fixtures.
 pub="$out/published"
 NO_COMMIT=1 GITOPS_DIR="$pub" "$infra/platform/render/publish-platform.sh" >"$out/publish.log" 2>&1 || err "publish-platform.sh failed"
-for f in crossplane/xrds/{bucket,secret}/definition.yaml crossplane/xrds/secret/composition.yaml emulators/aws-emulator/aws-emulator.yaml emulators/s3-compatible/s3-compatible.yaml; do
+for f in crossplane/xrds/{bucket,secret,stored-bucket}/definition.yaml crossplane/xrds/{bucket,secret}/composition.yaml emulators/aws-emulator/aws-emulator.yaml emulators/s3-compatible/s3-compatible.yaml; do
   [ -f "$pub/platform/hub/$f" ] || err "published hub tree has no $f"
 done
-for f in "$platform"/xrds/bucket/composition-*.yaml; do
-  [ -f "$pub/platform/hub/crossplane/xrds/bucket/$(basename "$f")" ] || err "published hub tree has no $(basename "$f")"
+for f in "$platform"/xrds/stored-bucket/composition-*.yaml; do
+  [ -f "$pub/platform/hub/crossplane/xrds/stored-bucket/$(basename "$f")" ] || err "published hub tree has no $(basename "$f")"
 done
 [ -z "$(find "$pub/platform" -path '*/tests/*' -o -type f ! -name '*.yaml' 2>/dev/null)" ] || err "published platform tree holds tests or non-manifests"
 grep -rq 'AWS_EMULATOR_IMAGE' "$pub/platform" 2>/dev/null && err "AWS Emulator image not pinned in the published tree"
 finish_case "published hub tree: XRD + compositions + emulators, manifests only" "$out/publish.log"
 
 # --- 2. render + assert + validate --------------------------------------------------------------
-render_case() { # <label> <hub xr file> <cluster> [fixture, for its test annotations]  (renders against every EnvironmentConfig)
-  local label="$1" xr="$2" cluster="$3" fixture="${4:-$2}" envf="$out/envs/$3.yaml" id res comp
+# A claim, with a hub's EnvironmentConfigs and one bucket on it, which is Ready or not.
+use_bucket() { # <hub claim> <stored bucket> <True|False> <out file>
+  { cat "$all_envs"; echo "---"; R="$3" yq '.status.conditions = [{"type": "Ready", "status": strenv(R), "reason": "Test", "lastTransitionTime": "2026-01-01T00:00:00Z"}]' "$2"; } >"$4.found"
+  "$XP" render "${engine_flags[@]}" --timeout=5m -x -r --required-resources="$4.found" --xrd="$xrd" "$1" "$platform/xrds/bucket/composition.yaml" "$out/functions.yaml" >"$4"
+}
+render_case() { # <label> <hub claim> <cluster> <stored bucket>: the bucket, then the claim that uses it
+  local label="$1" xr="$2" cluster="$3" bucket="$4" id res comp
   id="$(echo "$label" | tr '/ ' '__')"; res="$out/renders/$id.yaml"
 
   # Inputs
@@ -213,31 +225,20 @@ render_case() { # <label> <hub xr file> <cluster> [fixture, for its test annotat
   ns="$(yq '.metadata.namespace // ""' "$xr")"; xrname="$(yq '.metadata.name' "$xr")"
   name="$(yq '.metadata.labels."stonekey.xyz/logical-name" // ""' "$xr")"
   env="$(envdata "$cluster" env)"; region="$(envdata "$cluster" region)"; storage="$(envdata "$cluster" storage)"
-  want="$(yq ".metadata.annotations.\"$T/expect-bucket-name\" // \"\"" "$fixture")"
 
-  if ! comp="$(select_composition "$xr" 2>"$res.err")"; then
+  if ! comp="$(select_composition "$bucket" 2>"$res.err")"; then
     err "composition selection failed"; finish_case "$label" "$res.err"; return
   fi
-  eq "selected composition" "$(yq '.metadata.name' "$comp")" "bucket-$storage"
-
-  local observed=() o
-  o="$(yq ".metadata.annotations.\"$T/observed-resources\" // \"\"" "$fixture")"
-  if [ -n "$o" ]; then # observed MRs as they'd exist on the hub: named after this hub XR
-    local of="$tests/observed/$o"; [ -f "$tests/observed/$storage/$o" ] && of="$tests/observed/$storage/$o"
-    X="$xrname" yq '.metadata.name = strenv(X)' "$of" >"$res.observed.yaml"
-    observed=(--observed-resources="$res.observed.yaml")
-  fi
-
-  if ! "$XP" render "${engine_flags[@]}" --timeout=5m -x -r ${observed[@]+"${observed[@]}"} --required-resources="$all_envs" \
-       --xrd="$xrd" \
-       "$xr" "$comp" "$out/functions.yaml" >"$res" 2>"$res.err"; then
+  eq "selected composition" "$(yq '.metadata.name' "$comp")" "stored-bucket-$storage"
+  if ! "$XP" render "${engine_flags[@]}" --timeout=5m -x -r --xrd="$stored_xrd" "$bucket" "$comp" "$out/functions.yaml" >"$res.stored" 2>"$res.err" ||
+     ! use_bucket "$xr" "$bucket" True "$res.claim" 2>"$res.err"; then
     err "crossplane render failed"; finish_case "$label" "$res.err"; return
   fi
+  cat "$res.stored" "$res.claim" >"$res"
 
   eq "XR name" "$xrname" "$cluster--$name"
   [ -n "$ns" ] || err "XR has no metadata.namespace (Bucket is a namespaced XR)"
-  local sticky="$want"
-  [ -n "$want" ] || want="$(physical_name "$env" "$region" "$ns" "$name")"
+  want="$(physical_name "$(envdata "$cluster" provider)" "$env" "$region" "$ns" "$name")"
 
   # Function results: nothing fatal or warning.
   local bad
@@ -256,8 +257,8 @@ render_case() { # <label> <hub xr file> <cluster> [fixture, for its test annotat
   local ext
   ext="$(yq -N "$q_b | .metadata.annotations.\"crossplane.io/external-name\"" "$res")"
   eq "external-name" "$ext" "$want"
-  # Collision check input: what the composition actually produced (sticky names are given, not derived).
-  [ -n "$sticky" ] || printf '%s\t%s/%s/%s/%s\n' "$ext" "$env" "$region" "$ns" "$name" >>"$out/names.tsv"
+  # Collision check input: what the composition actually produced.
+  printf '%s\t%s/%s/%s/%s/%s\n' "$ext" "$(envdata "$cluster" provider)" "$env" "$region" "$ns" "$name" >>"$out/names.tsv"
   check_bucket_name "$ext"
   eq "XR status.bucketName" "$(yq -N "$q_xr | .status.bucketName" "$res")" "$want"
   eq "configmap BUCKET_NAME" "$(yq -N "$q_cm | .data.BUCKET_NAME" "$res")" "$want"
@@ -269,10 +270,10 @@ render_case() { # <label> <hub xr file> <cluster> [fixture, for its test annotat
     s3)
       safety="$(yq -N 'select(.kind == "BucketPublicAccessBlock") | .spec.forProvider | [.blockPublicAcls, .blockPublicPolicy, .ignorePublicAcls, .restrictPublicBuckets, .bucketRef.name] | join(" ")' "$res" | grep .)"
       safety+=" $(yq -N 'select(.kind == "BucketServerSideEncryptionConfiguration") | .spec.forProvider | .rule[0].applyServerSideEncryptionByDefault.sseAlgorithm + " " + .bucketRef.name' "$res")"
-      want_safety="true true true true $xrname AES256 $xrname"
+      want_safety="true true true true $want AES256 $want"
       old="$(yq -N 'select(.kind == "BucketVersioning") | .spec.forProvider | .versioningConfiguration.status + " " + .bucketRef.name' "$res")"
       old+="$(yq -N 'select(.kind == "BucketLifecycleConfiguration") | .spec.forProvider.rule[] | select(.noncurrentVersionExpiration) | " " + .status + " " + .noncurrentVersionExpiration[0].noncurrentDays' "$res")"
-      [ "$env" != production ] || want_old="Enabled $xrname Enabled 30" ;;
+      [ "$env" != production ] || want_old="Enabled $want Enabled 30" ;;
     gcs)
       safety="$(yq -N "$q_b | .spec.forProvider | .publicAccessPrevention + \" \" + .uniformBucketLevelAccess" "$res")"
       want_safety="enforced true"
@@ -287,8 +288,8 @@ render_case() { # <label> <hub xr file> <cluster> [fixture, for its test annotat
 
   # On Google, who may use the bucket: the service that claims it, and nobody else.
   if [ "$storage" = gcs ]; then
-    eq "access" "$(yq -N 'select(.kind == "BucketIAMMember") | .spec.forProvider | .bucketRef.name + " " + .role + " " + .member' "$res")" \
-      "$xrname roles/storage.objectUser principal://iam.googleapis.com/projects/$(envdata "$cluster" projectNumber)/locations/global/workloadIdentityPools/$(envdata "$cluster" projectID).svc.id.goog/subject/ns/$ns/sa/$(yq '.metadata.labels."stonekey.xyz/service"' "$xr")"
+    eq "access" "$(yq -N 'select(.kind == "BucketIAMMember") | .spec.forProvider | .bucket + " " + .role + " " + .member' "$res")" \
+      "$want roles/storage.objectUser principal://iam.googleapis.com/projects/$(envdata "$cluster" projectNumber)/locations/global/workloadIdentityPools/$(envdata "$cluster" projectID).svc.id.goog/subject/ns/$ns/sa/$(yq '.metadata.labels."stonekey.xyz/service"' "$xr")"
   fi
 
   # On S3, the same: a permission on that service's role, for this bucket only.
@@ -340,8 +341,8 @@ for c in "${clusters[@]}"; do
   echo "queued $c ($(yq '.data.provider + " " + .data.env + "/" + .data.region + ", storage " + .data.storage' "$envf"))"
   if [[ " ${fixture_clusters[*]} " == *" $c "* ]]; then
     for xr in "$tests"/xrs/*.yaml; do
-      hub="$out/renders/hub-$c-$(basename "$xr")"; hubify "$xr" "$c" "$hub"
-      queue "$c/fixture/$(basename "$xr" .yaml)" "$hub" "$c" "$xr"
+      hub="$out/renders/hub-$c-$(basename "$xr")"; hubify "$xr" "$c" "$hub"; stored "$hub" "$c" "$hub.stored"
+      queue "$c/fixture/$(basename "$xr" .yaml)" "$hub" "$c" "$hub.stored"
     done
   fi
   for f in "$scratch"/clusters/*/*/*/"$c"/*/*/*/claims/*.yaml; do
@@ -353,7 +354,8 @@ for c in "${clusters[@]}"; do
       err "path provider/env/region '${rel%%/"$c"/*}' disagrees with the inventory"
     eq "renderer storage label" "$(yq '.metadata.labels."stonekey.xyz/storage"' "$f")" "$(envdata "$c" storage)"
     eq "renderer provider label" "$(yq '.metadata.labels."stonekey.xyz/provider"' "$f")" "$(envdata "$c" provider)"
-    queue "$c/tenant/${rel#*/"$c"/}" "$f" "$c"
+    b="$(grep -lF "stonekey.xyz/logical-name: $(yq '.metadata.labels."stonekey.xyz/logical-name"' "$f")" "$scratch/clusters/${rel%%/"$c"/*}"/_buckets/*.yaml)"
+    queue "$c/tenant/${rel#*/"$c"/}" "$f" "$c" "$b"
     n_real=$((n_real + 1))
   done
 done
@@ -383,13 +385,15 @@ done
 # --- 3. cross-checks -----------------------------------------------------------------------------
 echo "== naming"
 dups="$(sort -u "$out/names.tsv" | cut -f1 | sort | uniq -d | paste -sd, -)"
-[ -z "$dups" ] || err "physical names shared by different (env, region, namespace, name): $dups"
-finish_case "$(sort -u "$out/names.tsv" | wc -l | tr -d ' ') distinct (env, region, namespace, name) -> distinct physical names"
+[ -z "$dups" ] || err "physical names shared by different (provider, env, region, namespace, name): $dups"
+finish_case "$(sort -u "$out/names.tsv" | wc -l | tr -d ' ') distinct (provider, env, region, namespace, name) -> distinct physical names"
 
-# The two S3 templates are copies: apart from the storage name and tags, a fix to one belongs in both.
+# The two S3 templates are copies: apart from the storage name, tags and the bucket's managementPolicies (Garage
+# can't store tags), a fix to one belongs in both.
 s3_template() {
-  yq '.spec.pipeline[] | select(.step == "render") | .input.inline.template' "$infra/platform/hub/crossplane/xrds/bucket/$1.yaml" |
-    sed -e '/# Safety/,/# End of safety/d' -e '/# Access: /,/# End of access/d' -e '/storageKind := /d' -e '/^ *tags:$/,/managed-by/d' -e '/# No tags of our own/d'
+  yq '.spec.pipeline[] | select(.step == "render") | .input.inline.template' "$infra/platform/hub/crossplane/xrds/stored-bucket/$1.yaml" |
+    sed -e '/# Safety/,/# End of safety/d' -e '/storageKind := /d' -e '/storagePC := /d' -e '/^ *tags:$/,/managed-by/d' -e '/# No tags of our own/d' \
+      -e '/^ *managementPolicies: \[Observe, Create, LateInitialize, Delete\]$/d'
 }
 [ -n "$(s3_template composition-s3)" ] || err "no template in composition-s3.yaml"
 diffs="$(diff <(s3_template composition-s3) <(s3_template composition-s3-compatible))" || err "composition-s3 and composition-s3-compatible differ: $diffs"
@@ -412,40 +416,6 @@ listed="$(yq -N 'select(.kind == "ManagedResourceActivationPolicy") | .spec.acti
 eq "kinds turned on in packages.yaml" "$listed" "$used"
 finish_case "the kinds turned on are the kinds we create"
 
-# Names in use must never change (they're real buckets): pinned here on purpose. Logical regions
-# are hashed, so a name is the same whichever storage serves the region: rendered under all three.
-synthetic_env() { # <cluster> <env> <logical region> <storage>
-  local p preg
-  case "$4" in s3) p=eks ;; s3-compatible) p=rke2 ;; gcs) p=gke ;; esac
-  preg="$(R="$3" P="$p" yq '.regions[strenv(R)].providers[strenv(P)]' "$infra/platform/inventory/regions.yaml")"
-  C="$1" EN="$2" R="$3" P="$p" PR="$preg" S="$4" yq -n '
-    {"apiVersion": "apiextensions.crossplane.io/v1beta1", "kind": "EnvironmentConfig",
-     "metadata": {"name": strenv(C), "labels": {"stonekey.xyz/cluster": strenv(C)}},
-     "data": {"cluster": strenv(C), "env": strenv(EN), "region": strenv(R), "provider": strenv(P),
-              "providerRegion": strenv(PR), "storage": strenv(S),
-              "storageProviderConfig": ({"s3": "default", "s3-compatible": "s3-compatible", "gcs": "gcp"}[strenv(S)]),
-              "projectID": "example", "projectNumber": "1", "providerConfig": strenv(C)}}'
-}
-for k in "production eu-central example-tenant-assets-5ec4c8b0" "production us-east example-tenant-assets-69a22069"; do
-  set -- $k
-  eq "physical name of example-tenant/assets in $1/$2" "$(physical_name "$1" "$2" example-tenant assets)" "$3"
-  for s in s3 s3-compatible gcs; do
-    c="known-$2-$s"; synthetic_env "$c" "$1" "$2" "$s" >"$out/envs/$c.yaml"
-    { cat "$all_envs"; echo "---"; cat "$out/envs/$c.yaml"; } >"$out/known-envs.yaml"
-    printf 'apiVersion: %s\nkind: Bucket\nmetadata: { name: assets, namespace: example-tenant }\nspec: {}\n' "$GROUP_VERSION" >"$out/known.yaml"
-    hubify "$out/known.yaml" "$c" "$out/renders/hub-$c.yaml"
-    r="$out/renders/known-$2-$s"
-    if comp="$(select_composition "$out/renders/hub-$c.yaml" 2>"$r.err")" &&
-       "$XP" render "${engine_flags[@]}" --timeout=5m --required-resources="$out/known-envs.yaml" \
-         "$out/renders/hub-$c.yaml" "$comp" "$out/functions.yaml" >"$r.yaml" 2>"$r.err"; then
-      eq "rendered external-name" "$(yq -N 'select(.kind == "Bucket" and .apiVersion != "'"$GROUP_VERSION"'") | .metadata.annotations."crossplane.io/external-name"' "$r.yaml")" "$3"
-    else
-      err "crossplane render failed"
-    fi
-    finish_case "example-tenant/assets in $1/$2 stays $3 (bucket-$s)" "$r.err"
-  done
-done
-
 # --- 4. negative cases ---------------------------------------------------------------------------
 echo "== must fail"
 for f in "$tests"/invalid/*.yaml; do
@@ -459,7 +429,7 @@ must_fail_render() { # <label> <xr> <required resources> <expected error text> [
   local r
   r="$out/renders/fail-$(echo "$1" | tr ' /' '__')"
   if "$XP" render "${engine_flags[@]}" --timeout=5m --required-resources="$3" \
-       "$2" "${5:-$platform/xrds/bucket/composition-s3.yaml}" "$out/functions.yaml" >"$r.yaml" 2>"$r.err"; then
+       "$2" "${5:-$platform/xrds/bucket/composition.yaml}" "$out/functions.yaml" >"$r.yaml" 2>"$r.err"; then
     err "render succeeded"
   fi
   grep -qF "$4" "$r.err" || err "render did not report '$4'"
@@ -479,20 +449,19 @@ must_fail_render "XR without the logical-name label fails the render" \
 yq 'del(.metadata.labels."stonekey.xyz/service")' "$out/renders/hub-${fixture_clusters[0]}-secret.yaml" >"$out/renders/hub-no-service-secret.yaml"
 must_fail_render "a secret without the service label fails the render" \
   "$out/renders/hub-no-service-secret.yaml" "$all_envs" "must carry the stonekey.xyz/service label" "$platform/xrds/secret/composition.yaml"
-for s in s3 gcs; do
-  for c in "${clusters[@]}"; do [ "$(envdata "$c" storage)" = "$s" ] && break; done
-  yq 'del(.metadata.labels."stonekey.xyz/service")' "$out/renders/hub-$c-minimal.yaml" >"$out/renders/hub-no-service-$s.yaml"
-  must_fail_render "bucket-$s without the service label fails the render" \
-    "$out/renders/hub-no-service-$s.yaml" "$all_envs" "must carry the stonekey.xyz/service label" "$platform/xrds/bucket/composition-$s.yaml"
-done
-# Each composition refuses a cluster of another storage (a hand-edited or stale selector).
-for s in s3 s3-compatible gcs; do
-  for c in "${clusters[@]}"; do [ "$(envdata "$c" storage)" != "$s" ] && { other="$c"; break; }; done
-  hubify "$tests/xrs/minimal.yaml" "$other" "$out/renders/hub-mismatch-$s.yaml" "$s"
-  must_fail_render "bucket-$s refuses $other (storage $(envdata "$other" storage))" \
-    "$out/renders/hub-mismatch-$s.yaml" "$all_envs" "uses storage $(envdata "$other" storage), but this XR selected composition bucket-$s" \
-    "$platform/xrds/bucket/composition-$s.yaml"
-done
+one="$out/renders/hub-${fixture_clusters[0]}-minimal.yaml"
+yq 'del(.metadata.labels."stonekey.xyz/service")' "$one" >"$out/renders/hub-no-service.yaml"
+must_fail_render "a bucket claim without the service label fails the render" "$out/renders/hub-no-service.yaml" "$all_envs" "must carry the stonekey.xyz/service label"
+# Whose bucket it is decides, not what the claim says.
+yq '.metadata.labels."stonekey.xyz/tenant" = "someone--else"' "$one.stored" >"$out/theirs.yaml"
+{ cat "$all_envs"; echo "---"; cat "$out/theirs.yaml"; } >"$out/theirs-found.yaml"
+must_fail_render "a claim can't use another tenant's bucket" "$one" "$out/theirs-found.yaml" "found 0 buckets for claim"
+yq '.metadata.namespace = "transaction-tracing"' "$one.stored" >"$out/fake.yaml"
+{ cat "$all_envs"; echo "---"; cat "$out/fake.yaml"; } >"$out/fake-found.yaml"
+must_fail_render "a bucket object in a tenant's own namespace doesn't count" "$one" "$out/fake-found.yaml" "found 0 buckets for claim"
+use_bucket "$one" "$one.stored" False "$out/renders/waiting.yaml" 2>"$out/renders/waiting.err" || err "crossplane render failed"
+eq "Ready" "$(yq -N 'select(.kind == "Bucket") | .status.conditions[] | select(.type == "Ready") | .status' "$out/renders/waiting.yaml")" False
+finish_case "a claim isn't Ready before its bucket is" "$out/renders/waiting.err"
 
 # --- summary -------------------------------------------------------------------------------------
 echo

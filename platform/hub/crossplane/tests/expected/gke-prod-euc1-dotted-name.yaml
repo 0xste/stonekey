@@ -1,58 +1,38 @@
 ---
 apiVersion: platform.stonekey.xyz/v1alpha1
-kind: Bucket
+kind: StoredBucket
 metadata:
-  annotations:
-    argocd.argoproj.io/sync-wave: "-1"
   labels:
-    stonekey.xyz/cluster: gke-prod-euc1
+    stonekey.xyz/environment: production
     stonekey.xyz/logical-name: reports.v2
     stonekey.xyz/provider: gke
+    stonekey.xyz/region: eu-central
     stonekey.xyz/service: example-api
     stonekey.xyz/storage: gcs
     stonekey.xyz/tenant: example-tenant
-  name: gke-prod-euc1--reports.v2
-  namespace: example-tenant
+  name: example-tenant-reports-v2-867bc5af
+  namespace: stonekey-buckets
 spec:
   crossplane:
     compositionSelector:
       matchLabels:
         stonekey.xyz/storage: gcs
+  environment: production
   lifecycle:
     retentionDays: 30
-status:
-  bucketName: example-tenant-reports-v2-706b901e
-  configMapName: reports.v2-bucket
----
-apiVersion: storage.gcp.m.upbound.io/v1beta1
-kind: BucketIAMMember
-metadata:
-  annotations:
-    crossplane.io/composition-resource-name: access
-  labels:
-    crossplane.io/composite: gke-prod-euc1--reports.v2
-  name: gke-prod-euc1--reports.v2-access
-  namespace: example-tenant
-spec:
-  forProvider:
-    bucketRef:
-      name: gke-prod-euc1--reports.v2
-    member: principal://iam.googleapis.com/projects/100000000001/locations/global/workloadIdentityPools/example-production.svc.id.goog/subject/ns/example-tenant/sa/example-api
-    role: roles/storage.objectUser
-  providerConfigRef:
-    kind: ClusterProviderConfig
-    name: gcp
+  providerRegion: europe-west3
+status: {}
 ---
 apiVersion: storage.gcp.m.upbound.io/v1beta2
 kind: Bucket
 metadata:
   annotations:
     crossplane.io/composition-resource-name: bucket
-    crossplane.io/external-name: example-tenant-reports-v2-706b901e
+    crossplane.io/external-name: example-tenant-reports-v2-867bc5af
   labels:
-    crossplane.io/composite: gke-prod-euc1--reports.v2
-  name: gke-prod-euc1--reports.v2
-  namespace: example-tenant
+    crossplane.io/composite: example-tenant-reports-v2-867bc5af
+  name: example-tenant-reports-v2-867bc5af
+  namespace: stonekey-buckets
 spec:
   forProvider:
     forceDestroy: true
@@ -81,6 +61,46 @@ spec:
     kind: ClusterProviderConfig
     name: gcp
 ---
+apiVersion: platform.stonekey.xyz/v1alpha1
+kind: Bucket
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+  labels:
+    stonekey.xyz/cluster: gke-prod-euc1
+    stonekey.xyz/logical-name: reports.v2
+    stonekey.xyz/provider: gke
+    stonekey.xyz/service: example-api
+    stonekey.xyz/storage: gcs
+    stonekey.xyz/tenant: example-tenant
+  name: gke-prod-euc1--reports.v2
+  namespace: example-tenant
+spec:
+  crossplane: {}
+  lifecycle:
+    retentionDays: 30
+status:
+  bucketName: example-tenant-reports-v2-867bc5af
+  configMapName: reports.v2-bucket
+---
+apiVersion: storage.gcp.m.upbound.io/v1beta1
+kind: BucketIAMMember
+metadata:
+  annotations:
+    crossplane.io/composition-resource-name: access
+  labels:
+    crossplane.io/composite: gke-prod-euc1--reports.v2
+  name: gke-prod-euc1--reports.v2-access
+  namespace: example-tenant
+spec:
+  forProvider:
+    bucket: example-tenant-reports-v2-867bc5af
+    member: principal://iam.googleapis.com/projects/100000000001/locations/global/workloadIdentityPools/example-production.svc.id.goog/subject/ns/example-tenant/sa/example-api
+    role: roles/storage.objectUser
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: gcp
+---
 apiVersion: kubernetes.m.crossplane.io/v1alpha1
 kind: Object
 metadata:
@@ -95,7 +115,7 @@ spec:
     manifest:
       apiVersion: v1
       data:
-        BUCKET_NAME: example-tenant-reports-v2-706b901e
+        BUCKET_NAME: example-tenant-reports-v2-867bc5af
         BUCKET_REGION: europe-west3
         STORAGE_PROVIDER: gcs
       kind: ConfigMap

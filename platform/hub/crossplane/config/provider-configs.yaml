@@ -20,7 +20,7 @@ stringData:
 #   s3-compatible  aws  -> S3-compatible server       (storage s3-compatible)
 #   gcp            gcp  -> placeholder, real GKE only (storage gcs)
 #
-# Points the AWS provider on the hub at AWS Emulator (local/emulators/aws-emulator). The
+# Points the AWS provider on the hub at AWS Emulator (local/scripts/storage.sh). The
 # provider-kubernetes ClusterProviderConfigs (one per workload cluster) are created when a cluster
 # is registered, not here. On a real target only this
 # object changes (Pod Identity/IRSA, no endpoint override). The XRD, composition and tenant
@@ -54,8 +54,8 @@ spec:
   skip_requesting_account_id: true
   s3_use_path_style: true
 ---
-# Credentials for the S3-compatible server on the hub (local/emulators/s3-compatible). The same
-# fixed key is the server's default key (Secret garage-default-key there). LOCAL ONLY: an
+# Credentials for the local S3-compatible server (local/scripts/storage.sh). The same
+# fixed key is the server's default key (local/storage/garage.env). LOCAL ONLY: an
 # in-repo, in-memory test key, not a secret.
 apiVersion: v1
 kind: Secret
@@ -93,7 +93,7 @@ spec:
     # (seen live) and may write them with plain S3 Put/DeleteBucketTagging. Garage has neither,
     # so the proxy in front of it answers both "no tags", accepts and drops writes, and
     # rewrites a CreateBucket rejected for its Tags to MalformedXML so the provider retries without
-    # them (see local/emulators/s3-compatible). s3control must stay listed: it routes those
+    # them (see local/storage/garage.toml). s3control must stay listed: it routes those
     # reads to the proxy instead of real AWS.
     services: [s3, s3control]
     hostnameImmutable: true

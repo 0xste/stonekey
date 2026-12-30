@@ -125,7 +125,7 @@ echo "== who may use its bucket"
 # The permissions Crossplane made for both tenants, tried on a second AWS emulator that enforces them. The shared
 # one doesn't: with that on, its keys change at every start. EKS isn't here, so the roles are assumed directly.
 granted() { h -n "$1" wait rolepolicies.iam.aws.m.upbound.io -l "crossplane.io/composite=$cluster--assets" --for=condition=Ready --timeout=120s; }
-emulator="$(h -n aws-emulator get deploy aws-emulator -o jsonpath='{.spec.template.spec.containers[?(@.name=="emulator")].image}')"
+emulator="localhost:5050/stonekey/aws-emulator:$(awk -F': ' '$1 == "tag" { print $2 }' "$infra/local/images/aws-emulator/VERSION.lock")"
 h -n aws-emulator delete pod "$bad" --ignore-not-found >/dev/null # left by a run that was stopped
 h -n aws-emulator apply -f - >/dev/null <<EOF
 apiVersion: v1
@@ -304,9 +304,9 @@ closed 1.1.1.1 443 "the internet"
 # Nothing lists the storage: the claim opened it. Signed, or the emulator does not know it is for S3; any key works.
 bucket() { k -n "$ns" exec "$from" -- sh -c 'curl -sf -o /dev/null -m 5 --aws-sigv4 "aws:amz:$BUCKET_REGION:s3" -u e2e:e2e "$AWS_ENDPOINT_URL/$BUCKET_NAME"' >/dev/null 2>&1; }
 no_bucket() { ! bucket; }
-private="$(k -n aws-emulator get endpointslice aws-emulator-hub -o jsonpath='{.endpoints[0].addresses[0]}')"
+private="$(k -n openbao get endpointslice openbao-hub -o jsonpath='{.endpoints[0].addresses[0]}')"
 if bucket; then ok "its bucket answers, without listing it"; else bad "can't reach its bucket"; fi
-closed "$private" 6443 "the hub's API, at the storage's address"
+closed "$private" 6443 "the hub's API"
 refusals() { # what Cilium saw, on any node
   for a in $(k -n kube-system get pods -l k8s-app=cilium -o name); do k -n kube-system exec "$a" -c cilium-agent -- hubble observe --from-namespace "$ns" --verdict DROPPED --last 100 -o compact 2>/dev/null; done | grep -F "$1"
 }

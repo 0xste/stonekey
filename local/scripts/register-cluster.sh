@@ -7,8 +7,8 @@
 # On the hub: an Argo CD cluster Secret, whose labels the ApplicationSets select on, and a kubeconfig for
 # Crossplane's provider-kubernetes.
 # In OpenBao on the hub: the cluster's public key, to check who asks for a secret.
-# On the workload cluster: Services pointing at OpenBao, Dex and the hub's storage emulators, so workloads use the
-# same address as the hub. Both emulators are always there; the cluster's storage decides which one is used.
+# On the workload cluster: Services pointing at OpenBao and Dex on the hub, and at the local storage, so workloads use the
+# same address as the hub. Both kinds of storage are always there; the cluster's storage decides which one is used.
 #
 # LOCAL ONLY: both are cluster admins, each under its own name, so the audit trail can tell them from a person. A real target needs an identity with
 # only the rights Argo CD and provider-kubernetes use.
@@ -76,10 +76,10 @@ $RUNTIME exec "$cluster-control-plane" cat /etc/kubernetes/pki/sa.pub |
     bao auth list -format=json | grep -q "\"$C/\"" || bao auth enable -path="$C" jwt
     bao write "auth/$C/config" jwt_validation_pubkeys=-' >/dev/null
 
-# Servers on the hub for workloads on this cluster: same Service name and port as on the hub, backed
-# by the hub node's NodePort. The hub's IP is re-read each time this runs (it can change on restart).
+# Servers outside this cluster for its workloads: same Service name and port as on the hub, backed by the hub node's
+# NodePort, or by the storage next to the clusters. The addresses are re-read each time this runs (they can change on restart).
 hub_ip="$($RUNTIME inspect -f '{{(index .NetworkSettings.Networks "kind").IPAddress}}' "$HUB-control-plane")"
-forward() { # <namespace/service name> <service port> <hub node port>
+forward() { # <namespace/service name> <service port> <port there> [address, if not the hub]
   kubectl --context "kind-$cluster" apply -f - >/dev/null <<EOF
 apiVersion: v1
 kind: Namespace
@@ -106,12 +106,13 @@ addressType: IPv4
 ports:
   - { name: http, port: $3, protocol: TCP }
 endpoints:
-  - addresses: ["$hub_ip"]
+  - addresses: ["${4:-$hub_ip}"]
 EOF
 }
 forward openbao 8200 30820
-forward aws-emulator 4566 30566
-forward s3-compatible 3900 30900
+storage="$infra/local/scripts/storage.sh"
+forward aws-emulator 4566 4566 "$("$storage" ip aws-emulator)"
+forward s3-compatible 3900 3900 "$("$storage" ip s3-compatible)"
 forward telemetry 4318 30318
 forward dex 5556 30556
-echo "registered $cluster ($env/$region) with $HUB: $server, openbao via $hub_ip:30820, aws-emulator via $hub_ip:30566, s3-compatible via $hub_ip:30900"
+echo "registered $cluster ($env/$region) with $HUB: $server, openbao via $hub_ip:30820"

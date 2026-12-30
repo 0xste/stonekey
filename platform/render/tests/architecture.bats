@@ -65,7 +65,7 @@ none() { [ -z "$1" ] || { printf 'FOUND\n%s\n' "$1"; return 1; }; }
   rule "What is made for a laptop stays there" "Test keys and sign-ins are public" "Make it depend on the inventory, or keep it in local/"
   # Known and not fixed yet, needed before the first real hub. Delete the line with the fix.
   known='http://localhost:8200/ui/vault/auth/oidc/oidc/callback'
-  names="$( (cd "$INFRA/local/emulators" && ls -d */ | sed 's|/$|[.]|')
+  names="$( (cd "$INFRA/local/emulators" && ls -d */ | sed 's|/$|[.]|'; cd ../storage && ls *.conf | sed 's|[.]conf$|[.]|')
     yq '.clusters[] | select(.provider == "kind") | .cluster' "$INFRA/platform/inventory/clusters.yaml")"; some "$names"
   sed_known=(); while read -r k; do
     grep -rqF "$k" "$REAL" || { echo "no longer there, so take it off the list: $k"; return 1; }

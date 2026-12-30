@@ -1,0 +1,48 @@
+# Garage (https://garagehq.deuxfleurs.fr/, AGPL-3.0, unmodified) stands in for a self-hosted site's own S3-compatible store.
+#
+# Why Garage: it still publishes container images, is actively released, and implements what the
+# Bucket XR needs (create/head/delete bucket, objects, lifecycle expiration). MinIO no longer
+# publishes community images; versitygw has no lifecycle API. Checked against v2.6.0 with aws-cli:
+#   works            CreateBucket, HeadBucket, GetBucketLocation, DeleteBucket (BucketNotEmpty when
+#                    not empty), Put/GetBucketLifecycleConfiguration (Expiration Days, Filter
+#                    Prefix ""), GetBucketVersioning, GetBucketAcl, GetBucketWebsite, objects
+#   NotImplemented   Put/GetBucketTagging, GetBucketEncryption, GetObjectLockConfiguration,
+#                    GetBucketAccelerateConfiguration, GetBucketRequestPayment, GetBucketPolicy,
+#                    GetBucketOwnershipControls, GetBucketLogging, GetBucketReplication
+#   absent           S3 Control (a request is read as a bucket named "v20180820": NoSuchBucket)
+#   rejected         CreateBucket with <Tags> in <CreateBucketConfiguration> (400 InvalidRequest
+#                    "Invalid create bucket XML query": only LocationConstraint is accepted there)
+#
+# Bucket tags: provider-aws-s3 (upjet) always adds crossplane-kind, crossplane-name and
+# crossplane-providerconfig, with no opt-out, and sends them inside the CreateBucket body. The
+# proxy sidecar, which never alters a request (SigV4 signs the payload), makes that work:
+#   - it reports Garage's "Invalid create bucket XML query" error as MalformedXML, on which the
+#     AWS provider retries CreateBucket without tags;
+#   - it accepts and drops Put/DeleteBucketTagging (204) and answers GetBucketTagging with an
+#     empty tag set;
+#   - it answers S3 Control tagging (GET/PUT/DELETE /v20180820/tags/<arn>) the same way. The
+#     provider reads tags through S3 Control (seen live in the proxy log), so this path is in use.
+# Tags are therefore never stored. Each poll the provider sees the three tags missing and sends
+# PutBucketTagging again (expected from the provider's tag diff, not yet observed live): a no-op
+# at the proxy, costing one extra request per bucket per poll, on either tagging path.
+#
+# Region: Garage serves exactly one region (s3_region) and rejects requests signed for, or buckets
+# constrained to, any other. It is eu-central-1, the providerRegion of every kind s3-compatible
+# cluster (platform/inventory/regions.yaml); platform/render/publish-platform.sh fails if that stops being true.
+metadata_dir = "/var/lib/garage/meta"
+data_dir = "/var/lib/garage/data"
+db_engine = "sqlite"
+replication_factor = 1
+# Single node: RPC stays on loopback, so the (required) secret protects nothing and is fixed.
+rpc_bind_addr = "127.0.0.1:3901"
+rpc_public_addr = "127.0.0.1:3901"
+rpc_secret = "0000000000000000000000000000000000000000000000000000000000000000"
+
+[s3_api]
+# Must equal the providerRegion of every kind s3-compatible cluster (see the header).
+s3_region = "eu-central-1"
+api_bind_addr = "127.0.0.1:3910"
+
+[admin]
+# Only /health is used (readiness and liveness). No admin_token, so the rest is disabled.
+api_bind_addr = "[::]:3903"

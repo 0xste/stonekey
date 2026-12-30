@@ -77,14 +77,13 @@ buckets. Its claims are new objects on the hub, though, which is the open deleti
 ### A hub
 1. `make up-hub`. It needs nothing from the lost one but the key and the GitOps repo.
 2. `make secrets-restore FROM=<backup>`, before any cluster is registered. A restore is never forced: OpenBao refuses a backup made
-   with another key, and forcing one locks it for good. Locally the backups are lost with the hub, so there is nothing to restore: enter
-   the values again.
+   with another key, and forcing one locks it for good.
 3. `make register CLUSTER=<name>` for each workload cluster, production first.
 4. Check that no bucket was made anew: names come from the claim, so Crossplane should find the existing ones. **Not tried** against a
-   real cloud. Locally the storage runs on the hub, and is lost with it.
+   real cloud. Locally the storage runs next to the hub, so it can be tried.
 
 ### The local storage (local only)
-AWS Emulator and Garage keep buckets in memory, so a restart deletes them. Crossplane looks every minute, and has them back after
+AWS Emulator keeps buckets in memory, so restarting it, or this machine, deletes them. Losing the hub doesn't. Garage keeps them on a volume. Crossplane looks every minute, and has them back after
 about a minute. With a real provider's usual 10 minutes, a bucket someone deleted by hand would be gone for that long.
 
 ## What has really gone wrong

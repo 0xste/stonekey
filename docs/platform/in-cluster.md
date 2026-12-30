@@ -16,8 +16,6 @@ The local parts are built and tested in this repo. Parts marked **not built** de
 | XRD `StoredBucket` and Compositions `stored-bucket-*` | cluster-scoped, objects in `stonekey-buckets` | Argo CD (`platform/hub/crossplane/xrds/stored-bucket/`) | The bucket itself ([moving-buckets.md](moving-buckets.md)). One composition per storage, picked by the `stonekey.xyz/storage` selector. |
 | XRD `Secret` and Composition `secret` | cluster-scoped | Argo CD (XRD from `tenant/apis/secret/`, Composition from `platform/hub/crossplane/xrds/secret/`) | Secret claim schema, and one composition for every kind of cluster: a rule and a role in OpenBao, and what to mount on the cluster (a `SecretProviderClass`). |
 | Add-on ApplicationSets | `argocd` | Argo CD (`platform/hub/addons`) | Install what every workload cluster gets, by label: Cilium, Envoy Gateway, Kyverno, the Secrets Store CSI driver, the telemetry collector, kube-state-metrics and node-exporter, and Tetragon when it is on. Versions are in that folder. |
-| AWS Emulator | `aws-emulator` | Argo CD (`local/emulators/aws-emulator`) | **Local only.** Stands in for S3 (`storage: s3`), exposed on NodePort 30566. |
-| Garage v2.6.0 and an nginx shim | `s3-compatible` | Argo CD (`local/emulators/s3-compatible`) | **Local only.** Stands in for a self-hosted site's S3-compatible store (`storage: s3-compatible`), exposed on NodePort 30900. The shim answers S3 Control tag reads, which Garage lacks. |
 | Dex v2.46.1 | `dex` | Argo CD (`local/emulators/dex`) | People's sign-in ([sign-in.md](sign-in.md)). **Local only** as it is: four made-up people, and real GitHub accounts after `make github-sign-in`. |
 | OpenBao v2.7.4 | `openbao` | Argo CD (`local/emulators/openbao`) | Tenants' secrets ([secrets.md](secrets.md)). **Local only** as it is: one copy, no TLS, a fixed root token, values on the hub's disk. On NodePort 30820. |
 | Loki, Tempo, Mimir, Grafana | `telemetry` | Argo CD (`platform/telemetry`) | Logs, traces, metrics, dashboards and alerts ([observability.md](observability.md)).  |
@@ -31,7 +29,7 @@ The local parts are built and tested in this repo. Parts marked **not built** de
 | Envoy Gateway controller and proxy | `envoy-gateway-system` | platform | Ingress for tenant HTTPRoutes and the `/healthz` route the edge uses for region health. |
 | Gateway `stonekey` and objects | `stonekey-gateway` | | Listener `http` on 8080 for `*.stonekey.localhost`, NodePort 30080. Only namespaces labelled `stonekey.xyz/gateway-access: "true"` may attach routes. |
 | Secrets Store CSI driver v1.6.2 and OpenBao's provider v2.0.3 | `secrets-store` | tenant nodes | Put values from OpenBao on the hub into a pod's memory, as files ([secrets.md](secrets.md)). |
-| Forwarding Services `openbao`, `aws-emulator`, `s3-compatible`, `telemetry` and `dex` | the same names | | **Local only.** Services without a selector, to the hub's NodePorts (30820, 30566, 30900, 30318, 30556), so both sides use the same URL. Written by `register-cluster.sh`. |
+| Forwarding Services `openbao`, `aws-emulator`, `s3-compatible`, `telemetry` and `dex` | the same names | | **Local only.** Services without a selector, to the hub's NodePorts (30820, 30318, 30556), and to AWS Emulator (4566) and Garage (3900), which run next to the clusters,, so both sides use the same URL. Written by `register-cluster.sh`, and for storage on the hub by `storage.sh`. |
 | Traffic map | `kube-system`, `traffic-map` | platform | Cilium's page (Hubble), and the sign-in in front of it: platform admins only, as it can't show a tenant just its own traffic. `make traffic-map CLUSTER=<c>`. |
 | Kyverno | `kyverno` | platform | Refuses a tenant's change to a platform-owned object, and an image our build didn't sign, by the policies in `platform/workload/policies/` ([kyverno.md](kyverno.md)). |
 | Tenant workloads | tenant namespaces | tenant | Rendered services. |
@@ -51,7 +49,7 @@ From then on Argo CD on the hub drives everything, including its own upgrades an
 | Wave | Objects |
 | --- | --- |
 | -2 | Dex; Crossplane (Argo CD waits until it is healthy) |
-| -1 | AWS Emulator; Garage; OpenBao; DeploymentRuntimeConfig `local-fast-poll` |
+| -1 | OpenBao; DeploymentRuntimeConfig `local-fast-poll` |
 | 0 | Crossplane Providers and Functions (their CRDs must exist before configs) |
 | 1 | Provider credentials and ClusterProviderConfigs; Bucket XRD and Compositions; Gateway objects |
 | 2 | OpenBao's backup |
@@ -81,7 +79,7 @@ The renderer picks the chart overlay from each cluster's `target` in the invento
 | DNS | Off; the edge stands in | external-dns `DNSEndpoint`: regional record plus Route 53 geolocation records; `dns.target` from inventory `dnsTarget` | `DNSEndpoint` with the regional record only (`dns.geoProvider: none`), same `dnsTarget`; global geo records owned outside the chart | Off by default; GSLB (k8gb) or an edge for the global hostname |
 | Availability | Chart defaults; tenant pods on one tenant node | Chart defaults: 2+ replicas, PDB, zone spread | Same | Same; single-node sites opt out per service |
 | Observability | Chart default: OTel to the collector on the node | OTel collector per node (chart default) | Same | Same |
-| Storage | `s3` (AWS Emulator, any key works) or `s3-compatible` (Garage, one fixed key), on the hub | `s3` with Pod Identity, checked offline only | `gcs` with Workload Identity, checked offline only | `s3-compatible` against the site's store, **not built** |
+| Storage | `s3` (AWS Emulator, any key works) or `s3-compatible` (Garage, one fixed key), next to the clusters | `s3` with Pod Identity, checked offline only | `gcs` with Workload Identity, checked offline only | `s3-compatible` against the site's store, **not built** |
 | Cluster registration | `register-cluster.sh` with KIND's admin certs (local only) | Scoped identity for Argo CD and provider-kubernetes, **not built** | **Not built** | **Not built** |
 
 ## CI hand-off (`deploy/`)

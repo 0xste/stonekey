@@ -58,8 +58,7 @@ case "$storage" in
   s3)            s3ns=aws-emulator;  s3what="AWS Emulator"
                  s3key=e2e; s3secret=e2e ;;   # the emulator runs with --auth off
   s3-compatible) s3ns=s3-compatible; s3what="the S3-compatible server"
-                 s3key="$(h -n s3-compatible get secret garage-default-key -o jsonpath='{.data.GARAGE_DEFAULT_ACCESS_KEY}' | base64 -d)"
-                 s3secret="$(h -n s3-compatible get secret garage-default-key -o jsonpath='{.data.GARAGE_DEFAULT_SECRET_KEY}' | base64 -d)" ;;
+                 . "$(dirname "$0")/../storage/garage.env"; s3key="$GARAGE_DEFAULT_ACCESS_KEY"; s3secret="$GARAGE_DEFAULT_SECRET_KEY" ;;
   *)             bad "EnvironmentConfig $cluster: storage '$storage' can't be checked locally (want s3 or s3-compatible)"; s3ns="" ;;
 esac
 [ -z "$storage" ] || [ -n "$endpoint" ] || bad "EnvironmentConfig $cluster has no storageEndpoint"

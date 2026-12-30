@@ -709,8 +709,8 @@ EOF
   opened eks/production/us-east/eks-us; opened kind/production/us-east/loc-us
   [ "$(opened eks/production/us-east/eks-us)" = "{\"endpointSelector\":{\"matchLabels\":{\"app.kubernetes.io/instance\":\"api\"}},\"egress\":[{\"toFQDNs\":[{\"matchName\":\"s3.us-east-1.amazonaws.com\"},{\"matchPattern\":\"*.s3.us-east-1.amazonaws.com\"}],$(port 443)}]}" ]
   [ "$(opened eks/development/eu-west/eks-dev)" = "{\"endpointSelector\":{\"matchLabels\":{\"app.kubernetes.io/instance\":\"api\"}},\"egress\":[{\"toFQDNs\":[{\"matchName\":\"storage.googleapis.com\"},{\"matchPattern\":\"*.storage.googleapis.com\"}],$(port 443)}]}" ]
-  [ "$(opened kind/production/us-east/loc-us)" = "{\"endpointSelector\":{\"matchLabels\":{\"app.kubernetes.io/instance\":\"api\"}},\"egress\":[{\"toServices\":[{\"k8sService\":{\"serviceName\":\"aws-emulator\",\"namespace\":\"aws-emulator\"}}],$(port 30566)}]}" ]
-  [ "$(opened kind/production/eu-central/loc-eu)" = "{\"endpointSelector\":{\"matchLabels\":{\"app.kubernetes.io/instance\":\"api\"}},\"egress\":[{\"toServices\":[{\"k8sService\":{\"serviceName\":\"s3-compatible\",\"namespace\":\"s3-compatible\"}}],$(port 30900)}]}" ]
+  [ "$(opened kind/production/us-east/loc-us)" = "{\"endpointSelector\":{\"matchLabels\":{\"app.kubernetes.io/instance\":\"api\"}},\"egress\":[{\"toServices\":[{\"k8sService\":{\"serviceName\":\"aws-emulator\",\"namespace\":\"aws-emulator\"}}],$(port 4566)}]}" ]
+  [ "$(opened kind/production/eu-central/loc-eu)" = "{\"endpointSelector\":{\"matchLabels\":{\"app.kubernetes.io/instance\":\"api\"}},\"egress\":[{\"toServices\":[{\"k8sService\":{\"serviceName\":\"s3-compatible\",\"namespace\":\"s3-compatible\"}}],$(port 3900)}]}" ]
   rm -r "$SVC/deploy/base/claims"
   render; [ "$status" -eq 0 ]
   [ ! -e "$GITOPS_DIR/$rules/api.yaml" ]

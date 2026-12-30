@@ -61,7 +61,7 @@ Each overlay holds only what differs from the chart defaults in `tenant/chart/va
 
 | Cluster | Role | Environment / region | Storage (mimics) |
 | --- | --- | --- | --- |
-| `local-mgmt-1` | Hub: Argo CD, Crossplane, git-server, AWS Emulator, Garage | | |
+| `local-mgmt-1` | Hub: Argo CD, Crossplane, git-server | | |
 | `local-dev-1` | Workload | development / eu-west | `s3` (EKS) |
 | `local-acceptance-1` | Workload | acceptance / eu-central | `s3-compatible` (RKE2) |
 | `local-prod-us1` | Workload (active/active pair) | production / us-east | `s3` (EKS) |
@@ -93,7 +93,8 @@ The repo is split by who it's for:
 | `local/values/` | Argo CD and Crossplane Helm values for the local hub |
 | `local/manifests/` | The local git-server that serves `build/gitops/` to the hub |
 | `local/images/` | git-server and AWS Emulator images |
-| `local/emulators/` | AWS Emulator and Garage, the local stand-ins for storage, and Dex and OpenBao |
+| `local/emulators/` | Dex and OpenBao, on the local hub |
+| `local/storage/` | AWS Emulator and Garage, the local stand-ins for storage, next to the clusters |
 | `local/edge/` | The local geo edge (Envoy) |
 | `local/scripts/` | Cluster registration, registry, GitOps repo setup, image builds, end-to-end and geo tests |
 | `docs/` | [Tenant guide](docs/tenant/README.md) and [platform docs](docs/platform/README.md) |
@@ -108,7 +109,7 @@ The repo is split by who it's for:
 ## Known limitations
 
 - **A pod's cloud identity isn't tested.** The permissions are, on an emulator that enforces them. How a pod gets them on EKS or GKE needs a real cluster.
-- **Local storage state is in memory.** Restarting AWS Emulator or Garage wipes its buckets until Crossplane's next poll (one minute locally).
+- **AWS Emulator keeps its buckets in memory.** They survive losing the hub, but not a restart of the emulator or this machine. Crossplane then makes them again, empty.
 - **Garage doesn't support bucket tagging,** so `s3-compatible` buckets carry no ownership tags, and it serves one region (eu-central-1).
 - **GCS is offline only.** The `stored-bucket-gcs` composition is rendered and schema-validated, never run.
 - **Real targets are render-only.** `make render` writes their output for review; `dnsTarget` values in the inventory are placeholders.

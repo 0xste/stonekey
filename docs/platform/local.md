@@ -16,7 +16,7 @@ One management cluster and four workload clusters, all KIND, from `platform/inve
 | `local-prod-us1` | workload | production | us-east | `s3` (EKS) |
 | `local-prod-eu1` | workload | production | eu-central | `s3-compatible` (RKE2) |
 
-- **Hub:** one node (`local/kind/mgmt.yaml`), with the GitOps repo mounted. Runs Argo CD, Crossplane, git-server, AWS Emulator and Garage.
+- **Hub:** one node (`local/kind/mgmt.yaml`), with the GitOps repo mounted. Runs Argo CD, Crossplane and git-server.
 - **Workload clusters:** a control plane, a platform node and a tenant node (`local/kind/workload.yaml`).
 - **Prod pair:** `local-prod-us1` and `local-prod-eu1` are the active/active pair used by the geo tests.
 - **Real clusters:** the inventory also lists example `eks`, `gke` and `rke2` clusters. They're rendered into the GitOps repo for review and diff, never synced locally.
@@ -90,37 +90,37 @@ can sign in, but sees nothing until an admin or a tenant's `CODEOWNERS` lists th
 ## AWS Emulator in place of S3 (`storage: s3`)
 
 ```text
-workload pod --> aws-emulator Service (workload cluster, selectorless) --> hub NodePort 30566
-provider-aws-s3 (hub) --> aws-emulator Service (hub)
-                          --> nginx sidecar :4566 --> aws-emulator HTTPS :9297 (loopback)
+workload pod          --> aws-emulator Service (workload cluster) --+
+provider-aws-s3 (hub) --> aws-emulator Service (hub, headless) -----+--> container stonekey-aws-emulator, on the clusters' network
+                                                                        nginx :4566 --> aws-emulator HTTPS :9297 (loopback)
 ```
 
-- **One emulator, on the hub.** Workload clusters reach it through a selectorless Service written by `register-cluster.sh`, so every pod and the provider use one URL: `http://aws-emulator.aws-emulator.svc.cluster.local:4566`.
+- **One emulator, next to the clusters** like the registry (`local/scripts/storage.sh`), so losing the hub loses no bucket. Every cluster has a Service without a selector for it, so every pod and the provider use one URL: `http://aws-emulator.aws-emulator.svc.cluster.local:4566`.
 - **Auth off.** With auth on, its keys change on every start and the credentials Secret would go stale.
-- **nginx sidecar.** The emulator serves only HTTPS with a new self-signed certificate valid for localhost on every start, and the provider has no CA or insecure setting. The sidecar terminates TLS on loopback and serves plain HTTP on 4566.
+- **nginx in front.** The emulator serves only HTTPS with a new self-signed certificate valid for localhost on every start, and the provider has no CA or insecure setting. nginx terminates TLS on loopback and serves plain HTTP on 4566.
 - **Endpoint override.** The ClusterProviderConfig sets `endpoint.source: Custom` and lists every service to redirect, including `s3control`. A service missing from that list goes to real AWS.
-- **S3 Control addressing.** The SDK puts the account ID in front of the host for S3 Control (`000000000000.aws-emulator...`). The emulator's Service is headless and its pod sets `hostname: "000000000000"` and `subdomain: aws-emulator`, so that name resolves.
+- **S3 Control addressing.** The SDK puts the account ID in front of the host for S3 Control (`000000000000.aws-emulator...`). The hub's Service is headless and its endpoint has that host name, so it resolves.
 - **Path-style S3** (`s3_use_path_style`); the emulator rejects virtual-hosted requests.
-- **State is in memory.** A restart loses every bucket. Crossplane recreates them on its next poll (one minute locally); until then the managed resources still report Ready.
+- **State is in memory.** A restart of the emulator, or of this machine, loses every bucket. Crossplane recreates them on its next poll (one minute locally); until then the managed resources still report Ready.
 
 ## Garage as the S3-compatible store (`storage: s3-compatible`)
 
 ```text
-workload pod --> s3-compatible Service (workload cluster, selectorless) --> hub NodePort 30900
-provider-aws-s3 (hub) --> s3-compatible Service (hub, headless)
-                          --> nginx sidecar :3900 --> Garage :3910 (loopback)
+workload pod          --> s3-compatible Service (workload cluster) --+
+provider-aws-s3 (hub) --> s3-compatible Service (hub, headless) -----+--> container stonekey-s3-compatible, on the clusters' network
+                                                                         nginx :3900 --> Garage :3910 (loopback)
 ```
 
-- **What it stands in for:** the S3-compatible store an RKE2 site runs itself (Garage, MinIO, Ceph RGW). Garage v2.6.0 runs unmodified from its upstream image (`local/emulators/s3-compatible/`), one instance on the hub shared by every `s3-compatible` cluster.
+- **What it stands in for:** the S3-compatible store an RKE2 site runs itself (Garage, MinIO, Ceph RGW). Garage v2.6.0 runs unmodified from its upstream image (`local/storage/garage.toml`), one instance next to the clusters, shared by every `s3-compatible` cluster.
 - **One URL everywhere:** `http://s3-compatible.s3-compatible.svc.cluster.local:3900`, through a forwarding Service that `register-cluster.sh` writes into each workload cluster, the same way as the emulator.
 - **Same provider, different config:** provider-aws-s3 talks to it through ClusterProviderConfig `s3-compatible`. Composition `stored-bucket-s3-compatible` sets no tags, since Garage doesn't implement bucket tagging.
-- **Tag shim:** provider-aws-s3 reads bucket tags through S3 Control and sends tags on CreateBucket, neither of which Garage supports. The nginx sidecar answers those reads with an empty tag set instead of letting Garage reply NoSuchBucket, which the provider would read as the bucket being gone.
+- **Tag shim:** provider-aws-s3 reads bucket tags through S3 Control and sends tags on CreateBucket, neither of which Garage supports. nginx answers those reads with an empty tag set instead of letting Garage reply NoSuchBucket, which the provider would read as the bucket being gone.
 - **Never updated:** the provider would see its own tags missing and send them again, dozens of times a second, so Crossplane may only create,
   watch and delete these buckets. The cluster test fails if anything on the hub is written all the time.
 - **A bucket with files in it can't be deleted.** To empty one, the provider needs to list old versions, and Garage can't. It stays, and
   Crossplane keeps trying, until the files are gone.
 - **One region:** Garage serves only its configured `s3_region` (eu-central-1). Every `s3-compatible` kind cluster must map to that region; `publish-platform.sh` fails otherwise.
-- **State is in memory**, like the emulator. The access key comes from a Secret and is the same on every start, so a restart needs no bootstrap step.
+- **State is on a volume,** so it survives a restart. `make down-all` deletes it. The access key is the same on every start, so a restart needs no bootstrap step.
 
 ## OpenBao
 
@@ -129,7 +129,7 @@ Holds tenants' secrets on the hub ([secrets.md](secrets.md)), one copy without T
 - **Values are on disk,** in a volume on the hub. They survive a restart, and are lost with the hub cluster.
 - **It unlocks itself** with a key that `make bootstrap-hub` makes once, in `build/openbao/` (never in git), and puts on the hub.
 - **`make clean` and `make down-all` delete all of `build/`:** OpenBao's key, the image signing key, and the GitOps repo with its history. Never run `make clean` while a hub is up. If only the key is gone, `local/scripts/openbao-key.sh` gets it back from a running hub.
-- **Backed up every hour** to a bucket on AWS Emulator, for 30 days. `make secrets-restore` lists the backups, and with `FROM=<backup>` it puts one back, after a backup of what is there now. The emulator keeps nothing after a restart, so this proves the steps, not that we survive losing the hub.
+- **Backed up every hour** to a bucket on AWS Emulator, for 30 days. `make secrets-restore` lists the backups, and with `FROM=<backup>` it puts one back, after a backup of what is there now. The backups survive losing the hub, but not a restart of the emulator or this machine.
 - **First start:** the settings under `initialize` in `local/emulators/openbao/openbao.yaml` run once, on empty storage. Changing them later does nothing to a running hub.
 - **People:** all four have the password `local-only`, and any sign-in page takes them. The first page offers GitHub too, once `make github-sign-in` has run.
 

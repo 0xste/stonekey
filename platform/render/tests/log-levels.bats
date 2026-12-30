@@ -22,10 +22,11 @@ platform/telemetry/loki.yaml                  log_level: error
 platform/telemetry/mimir.yaml                 log_level: error
 platform/telemetry/tempo.yaml                 log_level: error
 local/values/argocd-values.yaml               logging: { level: warn }
-local/emulators/aws-emulator/aws-emulator.yaml access_log off;
 local/emulators/dex/dex.yaml                  logger: { level: info }
 local/emulators/openbao/openbao.yaml          log_level = "warn"
-local/emulators/s3-compatible/s3-compatible.yaml env: [{ name: RUST_LOG, value: warn }]
+local/scripts/storage.sh                      RUST_LOG=warn
+local/storage/aws-emulator.conf               access_log off;
+local/storage/s3-compatible.conf              access_log off;
 '
 
 @test "log levels: every part is set to warn or error, new ones too" {

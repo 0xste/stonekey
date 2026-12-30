@@ -4,11 +4,10 @@
 
 setup() {
   INFRA="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
-  R="$BATS_TEST_TMPDIR/repo"; mkdir -p "$R/platform" "$R/tenant" "$R/local/images/aws-emulator"
+  R="$BATS_TEST_TMPDIR/repo"; mkdir -p "$R/platform" "$R/tenant" "$R/local"
   cp -R "$INFRA"/platform/{render,bootstrap,hub,workload,inventory,telemetry,tetragon} "$R/platform/"
   cp -R "$INFRA/tenant/apis" "$R/tenant/"
-  cp -R "$INFRA"/local/{emulators,scripts,values} "$R/local/"
-  cp "$INFRA/local/images/aws-emulator/VERSION.lock" "$R/local/images/aws-emulator/"
+  cp -R "$INFRA"/local/{emulators,scripts,storage,values} "$R/local/"
   export GITOPS_DIR="$BATS_TEST_TMPDIR/gitops"
   unset INVENTORY REGIONS REGISTRY NO_COMMIT ARGOCD_EXTRA_VALUES CROSSPLANE_EXTRA_VALUES
   xrds="$R/platform/hub/crossplane/xrds"
@@ -153,10 +152,6 @@ g, bob, role:admin" ]
   yq -i '(.clusters[] | select(.cluster == "local-dev-1")).storage = "gcs"' "$i"; refuses "kind clusters support storage s3 or s3-compatible"
   yq -i '(.clusters[] | select(.cluster == "local-dev-1")).storage = "s3-compatible"' "$i"; refuses "S3-compatible server's region"
   cp "$i.ok" "$i"; yq -i '(.clusters[] | select(.cluster == "local-dev-1")).region = "mars"' "$i"; refuses "no kind mapping for region 'mars'"
-}
-
-@test "refuses: no pinned emulator image" {
-  rm "$R/local/images/aws-emulator/VERSION.lock"; refuses "VERSION.lock missing"
 }
 
 @test "publish: a LOCK doesn't stop the platform's own updates" {

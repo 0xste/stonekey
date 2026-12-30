@@ -30,11 +30,11 @@ REGISTRY="${REGISTRY:-localhost:5050}"
 HUB="${HUB:-$(yq '.clusters[] | select(.provider == "kind" and .role == "mgmt") | .cluster' "$INVENTORY")}"
 hub() { yq '.clusters[] | select(.cluster == strenv(HUB) and .role == "mgmt") | .'"$1"' // ""' "$INVENTORY"; }
 export HUB
-# Each URL works on the hub (the server's own Service) and on workload clusters (a selectorless
-# Service to the hub's NodePort, written by register-cluster.sh), so compositions hand it to workloads as is.
+# Each URL works on the hub and on workload clusters (Services without a selector, to the storage next to the
+# clusters, written by local/scripts/storage.sh and register-cluster.sh), so compositions hand it to workloads as is.
 AWS_EMULATOR_ENDPOINT="http://aws-emulator.aws-emulator.svc.cluster.local:4566"
 S3_COMPATIBLE_ENDPOINT="http://s3-compatible.s3-compatible.svc.cluster.local:3900"
-S3_COMPATIBLE_MANIFEST="$infra/local/emulators/s3-compatible/s3-compatible.yaml"
+GARAGE_SETTINGS="$infra/local/storage/garage.toml"
 
 die() { echo "error: $*" >&2; exit 1; }
 
@@ -46,8 +46,7 @@ cluster_row() {
 
 # The S3-compatible server serves exactly one region (s3_region in its config).
 s3_compatible_region() {
-  yq 'select(.kind == "ConfigMap") | .data."garage.toml"' "$S3_COMPATIBLE_MANIFEST" |
-    awk -F'"' '/^[[:space:]]*s3_region[[:space:]]*=/ { print $2 }'
+  awk -F'"' '/^[[:space:]]*s3_region[[:space:]]*=/ { print $2 }' "$GARAGE_SETTINGS"
 }
 
 environment_yaml() { # <cluster>
@@ -69,7 +68,7 @@ environment_yaml() { # <cluster>
         endpoint="$S3_COMPATIBLE_ENDPOINT"
         # Garage rejects any other signing region or LocationConstraint, so this must hold.
         [ "$preg" = "$s3_compatible_region" ] ||
-          die "$cluster: providerRegion $preg != the S3-compatible server's region $s3_compatible_region ($S3_COMPATIBLE_MANIFEST)" ;;
+          die "$cluster: providerRegion $preg != the S3-compatible server's region $s3_compatible_region ($GARAGE_SETTINGS)" ;;
       *) die "$cluster: kind clusters support storage s3 or s3-compatible, not $storage" ;;
     esac
   fi
@@ -119,7 +118,7 @@ YAML
 [ -n "${NO_COMMIT:-}" ] || [ "$(hub provider)" = kind ] || die "$HUB is not a local hub: its files are only safe on a laptop, so they can be looked at (NO_COMMIT=1) but not published"
 
 s3_compatible_region="$(s3_compatible_region)"
-[ -n "$s3_compatible_region" ] || die "no s3_region in $S3_COMPATIBLE_MANIFEST"
+[ -n "$s3_compatible_region" ] || die "no s3_region in $GARAGE_SETTINGS"
 workload_clusters() { # [hub]
   H="${1:-}" yq '.clusters[] | select((.role // "workload") == "workload" and (strenv(H) == "" or .hub == strenv(H))) | .cluster' "$INVENTORY"
 }
@@ -137,9 +136,6 @@ fi
 if [ -n "${NO_COMMIT:-}" ]; then mkdir -p "$GITOPS_DIR"
 else [ -d "$GITOPS_DIR/.git" ] || GITOPS_DIR="$GITOPS_DIR" init >/dev/null; fi
 
-# Locked emulator image (local/images/aws-emulator/VERSION.lock, from local/scripts/emulator-image.sh).
-tag="$(awk -F': ' '$1 == "tag" { print $2 }' "$infra/local/images/aws-emulator/VERSION.lock" 2>/dev/null || true)"
-[ -n "$tag" ] || die "local/images/aws-emulator/VERSION.lock missing, so run 'make emulator-image' first"
 
 # Build the whole tree in a scratch dir first, so an inventory or manifest error fails before the
 # GitOps repo is touched (Argo prunes: a half-written platform/hub would delete hub objects).
@@ -185,7 +181,7 @@ for d in "$infra"/platform/hub/crossplane/xrds/*/; do
   [ -d "$infra/tenant/apis/$(basename "$d")" ] || [ -f "$d/definition.yaml" ] ||
     die "platform/hub/crossplane/xrds/$(basename "$d") has compositions but no XRD in tenant/apis/$(basename "$d")/, or next to them"
 done
-# Local stand-ins for cloud storage, run on the hub (harness only; real hubs use the cloud).
+# Local stand-ins for sign-in and secrets (harness only).
 for d in "$infra"/local/emulators/*/; do copy_manifests "${d%/}" "$stage/hub/emulators/$(basename "$d")"; done
 copy_manifests "$infra/platform/workload" "$stage/workload"
 trust_local_key "$stage/workload/policies/image-build.yaml"
@@ -213,9 +209,6 @@ BUCKETS="$(yq '.clusters[] | select(.hub == strenv(HUB)) | "clusters/" + .provid
   yq -i '(select(.kind == "ApplicationSet" and .metadata.name == "buckets") | .spec.generators[0].git.directories) = (strenv(BUCKETS) | split(" ") | map({"path": .}))' "$stage/hub/root-apps.yaml"
 { grep -rlE '\$\{(GITOPS_URL|HUB|BUILD_ISSUER|BUILD_WORKFLOW)\}' "$stage" || true; } | while read -r f; do
   sed -i.bak "s#\${GITOPS_URL}#$GITOPS_URL#g; s#\${HUB}#$HUB#g; s#\${BUILD_ISSUER}#$BUILD_ISSUER#g; s#\${BUILD_WORKFLOW}#$BUILD_WORKFLOW#g" "$f" && rm -f "$f.bak"
-done
-{ grep -rl '\${AWS_EMULATOR_IMAGE}' "$stage" || true; } | while read -r f; do
-  sed -i.bak "s#\${AWS_EMULATOR_IMAGE}#$REGISTRY/stonekey/aws-emulator:$tag#g" "$f" && rm -f "$f.bak"
 done
 
 # Real GitHub sign-in next to the made-up people, and the platform's own admins (local/scripts/github-sign-in.sh).
@@ -273,4 +266,4 @@ done
 rm -rf "$GITOPS_DIR/platform"
 mv "$stage" "$GITOPS_DIR/platform"
 
-[ -n "${NO_COMMIT:-}" ] || commit_as_bot "$GITOPS_DIR" "publish platform (aws-emulator $tag)"
+[ -n "${NO_COMMIT:-}" ] || commit_as_bot "$GITOPS_DIR" "publish platform"

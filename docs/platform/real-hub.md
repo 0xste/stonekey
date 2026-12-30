@@ -14,7 +14,6 @@ The files published for a hub are the local ones. A real hub would get:
 | Sign-in (Dex) | Made-up people with a known password | GitHub only |
 | Argo CD, Grafana, traffic map | `localhost` addresses, plain HTTP, a client secret from this repository | Their own address, HTTPS and secrets |
 | Crossplane | The storage emulators | Its own identity in each cloud |
-| Storage emulators | Installed | Not installed |
 | Telemetry | A pod's own disk | Object storage |
 | Which images may run | On a laptop, also what that laptop signed | Only what our workflow built |
 

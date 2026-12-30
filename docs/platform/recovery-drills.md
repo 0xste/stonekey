@@ -13,8 +13,7 @@ Three drills, each a script that times itself:
    adopted, not replaced. OpenBao is restored from its backup, and the values entered before it are there.
 3. **Lose the GitOps repo:** switch to its mirror and check that nothing on the clusters changes.
 
-Drill 2 can't prove adoption locally today: the storage emulators run on the hub and lose their data with
-it. They would have to move out of the hub first.
+Locally the storage runs next to the hub, so its buckets and OpenBao's backups are still there for drill 2.
 
 Monitoring tells us something broke. It restores nothing, so this doesn't depend on it.
 
@@ -31,7 +30,6 @@ down.** What stops is deploys, new secret values and dashboards.
 - **Backups go to an encrypted bucket in another region,** kept for 30 days. The hub can add to it, but not delete from it.
 - **The backups and the unlock key have different owners in the cloud,** because together they open every tenant's secrets.
   With one person, that means two separate accounts.
-- **Locally, the backups are on the hub,** and lost with it. That storage moves off the hub before drill 2.
 - **OpenBao unlocks by itself** with the cloud's key service. On bare metal, people unlock it. The price: whoever controls that
   cloud key can open OpenBao.
 - **The owner holds the emergency keys,** offline. With a team, that becomes 5 pieces, of which any 3 work.

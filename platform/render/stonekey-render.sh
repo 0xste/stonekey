@@ -411,10 +411,9 @@ https='      toPorts: [{ ports: [{ port: "443", protocol: TCP }] }]'
 storage_rule() {
   local names="" service="" port=""
   case "$provider/$storage" in
-    # Local: the forwarding Services and the hub's ports in local/scripts/register-cluster.sh. Without the
-    # port, everything on the hub's address would open.
-    kind/s3)            service=aws-emulator port=30566 ;;
-    kind/s3-compatible) service=s3-compatible port=30900 ;;
+    # Local: the forwarding Services in local/scripts/register-cluster.sh. Only the port, not all that address has.
+    kind/s3)            service=aws-emulator port=4566 ;;
+    kind/s3-compatible) service=s3-compatible port=3900 ;;
     */s3)               names="s3.$preg.amazonaws.com" ;;
     */gcs)              names="storage.googleapis.com" ;;
     # shortcut: add the site's storage address to the inventory before the first real self-hosted site.

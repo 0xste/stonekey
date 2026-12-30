@@ -1,7 +1,7 @@
 [extend]
 useDefault = true
 
-# The fixed key of the in-memory test server (local/emulators/s3-compatible): not a real credential.
+# The fixed key of the local test server (local/storage/garage.env): not a real credential.
 [[allowlists]]
 description = "Garage test key"
 regexes = ['''GK5f8a0c31a7e2b4d69c0e1f3a''', '''5b2d0f4e8c1a7f36d9e0b4c2a8f1d3e5c7b9a0f2e4d6c8b1a3f5e7d9c0b2a4f6''']

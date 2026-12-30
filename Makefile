@@ -1,6 +1,6 @@
 # Stonekey local platform: KIND (Podman) clusters, hub and spoke.
 #
-#   hub (local-mgmt-1, inventory role: mgmt)   git-server, Argo CD, Crossplane, AWS Emulator. No tenants.
+#   hub (local-mgmt-1, inventory role: mgmt)   git-server, Argo CD, Crossplane. No tenants.
 #   workload clusters (the other local entries) platform node pool (Envoy Gateway, ...) + tenant node pool.
 #                                               Nothing is bootstrapped on them: local/scripts/register-cluster.sh
 #                                               registers each with the hub, and Argo CD there syncs it.
@@ -104,13 +104,14 @@ down: check-cluster ## Deregister CLUSTER from the hub and delete it (hub, regis
 	kind delete cluster --name $(CLUSTER) || true
 	rm -rf build/$(CLUSTER)
 
-down-hub: ## Delete the hub. Workload clusters keep running their workloads, unmanaged, until it's back
+down-hub: ## Delete the hub. Workload clusters keep running their workloads, unmanaged, until it's back. Buckets stay
 	kind delete cluster --name $(HUB) || true
 	rm -rf build/$(HUB)
 
-down-all: ## Delete every local cluster (hub included) and the registry container (PURGE=1 also drops stored images)
+down-all: ## Delete every local cluster (hub included), the storage with its buckets, and the registry container (PURGE=1 also drops stored images)
 	@for c in $(LOCAL_CLUSTERS); do kind delete cluster --name $$c || true; done
 	local/scripts/registry.sh down
+	local/scripts/storage.sh down
 	rm -rf build
 
 reset: down up ## Rebuild workload CLUSTER from scratch (the hub keeps its state)
@@ -156,6 +157,7 @@ hub-cluster: limits ## Create the hub KIND cluster (GitOps repo mounted) and wir
 	@$(call hook,cluster-created $(HUB))
 	@local/scripts/registry.sh up
 	@CLUSTER_NAME=$(HUB) KUBECTX=$(HUBCTX) local/scripts/registry.sh wire >/dev/null
+	@local/scripts/storage.sh up && local/scripts/storage.sh wire $(HUB) >/dev/null
 
 cluster: check-cluster limits ## Create workload CLUSTER (control plane + platform node + tenant node) and wire the registry
 	@if ! $(call running,$(CLUSTER)); then \
@@ -331,7 +333,7 @@ test-policies: ## Check every Kyverno policy against good and bad objects (no cl
 test-edge: ## Validate the generated edge config with envoy (no cluster)
 	@local/edge/edge.sh check
 
-test-openbao: ## OpenBao with the local hub's settings, in a container: unlocks itself and keeps its values (no cluster)
+test-openbao: ## OpenBao, the storage and the pages with their local settings, in containers (no cluster)
 	@$(MISE) bats local/tests
 
 test-geo: ## Geo e2e through the edge: regional, global by geography, failover + recovery (prod pair up)

@@ -1,15 +1,10 @@
 # KIND config for the local management cluster (hub), inventory role: mgmt (local-mgmt-1).
-# Runs git-server, Argo CD (syncing itself and every workload cluster), Crossplane, AWS Emulator and
-# the S3-compatible server (Garage).
+# Runs git-server, Argo CD (syncing itself and every workload cluster) and Crossplane. Storage runs next to the clusters.
 # No tenant workloads run here. Single node: nothing on the hub is in a tenant's request path, so
 # losing it pauses deploys and reconciliation but not running services.
 #
 # Reachable from the workload clusters over the `kind` network by container name
 # (Podman DNS: local-mgmt-1-control-plane.dns.podman):
-#   NodePort 30566 -> AWS Emulator (local/emulators/aws-emulator), wired into each workload cluster as
-#                     Service aws-emulator.aws-emulator by local/scripts/register-cluster.sh
-#   NodePort 30900 -> S3-compatible server (local/emulators/s3-compatible), wired in as
-#                     Service s3-compatible.s3-compatible by local/scripts/register-cluster.sh
 #   NodePort 30820 -> OpenBao (local/emulators/openbao), wired in as Service openbao.openbao
 #   NodePort 30556 -> Dex (local/emulators/dex), wired in as Service dex.dex
 kind: Cluster

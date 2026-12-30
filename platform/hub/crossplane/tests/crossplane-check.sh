@@ -199,14 +199,13 @@ finish_case "validate packages, provider configs, XRDs, compositions (one per st
 # it must carry the XRD, every composition and the emulators, and none of these test fixtures.
 pub="$out/published"
 NO_COMMIT=1 GITOPS_DIR="$pub" "$infra/platform/render/publish-platform.sh" >"$out/publish.log" 2>&1 || err "publish-platform.sh failed"
-for f in crossplane/xrds/{bucket,secret,stored-bucket}/definition.yaml crossplane/xrds/{bucket,secret}/composition.yaml emulators/aws-emulator/aws-emulator.yaml emulators/s3-compatible/s3-compatible.yaml; do
+for f in crossplane/xrds/{bucket,secret,stored-bucket}/definition.yaml crossplane/xrds/{bucket,secret}/composition.yaml emulators/openbao/openbao.yaml; do
   [ -f "$pub/platform/hub/$f" ] || err "published hub tree has no $f"
 done
 for f in "$platform"/xrds/stored-bucket/composition-*.yaml; do
   [ -f "$pub/platform/hub/crossplane/xrds/stored-bucket/$(basename "$f")" ] || err "published hub tree has no $(basename "$f")"
 done
 [ -z "$(find "$pub/platform" -path '*/tests/*' -o -type f ! -name '*.yaml' 2>/dev/null)" ] || err "published platform tree holds tests or non-manifests"
-grep -rq 'AWS_EMULATOR_IMAGE' "$pub/platform" 2>/dev/null && err "AWS Emulator image not pinned in the published tree"
 finish_case "published hub tree: XRD + compositions + emulators, manifests only" "$out/publish.log"
 
 # --- 2. render + assert + validate --------------------------------------------------------------

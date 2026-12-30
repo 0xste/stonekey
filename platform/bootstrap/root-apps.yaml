@@ -31,8 +31,8 @@ stringData:
   type: git
   url: ${GITOPS_URL}
 ---
-# Hub platform: Crossplane packages/config, XRDs (from tenant/apis) and compositions, the storage
-# emulators (AWS Emulator, S3-compatible server; from local/emulators), per-cluster EnvironmentConfigs
+# Hub platform: Crossplane packages/config, XRDs (from tenant/apis) and compositions, Dex and
+# OpenBao (from local/emulators), per-cluster EnvironmentConfigs
 # and provider-kubernetes ClusterProviderConfigs, and the addon ApplicationSets for workload clusters.
 # Every YAML under gitops/platform/hub is applied, so publish-platform.sh copies no tests or fixtures there.
 apiVersion: argoproj.io/v1alpha1

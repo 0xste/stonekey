@@ -1,4 +1,4 @@
-# A bucket on an S3-compatible server: an RKE2 site's own, or Garage on kind (local/emulators/s3-compatible). Same as
+# A bucket on an S3-compatible server: an RKE2 site's own, or Garage on kind (local/storage). Same as
 # composition-s3.yaml, except:
 #   - No safety settings: Garage refuses encryption and versioning, and serves nothing without a key.
 #   - No tags: Garage has none. The provider still sends its own; the proxy in front of Garage drops them.

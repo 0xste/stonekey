@@ -227,3 +227,9 @@ g, bob, role:admin" ]
   rm -rf "$GITOPS_DIR"
   for a in cilium kyverno secrets-store envoy-gateway telemetri; do without "$a"; refuses "can't leave out '$a', only: telemetry tetragon"; done
 }
+
+@test "publish: never for a real hub, while the files have local test tokens in them" {
+  HUB=hub-production publish
+  [ "$status" -ne 0 ]; [[ "$output" == *"hub-production is not a local hub"* ]] || false
+  [ ! -e "$GITOPS_DIR" ]
+}

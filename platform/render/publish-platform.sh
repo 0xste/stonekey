@@ -115,6 +115,9 @@ spec:
 YAML
 }
 
+# The files still have the local test tokens, people and storage in them (docs/platform/gitops-bridge.md).
+[ -n "${NO_COMMIT:-}" ] || [ "$(hub provider)" = kind ] || die "$HUB is not a local hub: its files are only safe on a laptop, so they can be looked at (NO_COMMIT=1) but not published"
+
 s3_compatible_region="$(s3_compatible_region)"
 [ -n "$s3_compatible_region" ] || die "no s3_region in $S3_COMPATIBLE_MANIFEST"
 workload_clusters() { # [hub]

@@ -11,7 +11,8 @@ Works locally: `register-cluster.sh` labels a cluster on the hub, and Applicatio
 services by label ([decision 0001](../decisions/0001-gitops-bootstrap.md)). The hub's name and git address come from its row in the inventory, and the
 file it starts from is in git like the rest. What is missing:
 - Only KIND clusters can be registered, with a cluster-admin certificate.
-- The platform's own files are only published to a local hub. Delivery commits the tenants' and nothing else.
+- The platform's own files are only published to a local hub, and `publish-platform.sh` refuses any other: they still have the local
+  test tokens, people and storage in them. Delivery commits the tenants' and nothing else.
 - The committed output sits under `deploy/`, one folder deeper than locally, where nothing has been tried yet.
 - Two hubs side by side: each one's files are tested, but only one hub has ever run.
 - OpenBao, Dex, the gateway and Crossplane's access to the cloud exist only as local versions: plain HTTP, and test sign-ins.

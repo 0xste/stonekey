@@ -23,7 +23,7 @@ Test at the lowest layer that can catch the failure.
 | Unit: policies | `make test-policies` | a policy that misses a bad object or reports a good one | every PR and `main` |
 | Config | `make test-edge` | invalid edge proxy config | every PR and `main` |
 | Unit: hub services | `make test-openbao` | OpenBao, sign-in, workspaces, telemetry, audit, Tetragon's events: each in a container | every PR and `main` |
-| End to end | `make up`, render, `make test` | hub sync, bucket delivery, node pools, self-heal, tenant isolation, what its pods can reach, encryption between nodes, the traffic map, refused images, secrets (enter, read, refuse), OpenBao's restart and restore, the audit trail, who may use a bucket, a bucket that stays when its service leaves the cluster, a fix after a bad deploy, one tenant's broken setup, removing a tenant | every PR and `main` |
+| End to end | `make up`, render, `make test` | hub sync, bucket delivery, node pools, self-heal, tenant isolation, what its pods can reach, encryption between nodes, the traffic map, refused images, secrets (enter, read, refuse), OpenBao's restart and restore, the hub's network rules, the audit trail, who may use a bucket, a bucket that stays when its service leaves the cluster, a fix after a bad deploy, one tenant's broken setup, removing a tenant | every PR and `main` |
 | Geo | `make up-prod`, `make test-geo` | regional routing, failover and recovery | Mondays, or on demand |
 
 `make test-all` runs everything that needs no cluster.

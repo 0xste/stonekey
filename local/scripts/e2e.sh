@@ -11,6 +11,7 @@
 #            7. the audit trail has what was done by hand, on this cluster and on the hub
 #            8. Crossplane added no package by itself, which would be the newest and not the pinned version
 #            9. nothing on the hub is written all the time, as a repair that never works would be
+#           10. whoever breaks into Grafana reaches the stores and Dex, and nothing else on the hub or outside
 #
 #   e2e.sh <workload-context> <hub-context>
 set -euo pipefail
@@ -123,6 +124,55 @@ bao kv put secret/_hub/e2e VALUE=changed >/dev/null
 if got="$("$restore" "$newest" 2>&1)" && [ "$(bao kv get -field=VALUE secret/_hub/e2e)" = "$value" ]; then ok "restoring it brings the old value back"
 else bad "not restored: $got"; fi
 bao kv metadata delete secret/_hub/e2e >/dev/null
+
+echo "== hub: network rules"
+# <namespace> <label>: what a pod there can reach. It is never ready, so Grafana's Service sends nobody to it.
+reaches() {
+  local pod="e2e-network-$RANDOM"
+  h apply -f - >/dev/null <<YAML
+apiVersion: v1
+kind: Pod
+metadata: { name: $pod, namespace: $1, labels: { app.kubernetes.io/name: $2 } }
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext: { runAsNonRoot: true, runAsUser: 472, seccompProfile: { type: RuntimeDefault } }
+  containers:
+    - name: ask
+      image: $(h -n telemetry get deploy grafana -o jsonpath='{.spec.template.spec.containers[0].image}')
+      # The rules take a moment to count for a new pod. Any answer will do, a refusal too.
+      command:
+        - sh
+        - -c
+        - |
+          sleep 5
+          while read -r name url; do ! curl -sk -o /dev/null -m 5 "\$url" || echo "\$name"; done <<LIST
+          loki http://loki.telemetry.svc:3100/ready
+          mimir http://mimir.telemetry.svc:8080/ready
+          tempo http://tempo.telemetry.svc:3200/ready
+          dex http://dex.dex.svc:5556/healthz
+          openbao http://openbao.openbao.svc:8200/v1/sys/health
+          argocd http://argocd-server.argocd.svc/healthz
+          control-plane https://kubernetes.default.svc/healthz
+          git-server http://git-server.stonekey-system.svc/healthz
+          internet https://github.com
+          LIST
+      readinessProbe: { exec: { command: ["false"] } }
+      resources: { limits: { memory: 64Mi } }
+      securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+YAML
+  h -n "$1" wait pod "$pod" --for=jsonpath='{.status.phase}'=Succeeded --timeout=120s >/dev/null || true
+  h -n "$1" logs "$pod" | xargs || true
+  h -n "$1" delete pod "$pod" >/dev/null   # and wait: while it is there, "exec deploy/grafana" could pick it
+}
+if [ -z "$(h -n telemetry get deploy grafana --ignore-not-found -o name 2>/dev/null)" ]; then echo "  skip  telemetry is off"
+else
+  got="$(reaches telemetry grafana)"; want="loki mimir tempo dex"
+  if [ "$got" = "$want" ]; then ok "from Grafana's place: only $got"; else bad "from Grafana's place: '$got', want '$want'"; fi
+  # From a namespace without rules the others do answer, so above it was the rules. The internet isn't there on every machine.
+  got="$(reaches default e2e | sed 's/ internet$//')"; want="dex argocd control-plane git-server"
+  if [ "$got" = "$want" ]; then ok "from elsewhere: not the secrets or the telemetry"; else bad "from elsewhere: '$got', want '$want'"; fi
+fi
 
 echo "== workload: tenant workloads on $cluster"
 namespaces="$(h -n argocd get applications -l "stonekey.xyz/cluster=$cluster,stonekey.xyz/component=service" \

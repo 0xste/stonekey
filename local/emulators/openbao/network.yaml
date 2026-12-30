@@ -1,0 +1,56 @@
+# Who may connect to OpenBao, and where it may connect to (docs/platform/hub-network.md). Everything else is closed, in and out.
+# How to read it, and what needs no rule: platform/telemetry/network.yaml. LOCAL ONLY, like the rest here.
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: closed, namespace: openbao, annotations: { argocd.argoproj.io/sync-wave: "-1" } }
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: openbao, namespace: openbao, annotations: { argocd.argoproj.io/sync-wave: "-1" } }
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: openbao } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports: [{ port: 8200 }] # the clusters' secrets drivers, through the node's port
+      from:
+        - { ipBlock: { cidr: 10.0.0.0/8, except: [10.244.0.0/16] } }
+        - { ipBlock: { cidr: 172.16.0.0/12 } }
+        - { ipBlock: { cidr: 192.168.0.0/16 } }
+    - from: [{ podSelector: { matchLabels: { app.kubernetes.io/name: openbao-backup } } }]
+      ports: [{ port: 8200 }]
+    - from: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: crossplane-system } }, podSelector: { matchLabels: { pkg.crossplane.io/provider: provider-vault } } }]
+      ports: [{ port: 8200 }]
+    - from: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: telemetry } }, podSelector: { matchLabels: { app.kubernetes.io/name: hub-metrics } } }] # whether it answers, for an alert
+      ports: [{ port: 8200 }]
+  egress:
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: dex } }, podSelector: { matchLabels: { app.kubernetes.io/name: dex } } }]
+      ports: [{ port: 5556 }]
+    - ports: [{ port: 6443 }] # the hub's control plane, to check the backup's token
+      to:
+        - { ipBlock: { cidr: 10.0.0.0/8, except: [10.244.0.0/16] } }
+        - { ipBlock: { cidr: 172.16.0.0/12 } }
+        - { ipBlock: { cidr: 192.168.0.0/16 } }
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }, podSelector: { matchLabels: { k8s-app: kube-dns } } }]
+      ports: [{ port: 53, protocol: UDP }, { port: 53 }]
+---
+# Restores too: they copy the backup's pod.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: openbao-backup, namespace: openbao, annotations: { argocd.argoproj.io/sync-wave: "-1" } }
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: openbao-backup } }
+  policyTypes: [Ingress, Egress]
+  egress:
+    - to: [{ podSelector: { matchLabels: { app.kubernetes.io/name: openbao } } }]
+      ports: [{ port: 8200 }]
+    - ports: [{ port: 4566 }] # its bucket, on the emulator next to the clusters
+      to:
+        - { ipBlock: { cidr: 10.0.0.0/8, except: [10.244.0.0/16] } }
+        - { ipBlock: { cidr: 172.16.0.0/12 } }
+        - { ipBlock: { cidr: 192.168.0.0/16 } }
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }, podSelector: { matchLabels: { k8s-app: kube-dns } } }]
+      ports: [{ port: 53, protocol: UDP }, { port: 53 }]

@@ -1,0 +1,156 @@
+# Who may connect to whom in "telemetry" and "audit" (docs/platform/hub-network.md). Everything else is closed, in and out.
+# A new program here lists its connections too, or a test fails (platform/render/tests/network.bats). Ports are the pods' own, not
+# the Services'. "Outside" below is private addresses that aren't pods: the hub's node, with its control plane, and the other
+# clusters. LOCAL ONLY as it is: 10.244.0.0/16 is KIND's pod network, and 6443 its control plane's port.
+# People come in with a port-forward, which starts inside the pod, so it needs no rule. Nor do the node's health checks.
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: closed, namespace: telemetry }
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: gateway, namespace: telemetry }
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: gateway } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports: [{ port: 8080 }] # the clusters' collectors, through the node's port
+      from:
+        - { ipBlock: { cidr: 10.0.0.0/8, except: [10.244.0.0/16] } }
+        - { ipBlock: { cidr: 172.16.0.0/12 } }
+        - { ipBlock: { cidr: 192.168.0.0/16 } }
+    - from: [{ podSelector: { matchLabels: { app.kubernetes.io/name: hub-metrics } } }, { namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: audit } }, podSelector: { matchLabels: { app.kubernetes.io/name: audit } } }]
+      ports: [{ port: 8080 }]
+  egress:
+    - to: [{ podSelector: { matchLabels: { app.kubernetes.io/name: loki } } }]
+      ports: [{ port: 3100 }]
+    - to: [{ podSelector: { matchLabels: { app.kubernetes.io/name: mimir } } }]
+      ports: [{ port: 8080 }]
+    - to: [{ podSelector: { matchLabels: { app.kubernetes.io/name: tempo } } }]
+      ports: [{ port: 4318 }]
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }, podSelector: { matchLabels: { k8s-app: kube-dns } } }]
+      ports: [{ port: 53, protocol: UDP }, { port: 53 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: loki, namespace: telemetry }
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: loki } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{ podSelector: { matchLabels: { app.kubernetes.io/name: gateway } } }, { podSelector: { matchLabels: { app.kubernetes.io/name: grafana } } }, { podSelector: { matchLabels: { app.kubernetes.io/name: hub-metrics } } }]
+      ports: [{ port: 3100 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: mimir, namespace: telemetry }
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: mimir } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{ podSelector: { matchLabels: { app.kubernetes.io/name: gateway } } }, { podSelector: { matchLabels: { app.kubernetes.io/name: grafana } } }, { podSelector: { matchLabels: { app.kubernetes.io/name: hub-metrics } } }]
+      ports: [{ port: 8080 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: tempo, namespace: telemetry }
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: tempo } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{ podSelector: { matchLabels: { app.kubernetes.io/name: gateway } } }]
+      ports: [{ port: 4318 }]
+    - from: [{ podSelector: { matchLabels: { app.kubernetes.io/name: grafana } } }, { podSelector: { matchLabels: { app.kubernetes.io/name: hub-metrics } } }]
+      ports: [{ port: 3200 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: grafana, namespace: telemetry }
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: grafana } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{ podSelector: { matchLabels: { app.kubernetes.io/name: grafana-workspaces } } }]
+      ports: [{ port: 3000 }]
+  egress:
+    - to: [{ podSelector: { matchLabels: { app.kubernetes.io/name: loki } } }]
+      ports: [{ port: 3100 }]
+    - to: [{ podSelector: { matchLabels: { app.kubernetes.io/name: mimir } } }]
+      ports: [{ port: 8080 }]
+    - to: [{ podSelector: { matchLabels: { app.kubernetes.io/name: tempo } } }]
+      ports: [{ port: 3200 }]
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: dex } }, podSelector: { matchLabels: { app.kubernetes.io/name: dex } } }]
+      ports: [{ port: 5556 }]
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }, podSelector: { matchLabels: { k8s-app: kube-dns } } }]
+      ports: [{ port: 53, protocol: UDP }, { port: 53 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: grafana-workspaces, namespace: telemetry }
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: grafana-workspaces } }
+  policyTypes: [Ingress, Egress]
+  egress:
+    - to: [{ podSelector: { matchLabels: { app.kubernetes.io/name: grafana } } }]
+      ports: [{ port: 3000 }]
+    - ports: [{ port: 6443 }] # the hub's control plane, to list the tenants
+      to:
+        - { ipBlock: { cidr: 10.0.0.0/8, except: [10.244.0.0/16] } }
+        - { ipBlock: { cidr: 172.16.0.0/12 } }
+        - { ipBlock: { cidr: 192.168.0.0/16 } }
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }, podSelector: { matchLabels: { k8s-app: kube-dns } } }]
+      ports: [{ port: 53, protocol: UDP }, { port: 53 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: hub-metrics, namespace: telemetry }
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: hub-metrics } }
+  policyTypes: [Ingress, Egress]
+  egress:
+    - ports: [{ port: 6443 }] # the hub's control plane, to find Crossplane's providers
+      to:
+        - { ipBlock: { cidr: 10.0.0.0/8, except: [10.244.0.0/16] } }
+        - { ipBlock: { cidr: 172.16.0.0/12 } }
+        - { ipBlock: { cidr: 192.168.0.0/16 } }
+    - to: [{ podSelector: { matchLabels: { app.kubernetes.io/name: gateway } } }, { podSelector: { matchLabels: { app.kubernetes.io/name: mimir } } }]
+      ports: [{ port: 8080 }]
+    - to: [{ podSelector: { matchLabels: { app.kubernetes.io/name: loki } } }]
+      ports: [{ port: 3100 }]
+    - to: [{ podSelector: { matchLabels: { app.kubernetes.io/name: tempo } } }]
+      ports: [{ port: 3200 }]
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: argocd } } }]
+      ports: [{ port: 8082 }, { port: 8083 }, { port: 8084 }]
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: argocd } }, podSelector: { matchLabels: { app.kubernetes.io/name: argocd-applicationset-controller } } }] # on Argo CD's own server that is its page
+      ports: [{ port: 8080 }]
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: crossplane-system } }, podSelector: { matchExpressions: [{ key: pkg.crossplane.io/provider, operator: Exists }] } }]
+      ports: [{ port: 8080 }]
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: cert-manager } } }] # with OpenBao's: for the platform's alerts
+      ports: [{ port: 9402 }]
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: openbao } }, podSelector: { matchLabels: { app.kubernetes.io/name: openbao } } }]
+      ports: [{ port: 8200 }]
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }, podSelector: { matchLabels: { k8s-app: kube-dns } } }]
+      ports: [{ port: 53, protocol: UDP }, { port: 53 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: closed, namespace: audit }
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: audit, namespace: audit }
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: audit } }
+  policyTypes: [Ingress, Egress]
+  egress:
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: telemetry } }, podSelector: { matchLabels: { app.kubernetes.io/name: gateway } } }]
+      ports: [{ port: 8080 }]
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }, podSelector: { matchLabels: { k8s-app: kube-dns } } }]
+      ports: [{ port: 53, protocol: UDP }, { port: 53 }]

@@ -20,6 +20,8 @@ The local parts are built and tested in this repo. Parts marked **not built** de
 | OpenBao v2.7.4 | `openbao` | Argo CD (`local/emulators/openbao`) | Tenants' secrets ([secrets.md](secrets.md)). **Local only** as it is: one copy, no TLS, a fixed root token, values on the hub's disk. On NodePort 30820. |
 | Cluster API v1.15.1, its operator v0.30.1, and cert-manager v1.22.0 | `capi-*`, `cert-manager` | Argo CD (`platform/hub/addons/cluster-api.yaml`, `platform/cluster-api/`) | Makes the clusters whose row names a Kubernetes version ([clusters.md](clusters.md)). |
 | Loki, Tempo, Mimir, Grafana | `telemetry` | Argo CD (`platform/telemetry`) | Logs, traces, metrics, dashboards and alerts ([observability.md](observability.md)).  |
+| Grafana's helper `grafana-workspaces` | `telemetry` | Argo CD (`platform/telemetry/grafana.yaml`) | Makes each tenant's workspace in Grafana, and again when Grafana restarts. |
+| Network rules | `openbao`, `telemetry`, `audit` | Argo CD (`network.yaml` next to each) | Everything closed but for a list ([hub-network.md](hub-network.md)). |
 | Audit collector | `audit` | Argo CD (`platform/telemetry/audit.yaml`) | Who did what ([audit.md](audit.md)). |
 
 ## Workload clusters

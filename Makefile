@@ -68,7 +68,7 @@ FROM_ROW := $(filter-out null,$(call inv,kubernetes))
 .PHONY: help traffic-map check-cluster up up-hub ensure-hub up-all up-prod up-preprod down down-hub down-all down-prod down-preprod \
         reset podman-up podman-resize gitops limits hub-cluster cluster register registry images emulator-image \
         publish-platform bootstrap-hub hub-sign-in sync wait wait-hub status github-sign-in ui telemetry-ui check-dashboards secrets-ui secrets-restore drill-hub kubeconfig \
-        edge-up edge-down test test-render test-crossplane test-chart test-manifests test-policies test-edge test-openbao test-geo test-all clean review-change test-capabilities capability check-capability
+        edge-up edge-down test test-render test-crossplane test-chart test-manifests test-policies test-edge test-openbao test-geo test-all clean review-change test-capabilities capability check-capability open-network
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
@@ -289,6 +289,10 @@ drill-hub: ## Recovery drill: lose the hub, bring it back, and say how long it t
 
 secrets-restore: ## List the hub's OpenBao backups, or put one back: FROM=<backup>. Backs up what is there first
 	@local/scripts/openbao-restore.sh $(FROM)
+
+# HUB has a default, but not for this.
+open-network: ## Remove every network rule on a hub, when one cuts something off: HUB=<hub>. Stops deploys. CONFIRM=yes does it
+	@CONFIRM=$(CONFIRM) local/scripts/open-network.sh $(if $(filter command line,$(origin HUB)),$(HUB))
 
 LOCAL_KUBECONFIG := $(CURDIR)/build/kubeconfig
 

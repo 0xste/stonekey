@@ -1,6 +1,6 @@
 # Spec: network rules on the hub
 
-Status: **agreed.** Nothing here is built.
+Status: **agreed.** Step 1 is built, and not tried on a cluster yet. The rest is not built.
 
 ## Goal
 On the hub, nothing can connect to anything that isn't listed. Whoever breaks into one program there, such as Grafana, gets no further over the network.
@@ -17,18 +17,23 @@ so there is nothing to install.
 
 | Program | Who may connect to it | What it may connect to |
 | --- | --- | --- |
-| **OpenBao** | Crossplane, the clusters' secrets drivers, people's sign-in | Dex, its backup's bucket |
-| **Grafana** | People's sign-in | Dex, and the telemetry stores |
-| **Telemetry stores** | Grafana and the collectors | Their own storage |
-| **Collectors** | The clusters' collectors | The stores, and the numbers they read from Argo CD, Crossplane, cert-manager and OpenBao |
+| **OpenBao** | Crossplane's part for OpenBao, the clusters' secrets drivers, its backup, the collectors | Dex, and the hub's control plane, which says whether the backup's token is real |
+| **OpenBao's backup** | Nobody | OpenBao, its bucket |
+| **Grafana** | Its helper | Dex, and the telemetry stores |
+| **Grafana's helper** | Nobody | Grafana, and the hub's control plane, which knows the tenants |
+| **Telemetry stores** | Grafana and the collectors | Nothing. On a real hub, their own storage |
+| **Collectors** | The clusters' collectors | The stores, the numbers they read from Argo CD, Crossplane, cert-manager and OpenBao, and the hub's control plane, to find Crossplane's |
 | **Argo CD** | People's sign-in, the collectors | Dex, the git server, the clusters' control planes, places it fetches charts from |
 | **Crossplane** | The hub's control plane, the collectors | The clouds, OpenBao, the clusters' control planes |
 | **Cluster API** | The hub's control plane | The clouds or the local machines, the clusters' control planes |
 | **Dex** | The three tools, people's sign-in | GitHub |
 | **Git server** | Argo CD | Nothing |
 
-The hub's own control plane and DNS are open only to those that use them. Grafana's pod is one of
-them today: a helper in it makes the tenants' workspaces and reads who they are from Kubernetes. Rules count for a whole pod, so that helper moves to a pod of its own, and Grafana's is closed.
+The hub's own control plane and DNS are open only to those that use them. Rules count for a whole pod, so Grafana's helper, which makes the tenants' workspaces, has a pod of its own.
+
+People reach Grafana and OpenBao with a port-forward. On KIND that starts inside the pod, so it needs no rule. A real hub's way in will need one.
+
+The rules are in `platform/telemetry/network.yaml` and `local/emulators/openbao/network.yaml`.
 
 - **The internet is open to four:** Dex, Argo CD, Crossplane and Cluster API. Only over HTTPS, and never to private addresses or the clouds' metadata address, except those listed.
 - **Plain rules know addresses, not names.** So "GitHub only" is really "any public address over HTTPS". Rules by name need Cilium on the hub, a later step.
@@ -38,7 +43,8 @@ them today: a helper in it makes the tenants' workspaces and reads who they are 
 **A wrong rule can cut Argo CD off, and then it can't put it right.** So:
 1. One program at a time, the least dangerous first. The tests run on the local hub after each.
 2. Argo CD, the control plane and DNS come last.
-3. One command, run from the laptop, removes all rules on a hub. The runbook has it, and a test uses it.
+3. One command, run from the laptop, removes all rules on a hub: `make open-network HUB=<hub>`. It stops Argo CD's deploys first, or they would be back at once.
+   It works on local hubs so far.
 
 ## In steps
 1. **OpenBao and telemetry,** with Grafana's helper in its own pod. This closes the way from Grafana to the secrets.
@@ -51,6 +57,7 @@ On the local hub, from a pod that looks like Grafana: it reaches the stores and 
 people sign in to. Then the cluster and tenant tests and the hub drill, as a hub built from nothing has to come up with the rules in place.
 
 ## To find out
+- Which addresses the clusters come from on a real hub. The rules let in any private address that isn't a pod's, which is right for KIND.
 - Whether the control plane's calls to Crossplane's, Cluster API's and cert-manager's checks count as coming from outside. That differs between clouds.
 - Whether each cloud's network enforces these rules for the hub. EKS and RKE2 have to be checked when they are used.
 

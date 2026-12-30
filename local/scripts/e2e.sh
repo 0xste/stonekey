@@ -12,6 +12,7 @@
 #            8. Crossplane added no package by itself, which would be the newest and not the pinned version
 #            9. nothing on the hub is written all the time, as a repair that never works would be
 #           10. whoever breaks into Grafana reaches the stores and Dex, and nothing else on the hub or outside
+#           11. nobody deletes a definition by accident, and every bucket or cluster with it
 #
 #   e2e.sh <workload-context> <hub-context>
 set -euo pipefail
@@ -124,6 +125,17 @@ bao kv put secret/_hub/e2e VALUE=changed >/dev/null
 if got="$("$restore" "$newest" 2>&1)" && [ "$(bao kv get -field=VALUE secret/_hub/e2e)" = "$value" ]; then ok "restoring it brings the old value back"
 else bad "not restored: $got"; fi
 bao kv metadata delete secret/_hub/e2e >/dev/null
+
+echo "== hub: definitions are kept"
+# Deleting one deletes every object of its kind. Dry runs, which are refused like the real thing.
+open=""
+for d in customresourcedefinition/storedbuckets.platform.stonekey.xyz customresourcedefinition/clusters.cluster.x-k8s.io \
+  customresourcedefinition/applications.argoproj.io compositeresourcedefinition/storedbuckets.platform.stonekey.xyz \
+  provider.pkg.crossplane.io/provider-aws-s3 namespace/stonekey-buckets namespace/clusters; do
+  said="$(h delete "$d" --dry-run=server 2>&1 || true)"
+  grep -q stonekey.xyz/allow-delete <<<"$said" || open+="$d "
+done
+if [ -z "$open" ]; then ok "refuses to delete a definition, or the namespace of the buckets or clusters"; else bad "can be deleted, and everything of its kind with it: $open"; fi
 
 echo "== hub: network rules"
 # <namespace> <label>: what a pod there can reach. It is never ready, so Grafana's Service sends nobody to it.

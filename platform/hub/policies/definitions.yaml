@@ -1,0 +1,31 @@
+# Deleting a definition deletes every object of its kind, and with them what they stand for: all buckets, roles or clusters.
+# A file that leaves git, a renamed one or a removed chart is enough. So the hub refuses, until somebody writes on the object why:
+#   kubectl annotate <kind> <name> stonekey.xyz/allow-delete="<reason>"
+# Part of Kubernetes, so it doesn't need Kyverno, which the hub doesn't have.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: keep-definitions
+  annotations: { argocd.argoproj.io/sync-options: "Prune=false,Delete=false" }
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - { apiGroups: [apiextensions.k8s.io], apiVersions: ["*"], operations: [DELETE], resources: [customresourcedefinitions] }
+      - { apiGroups: [apiextensions.crossplane.io], apiVersions: ["*"], operations: [DELETE], resources: [compositeresourcedefinitions, managedresourcedefinitions] }
+      - { apiGroups: [pkg.crossplane.io], apiVersions: ["*"], operations: [DELETE], resources: [providers] }
+      # The same for the namespaces that hold every bucket and every cluster.
+      - { apiGroups: [""], apiVersions: [v1], operations: [DELETE], resources: [namespaces], resourceNames: [stonekey-buckets, clusters] }
+  validations:
+    - expression: oldObject.metadata.?annotations[?"stonekey.xyz/allow-delete"].orValue("") != ""
+      messageExpression: >-
+        "deleting " + oldObject.metadata.name + " deletes everything made with it, in the cloud too. If you mean that, annotate it first: stonekey.xyz/allow-delete=<reason>"
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: keep-definitions
+  annotations: { argocd.argoproj.io/sync-options: "Prune=false,Delete=false" }
+spec:
+  policyName: keep-definitions
+  validationActions: [Deny]

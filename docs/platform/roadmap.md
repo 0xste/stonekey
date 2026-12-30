@@ -8,6 +8,10 @@ What comes next, in order. What works today is in [status.md](status.md). A phas
 3. **Approval:** the owner approves and the spec is merged.
 4. **Code:** only then, in small PRs that link to the spec, tests first.
 
+## What it is for
+**The platform runs itself, so people's time goes into new features.** Upgrades, repairs and scaling happen without anybody, and a person is called only when something stopped.
+New capabilities all come through [one form, with the same security questions](capabilities.md), which is what makes them quick to add.
+
 ## Phases
 **A working base comes before features** ([why](../decisions/0014-baseline-before-features.md)). Google Cloud and GitHub's runners are on
 hold, so each phase is done locally as far as it goes.
@@ -24,12 +28,12 @@ hold, so each phase is done locally as far as it goes.
 | | Our own copies of other people's images | [agreed](image-trust.md) | |
 | | People sign in to clusters under their own name, so the audit trail can say who | to write | |
 | | Everything on a real cluster: network, claims, sign-in, signing, delivery | none, it's the test | A Google Cloud project, GitHub's runners |
-| **A paved path** | Anyone can add a capability with an AI agent, and checks nobody can bend keep tenants safe. After the hub makes clusters, as its checks need them | [agreed](capabilities.md) | |
+| **A paved path** | Anyone can add a capability with an AI agent, and checks nobody can bend keep tenants safe. The form and the quick checks now, next to everything else. The checks on a cluster once the hub makes clusters | [agreed](capabilities.md) | |
 | | Better telemetry without new programs: alerts for slow services and lack of memory, links between logs and traces, a target for every service, and noticing what got lost | [agreed](telemetry-shortlist.md) | |
 | | Agents can read telemetry: Grafana's own [MCP server](https://github.com/grafana/mcp-grafana), read-only, as the signed-in person. Then one that looks into an alert by itself, such as [HolmesGPT](https://github.com/HolmesGPT/holmesgpt). [What we looked at](observability.md#agents) | to write | |
 | | Network rules between the hub's own programs: everything closed that isn't listed | [agreed](hub-network.md) | |
 | **3. Recovery** | The drills, one command each and timed, and a copy of the GitOps repo on another Git host | [agreed](recovery-drills.md) | |
-| **4. Upgrades** | One command that times each one and counts failed requests, and production as a pull request | [agreed](upgrades.md) | |
+| **4. Upgrades** | The whole fleet by itself: the hub, then development to production, cluster by cluster and zone by zone, each one timed | [agreed](upgrades.md) | |
 | **5. Features** | A daily scan of every image that runs | [agreed](image-scanning.md) | |
 | | Canaries: a new version gets a little traffic first, and goes back by itself if requests fail | to write | |
 | | Scaling on requests, down to zero if a team asks, with KEDA | [agreed](keda.md) | |

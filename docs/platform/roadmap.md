@@ -33,6 +33,7 @@ hold, so each phase is done locally as far as it goes.
 | | Agents can read telemetry: Grafana's own [MCP server](https://github.com/grafana/mcp-grafana), read-only, on the hub behind our sign-in. Then something that looks into an alert by itself, [HolmesGPT](https://github.com/HolmesGPT/holmesgpt). [What we looked at](observability.md#agents) | [agreed](telemetry-agents.md) | |
 | | Agents reach their models through one central service of ours, such as [LiteLLM](https://github.com/BerriAI/litellm), and only models under contract. Quite a bit later | to write | |
 | | Network rules between the hub's own programs: everything closed that isn't listed | [agreed](hub-network.md) | |
+| | One page for a tenant: health, deploys, alerts, claims, notices and later cost. It only looks, and has no way into the hub | [agreed](tenant-page.md) | |
 | **3. Recovery** | The drills, one command each and timed, and a copy of the GitOps repo on another Git host | [agreed](recovery-drills.md) | |
 | **4. Upgrades** | The whole fleet by itself: the hub, then development to production, cluster by cluster and zone by zone, each one timed | [agreed](upgrades.md) | |
 | | What an engineer sees before something changes: the real diff, its risk, and a sign-off only when the risk is high | [agreed](change-review.md) | |

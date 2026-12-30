@@ -42,3 +42,12 @@
   query: (time() + 14 * 86400 - certmanager_certificate_expiration_timestamp_seconds{k8s_namespace_name=""}) > 0 or absent(certmanager_certificate_expiration_timestamp_seconds{k8s_namespace_name=""})
   says: "{{ if $labels.name }}{{ $labels.name }} in {{ $labels.namespace }} has less than 14 days left, or was never made{{ else }}Nothing says when the hub's certificates end{{ end }}"
   do: "On the hub: kubectl get certificates -A, then describe the one that isn't ready. If none is listed or all are well, look at cert-manager, then at hub-metrics in namespace telemetry"
+- name: One of the platform's own deploys is stuck
+  # A new hub took 7 to 8 minutes on a laptop, and a real one has more to fetch.
+  for: 30m
+  # Not those on a cluster that Argo CD can't reach, such as one that is off: that is one alert already, above, with the same question.
+  query: >-
+    max by (name, dest_server) (argocd_app_info{k8s_namespace_name="", project!~".+--.+", health_status!~"Healthy|Suspended"} or argocd_app_info{k8s_namespace_name="", project!~".+--.+", sync_status!="Synced"})
+    unless on (dest_server) label_replace(max by (server) (1 - argocd_cluster_connection_status) > 0 or sum by (server) (increase(argocd_cluster_events_total[10m])) == 0, "dest_server", "$1", "server", "(.+)")
+  says: "{{ $labels.name }}, which the platform runs, isn't healthy or isn't what git says, for 30 minutes"
+  do: "Open it in Argo CD, which says what it waits for. Several at once: look at the oldest, then at the git server"

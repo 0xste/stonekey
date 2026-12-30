@@ -65,4 +65,4 @@ details are in the [spec](spec.md).
 [^rollout]: Tried on KIND with acceptance and two production regions. No workflow runs it yet: that needs a hub GitHub can ask.
 [^telemetry]: Real hubs need object storage, and a check of which cluster is sending.
 [^sign]: Not tested on GitHub: the signing identity only exists there. Locally the images are signed with a key made on the machine.
-[^alerts]: Those for OpenBao, its backup and certificates haven't been tried on a hub. There is none yet for clusters that the hub makes.
+[^alerts]: Those for OpenBao, its backup, certificates, the platform's own deploys, running out of memory, slow services and objectives haven't been tried on a hub. There is none yet for clusters that the hub makes.

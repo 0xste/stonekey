@@ -203,12 +203,26 @@ g, bob, role:admin" ]
   yq -i 'del(.[0].do)' "$a"; rm -rf "$GITOPS_DIR"; refuses "every alert needs"
 }
 
+@test "publish: a service's objectives are in one file, which says what it asks and which the alert follows" {
+  export NO_COMMIT=1; d="$R/platform/telemetry/dashboards/everyone/services.yaml"; panel='.panels[] | select(.title == "Allowance left, last 24 hours")'
+  asks() { yq 'select(.metadata.name == "grafana-alerts") | .data."everyone.json"' "$GITOPS_DIR/platform/telemetry/grafana.yaml" | yq -p json '.rules[] | select(.title == "The allowance for a day is used up") | .data[0].model.expr'; }
+  publish; [ "$status" -eq 0 ]; [ "$(asks)" = "-($(yq "$panel | .query" "$d")) > 0" ]
+  # A target is there twice, as a number and in words.
+  yq "$panel | .query" "$d" | grep -oE '\(1 - [0-9.]+\), "objective", "[0-9.]+%' | awk -F'[ )"%]+' '{ n++; if (sprintf("%.6g", $3 * 100) != $7) { print; bad = 1 } } END { exit bad || n != 2 }'
+  # And both panels mean the same time by "fast".
+  [ "$(yq '.panels[] | select(.title == "*last 24 hours") | .query' "$d" | grep -oE 'le="[0-9]+"' | sort | uniq -c | awk '{ print $1 }')" = 2 ]
+  sed -i.bak 's/(1 - 0.995)/(1 - 0.9)/' "$d"; rm "$d.bak"; publish; [ "$status" -eq 0 ]; [[ "$(asks)" == *"(1 - 0.9)"* ]] || false
+  yq -i "del($panel)" "$d"; rm -rf "$GITOPS_DIR"; refuses "every alert needs"
+}
+
 @test "publish: what the platform's alerts ask about the hub is collected there" {
   config="$(yq 'select(.kind == "ConfigMap") | .data."config.yaml"' "$INFRA/platform/telemetry/hub-metrics.yaml")"
   kept="$(yq '.receivers.prometheus.config.scrape_configs[].metric_relabel_configs[] | select(.action == "keep") | .regex' <<<"$config")"
   asked="$(yq '.[].query' "$INFRA/platform/telemetry/alerts/platform.yaml" | grep -oE '(argocd|crossplane|certmanager)_[a-z_]+' | sort -u)"
   for prefix in argocd crossplane certmanager; do grep -q "^${prefix}_" <<<"$asked" || { echo "no alert asks about $prefix"; false; }; done
   for metric in $asked; do grep -qxE "$(paste -sd'|' - <<<"$kept")" <<<"$metric" || { echo "$metric is not collected"; false; }; done
+  # Which cluster a deploy is for: those on one that is switched off are left out.
+  ! yq '.receivers.prometheus.config.scrape_configs[].metric_relabel_configs[] | select(.action == "labeldrop") | .regex' <<<"$config" | grep -q dest_server || false
   # OpenBao is asked itself, and its backup says when it is done.
   [ "$(yq '[.receivers.http_check.targets[].endpoint, (.service.pipelines.metrics.receivers | contains(["http_check"]))] | join(" ")' <<<"$config")" = "http://openbao.openbao.svc:8200/v1/sys/health true" ]
   yq 'select(.kind == "ConfigMap") | .data."config.yaml"' "$INFRA/platform/telemetry/audit.yaml" | yq '.receivers.file_log.include[]' | grep -qxF '/var/log/pods/openbao_*/upload/*.log'

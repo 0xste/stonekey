@@ -2,6 +2,35 @@
 title: Services
 from: "ours. Over a tenant's own data, which no vendor's knows"
 panels:
+  # What a service should reach, over the last 24 hours, as that is how long metrics are kept. EVERY NUMBER OF IT IS IN THESE TWO
+  # PANELS, and the alert follows the second one (../../alerts/everyone.yaml). To change one:
+  #   0.995, "99.5%"  requests that must succeed. Failed is what failed on our side (5xx)
+  #   0.95, "95%"     requests that must be answered in time
+  #   le="1000"       that time in milliseconds, in both panels. Envoy counts at 500, 1000, 2500 and 5000, not in between
+  #   1000            requests a day. With fewer, a handful of bad ones would use up the day, so nothing is said
+  - title: "Reached, last 24 hours"
+    type: stat
+    unit: percentunit
+    legend: "{{service_name}} in {{deployment_environment_name}}: {{objective}}"
+    query: >-
+      label_replace(1 - (sum by (deployment_environment_name, k8s_namespace_name, service_name) (increase(envoy_cluster_upstream_rq_xx{envoy_cluster_name=~"httproute/.+", envoy_response_code_class="5"}[24h]))
+      or 0 * sum by (deployment_environment_name, k8s_namespace_name, service_name) (increase(envoy_cluster_upstream_rq_xx{envoy_cluster_name=~"httproute/.+"}[24h])))
+      / sum by (deployment_environment_name, k8s_namespace_name, service_name) (increase(envoy_cluster_upstream_rq_xx{envoy_cluster_name=~"httproute/.+"}[24h])), "objective", "succeeded", "", "")
+      or label_replace(sum by (deployment_environment_name, k8s_namespace_name, service_name) (increase(envoy_cluster_upstream_rq_time_bucket{envoy_cluster_name=~"httproute/.+", le="1000"}[24h]))
+      / sum by (deployment_environment_name, k8s_namespace_name, service_name) (increase(envoy_cluster_upstream_rq_time_count{envoy_cluster_name=~"httproute/.+"}[24h])), "objective", "answered in time", "", "")
+  # 100% is untouched, 0% is used up, and below that it is missed.
+  - title: "Allowance left, last 24 hours"
+    type: stat
+    unit: percentunit
+    legend: "{{service_name}} in {{deployment_environment_name}}: {{objective}}"
+    quiet: envoy_cluster_upstream_rq_xx
+    query: >-
+      (label_replace(1 - (sum by (deployment_environment_name, k8s_namespace_name, service_name) (increase(envoy_cluster_upstream_rq_xx{envoy_cluster_name=~"httproute/.+", envoy_response_code_class="5"}[24h]))
+      or 0 * sum by (deployment_environment_name, k8s_namespace_name, service_name) (increase(envoy_cluster_upstream_rq_xx{envoy_cluster_name=~"httproute/.+"}[24h])))
+      / sum by (deployment_environment_name, k8s_namespace_name, service_name) (increase(envoy_cluster_upstream_rq_xx{envoy_cluster_name=~"httproute/.+"}[24h])) / (1 - 0.995), "objective", "99.5% succeed", "", "")
+      or label_replace(1 - (1 - sum by (deployment_environment_name, k8s_namespace_name, service_name) (increase(envoy_cluster_upstream_rq_time_bucket{envoy_cluster_name=~"httproute/.+", le="1000"}[24h]))
+      / sum by (deployment_environment_name, k8s_namespace_name, service_name) (increase(envoy_cluster_upstream_rq_time_count{envoy_cluster_name=~"httproute/.+"}[24h]))) / (1 - 0.95), "objective", "95% within a second", "", ""))
+      and on (deployment_environment_name, k8s_namespace_name, service_name) sum by (deployment_environment_name, k8s_namespace_name, service_name) (increase(envoy_cluster_upstream_rq_xx{envoy_cluster_name=~"httproute/.+"}[24h])) >= 1000
   - { title: Requests a second, unit: reqps, legend: "{{service_name}} {{envoy_response_code_class}}xx", query: 'sum by (service_name, envoy_response_code_class) (rate(envoy_cluster_upstream_rq_xx{envoy_cluster_name=~"httproute/.+"}[5m]))' }
   - { title: Requests that failed on our side, unit: percentunit, legend: "{{service_name}}", query: '(sum by (service_name) (rate(envoy_cluster_upstream_rq_xx{envoy_cluster_name=~"httproute/.+", envoy_response_code_class="5"}[5m])) or 0 * sum by (service_name) (rate(envoy_cluster_upstream_rq_xx{envoy_cluster_name=~"httproute/.+"}[5m]))) / sum by (service_name) (rate(envoy_cluster_upstream_rq_xx{envoy_cluster_name=~"httproute/.+"}[5m]))' }
   - { title: "Response time, slowest 5%", unit: ms, legend: "{{service_name}}", query: 'histogram_quantile(0.95, sum by (service_name, le) (rate(envoy_cluster_upstream_rq_time_bucket{envoy_cluster_name=~"httproute/.+"}[5m])))' }

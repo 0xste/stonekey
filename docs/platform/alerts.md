@@ -1,6 +1,6 @@
 # Spec: alerts
 
-Status: **the first nine run on the local hub.** Three more are built, but not tried on a hub yet: OpenBao, its backup and certificates.
+Status: **the first nine run on the local hub.** The newer ones are built, but not tried on a hub yet.
 The rest is in the steps below.
 
 ## Goal
@@ -21,26 +21,56 @@ Every alert says what broke, for whom, and what to do next. If there is nothing 
 | Tenant | A service is down | 5 minutes |
 | Tenant | Pods keep restarting | 5 minutes |
 | Tenant | A pod can't start, and why | 10 minutes |
+| Tenant | A container was stopped for using too much memory | 1 minute |
 | Tenant | Many of its requests fail | 5 minutes |
+| Tenant | The slowest 5% of its requests take over a second, with more than 20 in 5 minutes | 10 minutes |
 | Tenant | A deploy is stuck | 15 minutes |
+| Tenant | A service missed its objective over a day: the allowance is used up | 5 minutes |
 | Platform | A cluster stopped sending | 10 minutes |
 | Platform | Argo CD can't reach a cluster | 5 minutes |
 | Platform | Cloud resources aren't ready | 15 minutes |
 | Platform | A node's disk is almost full | 10 minutes |
 | Platform | OpenBao is down or locked | 5 minutes |
 | Platform | OpenBao's hourly backup is late or failed | 70 minutes after the last one |
+| Platform | One of the platform's own deploys is stuck | 30 minutes |
 | Platform | A certificate on the hub has less than 14 days left, or was never made | 15 minutes |
 
 They are short files in [`platform/telemetry/alerts/`](../../platform/telemetry/alerts): a name, a question that only answers for
 what is wrong, what to say, and what to do.
 
-**No numbers is not good news.** The last three also start when what they look at stops arriving, for example because the
+**No numbers is not good news.** Those for OpenBao, its backup and certificates also start when what they look at stops arriving, for example because the
 collector on the hub is down. Most others stay quiet then.
 
 **How the hub knows:**
 - **OpenBao** is asked every minute whether it is well. It says yes only when it is unlocked.
 - **Its backup** writes a line once the file is in the bucket. That line is kept with the [audit trail](audit.md).
 - **Certificates:** cert-manager says when each one ends. It renews them 30 days before, so at 14 days that has failed for two weeks.
+
+## What a service should reach
+Over the last 24 hours, because metrics are kept for a day:
+- **99.5% of requests succeed.** Failed means failed on our side (5xx).
+- **95% are answered within a second.**
+
+**To change a number:** [`services.yaml`](../../platform/telemetry/dashboards/everyone/services.yaml), at the top. All of them are there, each explained. The alert
+follows by itself. They are a first guess, to be tuned.
+
+**The allowance** is what may still go wrong. At 99.5%, 5 of every 1000 requests may fail. In every workspace, the Services dashboard shows what was
+reached and how much of the allowance is left: 100% is untouched, below 0% the objective was missed. With fewer than 1000 requests in a day it
+says nothing, as a handful of bad ones would use it all up.
+
+**How it differs from "fail" and "slow":** those say that something is wrong *now* and needs you now. This one adds up the day, and finds what they
+miss: 1% failing all day never reaches their 5%. It is always *look today*, and says to hold back risky changes. A long outage starts
+both, first the one, then the other. It stops when the bad hours are more than a day old.
+
+**One target for everyone.** Another one for a tenant or service takes more than a few lines, as every workspace gets the same files: the targets would
+have to be stored as a metric of their own, which both questions then look up.
+
+**What it costs:** it reads 24 hours every minute, but only about 6 series per service: some 9,000 numbers. That is worked out, not measured. At
+hundreds of services, put it in a group of its own that asks every 10 minutes.
+
+## About the platform's own
+**The platform's own deploys** wait 30 minutes, as a new hub took 7 to 8 on a laptop and a real one has more to fetch. Those on a cluster that Argo CD can't reach are
+left out: a cluster that is off is one alert, not ten.
 
 **Not yet: a cluster that the hub makes, or one of its machines, stays unhealthy.** The hub makes no cluster yet, and nothing
 collects this. When it [makes the first one](clusters.md#order), there are two ways:
@@ -62,7 +92,7 @@ collects this. When it [makes the first one](clusters.md#order), there are two w
 
 ## In steps
 1. Collect what is missing: pods' state, Argo CD, Crossplane, Envoy Gateway. **Done.**
-2. The rules, written to the log: `{from="state-history"}` in Grafana's Logs. **Done.** OpenBao, its backup and certificates: **built, not tried.** Clusters the hub makes: with the first one.
+2. The rules, written to the log: `{from="state-history"}` in Grafana's Logs. **Done.** OpenBao, its backup, certificates and what came after: **built, not tried.** Clusters the hub makes: with the first one.
 3. The hubs watching each other, once there are two.
 4. A chat channel, once chosen.
 

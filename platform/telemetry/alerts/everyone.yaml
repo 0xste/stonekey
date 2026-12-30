@@ -33,3 +33,25 @@
   query: sum by (deployment_environment_name, k8s_cluster_name, k8s_namespace_name, k8s_pod_name, reason) (kube_pod_container_status_waiting_reason{reason!~"ContainerCreating|PodInitializing"}) > 0
   says: "{{ $labels.k8s_pod_name }} on {{ $labels.k8s_cluster_name }} can't start: {{ $labels.reason }}"
   do: "ImagePullBackOff: check the image and its tag. CreateContainerConfigError: a setting or secret is missing. CrashLoopBackOff: its logs say why"
+- name: A container ran out of memory
+  for: 1m
+  # The reason stays until the next stop, so only with a restart just now.
+  query: >-
+    max by (deployment_environment_name, k8s_cluster_name, k8s_namespace_name, k8s_pod_name, container) (kube_pod_container_status_last_terminated_reason{reason="OOMKilled"}) > 0
+    and sum by (deployment_environment_name, k8s_cluster_name, k8s_namespace_name, k8s_pod_name, container) (increase(kube_pod_container_status_restarts_total[15m])) > 0
+  says: "{{ $labels.container }} in {{ $labels.k8s_pod_name }} on {{ $labels.k8s_cluster_name }} was stopped because it used more memory than its limit"
+  do: "Look at Memory in the Services dashboard. If it keeps growing, it leaks. If not, raise resources.limits.memory"
+- name: A service is slow
+  for: 10m
+  # In milliseconds. Exact at 1000, because Envoy counts up to there. The same least traffic as for failing: 20 requests in 5 minutes.
+  query: >-
+    histogram_quantile(0.95, sum by (deployment_environment_name, k8s_cluster_name, k8s_namespace_name, service_name, le) (rate(envoy_cluster_upstream_rq_time_bucket{envoy_cluster_name=~"httproute/.+"}[5m]))) > 1000
+    and sum by (deployment_environment_name, k8s_cluster_name, k8s_namespace_name, service_name) (increase(envoy_cluster_upstream_rq_time_count{envoy_cluster_name=~"httproute/.+"}[5m])) > 20
+  says: "The slowest 5% of requests to {{ $labels.service_name }} on {{ $labels.k8s_cluster_name }} take more than a second"
+  do: "Look at its last deploy, its CPU and memory in the Services dashboard, and what it waits for in its traces"
+- name: The allowance for a day is used up
+  for: 5m
+  level: look today # what is wrong right now has alerts of its own, above
+  panel: Allowance left, last 24 hours # its question and all its numbers: ../dashboards/everyone/services.yaml
+  says: "{{ $labels.service_name }} in {{ $labels.deployment_environment_name }} missed what it should reach over 24 hours: {{ $labels.objective }}"
+  do: "Look in the Services dashboard at when it went wrong. Hold back risky changes until it is above 0 again, which happens by itself as bad hours get older than a day"

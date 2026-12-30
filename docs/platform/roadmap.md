@@ -24,13 +24,14 @@ hold, so each phase is done locally as far as it goes.
 | **2. First real clusters** | A workload cluster at Hetzner, with the hub on a second one | [agreed](hetzner.md) | Parked, until somebody needs it |
 | | TLS to OpenBao, and proof of which cluster sends telemetry | to write, one each | |
 | | A credential, so Kyverno can check private images | small | |
-| | How long each kind of log is kept, and write-once storage for the audit trail | to write | |
+| | How long each kind of log is kept. The audit trail gets a way out of its own: the collector also writes it straight to S3 or another store, write-once | to write | |
 | | Our own copies of other people's images | [agreed](image-trust.md) | |
 | | People sign in to clusters under their own name, so the audit trail can say who | to write | |
 | | Everything on a real cluster: network, claims, sign-in, signing, delivery | none, it's the test | A Google Cloud project, GitHub's runners |
 | **A paved path** | Anyone can add a capability with an AI agent, and checks nobody can bend keep tenants safe. The form and the quick checks now, next to everything else. The checks on a cluster once the hub makes clusters | [agreed](capabilities.md) | |
 | | Better telemetry without new programs: alerts for slow services and lack of memory, links between logs and traces, a target for every service, and noticing what got lost | [agreed](telemetry-shortlist.md) | |
-| | Agents can read telemetry: Grafana's own [MCP server](https://github.com/grafana/mcp-grafana), read-only, as the signed-in person. Then one that looks into an alert by itself, such as [HolmesGPT](https://github.com/HolmesGPT/holmesgpt). [What we looked at](observability.md#agents) | to write | |
+| | Agents can read telemetry: Grafana's own [MCP server](https://github.com/grafana/mcp-grafana), read-only, on the hub behind our sign-in. Then something that looks into an alert by itself, [HolmesGPT](https://github.com/HolmesGPT/holmesgpt). [What we looked at](observability.md#agents) | [agreed](telemetry-agents.md) | |
+| | Agents reach their models through one central service of ours, such as [LiteLLM](https://github.com/BerriAI/litellm), and only models under contract. Quite a bit later | to write | |
 | | Network rules between the hub's own programs: everything closed that isn't listed | [agreed](hub-network.md) | |
 | **3. Recovery** | The drills, one command each and timed, and a copy of the GitOps repo on another Git host | [agreed](recovery-drills.md) | |
 | **4. Upgrades** | The whole fleet by itself: the hub, then development to production, cluster by cluster and zone by zone, each one timed | [agreed](upgrades.md) | |

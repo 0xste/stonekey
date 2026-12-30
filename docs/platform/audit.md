@@ -53,7 +53,9 @@ retention later, without moving anything.
 1. GitOps commits name the tenant's commit and the workflow run. **Done.**
 2. A collector on the hub, and the `audit` store: OpenBao and Dex. **Done.**
 3. The Kubernetes audit log, on the local clusters. **Done.**
-4. Retention per kind of log, and write-once storage. Needs its own spec, before the first real hub.
+4. How long it is kept, on real hubs. **The plan:** 90 days in Loki, searched in Grafana as now. The collector also writes everything straight to
+   S3 or another store, write-once, for a year: plain JSON by day and source, searched with SQL when needed. That copy doesn't depend on Loki. A
+   laptop keeps a day. Needs its own spec, before the first real hub.
 
 ## Done when
 A test signs in, enters a secret, deploys, and changes something by hand on a cluster. All four can be traced to who did it,

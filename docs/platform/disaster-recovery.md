@@ -75,12 +75,14 @@ A bucket's name doesn't contain the cluster's, so a cluster with another name in
 buckets. Its claims are new objects on the hub, though, which is the open deletion decision below.
 
 ### A hub
+Locally, `make drill-hub` does all of this and checks the result.
+
 1. `make up-hub`. It needs nothing from the lost one but the key and the GitOps repo.
 2. `make secrets-restore FROM=<backup>`, before any cluster is registered. A restore is never forced: OpenBao refuses a backup made
    with another key, and forcing one locks it for good.
 3. `make register CLUSTER=<name>` for each workload cluster, production first.
-4. Check that no bucket was made anew: names come from the claim, so Crossplane should find the existing ones. **Not tried** against a
-   real cloud. Locally the storage runs next to the hub, so it can be tried.
+4. Check that no bucket was made anew: names come from the claim, so Crossplane should find the existing ones. Tried
+   locally, where all five were found again, and **not** against a real cloud.
 
 ### The local storage (local only)
 AWS Emulator keeps buckets in memory, so restarting it, or this machine, deletes them. Losing the hub doesn't. Garage keeps them on a volume. Crossplane looks every minute, and has them back after

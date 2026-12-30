@@ -1,13 +1,14 @@
 # Spec: recovery drills
 
-Status: **questions answered.** Built so far: OpenBao's hourly backup and putting one back, on the local hub only.
+Status: **questions answered.** Built so far, on the local hub only: OpenBao's hourly backup, putting one back, and drill 2 (`make drill-hub`).
 
 ## Goal
 Know that we can rebuild, and how long it takes, because we have done it.
 [Outages and recovery](disaster-recovery.md) describes the steps and their order; most of them have never been run as a test.
 
 ## Proposal
-Three drills, each a script that times itself:
+Three drills, each a script that times itself. Drill 2 on a laptop took **7 min 17 s** (30 December 2026), with most images downloaded before. The value, the file and
+the bucket were still there, and the example service answered all 399 requests meanwhile. A real hub has more to fetch and more tenants.
 1. **Lose a workload cluster:** rebuild it and check that the example service is back.
 2. **Lose the hub:** check that services keep serving, rebuild it, and check that existing buckets are
    adopted, not replaced. OpenBao is restored from its backup, and the values entered before it are there.

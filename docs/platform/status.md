@@ -49,7 +49,8 @@ details are in the [spec](spec.md).
 | Creating clusters | Scripts on KIND; Cluster API ([design](clusters.md)) | ✅ | ⛔️ | ⛔️ | ⛔️ |
 | Metrics, logs and traces | OpenTelemetry, Grafana | ✅ [^telemetry] | ⛔️ | ⛔️ | ⛔️ |
 | Hourly backups of secrets, and putting one back | OpenBao | 🟡 [^bao] | ⛔️ | ⛔️ | ⛔️ |
-| Recovery drills | Our own scripts | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
+| Recovery drill: losing the hub | `make drill-hub` | ✅ | ⛔️ | ⛔️ | ⛔️ |
+| Recovery drills: losing a cluster, or the GitOps repo | Our own scripts | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
 | Dashboards | Ours, and the vendors' own ([list](observability.md#built-so-far)) | ✅ | ⛔️ | ⛔️ | ⛔️ |
 | Alerts | Grafana ([list](alerts.md)) | 🟡 | ⛔️ | ⛔️ | ⛔️ |
 | Platform upgrades, in steps | Agreed ([design](upgrades.md)), not built | ⛔️ | ⛔️ | ⛔️ | ⛔️ |

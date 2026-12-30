@@ -1,6 +1,7 @@
 # Spec: alerts
 
-Status: **the first nine run on the local hub.** The newer ones are built, but not tried on a hub yet.
+Status: **the first nine run on the local hub.** Of the newer ones, OpenBao's was tried there: locked on purpose, the alert came after 7 minutes. The others are built, but nobody has
+made them start on a hub yet.
 The rest is in the steps below.
 
 ## Goal

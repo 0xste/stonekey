@@ -1,6 +1,6 @@
 # Spec: agents that read telemetry
 
-Status: **agreed.** Step 1, the sign-in, is written but not yet tried with Claude Code. The rest isn't built. It was looked up on 30 December 2026, in the projects' own docs and source. [Setup guide](telemetry-agents-setup.md).
+Status: **agreed.** Step 1, the sign-in, works on the local hub with the made-up people. It isn't tried with Claude Code yet. The rest isn't built. It was looked up on 30 December 2026, in the projects' own docs and source. [Setup guide](telemetry-agents-setup.md).
 
 ## Goal
 An engineer's AI agent can look at metrics, logs, traces, alerts and dashboards, sees no more than it should, and can't change anything.

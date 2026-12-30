@@ -1,6 +1,6 @@
 # Spec: network rules on the hub
 
-Status: **agreed.** Step 1 is built, and not tried on a cluster yet. The rest is not built.
+Status: **agreed.** Step 1 is built, and runs on the local hub. The rest is not built.
 
 ## Goal
 On the hub, nothing can connect to anything that isn't listed. Whoever breaks into one program there, such as Grafana, gets no further over the network.

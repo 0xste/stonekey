@@ -132,8 +132,8 @@ finish() { # <patch> <message>
 
 copy() { # <patch> [region]
   [ -s "$1" ] || finish "$1" "nothing changed"
-  # shellcheck source=../../local/scripts/gitops-init.sh
-  . "$infra/local/scripts/gitops-init.sh"   # BOT_NAME, BOT_EMAIL
+  # shellcheck source=shared.sh
+  . "$infra/platform/render/shared.sh"
   # main can move before the push: start again from the new main, never force.
   for _ in 1 2 3 4 5; do
     git fetch -q origin main

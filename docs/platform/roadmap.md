@@ -16,7 +16,6 @@ hold, so each phase is done locally as far as it goes.
 | --- | --- | --- | --- |
 | **1. Clusters from git** | No local address or provider in the bootstrap files, and add-ons chosen per cluster | [agreed](gitops-bridge.md) | |
 | | A `Cluster` API for the platform team, tested offline | [agreed](gitops-bridge.md) | |
-| | Move code the platform scripts share out of `local/` | none, no change in behaviour | |
 | **2. One real cloud: GKE** | TLS to OpenBao, and proof of which cluster sends telemetry | to write, one each | |
 | | A credential, so Kyverno can check private images | small | |
 | | How long each kind of log is kept, and write-once storage for the audit trail | to write | |

@@ -51,7 +51,8 @@ REGIONS="${REGIONS:-$infra/platform/inventory/regions.yaml}"
 TARGETS_DIR="${TARGETS_DIR:-$infra/platform/targets}"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-# shellcheck source=gitops-init.sh
+# shared.sh, and what only clusters on a laptop need.
+# shellcheck source=../../local/scripts/gitops-init.sh
 . "$infra/local/scripts/gitops-init.sh"
 
 die() { echo "error: $*" >&2; exit 1; }

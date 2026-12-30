@@ -255,7 +255,7 @@ bucket() { # <file name> <tenant> [claim]
 }
 @test "copy: a tenant's bucket is accepted, and nobody can take, change or delete another's" {
   buckets=deploy/clusters/eks/development/eu-west/_buckets
-  . "$INFRA/local/scripts/gitops-init.sh"; set +u
+  . "$INFRA/platform/render/shared.sh"
   mine="$(bucket_id eks development eu-west org--repo assets)"; theirs="$(bucket_id eks development eu-west other--repo assets)"
   bucket "$theirs" other--repo; git -C "$R" add -A; git -C "$R" commit -q -m theirs; git -C "$R" push -q origin main; before="$(on_main rev-parse main)"
   forge() { git -C "$R" add -A deploy; git -C "$R" diff --cached --binary >"$PATCH"; git -C "$R" reset -q --hard; }

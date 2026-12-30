@@ -42,7 +42,7 @@ Each part only knows the ones above it. Tenants never see a cluster, and cluster
 | A bucket belongs to a tenant, not to a cluster | `buckets.bats`, and the tenant test |
 | Everything is checked before anything is written | `render.bats`, `publish.bats` |
 
-**Not true yet:** `platform/` still uses scripts from `local/`, and a hub other than the local one has never run.
+**Not true yet:** rendering and publishing still read `local/`, for clusters on a laptop and what a real hub [lacks](platform/gitops-bridge.md). And a hub other than the local one has never run.
 That is the [next step](platform/gitops-bridge.md).
 
 ## To add...

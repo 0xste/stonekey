@@ -27,7 +27,7 @@ spec:
         inline:
           template: |
             {{- $xr := .observed.composite.resource }}
-            {{- /* Its own name is the real bucket's. The renderer makes it, and never changes it (bucket_id in gitops-init.sh). */}}
+            {{- /* Its own name is the real bucket's. The renderer makes it, and never changes it (bucket_id in shared.sh). */}}
             {{- $id := $xr.metadata.name }}
             {{- $env := $xr.spec.environment }}
             {{- $providerRegion := $xr.spec.providerRegion }}

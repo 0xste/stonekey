@@ -131,7 +131,8 @@ if [ "${1:-}" = "--environments" ]; then
   exit 0
 fi
 
-# shellcheck source=gitops-init.sh
+# shared.sh, and what only clusters on a laptop need.
+# shellcheck source=../../local/scripts/gitops-init.sh
 . "$infra/local/scripts/gitops-init.sh"
 if [ -n "${NO_COMMIT:-}" ]; then mkdir -p "$GITOPS_DIR"
 else [ -d "$GITOPS_DIR/.git" ] || GITOPS_DIR="$GITOPS_DIR" init >/dev/null; fi

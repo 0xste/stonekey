@@ -47,7 +47,7 @@ file() { ls "$dir"/*.yaml; }
 }
 
 @test "buckets: names follow the rules of S3 and Google, and never change" {
-  . "$INFRA/local/scripts/gitops-init.sh"; set +u
+  . "$INFRA/platform/render/shared.sh"
   [ "$(bucket_id eks production eu-central example-tenant assets)" = example-tenant-assets-e77d0928 ]
   [ "$(bucket_id eks production us-east example-tenant assets)" = example-tenant-assets-e2393125 ]
   [[ "$(bucket_id eks production us-east google--shop a.b)" == ggl-shop-a-b-* ]] || false

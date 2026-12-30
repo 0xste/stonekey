@@ -33,8 +33,7 @@ set -euo pipefail
 shopt -s nullglob
 
 infra="$(cd "$(dirname "$0")/../../../.." && pwd)"
-. "$infra/local/scripts/gitops-init.sh" # bucket_id. It sets infra from $0, so set it again
-infra="$(cd "$(dirname "$0")/../../../.." && pwd)"
+. "$infra/platform/render/shared.sh" # bucket_id
 tests="$infra/platform/hub/crossplane/tests"
 out="$infra/build/crossplane-check"
 cache="$infra/build/.crossplane-cache"
@@ -154,7 +153,7 @@ if [ -f "$tenant_repo/catalog-info.yaml" ]; then
     { echo "error: stonekey-render.sh failed for $tenant_repo (see ${out#"$infra/"}/tenant-render.log)" >&2; exit 1; }
 fi
 
-# The physical-name convention, written independently of the renderer (bucket_id in local/scripts/gitops-init.sh).
+# The physical-name convention, written independently of the renderer (bucket_id in platform/render/shared.sh).
 physical_name() { # <provider> <env> <logical region> <namespace> <name>
   local p h
   p="$(printf '%s-%s' "$4" "$5" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9-]+/-/g; s/-{2,}/-/g; s/google/ggl/g')"

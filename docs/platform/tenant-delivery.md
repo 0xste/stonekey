@@ -161,7 +161,7 @@ Each step is its own PR and is useful by itself:
 2. **Check the signature** of every image before production. Outside production a missing one is only reported. **Built.**
 3. **Production,** one region at a time, with the check in Argo CD: `deliver.sh rollout`. **Built, not connected:** the workflow
    runs it once there is a hub that reads `deploy/` and GitHub may ask it.
-4. **Tenants in other repositories,** private ones included. This needs a GitHub App, which the owner creates.
+4. **Tenants in other repositories,** private ones included. This needs a GitHub App, which the owner creates. [Agreed](github-delivery.md).
 
 ## Keep in mind
 - `deploy/` shows every tenant's settings. Before this repository becomes public, it has to move or tenants have to agree.

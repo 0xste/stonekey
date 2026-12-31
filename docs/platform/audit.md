@@ -7,7 +7,7 @@ Answer "who changed this, when, and what allowed it?" for any service on any clu
 audit later.
 
 ## Today
-- **Every deploy names who asked:** its commit on the branch `deploy` has the tenant's repository, commit and workflow run. A render on a
+- **Every deploy names who asked:** its commit in the deploy repository has the tenant's repository, commit and workflow run. A render on a
   laptop doesn't, as it has no run.
 - **Sign-ins, and every read and change of a secret,** are in Grafana for the platform team: Explore, source "Audit",
   `{service_name="dex"}` or `{service_name="openbao"}`. They hold names and email addresses, never a secret's value.

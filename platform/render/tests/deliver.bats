@@ -5,21 +5,21 @@
 setup() {
   INFRA="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
   T="$BATS_TEST_TMPDIR"; R="$T/repo"; PATCH="$T/patch"
-  export DEPLOY_DIR="$R" # on GitHub the branch has a checkout of its own. Here the platform's files are next to it
+  export DEPLOY_DIR="$R" # on GitHub it is a repository of its own. Here the platform's files are next to it
   export REPOSITORY="Org/Repo" REPOSITORY_ID=42 SOURCE_SHA=abc123
-  mkdir -p "$R/deploy/clusters" "$INFRA/build/.kubeconform-cache"
+  mkdir -p "$R/clusters" "$INFRA/build/.kubeconform-cache"
   cp -R "$INFRA/capabilities" "$INFRA/platform" "$INFRA/tenant" "$INFRA/local" "$INFRA/.gitleaks.toml" "$INFRA/.gitignore" "$R/"
-  touch "$R/deploy/clusters/.gitkeep"
-  git init -q --bare -b deploy "$T/origin"
-  git -C "$R" init -q -b deploy
+  touch "$R/clusters/.gitkeep"
+  git init -q --bare -b main "$T/origin"
+  git -C "$R" init -q -b main
   git -C "$R" config user.name t; git -C "$R" config user.email t@example.com
   git -C "$R" remote add origin "$T/origin"
   # Already running in production: a delivery must leave it alone.
-  prod=deploy/clusters/eks/production/us-east/eks-prod-use1/org/repo/example-api
-  prodrole=deploy/clusters/_hub/hub-production/tenants/org--repo/example-api/production/eks-prod-use1.yaml
+  prod=clusters/eks/production/us-east/eks-prod-use1/org/repo/example-api
+  prodrole=clusters/_hub/hub-production/tenants/org--repo/example-api/production/eks-prod-use1.yaml
   add "$prod/workload.yaml"; add "$prodrole"
-  git -C "$R" push -q origin deploy
-  before="$(on_main rev-parse deploy)"
+  git -C "$R" push -q origin main
+  before="$(on_main rev-parse main)"
   mkdir "$R/build"; ln -s "$INFRA/build/.kubeconform-cache" "$R/build/"   # downloaded schemas
 }
 
@@ -32,7 +32,7 @@ patch_adding() {
 }
 refused() {
   deliver copy "$PATCH"
-  [ "$status" -ne 0 ] && [[ "$output" == *"not allowed"* ]] && [ "$(on_main rev-parse deploy)" = "$before" ]
+  [ "$status" -ne 0 ] && [[ "$output" == *"not allowed"* ]] && [ "$(on_main rev-parse main)" = "$before" ]
 }
 
 @test "delivers every environment but production, and records where it came from" {
@@ -40,42 +40,39 @@ refused() {
   deliver render "$R/tenant/example-service" "$PATCH"; [ "$status" -eq 0 ]
   git -C "$R" reset -q --hard   # the copy job has its own checkout
   deliver copy "$PATCH"; [ "$status" -eq 0 ]
-  files="$(on_main ls-tree -r --name-only deploy deploy)"; echo "$files"
+  files="$(on_main ls-tree -r --name-only main clusters)"; echo "$files"
   for c in eks/development/eu-west/eks-dev-euw1 eks/beta/us-east/eks-beta-use1 rke2/acceptance/eu-central/rke2-acc-euc1; do
-    grep -qx "deploy/clusters/$c/org/repo/example-api/workload.yaml" <<<"$files"
-    grep -qx "deploy/clusters/$c/_cluster/tenants/org--repo/_tenant.yaml" <<<"$files"
-    grep -qx "deploy/clusters/$c/_cluster/tenants/org--repo/example-api.yaml" <<<"$files"
+    grep -qx "clusters/$c/org/repo/example-api/workload.yaml" <<<"$files"
+    grep -qx "clusters/$c/_cluster/tenants/org--repo/_tenant.yaml" <<<"$files"
+    grep -qx "clusters/$c/_cluster/tenants/org--repo/example-api.yaml" <<<"$files"
   done
-  grep -qx deploy/clusters/_hub/hub-other/tenants/org--repo/example-api/beta/eks-beta-use1.yaml <<<"$files"
-  grep -qE "^deploy/clusters/eks/beta/us-east/_buckets/org-repo-assets-[0-9a-f]{8}.yaml$" <<<"$files"
+  grep -qx clusters/_hub/hub-other/tenants/org--repo/example-api/beta/eks-beta-use1.yaml <<<"$files"
+  grep -qE "^clusters/eks/beta/us-east/_buckets/org-repo-assets-[0-9a-f]{8}.yaml$" <<<"$files"
   # Production is exactly as it was. gke only has production, and kind is not a real target.
   [ "$(grep /production/ <<<"$files" | sort)" = "$(printf '%s\n' "$prod/workload.yaml" "$prodrole" | sort)" ]
-  [ "$(on_main show "deploy:$prodrole")" = old ]
-  [ "$(on_main show "deploy:$prod/workload.yaml")" = old ]
+  [ "$(on_main show "main:$prodrole")" = old ]
+  [ "$(on_main show "main:$prod/workload.yaml")" = old ]
   [ -z "$(grep -E 'clusters/(gke|kind)/' <<<"$files")" ]
-  [ "$(on_main log -1 --format=%an deploy)" = stonekey-bot ]
-  message="$(on_main log -1 --format=%B deploy)"
+  [ "$(on_main log -1 --format=%an main)" = stonekey-bot ]
+  message="$(on_main log -1 --format=%B main)"
   grep -qx "Source: org/repo@abc123" <<<"$message"
   grep -qx "Checks: passed" <<<"$message"
 }
 
-@test "a service on a laptop's hub: from GitHub's branch, with both commits, and the branch starts by itself" {
-  unset DEPLOY_DIR; export PROVIDERS=kind; git -C "$T/origin" symbolic-ref HEAD refs/heads/main
-  git -C "$R" rm -rq deploy; git -C "$R" commit -qm main; git -C "$R" push -q origin HEAD:main; git -C "$T/origin" branch -D deploy
-  deliver render "$R/tenant/example-service" "$PATCH"; [ "$status" -eq 0 ]; [ -s "$PATCH" ]
+@test "a service on a laptop's hub: with both commits, and a next one builds on it" {
+  export PROVIDERS=kind; git -C "$R" rm -rq .; git -C "$R" commit -qm empty; git -C "$R" push -q origin main; git -C "$R" reset -q --hard HEAD~1
+  machine() { rm -rf "$T/there"; git clone -q "$T/origin" "$T/there"; export DEPLOY_DIR="$T/there"; }   # each job has its own
+  machine; deliver render "$R/tenant/example-service" "$PATCH"; [ "$status" -eq 0 ]; [ -s "$PATCH" ]
   ! grep -q '^warning: ' <<<"$output" || false
-  another_machine() { rm -rf "$R/build/deploy"; git -C "$R" worktree prune; }; another_machine   # for the copy
-  deliver copy "$PATCH"; [ "$status" -eq 0 ]
-  [ "$(on_main ls-tree --name-only deploy)" = deploy ]   # nothing of main
-  files="$(on_main ls-tree -r --name-only deploy)"; ! grep -vE '/kind/|/_hub/local-mgmt-1/' <<<"$files" || false; ! grep '/production/' <<<"$files" || false
-  acc=deploy/clusters/kind/acceptance/eu-central/local-acceptance-1/org/repo/example-api
-  info="$(on_main show "deploy:$acc/RENDER_INFO")"; grep -q "^repository: org/repo @ abc123$" <<<"$info"
-  grep -q "@ $(git -C "$R" rev-parse --short HEAD)" <<<"$info"
+  machine; deliver copy "$PATCH"; [ "$status" -eq 0 ]
+  files="$(on_main ls-tree -r --name-only main)"; ! grep -vE '^clusters/(kind|_hub/local-mgmt-1)/' <<<"$files" || false; ! grep '/production/' <<<"$files" || false
+  info="$(on_main show "main:clusters/kind/acceptance/eu-central/local-acceptance-1/org/repo/example-api/RENDER_INFO")"
+  grep -q "^repository: org/repo @ abc123$" <<<"$info"; grep -q "@ $(git -C "$R" rev-parse --short HEAD)" <<<"$info"
   # The tenant's project takes it from there only.
-  [ "$(on_main show deploy:deploy/clusters/_hub/local-mgmt-1/tenants/org--repo/_tenant.yaml | yq -N 'select(.kind == "AppProject") | .spec.sourceRepos[]' | sort -u)" = "https://github.com/$(yq .repository "$R/platform/inventory/platform.yaml")" ]
-  # The next one builds on it.
-  another_machine; export SOURCE_SHA=def456; deliver render "$R/tenant/example-service" "$PATCH"; [ "$status" -eq 0 ]
-  another_machine; deliver copy "$PATCH"; [ "$status" -eq 0 ]; [ "$(on_main rev-list --count deploy)" -eq 3 ]
+  [ "$(on_main show main:clusters/_hub/local-mgmt-1/tenants/org--repo/_tenant.yaml | yq -N 'select(.kind == "AppProject") | .spec.sourceRepos[]' | sort -u)" = "https://github.com/$(yq .repository "$R/platform/inventory/platform.yaml")-deploy" ]
+  count="$(on_main rev-list --count main)"; export SOURCE_SHA=def456
+  machine; deliver render "$R/tenant/example-service" "$PATCH"; [ "$status" -eq 0 ]
+  machine; deliver copy "$PATCH"; [ "$status" -eq 0 ]; [ "$(on_main rev-list --count main)" -eq $((count + 1)) ]
 }
 
 @test "a failed check, also in production, leaves nothing to copy" {
@@ -88,22 +85,22 @@ refused() {
 }
 
 @test "copy: refuses anything but the tenant's own files" {
-  c=deploy/clusters/eks/development/eu-west/eks-dev-euw1
+  c=clusters/eks/development/eu-west/eks-dev-euw1
   for f in "$c/other/repo/api/workload.yaml" "$c/_cluster/tenants/other--repo/_tenant.yaml" "$c/_cluster/tenants/other--repo/api.yaml" "$c/org/repo/LOCK" \
-           "$c/org/repo/api/LOCK" "$c/_cluster/tenants/org--repo.yaml" "$prod/RENDER_INFO" deploy/clusters/_hub/hub-other/tenants/other--repo/_tenant.yaml platform/x.yaml \
-           "${prodrole/use1/new}" deploy/clusters/_hub/hub-other/tenants/other--repo/api/beta/eks-beta-use1.yaml \
-           deploy/clusters/_hub/hub-other/tenants/other--repo/api/_owners.yaml; do
+           "$c/org/repo/api/LOCK" "$c/_cluster/tenants/org--repo.yaml" "$prod/RENDER_INFO" clusters/_hub/hub-other/tenants/other--repo/_tenant.yaml platform/x.yaml \
+           "${prodrole/use1/new}" clusters/_hub/hub-other/tenants/other--repo/api/beta/eks-beta-use1.yaml \
+           clusters/_hub/hub-other/tenants/other--repo/api/_owners.yaml; do
     echo "$f"; patch_adding "$f"; refused
-    git -C "$R" checkout -q -f deploy
+    git -C "$R" checkout -q -f main
   done
   # The right place, but a symlink.
   mkdir -p "$R/$c/org/repo/api"; ln -s /etc/hosts "$R/$c/org/repo/api/workload.yaml"
-  git -C "$R" add -A deploy; git -C "$R" diff --cached --binary >"$PATCH"; git -C "$R" reset -q --hard
+  git -C "$R" add -A clusters; git -C "$R" diff --cached --binary >"$PATCH"; git -C "$R" reset -q --hard
   refused
 }
 
 @test "copy: when the branch moves before the push, tries again on top of it" {
-  patch_adding deploy/clusters/eks/development/eu-west/eks-dev-euw1/org/repo/api/workload.yaml
+  patch_adding clusters/eks/development/eu-west/eks-dev-euw1/org/repo/api/workload.yaml
   # Someone else pushes while we make our first commit.
   git clone -q "$T/origin" "$T/other"
   git -C "$T/other" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m other
@@ -111,37 +108,37 @@ refused() {
 #!/bin/sh
 rm "\$0"
 unset \$(git rev-parse --local-env-vars)
-git -C "$T/other" push -q origin deploy
+git -C "$T/other" push -q origin main
 EOF
   chmod +x "$R/.git/hooks/pre-commit"
   deliver copy "$PATCH"; [ "$status" -eq 0 ]
-  [ "$(on_main log --format=%s deploy | sed -n 2p)" = other ]
-  [ "$(on_main rev-list --count deploy)" -eq 4 ]
+  [ "$(on_main log --format=%s main | sed -n 2p)" = other ]
+  [ "$(on_main rev-list --count main)" -eq 4 ]
 }
 
 @test "copy: nothing to do without changes" {
   : >"$PATCH"
   deliver copy "$PATCH"; [ "$status" -eq 0 ]
-  [ "$(on_main rev-parse deploy)" = "$before" ]
+  [ "$(on_main rev-parse main)" = "$before" ]
 }
 
 @test "a locked environment is held, the rest is delivered, and the run fails at the end" {
-  add deploy/clusters/eks/beta/LOCK; git -C "$R" push -q origin deploy
+  add clusters/eks/beta/LOCK; git -C "$R" push -q origin main
   deliver render "$R/tenant/example-service" "$PATCH"; [ "$status" -eq 0 ]
   git -C "$R" reset -q --hard
   deliver copy "$PATCH"; [ "$status" -eq 1 ]
   [[ "$output" == *"deployed org/repo@abc123"*"beta held: locked at clusters/eks/beta/LOCK (old)" ]] || false
-  files="$(on_main ls-tree -r --name-only deploy deploy)"
+  files="$(on_main ls-tree -r --name-only main clusters)"
   grep -q eks/development/eu-west/eks-dev-euw1/org/repo <<<"$files"
   [ -z "$(grep -E '/beta/.*(org/repo|org--repo)|org--repo/.*/beta/' <<<"$files")" ]
 }
 
 @test "copy: refuses what was locked since the render" {
-  patch_adding deploy/clusters/eks/development/eu-west/eks-dev-euw1/org/repo/api/workload.yaml
-  add deploy/clusters/eks/development/LOCK; git -C "$R" push -q origin deploy; before="$(on_main rev-parse deploy)"
+  patch_adding clusters/eks/development/eu-west/eks-dev-euw1/org/repo/api/workload.yaml
+  add clusters/eks/development/LOCK; git -C "$R" push -q origin main; before="$(on_main rev-parse main)"
   deliver copy "$PATCH"; [ "$status" -ne 0 ]
   [[ "$output" == *"locked since the render, at clusters/eks/development/LOCK (old)"* ]] || false
-  [ "$(on_main rev-parse deploy)" = "$before" ]
+  [ "$(on_main rev-parse main)" = "$before" ]
 }
 
 # One line of `cosign download signature`, made on that kind of machine.
@@ -186,16 +183,16 @@ EOF
 
 # --- production ---
 
-us=deploy/clusters/eks/production/us-east/eks-prod-use1/org/repo/example-api
-eu=deploy/clusters/rke2/production/eu-central/rke2-prod-euc1/org/repo/example-api
-gke=deploy/clusters/gke/production/eu-central/gke-prod-euc1/org/repo/example-api
+us=clusters/eks/production/us-east/eks-prod-use1/org/repo/example-api
+eu=clusters/rke2/production/eu-central/rke2-prod-euc1/org/repo/example-api
+gke=clusters/gke/production/eu-central/gke-prod-euc1/org/repo/example-api
 
 # A signed version that is delivered everywhere but production, and an Argo CD that has the newest commit.
 ready() {
   fake_cosign; signature good github-hosted >"$T/signatures"
   D="$digest" yq -i '.image.digest = strenv(D)' "$R/tenant/example-service/deploy/base/values.yaml"
   deliver render "$R/tenant/example-service" "$PATCH"; [ "$status" -eq 0 ]
-  git -C "$R" reset -q --hard; git -C "$R" clean -fdq deploy
+  git -C "$R" reset -q --hard; git -C "$R" clean -fdq clusters
   deliver copy "$PATCH"; [ "$status" -eq 0 ]
   # One line per application: component, cluster, service, sync, health. @ is the newest commit.
   {
@@ -207,27 +204,27 @@ ready() {
   cat >"$T/bin/kubectl" <<EOF
 #!/usr/bin/env bash
 [ -s "$T/argo" ] || exit 1
-git -C "$T/origin" log -1 --format=%s deploy >>"$T/asked-argo"
-sed "s/@/\$(git -C "$T/origin" rev-parse deploy)/" "$T/argo" | awk 'BEGIN { print "{\\"items\\":[" }
+git -C "$T/origin" log -1 --format=%s main >>"$T/asked-argo"
+sed "s/@/\$(git -C "$T/origin" rev-parse main)/" "$T/argo" | awk 'BEGIN { print "{\\"items\\":[" }
   { printf "%s{\\"metadata\\":{\\"labels\\":{\\"stonekey.xyz/component\\":\\"%s\\",\\"stonekey.xyz/cluster\\":\\"%s\\"%s}},\\"status\\":{\\"sync\\":{\\"status\\":\\"%s\\",\\"revision\\":\\"%s\\"},\\"health\\":{\\"status\\":\\"%s\\"}}}\\n",
     (NR > 1 ? "," : ""), \$1, \$2, (\$3 == "-" ? "" : ",\\"stonekey.xyz/service\\":\\"" \$3 "\\""), \$4, \$6, \$5 } END { print "]}" }'
 EOF
   chmod +x "$T/bin/kubectl"; export HEALTHY_TIMEOUT=0 HEALTHY_EVERY=1
 }
 argo() { sed -i.bak "$1" "$T/argo"; }
-in_production() { on_main log --reverse --format=%s deploy | sed -n 's/.* to production in //p' | xargs; }
+in_production() { on_main log --reverse --format=%s main | sed -n 's/.* to production in //p' | xargs; }
 
 @test "production: one region after another, each only when Argo CD is happy" {
-  ready; [ -z "$(in_production)" ]; [ "$(on_main show "deploy:$us/workload.yaml")" = old ]
+  ready; [ -z "$(in_production)" ]; [ "$(on_main show "main:$us/workload.yaml")" = old ]
   deliver rollout "$PATCH"; [ "$status" -eq 0 ]
   [ "$(in_production)" = "us-east eu-central" ]
   # What was out each time it asked: acceptance first, then after each region.
   [ "$(cat "$T/asked-argo")" = "$(printf 'chore: deploy org/repo%s\n' "" " to production in us-east" " to production in eu-central")" ]
-  for d in "$us" "$eu" "$gke"; do on_main show "deploy:$d/workload.yaml" | grep -q "$digest"; done
+  for d in "$us" "$eu" "$gke"; do on_main show "main:$d/workload.yaml" | grep -q "$digest"; done
   # A hub with only production clusters waited too, and the first region brought nothing of the second.
-  first="$(on_main log --format=%H --grep='production in us-east' deploy)"; files="$(on_main show --format= --name-only "$first")"
+  first="$(on_main log --format=%H --grep='production in us-east' main)"; files="$(on_main show --format= --name-only "$first")"
   ! grep -qvE '/production/us-east/|/production/eks-prod-use1.yaml$|/_hub/hub-production/tenants/org--repo/_tenant.yaml$' <<<"$files" || false
-  on_main show deploy:deploy/clusters/_hub/hub-production/tenants/org--repo/_tenant.yaml >/dev/null
+  on_main show main:clusters/_hub/hub-production/tenants/org--repo/_tenant.yaml >/dev/null
   deliver rollout "$PATCH"; [ "$status" -ne 0 ]; grep -q "run the delivery again" <<<"$output"   # never twice
 }
 
@@ -258,12 +255,12 @@ in_production() { on_main log --reverse --format=%s deploy | sed -n 's/.* to pro
   deliver render "$R/tenant/example-service" "$PATCH"; [ "$status" -eq 0 ]
   [ -s "$PATCH" ]; [ ! -e "$PATCH.us-east" ]; [ ! -e "$PATCH.eu-central" ]
   deliver rollout "$PATCH"; [ "$status" -ne 0 ]; grep -q "production refused: .* has no digest" <<<"$output"
-  [ "$(on_main rev-parse deploy)" = "$before" ]
+  [ "$(on_main rev-parse main)" = "$before" ]
 }
 
 @test "production: a lock holds all of it, and the rest is delivered" {
-  mkdir -p "$R/deploy/clusters/eks/production"; echo "ask Dana" >"$R/deploy/clusters/eks/production/LOCK"
-  git -C "$R" add -A; git -C "$R" commit -q -m lock; git -C "$R" push -q origin deploy
+  mkdir -p "$R/clusters/eks/production"; echo "ask Dana" >"$R/clusters/eks/production/LOCK"
+  git -C "$R" add -A; git -C "$R" commit -q -m lock; git -C "$R" push -q origin main
   ready
   deliver rollout "$PATCH"; [ "$status" -ne 0 ]; grep -q "^production held: .*ask Dana" <<<"$output"; [ -z "$(in_production)" ]
 }
@@ -274,11 +271,11 @@ bucket() { # <file name> <tenant> [claim]
   printf 'apiVersion: platform.stonekey.xyz/v1alpha1\nkind: StoredBucket\nmetadata: { name: %s, namespace: stonekey-buckets, labels: { stonekey.xyz/tenant: %s, stonekey.xyz/logical-name: %s } }\nspec: {}\n' "$1" "$2" "${3:-assets}" >"$R/$buckets/$1.yaml"
 }
 @test "copy: a tenant's bucket is accepted, and nobody can take, change or delete another's" {
-  buckets=deploy/clusters/eks/development/eu-west/_buckets
+  buckets=clusters/eks/development/eu-west/_buckets
   . "$INFRA/platform/render/shared.sh"
   mine="$(bucket_id eks development eu-west org--repo assets)"; theirs="$(bucket_id eks development eu-west other--repo assets)"
-  bucket "$theirs" other--repo; git -C "$R" add -A; git -C "$R" commit -q -m theirs; git -C "$R" push -q origin deploy; before="$(on_main rev-parse deploy)"
-  forge() { git -C "$R" add -A deploy; git -C "$R" diff --cached --binary >"$PATCH"; git -C "$R" reset -q --hard; }
+  bucket "$theirs" other--repo; git -C "$R" add -A; git -C "$R" commit -q -m theirs; git -C "$R" push -q origin main; before="$(on_main rev-parse main)"
+  forge() { git -C "$R" add -A clusters; git -C "$R" diff --cached --binary >"$PATCH"; git -C "$R" reset -q --hard; }
   no() { forge; refused; git -C "$R" reset -q --hard; [[ "$output" == *"$1"* ]] || false; }
   bucket "$theirs" org--repo; no "another tenant"                             # take it over
   bucket "$theirs" other--repo renamed; no "another tenant"                   # change it
@@ -287,16 +284,16 @@ bucket() { # <file name> <tenant> [claim]
   bucket "$theirs-2" org--repo; no "not its bucket"
   bucket "$mine" org--repo; { echo ---; cat "$R/$buckets/$theirs.yaml"; } >>"$R/$buckets/$mine.yaml"; no "not its bucket"   # hide one in ours
   bucket "$mine" org--repo; forge; deliver copy "$PATCH"; [ "$status" -eq 0 ]
-  on_main cat-file -e "deploy:$buckets/$mine.yaml"
+  on_main cat-file -e "main:$buckets/$mine.yaml"
 }
 
 @test "production: a region's patch can't touch anything else" {
-  ready; now="$(on_main rev-parse deploy)"
-  for f in "$eu/workload.yaml" deploy/clusters/eks/development/eu-west/eks-dev-euw1/org/repo/example-api/new.yaml \
-           deploy/clusters/_hub/hub-other/tenants/org--repo/_tenant.yaml deploy/clusters/eks/production/us-east/other/org/repo/example-api/workload.yaml; do
+  ready; now="$(on_main rev-parse main)"
+  for f in "$eu/workload.yaml" clusters/eks/development/eu-west/eks-dev-euw1/org/repo/example-api/new.yaml \
+           clusters/_hub/hub-other/tenants/org--repo/_tenant.yaml clusters/eks/production/us-east/other/org/repo/example-api/workload.yaml; do
     git -C "$R" checkout -q -f --detach "$now"
-    mkdir -p "$R/$(dirname "$f")"; echo x >"$R/$f"; git -C "$R" add -A deploy
+    mkdir -p "$R/$(dirname "$f")"; echo x >"$R/$f"; git -C "$R" add -A clusters
     git -C "$R" diff --cached --binary >"$PATCH.us-east"; git -C "$R" reset -q --hard
-    deliver rollout "$PATCH"; [ "$status" -ne 0 ]; grep -q "not allowed" <<<"$output"; [ "$(on_main rev-parse deploy)" = "$now" ]
+    deliver rollout "$PATCH"; [ "$status" -ne 0 ]; grep -q "not allowed" <<<"$output"; [ "$(on_main rev-parse main)" = "$now" ]
   done
 }

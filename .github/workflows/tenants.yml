@@ -1,4 +1,4 @@
-# Checks services in repositories of their own, delivers their default branch to our branch `deploy`, and puts the answer on
+# Checks services in repositories of their own, delivers their default branch to the repository <this one>-deploy, and puts the answer on
 # the commit (docs/platform/github-delivery.md). GitHub can't tell us about a push there, so this looks for commits we haven't answered.
 # The job that reads the tenant's files can't write anywhere. The one that writes gets only its result, and runs nothing from the tenant.
 name: tenants
@@ -72,7 +72,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: platform
-          persist-credentials: true # it can only read, and a private copy needs it for the branch deploy
+          persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ matrix.commit.repository }}
@@ -106,8 +106,9 @@ jobs:
     if: ${{ !cancelled() && needs.find.result == 'success' && needs.find.outputs.commits != '[]' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    environment: deploy # has the key to that repository, and is for main only
     permissions:
-      contents: write # the branch deploy
+      contents: read
     strategy:
       fail-fast: false
       max-parallel: 5
@@ -116,6 +117,13 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
+      - if: matrix.commit.main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.repository }}-deploy
+          ssh-key: ${{ secrets.STONEKEY_DEPLOY_KEY }}
+          path: build/deploy
           persist-credentials: true # to push
       # Missing when our own check broke. Then this fails, and the next run tries that commit again.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -123,7 +131,7 @@ jobs:
           name: answer-${{ matrix.commit.id }}-${{ matrix.commit.sha }}
           path: ${{ runner.temp }} # never over our own scripts
       # If this fails there is no answer, so the next run tries again.
-      - name: Commit it to the branch deploy
+      - name: Commit it there
         if: matrix.commit.main
         env:
           REPOSITORY: ${{ matrix.commit.repository }}

@@ -2,15 +2,14 @@
 
 A self-hosted, Heroku-style platform for your own Kubernetes clusters. A team describes its service in a small file, and Stonekey runs it on the right clusters and creates what it needs, such as buckets.
 
-**Status:** runs on a laptop. Not tried on a real cloud yet; AWS is next. [What works, and where](docs/platform/status.md).
-
 ## Why
-Most platforms were designed for people filling in forms and tickets. I'm building one that agents can use as easily as people, with the same checks for both:
-- **Clear structure:** every service, tenant and cluster has a defined place and owner.
-- **Pragmatic zero trust:** tenants can't reach each other or change the platform. Cilium enforces the network rules and encrypts traffic between machines. Services don't prove their identity to each other yet: that needs a mesh, and [we're waiting for Cilium's](docs/decisions/0004-cilium-no-mesh.md).
-- **Speed:** automated checks instead of tickets.
-- **Little lock-in:** open source parts, and a service's files name no cloud. GitHub is the main exception.
-- **Built with agents:** they wrote most of the code. The design and the decisions are mine, based on patterns I've seen.
+I wanted a platform that people and coding agents can both use through files and pull requests, with the same checks for both.
+- **One layout:** every service, tenant and cluster has a set place in git.
+- **Closed by default:** tenants can't reach each other or change the platform.
+- **Checks, not tickets:** a change that passes is deployed, and one that doesn't says why.
+- **Open source parts:** a service's files don't name a cloud. The delivery does depend on GitHub.
+
+Agents wrote most of the code. The design and the decisions are mine, based on patterns I've seen.
 
 ## Example
 Deleting one small file, checked with `make review-change` (shortened):
@@ -19,8 +18,26 @@ Deleting one small file, checked with `make review-change` (shortened):
 | --- | --- | --- | --- |
 | Production | eks in us-east, gke in eu-central, rke2 in eu-central | StoredBucket `assets` is removed, **but only if it is empty** | **High** |
 
+## How it fits together
+| Repository | What it is | Who changes it |
+| --- | --- | --- |
+| [`stonekey`](https://github.com/0xste/stonekey) (this one) | The platform: the chart, the checks, and how clusters are set up | The platform team |
+| [`stonekey-example`](https://github.com/0xste/stonekey-example) | An example tenant: one service and its settings | The service's team |
+| [`stonekey-deploy`](https://github.com/0xste/stonekey-deploy) | The GitOps repository: exactly what runs on each cluster | Only the bot |
+
+```mermaid
+flowchart LR
+  example["stonekey-example<br/>a team pushes a change"] --> stonekey["stonekey<br/>checks and renders it"]
+  stonekey -->|passed| deploy["stonekey-deploy<br/>the bot commits the result"]
+  deploy -->|Argo CD pulls| clusters["your clusters"]
+  stonekey -.->|passed, or what to fix| example
+```
+
+This runs by itself every 5 minutes. [Set it up](docs/platform/github-delivery.md#turn-it-on).
+
 ## Docs
 - **Structure, trade-offs and what is proven:** [docs/why.md](docs/why.md)
+- **What works, and where:** [docs/platform/status.md](docs/platform/status.md)
 - **For service teams:** [docs/tenant/](docs/tenant/README.md)
 - **Design:** [docs/platform/](docs/platform/README.md)
 - **Requirements:** [docs/platform/spec.md](docs/platform/spec.md)
@@ -113,7 +130,7 @@ The repo is split by who it's for:
 | `local/edge/` | The local geo edge (Envoy) |
 | `local/scripts/` | Cluster registration, registry, GitOps repo setup, image builds, end-to-end and geo tests |
 | `docs/` | [Tenant guide](docs/tenant/README.md) and [platform docs](docs/platform/README.md) |
-| `build/` | Generated locally, gitignored (`build/gitops/` is what the local hub deploys. What GitHub renders is on the branch `deploy`) |
+| `build/` | Generated locally, gitignored (`build/gitops/` is what the local hub deploys. What GitHub renders is in [`stonekey-deploy`](https://github.com/0xste/stonekey-deploy)) |
 
 ## Tests
 

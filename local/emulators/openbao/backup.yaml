@@ -76,7 +76,7 @@ spec:
               securityContext: &locked { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
           containers:
             - name: upload
-              image: docker.io/amazon/aws-cli:2.43.7
+              image: docker.io/amazon/aws-cli:2.44.8
               # Its name is the time, so it never replaces another one.
               command: [sh, -ec, 'aws s3 cp --no-progress /work/openbao.snap "s3://stonekey-local-openbao-backups/$(date -u +%Y-%m-%dT%H-%M-%SZ).snap"']
               env: # the emulator takes any key

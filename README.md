@@ -7,7 +7,7 @@ A self-hosted, Heroku-style platform for your own Kubernetes clusters. A team de
 ## Why
 Most platforms were designed for people filling in forms and tickets. I'm building one that agents can use as easily as people, with the same checks for both:
 - **Clear structure:** every service, tenant and cluster has a defined place and owner.
-- **Pragmatic zero trust:** tenants can't reach each other or change the platform. No service mesh, as it wasn't worth its cost.
+- **Pragmatic zero trust:** tenants can't reach each other or change the platform. Cilium enforces the network rules and encrypts traffic between machines. Services don't prove their identity to each other yet: that needs a mesh, and [we're waiting for Cilium's](docs/decisions/0004-cilium-no-mesh.md).
 - **Speed:** automated checks instead of tickets.
 - **Little lock-in:** open source parts, and a service's files name no cloud. GitHub is the main exception.
 - **Built with agents:** they wrote most of the code. The design and the decisions are mine, based on patterns I've seen.

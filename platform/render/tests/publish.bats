@@ -275,7 +275,7 @@ g, bob, role:admin" ]
   export NO_COMMIT=1
   takes() { # <hub>: its clusters, then where its buckets are
     HUB="$1" GITOPS_DIR="$BATS_TEST_TMPDIR/$1" publish; [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-    (cd "$BATS_TEST_TMPDIR/$1/platform/hub/environments" && ls | xargs)
+    (cd "$BATS_TEST_TMPDIR/$1/platform/hub/environments" && echo *)
     yq -N 'select(.metadata.name == "buckets" and .kind == "ApplicationSet") | .spec.generators[0].git.directories[].path' "$BATS_TEST_TMPDIR/$1/platform/hub/root-apps.yaml" | xargs -n1
   }
   [ "$(takes hub-production)" = "$(printf '%s\n' "eks-prod-use1.yaml gke-prod-euc1.yaml rke2-prod-euc1.yaml" 'clusters/eks/production/*/_buckets' 'clusters/gke/production/*/_buckets' 'clusters/rke2/production/*/_buckets')" ]

@@ -50,6 +50,7 @@ Its private key goes from the downloaded file into an Actions secret with one co
 - **It starts by itself, on a timer.** GitHub can't tell this repository about a push without something that listens, so the workflow looks for new
   commits: every 30 minutes while this repository is private, because each look costs a minute, and every 5 once it is public and they are
   free. A button starts it at once. A webhook comes with a real hub.
+- **A public platform repository checks public repositories only.** Its logs and artifacts are public, and would show a private one's name and files.
 - **The example's image is public.** It is a hello world. A private image needs a password on every cluster and one for Kyverno: a change of its own,
   needed before the first real private tenant. Signing also puts the names of both repositories in a public log, for good.
 - **The owner's other private repositories may call this one's workflows.**

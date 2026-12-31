@@ -21,13 +21,22 @@ EOF
 tenants() { run "$INFRA/platform/render/tenants.sh" "$@"; echo "$output"; }
 
 @test "find: the newest commit of every branch, once, unless we answered it" {
-  echo '{"repositories":[{"full_name":"acme/shop","id":7,"default_branch":"main","archived":false},{"full_name":"acme/old","id":8,"default_branch":"main","archived":true}]}' >"$T/installation_repositories.json"
+  echo '{"repositories":[{"full_name":"acme/shop","id":7,"default_branch":"main","archived":false,"private":false},{"full_name":"acme/old","id":8,"default_branch":"main","archived":true,"private":false}]}' >"$T/installation_repositories.json"
   echo '[{"name":"a-copy","commit":{"sha":"111"}},{"name":"fix","commit":{"sha":"222"}},{"name":"main","commit":{"sha":"111"}},{"name":"seen","commit":{"sha":"333"}}]' >"$T/repos_acme_shop_branches.json"
   echo '{"check_runs":[]}' >"$T/repos_acme_shop_commits_111_check-runs.json"
   echo '{"check_runs":[{"app":{"slug":"github-actions"}}]}' >"$T/repos_acme_shop_commits_222_check-runs.json"   # the tenant's own
   echo '{"check_runs":[{"app":{"slug":"stonekey-app"}}]}' >"$T/repos_acme_shop_commits_333_check-runs.json"
   tenants find; [ "$status" -eq 0 ]
   [ "$output" = '[{"repository":"acme/shop","id":"7","sha":"111","main":true},{"repository":"acme/shop","id":"7","sha":"222","main":false}]' ]
+}
+
+@test "find: a private repository is checked only if the platform's repository is private too" {
+  echo '{"repositories":[{"full_name":"acme/shop","id":7,"default_branch":"main","archived":false,"private":true}]}' >"$T/installation_repositories.json"
+  echo '[{"name":"main","commit":{"sha":"111"}}]' >"$T/repos_acme_shop_branches.json"
+  echo '{"check_runs":[]}' >"$T/repos_acme_shop_commits_111_check-runs.json"
+  tenants find; [ "$status" -eq 0 ]; [ "$output" = "[]" ]
+  PLATFORM_PRIVATE=false tenants find; [ "$output" = "[]" ]
+  PLATFORM_PRIVATE=true tenants find; [[ "$output" == *acme/shop* ]] || false
 }
 
 @test "find: nothing new is an empty list" {
@@ -37,7 +46,7 @@ tenants() { run "$INFRA/platform/render/tenants.sh" "$@"; echo "$output"; }
 
 @test "find: fails when GitHub doesn't answer, rather than find nothing" {
   tenants find; [ "$status" -ne 0 ]
-  echo '{"repositories":[{"full_name":"acme/shop","id":7,"default_branch":"main","archived":false}]}' >"$T/installation_repositories.json"
+  echo '{"repositories":[{"full_name":"acme/shop","id":7,"default_branch":"main","archived":false,"private":false}]}' >"$T/installation_repositories.json"
   tenants find; [ "$status" -ne 0 ]
 }
 

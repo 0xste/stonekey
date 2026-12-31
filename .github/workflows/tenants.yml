@@ -32,6 +32,7 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           APP: ${{ steps.app.outputs.app-slug }}
+          PLATFORM_PRIVATE: ${{ github.event.repository.private }}
         run: |
           commits="$(platform/render/tenants.sh find)"
           echo "commits=$commits" | tee -a "$GITHUB_OUTPUT"

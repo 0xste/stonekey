@@ -39,6 +39,7 @@ server() { # <number> <key file>
   mkdir -p "$d/secrets/kubernetes.io/serviceaccount"; echo none >"$d/secrets/kubernetes.io/serviceaccount/token"
   openssl req -x509 -newkey rsa:2048 -nodes -subj /CN=test -keyout /dev/null -out "$d/secrets/kubernetes.io/serviceaccount/ca.crt" 2>/dev/null
   chmod -R a+rX "$d"
+  # shellcheck disable=SC2046 # the command is one argument a word
   "$RUNTIME" create --name "$n-$1" --user "$(yq "$pod.securityContext.runAsUser" "$M"):$(yq "$pod.securityContext.runAsGroup" "$M")" \
     --cap-drop ALL -e BAO_ADDR=http://127.0.0.1:8200 -e BAO_TOKEN=local-only --entrypoint bao \
     "$(yq "$pod.containers[0].image" "$M")" $(yq "$pod.containers[0].command | .[1:] | join(\" \")" "$M") >/dev/null

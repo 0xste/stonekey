@@ -16,6 +16,9 @@ s3() { # <name:port> <region> <arguments...>
 }
 
 @test "storage: both keep a file when started again, and Garage also when its container is lost" {
+  # Our own build of the AWS stand-in, in the registry `make up` starts. CI's offline tests have neither.
+  image="${REGISTRY:-localhost:5050}/stonekey/aws-emulator:$(awk -F': ' '$1 == "tag" { print $2 }' "$BATS_TEST_DIRNAME/../images/aws-emulator/VERSION.lock")"
+  "$RUNTIME" image inspect "$image" >/dev/null 2>&1 || "$RUNTIME" pull -q "$image" >/dev/null 2>&1 || skip "no $image here: run make up first"
   "$storage" up; "$storage" up
   for at in "aws-emulator:4566 eu-west-1" "s3-compatible:3900 eu-central-1"; do
     # shellcheck disable=SC2086

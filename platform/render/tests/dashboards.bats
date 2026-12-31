@@ -5,7 +5,7 @@ setup() { INFRA="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"; D="$INFRA/platform
 sum() { { shasum -a 256 "$1" 2>/dev/null || sha256sum "$1"; } | cut -d' ' -f1; }
 
 @test "dashboards: each vendor's is the file it published, for the version we run" {
-  [ "$(yq 'keys | .[]' "$L" | sort)" = "$(ls "$D"/vendor/*.json | xargs -n1 basename | sed 's/[.]json$//' | sort)" ]
+  [ "$(yq 'keys | .[]' "$L" | sort)" = "$(find "$D"/vendor -name '*.json' -exec basename {} .json \; | sort)" ]
   for n in $(yq 'keys | .[]' "$L"); do
     at() { N="$n" yq ".[strenv(N)].$1 // \"\"" "$L"; }
     [ "$(sum "$D/vendor/$n.json")" = "$(at sha256)" ] || { echo "$n.json was edited: fetch it again with local/scripts/update-dashboard.sh"; false; }

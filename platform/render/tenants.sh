@@ -3,22 +3,24 @@
 # needs (.github/workflows/tenants.yml):
 #
 #   tenants.sh find                    commits without an answer from us, as a JSON list: the newest of every branch, in every
-#                                      repository the GitHub App is installed on
+#                                      repository the GitHub App is installed on. Private ones only if ours is private
 #   tenants.sh check <repo-dir> <out>  check every service in it. <out> gets "success" or "failure", and then what it said
 #   tenants.sh answer <out>            put that on the commit
 #
 # Env: APP, the App's slug (find); REPOSITORY and REPOSITORY_ID (check); REPOSITORY, SHA and RUN_URL (answer).
-# find and answer talk to GitHub through gh, with GH_TOKEN.
+# find and answer talk to GitHub through gh, with GH_TOKEN. find reads PLATFORM_PRIVATE (true or false).
 set -euo pipefail
 infra="$(cd "$(dirname "$0")/../.." && pwd)"
 CHECK=stonekey
 
 find_new() {
-  local repository id main archived sha branch repositories branches answers seen rows=()
+  local repository id main archived private sha branch repositories branches answers seen rows=()
   # Into variables first, so no answer from GitHub is an error and not an empty list.
-  repositories="$(gh api --paginate installation/repositories --jq '.repositories[] | [.full_name, .id, .default_branch, .archived] | @tsv')"
-  while IFS=$'\t' read -r repository id main archived; do
+  repositories="$(gh api --paginate installation/repositories --jq '.repositories[] | [.full_name, .id, .default_branch, .archived, .private] | @tsv')"
+  while IFS=$'\t' read -r repository id main archived private; do
     [ "$archived" = false ] || continue
+    # Our logs and artifacts are public when we are: a private repository's name and files must not get there.
+    [ "$private" = false ] || [ "${PLATFORM_PRIVATE:-}" = true ] || continue
     branches="$(gh api --paginate "repos/$repository/branches?per_page=100" --jq '.[] | [.commit.sha, .name] | @tsv')"
     seen=" "
     # The default branch first: a commit on two branches counts as that one.

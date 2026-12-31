@@ -67,6 +67,7 @@ low() { is Low "$1"; [[ "$output" == *"safe to merge"* ]] || false; }
 }
 
 @test "the same change on many clusters is one row, and always the same text" {
+  # shellcheck disable=SC2044 # paths we made, without spaces
   for f in $(find "$new/clusters" -path '*/production/*' -name workload.yaml); do
     yq -i 'select(.kind == "Deployment") |= (.spec.replicas = 4 | .spec.template.spec.hostNetwork = true)' "$f"
   done

@@ -351,7 +351,7 @@ test-chart: ## Workload chart: helm-unittest (chart + target suites) + lint ever
 	  && echo "chart lint OK (all targets)"
 
 test: check-cluster ## End to end on CLUSTER via the hub: the example service, then a throwaway tenant (isolation, removal)
-	@[ "$(EXAMPLE)" = off ] || local/scripts/e2e.sh $(KUBECTX) $(HUBCTX)
+	@local/scripts/e2e.sh $(KUBECTX) $(HUBCTX)
 	@[ "$(TENANTS)" = off ] || local/scripts/tenant-e2e.sh $(KUBECTX) $(HUBCTX)
 
 test-manifests: ## Schema-check every target's rendered manifests and the platform's own, for this and the next Kubernetes version

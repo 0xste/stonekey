@@ -22,14 +22,6 @@ jobs:
     # ARM: the AWS emulator package is pinned for aarch64 only (local/images/aws-emulator/VERSION.lock).
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
-    # The two halves of the test side by side, each on a cluster of its own.
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: example service, skip: TENANTS=off }
-          - { name: new tenant, skip: EXAMPLE=off }
-    name: e2e (${{ matrix.name }})
     env:
       KIND_EXPERIMENTAL_PROVIDER: docker
       CLUSTER: local-dev-1
@@ -54,7 +46,7 @@ jobs:
         run: PROVIDERS=kind make render
 
       - name: End to end
-        run: make test ${{ matrix.skip }}
+        run: make test
 
       - name: State on failure
         if: failure()

@@ -2,11 +2,11 @@
 """Generate the global edge's Envoy config from the inventory and region registry.
 
     yq -o=json platform/inventory/clusters.yaml > c.json; yq -o=json platform/inventory/regions.yaml > r.json
-    edge-config.py c.json r.json [workers] > envoy.json
+    edge-config.py c.json r.json [workers [nodes]] > envoy.json
 
-workers = worker nodes per workload cluster (local/kind/workload.yaml, default 2). Every node of a cluster
-(<cluster>-control-plane, <cluster>-worker, <cluster>-worker2, ...) is an endpoint at the same priority,
-since the Gateway's NodePort answers on all of them. A region is down when none of them answer.
+nodes = a file with the machines that run, "<cluster> <machine>" a line. A cluster that isn't in it gets the names kind
+would give: <cluster>-control-plane, <cluster>-worker, <cluster>-worker2, ... for this many workers (local/kind/workload.yaml,
+default 2). Every node of a cluster is an endpoint at the same priority, since the Gateway's NodePort answers on all of them. A region is down when none of them answer.
 
 The edge stands in for Route 53 / Global Accelerator locally:
   <svc>.<ns>.<region>.<domain>  -> that region's cluster only (individually addressable)
@@ -25,6 +25,9 @@ LISTEN = 8088
 clusters_doc = json.load(open(sys.argv[1]))
 regions_doc = json.load(open(sys.argv[2]))
 WORKERS = int(sys.argv[3]) if len(sys.argv) > 3 else 2
+RUNNING = {}
+for line in open(sys.argv[4]) if len(sys.argv) > 4 else []:
+    RUNNING.setdefault(line.split()[0], []).append(line.split()[1])
 # Regions are logical (us-east, eu-central, ...): continents and failover order per region.
 geo = regions_doc.get("regions", {})
 default_region = regions_doc.get("default")
@@ -38,7 +41,7 @@ for c in kind:
 
 
 def nodes(cluster):
-    return [f"{cluster}-control-plane"] + [f"{cluster}-worker{i if i > 1 else ''}" for i in range(1, WORKERS + 1)]
+    return RUNNING.get(cluster) or [f"{cluster}-control-plane"] + [f"{cluster}-worker{i if i > 1 else ''}" for i in range(1, WORKERS + 1)]
 
 
 def endpoint(cluster, priority):

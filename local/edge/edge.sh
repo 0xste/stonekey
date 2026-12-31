@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The global edge (local stand-in for Route 53 geolocation / Global Accelerator).
-#   edge.sh up     generate the config from the inventory and run it on http://localhost:8088
+#   edge.sh up     generate the config from the inventory and run it on http://localhost:8088. Again after a cluster is made anew
 #   edge.sh down   remove it
 #   edge.sh check  validate the generated config with envoy --mode validate (no network needed)
 #
@@ -17,7 +17,10 @@ gen() {
   yq -o=json "$infra/platform/inventory/clusters.yaml" >"$out/clusters.json"
   yq -o=json "$infra/platform/inventory/regions.yaml" >"$out/regions.json"
   workers="$(yq '[.nodes[] | select(.role == "worker")] | length' "$infra/local/kind/workload.yaml")"
-  python3 "$infra/local/edge/edge-config.py" "$out/clusters.json" "$out/regions.json" "$workers" >"$out/envoy.json"
+  # The machines that run now, as "<cluster> <machine>". Cluster API gives them another name each time.
+  $RUNTIME ps --filter label=io.x-k8s.kind.cluster --format '{{.Label "io.x-k8s.kind.role"}} {{.Label "io.x-k8s.kind.cluster"}} {{.Names}}' |
+    awk '$1 == "control-plane" || $1 == "worker" { print $2, $3 }' >"$out/nodes" || true   # check runs without a container engine too
+  python3 "$infra/local/edge/edge-config.py" "$out/clusters.json" "$out/regions.json" "$workers" "$out/nodes" >"$out/envoy.json"
 }
 
 case "${1:?usage: edge.sh up|down|check}" in

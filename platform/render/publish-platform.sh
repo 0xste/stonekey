@@ -7,7 +7,7 @@
 #                                              provider, into <dir> (crossplane-check.sh)
 #
 # Copies only Kubernetes manifests, never tests or scripts, because Argo CD applies all of it:
-#   platform/hub/        from platform/hub/, platform/bootstrap/, the claim APIs in tenant/apis/, capabilities/ and local/emulators/
+#   platform/hub/        from platform/hub/, platform/bootstrap/, claims/ and local/emulators/
 #   platform/hub/environments/<cluster>.yaml   generated from the inventory, for each local cluster
 #   platform/crossplane/  Crossplane's own rights, from platform/hub/crossplane/core/
 #   platform/workload/   from platform/workload/
@@ -186,27 +186,16 @@ optional="$(grep -rhoE 'stonekey\.xyz/without-[a-z-]+' "$infra/platform/hub/addo
 for a in $(yq '.clusters[] | select(.hub == strenv(HUB)) | .without // [] | .[]' "$INVENTORY" | sort -u); do
   grep -qxF -- "$a" <<<"$optional" || die "$INVENTORY: can't leave out '$a', only: $(xargs <<<"$optional")"
 done
-# A capability has both in one folder. What it makes for itself has a folder of its own in there (capabilities/bucket/stored-bucket/).
-for c in "$infra"/capabilities/*/; do
+# What a service can claim. What a claim makes for itself has a folder of its own in there (claims/bucket/stored-bucket/).
+for c in "$infra"/claims/*/; do
   c="${c%/}"; steps=("$c"/composition*.yaml)
   [ -f "$c/definition.yaml" ] && [ "${#steps[@]}" -gt 0 ] || die "${c#"$infra/"} needs definition.yaml and a composition"
   for d in "$c" "$c"/*/; do
     d="${d%/}"; to="$stage/hub/crossplane/xrds/$(basename "$d")"
     [ "$d" != "$c/examples" ] || continue
     [ ! -e "$to" ] || die "xrds/$(basename "$d") comes from more than one place"
-    if [ "$d" = "$c" ]; then copy_manifests "$d" "$to" -not -name capability.yaml -not -path "$d/*/*"; else copy_manifests "$d" "$to"; fi
+    if [ "$d" = "$c" ]; then copy_manifests "$d" "$to" -not -name form.yaml -not -path "$d/*/*"; else copy_manifests "$d" "$to"; fi
   done
-done
-# XRDs (the tenant contract) go next to their compositions; each API needs both.
-for api in "$infra"/tenant/apis/*/; do
-  api="$(basename "$api")"
-  compgen -G "$infra/platform/hub/crossplane/xrds/$api/composition*.yaml" >/dev/null ||
-    die "tenant/apis/$api has no compositions in platform/hub/crossplane/xrds/$api/"
-  copy_manifests "$infra/tenant/apis/$api" "$stage/hub/crossplane/xrds/$api"
-done
-for d in "$infra"/platform/hub/crossplane/xrds/*/; do
-  [ -d "$infra/tenant/apis/$(basename "$d")" ] || [ -f "$d/definition.yaml" ] ||
-    die "platform/hub/crossplane/xrds/$(basename "$d") has compositions but no XRD in tenant/apis/$(basename "$d")/, or next to them"
 done
 # Local stand-ins for sign-in and secrets (harness only).
 for d in "$infra"/local/emulators/*/; do copy_manifests "${d%/}" "$stage/hub/emulators/$(basename "$d")"; done

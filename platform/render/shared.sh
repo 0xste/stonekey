@@ -47,7 +47,7 @@ bucket_id() { # <provider> <env> <logical region> <namespace> <claim>
 claim_schemas() { # <folder>
   local api kind v root; root="$(dirname "${BASH_SOURCE[0]}")/../.."
   mkdir -p "$1"
-  for api in "$root"/{capabilities,tenant/apis}/*/definition.yaml; do
+  for api in "$root"/claims/*/definition.yaml; do
     [ -f "$api" ] || continue
     kind="$(yq '.spec.names.kind | downcase' "$api")"
     for v in $(yq '.spec.versions[] | select(.served) | .name' "$api"); do

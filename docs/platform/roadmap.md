@@ -10,7 +10,7 @@ What comes next, in order. What works today is in [status.md](status.md). A phas
 
 ## What it is for
 **The platform runs itself, so people's time goes into new features.** Upgrades, repairs and scaling happen without anybody, and a person is called only when something stopped.
-New capabilities all come through [one form, with the same security questions](capabilities.md), which is what makes them quick to add.
+New kinds of claim all come through [one form, with the same security questions](claims.md), which is what makes them quick to add.
 
 ## Phases
 **A working base comes before features** ([why](../decisions/0014-baseline-before-features.md)). Google Cloud and GitHub's runners are on
@@ -32,8 +32,8 @@ hold, so each phase is done locally as far as it goes.
 | | What Crossplane may do: many small identities in place of admin | [agreed](crossplane-rights.md) | |
 | | How AWS is laid out: an account and a network per tenant and environment, one for the hub, one central router as the only way between networks, IPv6 next to IPv4 | to write, just before AWS | |
 | | Everything on a real cluster: network, claims, sign-in, signing, delivery | none, it's the test | An AWS account, GitHub's runners |
-| **A paved path** | Anyone can add a capability with an AI agent, and checks nobody can bend keep tenants safe. The form and the quick checks now, next to everything else. The checks on a cluster once the hub makes clusters | [agreed](capabilities.md) | |
-| | Something complex with an operator, such as ClickHouse, as a capability on machines of its own | [draft](capability-operators.md) | Four answers |
+| **A paved path** | Anyone can add a kind of claim with an AI agent, and checks nobody can bend keep tenants safe. The form and the quick checks now, next to everything else. The checks on a cluster once the hub makes clusters | [agreed](claims.md) | |
+| | Something complex with an operator, such as ClickHouse, as a kind of claim on machines of its own | [draft](claim-operators.md) | Four answers |
 | | Better telemetry without new programs: alerts for slow services and lack of memory, links between logs and traces, a target for every service, and noticing what got lost | [agreed](telemetry-shortlist.md) | |
 | | Agents can read telemetry: Grafana's own [MCP server](https://github.com/grafana/mcp-grafana), read-only, on the hub behind our sign-in. Then something that looks into an alert by itself, [HolmesGPT](https://github.com/HolmesGPT/holmesgpt). [What we looked at](observability.md#agents) | [agreed](telemetry-agents.md) | |
 | | Agents reach their models through one central service of ours, such as [LiteLLM](https://github.com/BerriAI/litellm), and only models under contract. Quite a bit later | to write | |

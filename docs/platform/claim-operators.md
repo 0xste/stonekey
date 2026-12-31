@@ -1,4 +1,4 @@
-# Spec: capabilities that bring an operator
+# Spec: kinds of claim that bring an operator
 
 Status: **draft, questions open.** Nothing here is built.
 
@@ -6,11 +6,11 @@ Status: **draft, questions open.** Nothing here is built.
 An engineer who needs something complex, such as ClickHouse with its operator, gets it into production without going around the platform. What they add can be claimed by others later.
 
 ## Today
-There is no way. A service is one Deployment, images from outside are refused, and raw Kubernetes objects aren't allowed. A [capability](capabilities.md) can make cloud resources, but its form can't describe an operator, or
+There is no way. A service is one Deployment, images from outside are refused, and raw Kubernetes objects aren't allowed. A [kind of claim](claims.md) can make cloud resources, but its form can't describe an operator, or
 machines of its own.
 
 ## Proposal
-**The team adds it as a capability.** Three parts, in three places:
+**The team adds it as a kind of claim.** Three parts, in three places:
 
 | Where | What |
 | --- | --- |
@@ -51,7 +51,7 @@ at its edge, image scanning or Kubernetes upgrades. Backups and being on call ar
 A database outside, such as ClickHouse Cloud, needs nothing new: a [secret](secrets.md), and its address on the list of what the service may reach.
 
 ## Needed first
-[What Crossplane may do](crossplane-rights.md) and the checks that need a cluster ([capabilities](capabilities.md)).
+[What Crossplane may do](crossplane-rights.md) and the checks that need a cluster ([kinds of claim](claims.md)).
 
 ## Tests
 - Two tenants claim it. Neither can reach the other's data, over the network or through the operator.

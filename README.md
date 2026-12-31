@@ -104,16 +104,14 @@ Regions are logical (`us-east`, `eu-central`, `eu-west`); `platform/inventory/re
 
 The repo is split by who it's for:
 
-- **`tenant/` is the contract.** With `charts/`, it's what service teams build against: the chart values, the claim APIs and a reference service repo. A change here is a tenant-facing API change and is reviewed as one.
+- **`tenant/` is the contract.** With `charts/` and `claims/`, it's what service teams build against: the chart values, the claim APIs and a reference service repo. A change here is a tenant-facing API change and is reviewed as one.
 - **`platform/` is run by the platform team.** It covers inventory, target overlays, the renderer and what Argo CD applies to the hub and to workload clusters. Teams read it but never change it, and service repos don't change when it does.
 - **`local/` is the laptop rig.** It's the KIND clusters, emulators, local edge and scripts that both sides use to run the whole flow locally. Nothing in it ships to a real target.
 
 | Path | What it holds |
 | --- | --- |
 | `charts/workload/` | The workload Helm chart, the only [approved one](charts/README.md) so far ([values reference](charts/workload/README.md)) |
-| `capabilities/` | What a service can claim, one folder each: Bucket so far ([the form](docs/platform/capabilities.md)) |
-| `tenant/apis/` | The claim API of Secret (a Crossplane XRD), until it moves to `capabilities/` |
-| `tenant/crds/` | A draft for Kafka topics, not built |
+| `claims/` | What a service can ask for, one folder each: Bucket and Secret ([the form](docs/platform/claims.md)) |
 | `tenant/example-service/` | A complete service repo ([README](tenant/example-service/README.md)) |
 | `platform/inventory/` | `clusters.yaml` (clusters with their provider, target, storage and DNS target) and `regions.yaml` (logical regions, provider mapping, domains, geo routing) |
 | `platform/targets/` | Target overlays `eks`, `gke`, `rke2` and `local`, with their tests |

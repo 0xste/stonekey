@@ -9,11 +9,11 @@
 | **Tenant** | One Git repository. `CODEOWNERS` decides who may do what | Service team |
 | **Service** | A settings file. It names regions, never clusters or clouds | Service team |
 | **Claim** | A request, such as "a bucket" | Service team asks, platform creates |
-| **Capability** | A type of claim, with its checks and tests | Anyone may propose one |
+| **Kind of claim** | Bucket or Secret, for example, with its checks and tests | Anyone may propose one |
 
 ## Trade-offs
 Reasons are in the [decisions](decisions/README.md).
-- **Less freedom for teams:** one chart and a fixed list of capabilities, so one upgrade works for everybody.
+- **Less freedom for teams:** one chart and a fixed list of things to claim, so one upgrade works for everybody.
 - **Deleting a claim keeps its files.** They cost money until the platform team clears them.
 - **The hub matters.** Services keep running without it, but nothing can be changed until it is back.
 - **GitHub** handles sign-in, reviews and builds, and isn't open source.

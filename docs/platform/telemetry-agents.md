@@ -72,7 +72,7 @@ Anyone who can cause a log line, even with a web request, can write to the agent
 - The platform's agent reads all tenants, so it is the most exposed. For one tenant, use that tenant's address if you are in its `CODEOWNERS`.
 
 ## The paved path
-An agent that adds a [capability](capabilities.md) uses it to find out why its check failed, whether its dashboard has data and whether its alert starts, for the two test tenants only.
+An agent that adds a [kind of claim](claims.md) uses it to find out why its check failed, whether its dashboard has data and whether its alert starts, for the two test tenants only.
 **The proof stays with the check,** which asks the stores itself and keeps the answer. "The agent saw it work" counts for nothing.
 
 ## HolmesGPT: looks into an alert by itself

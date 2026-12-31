@@ -2,7 +2,7 @@
 #
 # Crossplane v2 has no separate Claim kind: what the tenant writes is the resource itself. On the hub it
 # is named <cluster>--<logical name>, because one hub holds the buckets of every cluster. The renderer
-# adds the labels. The bucket itself is a separate object (platform/hub/crossplane/xrds/stored-bucket/).
+# adds the labels. The bucket itself is a separate object (stored-bucket/).
 apiVersion: apiextensions.crossplane.io/v2
 kind: CompositeResourceDefinition
 metadata:

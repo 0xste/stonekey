@@ -61,7 +61,7 @@ jobs:
           - { name: containers 2, targets: "test-openbao CONTAINER_TESTS=local/tests/[g-n]*.bats" }
           - { name: containers 3, targets: "test-openbao CONTAINER_TESTS=local/tests/[!a-n]*.bats" }
           - { name: crossplane, targets: test-crossplane }
-          - { name: capabilities, targets: test-capabilities }
+          - { name: claims, targets: test-claims }
           - { name: static, targets: test-chart test-manifests test-policies test-edge }
     env:
       # The runner has both runtimes; this job uses Docker.

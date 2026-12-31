@@ -3,13 +3,13 @@
 Status: **agreed.** On the hub, the [plugins](../../platform/hub/crossplane/rights/plugins.yaml) and [Crossplane itself](../../platform/hub/crossplane/core/rights.yaml) have their own rights. The rest isn't built.
 
 ## Goal
-Whoever breaks into one part of Crossplane, or gets a bad composition merged, can do what that one capability does, for one tenant in one environment. No more.
+Whoever breaks into one part of Crossplane, or gets a bad composition merged, can do what that one kind of claim does, for one tenant in one environment. No more.
 
 ## Today
 Looked up on the local hub on 30 December 2026:
 - **On workload clusters, Crossplane is cluster admin.** `register-cluster.sh` gives it a certificate in the group `kubeadm:cluster-admins`. It is marked local only, but there is nothing else yet.
 - **On the hub, each of its cloud and cluster plugins could read, change and delete every Secret.** This is fixed. It included the keys to all clusters, Argo CD's too, and the one that unlocks OpenBao. So a break-in at the S3 plugin is a break-in everywhere.
-- **All capabilities share one identity** for each cloud and cluster.
+- **All kinds of claim share one identity** for each cloud and cluster.
 
 With made-up data on a laptop this is acceptable. On a real hub it isn't.
 
@@ -19,10 +19,10 @@ With made-up data on a laptop this is acceptable. On a real hub it isn't.
 | Where | Identity | What it may do |
 | --- | --- | --- |
 | **Hub** | One per plugin | Its own kinds, and Secrets in its own namespace. Never those of Argo CD, OpenBao or Cluster API |
-| **Workload cluster** | One per capability | Only the kinds it needs, and only in namespaces of tenants with such a claim. The access comes with the claim and goes with it |
-| **Cloud** | One role per capability, in each tenant's account and environment | Only the calls that capability needs. No stored keys: the hub's own identity takes on the role for a short time |
+| **Workload cluster** | One per kind of claim | Only the kinds it needs, and only in namespaces of tenants with such a claim. The access comes with the claim and goes with it |
+| **Cloud** | One role per kind of claim, in each tenant's account and environment | Only the calls that kind of claim needs. No stored keys: the hub's own identity takes on the role for a short time |
 
-### Three roles for each capability
+### Three roles for each kind of claim
 
 | Role | Whose | What it may do |
 | --- | --- | --- |
@@ -31,7 +31,7 @@ With made-up data on a laptop this is acceptable. On a real hub it isn't.
 | **use** | The tenant's service | What its claim asks for, such as `read` or `write`, on its own bucket only |
 
 ### One place for all of them
-`platform/access/` is the only source. It has a folder for each capability, and for each other part of the platform:
+`platform/access/` is the only source. It has a folder for each kind of claim, and for each other part of the platform:
 ```text
 platform/access/
   bucket/
@@ -45,7 +45,7 @@ platform/access/
 - **Everything is generated from it:** Kubernetes and cloud roles, OpenBao's policies, Argo CD's projects. A check refuses a role that is written anywhere else.
 - **The author lists actions. The generator adds the limits:** which account, region and names. An action that can't be limited needs a written reason next to it.
 - **No file for a provider means not available there.** The check says so, and nothing falls back to something else.
-- **Only the platform team can approve a change there.** The [form](capabilities.md#the-form) of a capability names its identity, in place of its own list of rights.
+- **Only the platform team can approve a change there.** The [form](claims.md#the-form) of a kind of claim names its identity, in place of its own list of rights.
 - **Roles that come with other people's charts** are recorded as they are. An upgrade that widens one fails the check until somebody approves it.
 - **Machines only.** What people may do is kept apart, except for one: an emergency admin for each hub, off by default, that raises an alert and ends after an hour.
 
@@ -71,16 +71,16 @@ Someone who takes over all of Crossplane, or the hub itself, still has the sum o
 ## Tests
 Each has to fail before the change.
 - As each plugin, reading Argo CD's and OpenBao's Secrets is refused.
-- As the bucket capability on a cluster, making a Deployment, a ClusterRole or anything in another tenant's namespace is refused.
-- A composition that names another capability's identity is refused.
+- As the bucket claim on a cluster, making a Deployment, a ClusterRole or anything in another tenant's namespace is refused.
+- A composition that names another kind of claim's identity is refused.
 - As `apply`, reading or deleting a file, or shortening how long files are kept, is refused.
 - Removing a claim with files in it leaves every file.
 - Every claim that works today still works, and an empty one is removed cleanly.
 
 ## Decided
-- **Rights follow purpose and tenancy:** an identity per capability, which works only for tenants with a claim. On a cluster one identity serves all of those. In the cloud each tenant's account has its own.
+- **Rights follow purpose and tenancy:** an identity per kind of claim, which works only for tenants with a claim. On a cluster one identity serves all of those. In the cloud each tenant's account has its own.
 - **All roles are described in one place,** by identity, with a file per provider.
-- **Three roles for each capability:** plan and apply are the platform's, use is the tenant's.
+- **Three roles for each kind of claim:** plan and apply are the platform's, use is the tenant's.
 - **A claim never deletes data.** A [cleanup job](unclaimed.md) does, later.
 - **A role changed by hand in the cloud is put back.** Crossplane does that by itself. The alert is ours to add.
 - **All of this comes before the first real cloud,** as a condition.
@@ -88,5 +88,5 @@ Each has to fail before the change.
 ## In steps
 1. The hub: plugins lose the Secrets that aren't theirs. **Built.**
 2. `platform/access/`, first for what we have today, with the check that finds roles elsewhere.
-3. Workload clusters: an identity per capability, for Bucket and Secret first.
+3. Workload clusters: an identity per kind of claim, for Bucket and Secret first.
 4. AWS: roles and the boundary, together with the layout of the accounts.

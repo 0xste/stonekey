@@ -38,7 +38,7 @@ its facts are.
 ### Kept small
 - **One small program and plain pages.** No database, no plugins, no accounts of its own.
 - **It doesn't grow buttons.** Changes go through Git. Whoever wants a chart or a log goes to Grafana.
-- **The summary has a fixed form,** checked by a test. A new [capability](capabilities.md) says in its form what it adds to it, so the page needs no change.
+- **The summary has a fixed form,** checked by a test. A new [kind of claim](claims.md) says in its form what it adds to it, so the page needs no change.
 - **An agent can read the same file,** with the same sign-in.
 
 ## Not chosen
@@ -56,7 +56,7 @@ its facts are.
 - **The hub hands out summaries,** and the page doesn't ask the tools. Facts are up to a minute old, and in return the page is worth nothing to a thief.
 - **Only looking, for good.** Changes go through Git.
 - **The platform team gets the same page, for all tenants,** as the last step. The same files, all of them.
-- **It is built after** the [form for capabilities](capabilities.md) and the first upgrade that runs by itself, because both feed it.
+- **It is built after** the [form for kinds of claim](claims.md) and the first upgrade that runs by itself, because both feed it.
 
 ## In steps
 1. The summary file and its test, for the example service.

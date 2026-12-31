@@ -1,6 +1,6 @@
-# Spec: anyone can add a capability, and nobody can weaken the platform
+# Spec: anyone can add a kind of claim, and nobody can weaken the platform
 
-Status: **agreed, and started.** Built: [the form](#the-form), [the fast check](#the-fast-check) and `make capability`. Bucket has moved. The rest isn't built.
+Status: **agreed, and started.** Built: [the form](#the-form), [the fast check](#the-fast-check) and `make claim`. Bucket has moved. The rest isn't built.
 
 ## Goal
 An engineer with an AI agent can add something new for tenants, such as Postgres or a queue, by changing the claim APIs and the Helm chart themselves. That goes fast,
@@ -11,21 +11,21 @@ Writing the code has become the cheap part. Trusting it is what takes time, so *
 **Uniform before special.** A claim offers what all its platforms can do, and nothing that only one has. That costs features. In return a tenant's service works the same
 everywhere, and can move.
 
-## What a capability is
-One folder, `capabilities/<name>/`, with everything about it:
+## What a kind of claim is
+One folder, `claims/<name>/`, with everything about it:
 
 | File | What it says |
 | --- | --- |
-| `capability.yaml` | The answers below, and its owners |
+| `form.yaml` | The answers below, and its owners |
 | `definition.yaml` | What a tenant can ask for |
 | one composition per platform | How each platform gives it. What it makes for itself, such as the bucket behind a claim, has its own definition and compositions in a folder inside |
 | `examples/` | The smallest claim, and one with everything set. The checks use them |
 
 `Bucket` has moved into this form, and `Secret` is next. If they don't fit, the form is wrong.
 
-## Every capability answers these
+## Every kind of claim answers these
 Each is **supported**, with a check that proves it, or **not applicable**, with a reason that tenants can read. Until there is a check it is **not proven yet**, and the
-capability can't be stable. Leaving one out fails the checks.
+kind of claim can't be stable. Leaving one out fails the checks.
 
 | | The question | The check |
 | --- | --- | --- |
@@ -34,14 +34,14 @@ capability can't be stable. Leaving one out fails the checks.
 | Compliance | Which control does it meet, and where is the evidence? | Encryption, access and the audit trail are read back from the running thing, and kept with the date and commit |
 | Recovery | How much can be lost, and how long until it is back? | Data is written, the thing is lost and restored, and the data compared |
 | Geo | What happens when a region is lost, and may data leave its region? | The region is taken away, and the declared behaviour has to follow |
-| Removal | What happens to the data when the claim, or the capability, goes? | Both are removed. **Removing the claim ends the access at once and deletes no data.** [A job cleans up later](unclaimed.md), on the same schedule for every capability. Removing a whole capability never deletes a tenant's data |
+| Removal | What happens to the data when the claim, or the whole kind, goes? | Both are removed. **Removing the claim ends the access at once and deletes no data.** [A job cleans up later](unclaimed.md), on the same schedule for every kind of claim. Removing a whole kind never deletes a tenant's data |
 | Cost | What makes it expensive, and what is the limit? | A claim over the limit is refused |
 
 This helps with SOC 2, but doesn't give it: that takes an auditor, and rules for people as well.
 
 ### The form
-`capabilities/<name>/capability.yaml`, checked by `make check-capability NAME=<name>`. [Bucket's](../../capabilities/bucket/capability.yaml) is the example, and
-[the schema](../../platform/capabilities/capability.schema.json) has every field. Besides the answers:
+`claims/<name>/form.yaml`, checked by `make check-claim NAME=<name>`. [Bucket's](../../claims/bucket/form.yaml) is the example, and
+[the schema](../../platform/claims/form.schema.json) has every field. Besides the answers:
 
 | Field | What it says |
 | --- | --- |
@@ -53,10 +53,10 @@ This helps with SOC 2, but doesn't give it: that takes an auditor, and rules for
 An answer is one of three:
 - **`supported`,** with a `check`: a file, and the name of a check in it. Both have to exist.
 - **`notApplicable`,** with the reason.
-- **`notProven`,** with what is missing. It is allowed, because an honest gap is worth more than a hopeful yes, but **not in a stable capability.**
+- **`notProven`,** with what is missing. It is allowed, because an honest gap is worth more than a hopeful yes, but **not in a stable kind of claim.**
 
 ### The fast check
-`make check-capability NAME=<name>` needs no cluster and no container, and takes about 20 seconds. Its messages say what to change. It refuses:
+`make check-claim NAME=<name>` needs no cluster and no container, and takes about 20 seconds. Its messages say what to change. It refuses:
 - **A form that isn't complete,** and an example that isn't valid or doesn't set every field.
 - **A platform it names but can't be rendered for.** The examples go through the same renderer as a tenant's claims, for one cluster of each provider, storage and environment.
 - **A kind of object, or a right, that the form doesn't declare,** and one it declares but never makes. Rights are compared by who gets them, what they may do, and on what.
@@ -65,15 +65,15 @@ An answer is one of three:
 - **What it can't read:** another kind that gives rights, a condition, or a composition that isn't one Go template. The maintainers then extend the check first.
 
 What it can't see:
-- **What a template does for special cases,** beyond the kinds it names. Only an [identity per capability](#what-keeps-it-safe) stops that.
+- **What a template does for special cases,** beyond the kinds it names. Only an [identity per kind of claim](#what-keeps-it-safe) stops that.
 - **A feature that nobody asked for,** which only one platform gives, such as old versions of a bucket's files. Those go in `differences`.
 - **Whether a required setting does something,** as it can't be left out to compare.
-- **Whether Crossplane accepts it.** `make test-crossplane` does that for Bucket and Secret, in containers. A new capability has to be added there by hand.
+- **Whether Crossplane accepts it.** `make test-crossplane` does that for Bucket and Secret, in containers. A new kind of claim has to be added there by hand.
 
 ## Where platforms may differ in safety
 Some platforms can't do what others can: self-hosted storage has no setting for encryption. That is allowed, with two limits:
 - **Tenants see it before they choose,** in `differences`.
-- **Keeping tenants apart is the same everywhere,** and so is what a claim can ask for. A platform that can't do that doesn't get the capability.
+- **Keeping tenants apart is the same everywhere,** and so is what a claim can ask for. A platform that can't do that doesn't get it.
 
 ## What to build on
 In this order. Taking a later one needs the reason in the spec.
@@ -101,19 +101,19 @@ Because the maintainers get the call, they can say no to something that passes e
 
 ## The path
 1. **One page.** The agent drafts it: the answers above, what it builds on, and why. A person agrees before there is code.
-2. **`make capability NAME=<name>`** writes the folder, with every answer still open, so the checks fail from the start. The definition, compositions and examples are for the agent to write.
-3. **`make check-capability NAME=<name>`** runs everything that needs no cluster, for this capability only. An agent runs it after every change, so it has to take less than a minute.
-4. **`make prove-capability NAME=<name>`** runs the checks above on a throwaway cluster that the [hub makes](clusters.md), and deletes it.
+2. **`make claim NAME=<name>`** writes the folder, with every answer still open, so the checks fail from the start. The definition, compositions and examples are for the agent to write.
+3. **`make check-claim NAME=<name>`** runs everything that needs no cluster, for this kind of claim only. An agent runs it after every change, so it has to take less than a minute.
+4. **`make prove-claim NAME=<name>`** runs the checks above on a throwaway cluster that the [hub makes](clusters.md), and deletes it.
 5. **A pull request** shows what was proven, where, at which commit. A checklist that is ticked by hand counts for nothing.
 
 ## What keeps it safe
 - **The checks don't belong to the contributor.** They are in a folder of their own that only maintainers can change, and run from `main`, not from the pull request. An agent that can
   change the test will.
-- **A capability can only make what it declares.** The kinds of cloud objects and the rights are listed in `capability.yaml`. Crossplane gets an identity per capability with
+- **A kind of claim can only make what it declares.** The kinds of cloud objects and the rights are listed in `form.yaml`. Crossplane gets an identity per kind of claim with
   those rights and no others.
 - **One can be switched off alone.** Nothing new is made then, and what exists stays with its data.
 - **Nothing it does can hold up the hub.** Each is installed as an Argo CD application of its own.
-- **The chart stays one chart.** A capability can add values under its own name, and never change another's or a default.
+- **The chart stays one chart.** A kind of claim can add values under its own name, and never change another's or a default.
 
 ## Precedent
 - [Kubernetes' stages](https://kubernetes.io/docs/reference/command-line-tools-reference/feature-gates/): alpha is off by default and may change at any time. Its
@@ -126,15 +126,15 @@ Because the maintainers get the call, they can say no to something that passes e
 ## What stands in the way today
 - **No real cloud has been tried,** so nothing can be stable yet, buckets included.
 - **GitHub's runners are on hold.** Until they are back a maintainer runs the checks, which is the slow part this is meant to remove.
-- **All our tests together take about 9 minutes,** and the ones on a cluster need 12 GB of memory. An agent needs the part for its own capability, quickly.
+- **All our tests together take about 9 minutes,** and the ones on a cluster need 12 GB of memory. An agent needs the part for its own kind of claim, quickly.
 - **One identity makes everything.** Crossplane has the same rights for every kind of claim.
 
 ## Order
 1. The form and the fast checks, with buckets and secrets moved into it.
 2. The checks on a cluster: isolation, removal, recovery, then geo.
-3. An identity per capability, and switching one off.
+3. An identity per kind of claim, and switching one off.
 4. **The real test, once the rest is finished: an agent adds Postgres** with only the docs and the checks. Every place it gets stuck is a fault in the path, not in the agent.
-5. A real cloud, and with it the first stable capability.
+5. A real cloud, and with it the first stable kind of claim.
 
 ## A real cloud, and what is free
 Looked up on 30 December 2026. We haven't tried any of these offers.
@@ -153,4 +153,4 @@ Looked up on 30 December 2026. We haven't tried any of these offers.
 once a week. It is opened only when the tests for it are ready. To check before that: whether the free plan includes EKS.
 
 ## Done when
-An agent that has only this repository adds a capability to experimental with one maintainer's review, and one that breaks isolation on purpose is stopped by the checks and not by a person.
+An agent that has only this repository adds a kind of claim to experimental with one maintainer's review, and one that breaks isolation on purpose is stopped by the checks and not by a person.

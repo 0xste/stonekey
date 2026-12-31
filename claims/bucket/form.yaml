@@ -1,6 +1,6 @@
-# The form: docs/platform/capabilities.md. Checked by `make check-capability NAME=bucket`.
+# The form: docs/platform/claims.md. Checked by `make check-claim NAME=bucket`.
 apiVersion: platform.stonekey.xyz/v1alpha1
-kind: Capability
+kind: ClaimForm
 metadata:
   name: bucket
 stage: experimental
@@ -68,6 +68,6 @@ answers:
   removal:
     notProven: >-
       Removing the claim deletes an empty bucket. A full one stays, with its safety settings, until the platform team empties it. Tried on a laptop
-      with self-hosted storage. Removing the whole capability hasn't been tried: the hub refuses to delete its definition.
+      with self-hosted storage. Removing the whole kind of claim hasn't been tried: the hub refuses to delete its definition.
   cost:
     notProven: What is stored, and what is read from outside the region. There is no limit, and no claim is refused for it.

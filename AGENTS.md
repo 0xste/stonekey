@@ -13,10 +13,8 @@ Stonekey is a platform pattern for declarative services, in one monorepo split b
 | Path | What it is |
 |---|---|
 | `charts/workload/` | The hardened workload Helm chart. Tenants can only use the charts in [`charts/`](charts/README.md), and it is the only one so far. |
-| `capabilities/` | What tenants can claim, one folder each with its form, claim API (a Crossplane v2 namespaced XRD), compositions and examples: Bucket so far ([spec](docs/platform/capabilities.md)). Start one with `make capability NAME=<name>`, and run `make check-capability NAME=<name>` after every change. |
-| `platform/capabilities/` | The checks for those. Never change them to make a capability pass. |
-| `tenant/apis/` | Secret's claim API, until it moves to `capabilities/`. |
-| `tenant/crds/` | Proposed claim schemas not yet implemented (Kafka topics). |
+| `claims/` | What tenants can claim, one folder each with its form, claim API (a Crossplane v2 namespaced XRD), compositions and examples: Bucket, and Secret without the form and examples yet ([spec](docs/platform/claims.md)). Start one with `make claim NAME=<name>`, and run `make check-claim NAME=<name>` after every change. |
+| `platform/claims/` | The checks for those. Never change them to make a kind of claim pass. |
 | `tenant/example-service/` | A tenant repo, used by the tests. |
 | `platform/inventory/` | `clusters.yaml` (clusters, and any reserved for some tenants; `role: mgmt` marks the hub), `regions.yaml` (regions, domains, geo routing). |
 | `platform/targets/` | Chart overlays per target: `eks`, `gke`, `rke2`, and `local` for the KIND harness (provider `kind`). Tests in `platform/targets/tests/`. |

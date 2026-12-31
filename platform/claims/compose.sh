@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# What the compositions of a capability make, in a second and without a container or a cluster. For check.sh.
+# What the compositions of a kind of claim make, in a second and without a container or a cluster. For check.sh.
 #
 #   compose.sh <folder with compositions> <work folder>
 #

@@ -1,12 +1,12 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "description": "The form every capability fills in, capabilities/<name>/capability.yaml (docs/platform/capabilities.md).",
+  "description": "The form every kind of claim fills in, claims/<name>/form.yaml (docs/platform/claims.md).",
   "type": "object",
   "additionalProperties": false,
   "required": ["apiVersion", "kind", "metadata", "stage", "owners", "platforms", "differences", "makes", "rights", "answers"],
   "properties": {
     "apiVersion": { "const": "platform.stonekey.xyz/v1alpha1" },
-    "kind": { "const": "Capability" },
+    "kind": { "const": "ClaimForm" },
     "metadata": {
       "type": "object", "additionalProperties": false, "required": ["name"],
       "properties": { "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" } }

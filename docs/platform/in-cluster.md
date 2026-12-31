@@ -89,6 +89,6 @@ The renderer picks the chart overlay from each cluster's `target` in the invento
 ## Delivery on GitHub
 
 Locally, rendering is a script that commits to a separate gitignored repo (`build/gitops/`). On GitHub, a workflow renders services from their own repositories
-to the branch `deploy` of this one, in the same layout ([how](github-delivery.md)). The real hubs will read that branch too.
+to the deploy repository, in the same layout ([how](github-delivery.md)). The real hubs will read that one too.
 
 `stonekey-render.sh` already renders the example `eks`, `gke` and `rke2` clusters in the inventory into `build/gitops/clusters/<provider>/` locally, so real-target output can be reviewed and diffed today. `PROVIDERS=kind` limits a render to the local clusters.

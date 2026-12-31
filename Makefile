@@ -67,7 +67,7 @@ FROM_ROW := $(filter-out null,$(call inv,kubernetes))
 
 .PHONY: help traffic-map check-cluster up up-hub ensure-hub up-all up-prod up-preprod down down-hub down-all down-prod down-preprod \
         reset podman-up podman-resize gitops limits hub-cluster cluster register registry images emulator-image \
-        publish-platform bootstrap-hub hub-sign-in sync wait wait-hub status github-app github-sign-in ui telemetry-ui check-dashboards secrets-ui secrets-restore drill-hub kubeconfig \
+        publish-platform bootstrap-hub hub-sign-in sync wait wait-hub status deploy-repo github-app github-sign-in ui telemetry-ui check-dashboards secrets-ui secrets-restore drill-hub kubeconfig \
         edge-up edge-down test test-render test-crossplane test-chart test-manifests test-policies test-edge test-openbao test-geo test-all clean review-change test-capabilities capability check-capability open-network telemetry-agents
 
 help: ## Show targets
@@ -254,6 +254,9 @@ status: check-cluster ## CLUSTER's Argo apps and Crossplane objects (hub), nodes
 	@echo; $(HKUBECTL) get managed -A 2>/dev/null || true
 	@echo; $(KUBECTL) get nodes -L stonekey.xyz/node-pool
 	@echo; $(KUBECTL) get pods -A -o wide --field-selector=metadata.namespace!=kube-system
+
+deploy-repo: ## Make the repository that says what runs on the clusters, and give the bot a new key for it
+	@local/scripts/deploy-repo.sh
 
 github-app: ## Make this repository's own GitHub App, which checks services in other repositories, and keep its key in the Actions secrets
 	@local/scripts/github-app.py

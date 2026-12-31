@@ -249,11 +249,11 @@ GITOPS_URL="$(hub git)"
 # Only the buckets of its own environments, never another hub's.
 BUCKETS="$(yq '.clusters[] | select(.hub == strenv(HUB)) | "clusters/" + .provider + "/" + .env + "/*/_buckets"' "$INVENTORY" | sort -u | paste -sd' ' -)" \
   yq -i '(select(.kind == "ApplicationSet" and .metadata.name == "buckets") | .spec.generators[0].git.directories) = (strenv(BUCKETS) | split(" ") | map({"path": .}))' "$stage/hub/root-apps.yaml"
-# The same ApplicationSets once more, for the branch `deploy` on GitHub (docs/platform/github-delivery.md).
+# The same ApplicationSets once more, for the repository on GitHub (docs/platform/github-delivery.md).
 if [ "${FROM_GITHUB:-off}" = on ]; then
   yq 'select(.kind == "ApplicationSet" and .metadata.name != "platform-workload") | .metadata.name = "github-" + .metadata.name' "$stage/hub/root-apps.yaml" |
-    sed -E "s#\\\$\{GITOPS_URL\}#https://github.com/$PLATFORM_REPO#; s/evision: main\$/evision: deploy/; s#(path: ['\"]?)clusters/#\1deploy/clusters/#; s/--buckets--/--github-buckets--/" >"$stage/hub/from-github.yaml"
-  URL="https://github.com/$PLATFORM_REPO" yq -i '(select(.kind == "AppProject" and (.metadata.name == "platform" or .metadata.name == "buckets")) | .spec.sourceRepos) += [strenv(URL)]' "$stage/hub/root-apps.yaml"
+    sed "s#\\\${GITOPS_URL}#https://github.com/$DEPLOY_REPO#; s/--buckets--/--github-buckets--/" >"$stage/hub/from-github.yaml"
+  URL="https://github.com/$DEPLOY_REPO" yq -i '(select(.kind == "AppProject" and (.metadata.name == "platform" or .metadata.name == "buckets")) | .spec.sourceRepos) += [strenv(URL)]' "$stage/hub/root-apps.yaml"
 fi
 { grep -rlE '\$\{(GITOPS_URL|HUB|BUILD_ISSUER|BUILD_WORKFLOW)\}' "$stage" || true; } | while read -r f; do
   sed -i.bak "s#\${GITOPS_URL}#$GITOPS_URL#g; s#\${HUB}#$HUB#g; s#\${BUILD_ISSUER}#$BUILD_ISSUER#g; s#\${BUILD_WORKFLOW}#$BUILD_WORKFLOW#g" "$f" && rm -f "$f.bak"

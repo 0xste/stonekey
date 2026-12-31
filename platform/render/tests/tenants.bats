@@ -76,8 +76,8 @@ tenants() { run "$INFRA/platform/render/tenants.sh" "$@"; echo "$output"; }
   tenants check "$T/repo" "$T/out" "$T/patch"; cat "$T/out"; [ "$(head -1 "$T/out")" = success ]
   for s in example-api second; do grep -q "^+++ b/.*/local-acceptance-1/acme/shop/$s/workload.yaml" "$T/patch"; done
   # Held by a lock: the answer says so, and the rest still goes.
-  git -C "$T/deploy" reset -q --hard; mkdir -p "$T/deploy/deploy/clusters/kind/development/eu-west/local-dev-1/acme/shop/second"
-  (cd "$T/deploy/deploy/clusters/kind/development"; echo old >eu-west/local-dev-1/acme/shop/second/workload.yaml; echo "ask Dana" >LOCK)
+  git -C "$T/deploy" reset -q --hard; mkdir -p "$T/deploy/clusters/kind/development/eu-west/local-dev-1/acme/shop/second"
+  (cd "$T/deploy/clusters/kind/development"; echo old >eu-west/local-dev-1/acme/shop/second/workload.yaml; echo "ask Dana" >LOCK)
   tenants check "$T/repo" "$T/out" "$T/patch"; cat "$T/out"; [ "$(head -1 "$T/out")" = failure ]; grep -q "ask Dana" "$T/out"
   grep -q "^+++ b/.*/local-acceptance-1/" "$T/patch"
   yq -i '.podSecurityContext.runAsUser = 0' "$T/repo/second/deploy/base/values.yaml"

@@ -1,6 +1,6 @@
 # Deliver a service from its own repository
 
-Status: **built,** and the check has run on GitHub. Delivery itself has only been tested without a cluster so far.
+Status: **built,** and tried once from a push to a local cluster, when the result still went to a branch of this repository.
 It is step 4 of [how tenant repos get deployed](tenant-delivery.md#building-it).
 
 ## Goal
@@ -11,38 +11,47 @@ the reason on the commit. Nothing on the laptop can be reached from the internet
 1. **Push.** A team pushes to the default branch of its repository.
 2. **Check.** Every 5 minutes [`tenants.yml`](../../.github/workflows/tenants.yml) looks at each repository the App is installed on. It checks a new commit with
    the same `validate.sh` as on a laptop, and renders it. GitHub can start a timer late when it is busy.
-3. **Copy.** Another job, which runs nothing from the tenant, commits the result to the branch `deploy` here. It starts that branch the first time.
-4. **Deploy.** Argo CD on the hub pulls the branch. GitHub never calls the hub. The platform's own parts still come from the laptop.
+3. **Copy.** Another job, which runs nothing from the tenant, commits the result to the deploy repository,
+   which is named after this one: [`stonekey-deploy`](https://github.com/0xste/stonekey-deploy).
+4. **Deploy.** Argo CD on the hub pulls that repository. GitHub never calls the hub. The platform's own parts still come from the laptop.
 5. **Answer.** The commit gets a check: `stonekey deploy` says it was delivered, or what stopped it. It doesn't say yet whether the service then started: Argo CD does.
 
 Any other branch gets steps 2 and 5 only, and its check is called `stonekey`.
 
-**Which version runs?** Each service's `RENDER_INFO` on the branch `deploy` has two commits: the service's, and the platform's that rendered it. Services need no
+**Which version runs?** Each service's `RENDER_INFO` in the deploy repository has two commits: the service's, and the platform's that rendered it. Services need no
 version numbers of their own.
 
 **Deliver again:** after a [lock](locks.md) is gone or the platform changed, run the workflow by hand with "again". A change to the platform doesn't do it by itself.
 
 ## Turn it on
-1. Make the App (below), and install it on the service's repository.
-2. `FROM_GITHUB=on make publish-platform`. The hub then deploys what is on GitHub, next to what was rendered on this machine. A service can't be in both: remove it
+1. `make deploy-repo` makes the deploy repository, its rules and the bot's key.
+2. Make the App (below), and install it on the service's repository.
+3. `FROM_GITHUB=on make publish-platform`. The hub then deploys what is on GitHub, next to what was rendered on this machine. A service can't be in both: remove it
    from `build/gitops` first.
 
 Publishing without `FROM_GITHUB` doesn't turn it off, as that would remove those services with their buckets. To do that, delete the `github-*`
 ApplicationSets on the hub.
 
-## The branch `deploy`
-Whoever can write to it decides what runs on the clusters, so protect it with a ruleset: no deletion and no force push. It has only `deploy/clusters/`, laid out like `build/gitops`:
+## The deploy repository
+Whoever can write to it decides what runs on the clusters. So:
+- **Only the bot can push,** and only to `main`: its key can't make other branches or tags. People, admins too, need a pull request: to add or remove a [`LOCK`](locks.md), or in an emergency.
+- **Nobody can rewrite or delete its history,** which is the list of every deploy.
+- **Nothing runs there:** Actions are off. Outsiders can read it, but can't open pull requests.
+- **To replace the bot's key,** run `make deploy-repo` again. The old one stops working.
+
+GitHub doesn't sign the bot's commits, so they show as unverified. What counts is that nothing else can push.
+
+It is laid out like `build/gitops`:
 
 ```text
-<provider>/<env>/<region>/<cluster>/<org>/<repo>/<service>/   workload, RENDER_INFO, and claims/ for the hub
-<provider>/<env>/<region>/<cluster>/_cluster/                 each tenant's setup on that cluster
-<provider>/<env>/<region>/_buckets/                           buckets, for the hub
-_hub/<hub>/                                                   each tenant's setup on the hub
+clusters/<provider>/<env>/<region>/<cluster>/<org>/<repo>/<service>/   workload, RENDER_INFO, and claims/ for the hub
+clusters/<provider>/<env>/<region>/<cluster>/_cluster/                 each tenant's setup on that cluster
+clusters/<provider>/<env>/<region>/_buckets/                           buckets, for the hub
+clusters/_hub/<hub>/                                                   each tenant's setup on the hub
 ```
 
-A branch and not a folder on `main`: `main` only takes pull requests, and GitHub doesn't run checks on one that a workflow opens.
-
-**The repository has to use SHA-1,** which is GitHub's default. Argo CD [can't read](https://github.com/argoproj/argo-cd/issues/19462) one made with `--hash-algorithm sha256`.
+**This repository and the deploy repository have to use SHA-1,** which is GitHub's default. Argo CD [can't read](https://github.com/argoproj/argo-cd/issues/19462) one made with
+`--hash-algorithm sha256`. This one because a real hub will read the platform from it.
 
 ## Who may do what
 Each key does one thing, for one repository where GitHub allows it:
@@ -50,8 +59,8 @@ Each key does one thing, for one repository where GitHub allows it:
 | Key | May | Kept in |
 | --- | --- | --- |
 | The GitHub App | Read code, write checks and issues, in the repositories it is installed on. Never write code | This repository's Actions secrets, for the check and the answer |
-| The workflow's own token | Commit to this repository, for that one run. The job that holds it runs nothing from the tenant, and refuses files that aren't that tenant's | Nowhere, GitHub makes it for each run |
-| A deploy key that can only read, if this repository is private. Not built: a public one needs none | Read this repository only | The hub |
+| The bot's deploy key | Push to the deploy repository, and nothing else. The job that holds it runs nothing from the tenant, and refuses files that aren't that tenant's | This repository's Actions environment `deploy`, which only workflows on `main` can use |
+| None | Read the deploy repository, while it is public | The hub |
 
 ## The GitHub App
 Everyone who copies Stonekey makes their own, so no one else holds a key to their code. `make github-app` opens GitHub with the settings below
@@ -78,7 +87,8 @@ showing it or keeping a file. By hand, do the same and delete the downloaded fil
   needed before the first real private tenant. Signing also puts the names of both repositories in a public log, for good.
 - **The owner's other private repositories may call this one's workflows.**
 - **Local clusters only, and not production.** That needs a production cluster, and waits for AWS.
-- **The output stays in this repository, which is public,** while the only tenants are examples of our own. It moves out before a real one.
+- **The deploy repository is public** while the only tenants are examples of our own, as it shows their settings. It becomes private before a real one. Not built
+  yet: the check job and the hub then need a key to read it.
 
 ## Not in this step
 AWS, private images, issues opened by the App, and other people's organisations.
@@ -88,4 +98,4 @@ On the local cluster, with nothing copied by hand:
 - a good change to the example repository runs, and its commit says so;
 - a service without limits on what it can reach, one that runs as root and one over its quota are each stopped, with the reason on the commit;
 - the same three fail with the same reason from `validate.sh` on a laptop, and the last two are refused by the cluster too;
-- the App can't write to any repository.
+- the App can't write to any repository, and only the bot can push to the deploy repository.

@@ -16,7 +16,7 @@ A workflow in this repository, which looks for new commits in the tenants' repos
 2. **Render** with the existing renderer and the platform's chart, into a scratch directory.
 3. **Validate** the input and the rendered output (below). Any failure stops here with the reason, and
    nothing is copied, for any environment.
-4. **Copy.** The bot commits the output to the branch `deploy` of this repository. Production follows by itself (below).
+4. **Copy.** The bot commits the output to the [deploy repository](github-delivery.md#the-deploy-repository). Production follows by itself (below).
 
 Steps 1 to 3 run in a job with no write credential. Only the copy job holds one, and it accepts nothing
 but the validated output. Each commit records the tenant repository, the SHA and the check results.
@@ -148,7 +148,7 @@ them: non-production first, then production.
 
 ## Decided
 - **The first tenant is [`stonekey-example`](https://github.com/0xste/stonekey-example).** `tenant/example-service` here is for tests, and isn't delivered.
-- **One repository for the platform:** the workflow, the renderer and the output, on the branch `deploy`, all live here.
+- **Two repositories for the platform:** the workflow and the renderer live here, the output in the deploy repository ([why](../decisions/0024-a-repository-for-what-runs.md)).
 - **Until images are signed,** a digest from the tenant's own registry is accepted outside production. Production waits.
 - **No approval by the platform team,** in any environment.
 - **A failed deploy** shows as a status on the tenant's commit, with the reason.
@@ -157,7 +157,7 @@ them: non-production first, then production.
 
 ## Building it
 Each step is its own PR and is useful by itself:
-1. **Non-production.** A change to a service is checked and committed to the branch `deploy`. The workflow's own token is enough. **Built:**
+1. **Non-production.** A change to a service is checked and committed to the deploy repository. **Built:**
    `platform/render/deliver.sh`. Outside production a missing digest or signature is only reported.
 2. **Check the signature** of every image before production. Outside production a missing one is only reported. **Built.**
 3. **Production,** one region at a time, with the check in Argo CD: `deliver.sh rollout`. **Built, not connected:** the workflow
@@ -165,4 +165,4 @@ Each step is its own PR and is useful by itself:
 4. **Tenants in other repositories,** through a GitHub App, which the owner creates. **Built** for public ones and local clusters: [delivery on GitHub](github-delivery.md).
 
 ## Keep in mind
-- The branch `deploy` shows every tenant's settings, and this repository is public. It moves out before a real tenant comes, or they agree.
+- The deploy repository shows every tenant's settings, and it is public. It becomes private before a real tenant comes, or they agree.

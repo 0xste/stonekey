@@ -1,0 +1,20 @@
+# What Crossplane itself needs on top of its chart's own role: our claims, and the kinds that compositions make from them. Its
+# permissions manager used to add these.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: { name: crossplane-claims, annotations: { argocd.argoproj.io/sync-wave: "-1" } }
+rules:
+  - { apiGroups: [platform.stonekey.xyz], resources: ["*"], verbs: ["*"] }
+  - { apiGroups: [s3.aws.m.upbound.io], resources: [buckets, bucketlifecycleconfigurations, bucketpublicaccessblocks, bucketserversideencryptionconfigurations, bucketversionings, buckets/status, bucketlifecycleconfigurations/status, bucketpublicaccessblocks/status, bucketserversideencryptionconfigurations/status, bucketversionings/status], verbs: ["*"] }
+  - { apiGroups: [iam.aws.m.upbound.io], resources: [roles, rolepolicies, roles/status, rolepolicies/status], verbs: ["*"] }
+  - { apiGroups: [eks.aws.m.upbound.io], resources: [podidentityassociations, podidentityassociations/status], verbs: ["*"] }
+  - { apiGroups: [storage.gcp.m.upbound.io], resources: [buckets, bucketiammembers, buckets/status, bucketiammembers/status], verbs: ["*"] }
+  - { apiGroups: [kubernetes.m.crossplane.io], resources: [objects, objects/status], verbs: ["*"] }
+  - { apiGroups: [vault.vault.m.upbound.io], resources: [policies, policies/status], verbs: ["*"] }
+  - { apiGroups: [jwt.vault.m.upbound.io], resources: [authbackendroles, authbackendroles/status], verbs: ["*"] }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: { name: crossplane-claims, annotations: { argocd.argoproj.io/sync-wave: "-1" } }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: crossplane-claims }
+subjects: [{ kind: ServiceAccount, name: crossplane, namespace: crossplane-system }]

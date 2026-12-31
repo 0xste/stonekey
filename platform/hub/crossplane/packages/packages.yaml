@@ -50,6 +50,7 @@ metadata:
     argocd.argoproj.io/sync-wave: "-1"
 spec:
   package: xpkg.crossplane.io/crossplane-contrib/provider-family-aws:v2.10.0
+  runtimeConfigRef: { name: crossplane-contrib-provider-family-aws }
 ---
 # The same for the Google ones.
 apiVersion: pkg.crossplane.io/v1
@@ -61,6 +62,7 @@ metadata:
     argocd.argoproj.io/sync-wave: "-1"
 spec:
   package: xpkg.crossplane.io/crossplane-contrib/provider-family-gcp:v3.1.0
+  runtimeConfigRef: { name: crossplane-contrib-provider-family-gcp }
 ---
 # AWS S3 family provider (provider-upjet-aws v2). Gives namespaced MRs at s3.aws.m.upbound.io, for
 # compositions stored-bucket-s3 (AWS / AWS Emulator) and stored-bucket-s3-compatible (an S3-compatible server).
@@ -73,8 +75,7 @@ metadata:
     argocd.argoproj.io/sync-wave: "0"
 spec:
   package: xpkg.crossplane.io/crossplane-contrib/provider-aws-s3:v2.10.0
-  runtimeConfigRef:
-    name: local-fast-poll
+  runtimeConfigRef: { name: provider-aws-s3 }
 ---
 # AWS roles: one per service with a bucket on S3 (stonekey-render.sh), and each bucket's permission on it
 # (xrds/bucket/composition.yaml).
@@ -86,8 +87,7 @@ metadata:
     argocd.argoproj.io/sync-wave: "0"
 spec:
   package: xpkg.crossplane.io/crossplane-contrib/provider-aws-iam:v2.10.0
-  runtimeConfigRef:
-    name: local-fast-poll
+  runtimeConfigRef: { name: provider-aws-iam }
 ---
 # EKS Pod Identity, which ties a service's role to its ServiceAccount. Only on a hub with EKS clusters: a provider takes
 # 100 to 400 MB (only-for, in publish-platform.sh).
@@ -100,8 +100,7 @@ metadata:
     argocd.argoproj.io/sync-wave: "0"
 spec:
   package: xpkg.crossplane.io/crossplane-contrib/provider-aws-eks:v2.10.0
-  runtimeConfigRef:
-    name: local-fast-poll
+  runtimeConfigRef: { name: provider-aws-eks }
 ---
 # GCS family provider (provider-upjet-gcp v3). Gives namespaced MRs at storage.gcp.m.upbound.io, for
 # composition stored-bucket-gcs (clusters with storage gcs, i.e. GKE). Only on a hub that has such a cluster.
@@ -115,8 +114,7 @@ metadata:
     argocd.argoproj.io/sync-wave: "0"
 spec:
   package: xpkg.crossplane.io/crossplane-contrib/provider-gcp-storage:v3.1.0
-  runtimeConfigRef:
-    name: local-fast-poll
+  runtimeConfigRef: { name: provider-gcp-storage }
 ---
 # Delivers composed objects into workload clusters (the Bucket's <logical>-bucket ConfigMap), so
 # Crossplane runs only on the hub. One ClusterProviderConfig per workload cluster, created when
@@ -129,8 +127,7 @@ metadata:
     argocd.argoproj.io/sync-wave: "0"
 spec:
   package: xpkg.crossplane.io/crossplane-contrib/provider-kubernetes:v1.4.1
-  runtimeConfigRef:
-    name: local-fast-poll
+  runtimeConfigRef: { name: provider-kubernetes }
 ---
 # Who may read which secret, in OpenBao: it has the same API as Vault. Only on Upbound's own registry.
 # v4.1.1 (2026-11-25): v4.1.2 (2026-12-24) is too new to pin.
@@ -142,28 +139,70 @@ metadata:
     argocd.argoproj.io/sync-wave: "0"
 spec:
   package: xpkg.upbound.io/upbound/provider-vault:v4.1.1
-  runtimeConfigRef:
-    name: local-fast-poll
+  runtimeConfigRef: { name: provider-vault }
 ---
-# Local hub only (platform/ is published to local clusters only). AWS Emulator keeps state in
+# Each plugin runs as itself, under a name that stays the same, so its rights can be given by name (../rights/plugins.yaml).
+#
+# --no-enable-secret-cache: read a Secret when it is needed, by name. Otherwise a plugin watches every Secret on the hub, and
+# without the right to do so it can't read its own either.
+#
+# --poll=1m: local hub only (platform/ is published to local clusters only). AWS Emulator keeps state in
 # memory, so a pod restart wipes every bucket while the MRs still report Ready, and a rebuilt
 # workload cluster loses its delivered ConfigMaps. The default 10m poll leaves them missing for
 # up to ~9 minutes; 1m brings them back in about a minute.
 apiVersion: pkg.crossplane.io/v1beta1
 kind: DeploymentRuntimeConfig
-metadata:
-  name: local-fast-poll
-  annotations:
-    argocd.argoproj.io/sync-wave: "-1"
+metadata: { name: crossplane-contrib-provider-family-aws, annotations: { argocd.argoproj.io/sync-wave: "-1" } }
 spec:
-  deploymentTemplate:
-    spec:
-      selector: {}
-      template:
-        spec:
-          containers:
-            - name: package-runtime
-              args: ["--poll=1m"]
+  serviceAccountTemplate: { metadata: { name: crossplane-contrib-provider-family-aws } }
+---
+apiVersion: pkg.crossplane.io/v1beta1
+kind: DeploymentRuntimeConfig
+metadata: { name: provider-aws-s3, annotations: { argocd.argoproj.io/sync-wave: "-1" } }
+spec:
+  serviceAccountTemplate: { metadata: { name: provider-aws-s3 } }
+  deploymentTemplate: { spec: { selector: {}, template: { spec: { containers: [{ name: package-runtime, args: ["--poll=1m", "--no-enable-secret-cache"] }] } } } }
+---
+apiVersion: pkg.crossplane.io/v1beta1
+kind: DeploymentRuntimeConfig
+metadata: { name: provider-aws-iam, annotations: { argocd.argoproj.io/sync-wave: "-1" } }
+spec:
+  serviceAccountTemplate: { metadata: { name: provider-aws-iam } }
+  deploymentTemplate: { spec: { selector: {}, template: { spec: { containers: [{ name: package-runtime, args: ["--poll=1m", "--no-enable-secret-cache"] }] } } } }
+---
+apiVersion: pkg.crossplane.io/v1beta1
+kind: DeploymentRuntimeConfig
+metadata: { name: provider-aws-eks, annotations: { argocd.argoproj.io/sync-wave: "-1", stonekey.xyz/only-for: eks } }
+spec:
+  serviceAccountTemplate: { metadata: { name: provider-aws-eks } }
+  deploymentTemplate: { spec: { selector: {}, template: { spec: { containers: [{ name: package-runtime, args: ["--poll=1m", "--no-enable-secret-cache"] }] } } } }
+---
+apiVersion: pkg.crossplane.io/v1beta1
+kind: DeploymentRuntimeConfig
+metadata: { name: crossplane-contrib-provider-family-gcp, annotations: { argocd.argoproj.io/sync-wave: "-1", stonekey.xyz/only-for: gcs } }
+spec:
+  serviceAccountTemplate: { metadata: { name: crossplane-contrib-provider-family-gcp } }
+---
+apiVersion: pkg.crossplane.io/v1beta1
+kind: DeploymentRuntimeConfig
+metadata: { name: provider-gcp-storage, annotations: { argocd.argoproj.io/sync-wave: "-1", stonekey.xyz/only-for: gcs } }
+spec:
+  serviceAccountTemplate: { metadata: { name: provider-gcp-storage } }
+  deploymentTemplate: { spec: { selector: {}, template: { spec: { containers: [{ name: package-runtime, args: ["--poll=1m", "--no-enable-secret-cache"] }] } } } }
+---
+apiVersion: pkg.crossplane.io/v1beta1
+kind: DeploymentRuntimeConfig
+metadata: { name: provider-kubernetes, annotations: { argocd.argoproj.io/sync-wave: "-1" } }
+spec:
+  serviceAccountTemplate: { metadata: { name: provider-kubernetes } }
+  deploymentTemplate: { spec: { selector: {}, template: { spec: { containers: [{ name: package-runtime, args: ["--poll=1m", "--no-enable-secret-cache"] }] } } } }
+---
+apiVersion: pkg.crossplane.io/v1beta1
+kind: DeploymentRuntimeConfig
+metadata: { name: provider-vault, annotations: { argocd.argoproj.io/sync-wave: "-1" } }
+spec:
+  serviceAccountTemplate: { metadata: { name: provider-vault } }
+  deploymentTemplate: { spec: { selector: {}, template: { spec: { containers: [{ name: package-runtime, args: ["--poll=1m", "--no-enable-secret-cache"] }] } } } }
 ---
 apiVersion: pkg.crossplane.io/v1
 kind: Function

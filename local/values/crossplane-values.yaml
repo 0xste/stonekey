@@ -9,3 +9,5 @@ provider:
 # One new bucket makes more than 100 events in seconds, the default limit. Past it Crossplane stops listening for minutes,
 # and a claim that is ready doesn't say so. This still stops an endless loop.
 args: [--circuit-breaker-burst=500]
+# It gives every plugin every Secret on the hub, and can't be told otherwise. Ours are in platform/hub/crossplane/rights/.
+rbacManager: { deploy: false }

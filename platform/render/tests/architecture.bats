@@ -157,3 +157,26 @@ none() { [ -z "$1" ] || { printf 'FOUND\n%s\n' "$1"; return 1; }; }
   none "$(grep -v ' get$' <<<"$rules" | grep -vx ' events list,create' || true)"
   [ "$(yq '.server.clusterRoleRules.enabled' "$INFRA/local/values/argocd-values.yaml")" = true ]
 }
+
+@test "architecture: a Crossplane plugin reads only its own Secrets, and makes only its own kinds" {
+  rule "Each plugin has its own identity, and its rights are in platform/hub/crossplane/rights" \
+    "One broken plugin would have the keys to every cluster" "Give the plugin its kinds, and its Secret by name"
+  x="$INFRA/platform/hub/crossplane"; all="$(find "$x/packages" "$x/rights" -name '*.yaml')"
+  [ "$(yq '.rbacManager.deploy' "$INFRA/local/values/crossplane-values.yaml")" = false ]
+  plugins="$(yq -N 'select(.kind == "Provider") | .metadata.name' $all | sort)"; some "$plugins"
+  for p in $plugins; do
+    export P="$p"
+    [ "$(yq -N 'select(.kind == "Provider" and .metadata.name == strenv(P)) | .spec.runtimeConfigRef.name' $all)" = "$p" ]
+    [ "$(yq -N 'select(.kind == "DeploymentRuntimeConfig" and .metadata.name == strenv(P)) | .spec.serviceAccountTemplate.metadata.name' $all)" = "$p" ]
+    [ "$(yq -N 'select(.kind == "ClusterRole" and .metadata.name == strenv(P)) | .metadata.name' $all)" = "$p" ]
+    # Without this it needs every Secret to read its own.
+    [[ "$p" == *-family-* ]] || yq -N 'select(.kind == "DeploymentRuntimeConfig" and .metadata.name == strenv(P)) | .spec.deploymentTemplate.spec.template.spec.containers[0].args[]' $all | grep -qx -- --no-enable-secret-cache
+  done
+  # Everywhere on the hub: no Secrets at all. In crossplane-system: get, by name. One line each: <role> <groups> <kinds> <names> <verbs>
+  rules() { yq -N "select(.kind == \"$1\")"' | .metadata.name as $n | .rules[] | [$n, (.apiGroups | join(",") | sub("^$", "core")), (.resources | join(",")), (.resourceNames // ["-"] | join(",")), (.verbs | join(","))] | join(" ")' $all; }
+  some "$(rules ClusterRole)"; some "$(rules Role)"
+  none "$(rules ClusterRole | awk '$2 ~ /[*]/ || "," $3 "," ~ /,secrets,/ || ($2 !~ /[.]/ && $3 ~ /[*]/)')"
+  none "$(rules Role | awk '"," $3 "," ~ /,secrets,/ && ($4 == "-" || $5 != "get")')"
+  # Who can make a role in the cloud: one plugin.
+  [ "$(rules ClusterRole | awk '$1 != "crossplane-claims" && $2 ~ /iam[.]aws/ && $5 ~ /create|update|[*]/ { print $1 }' | sort -u)" = provider-aws-iam ]
+}

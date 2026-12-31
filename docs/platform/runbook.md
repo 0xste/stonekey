@@ -65,6 +65,9 @@ Services keep answering. Deploys, new secret values and dashboards stop. `make d
 - **Lost:** nothing in two drills, and the example service missed 0 of 877 requests. OpenBao is backed up every hour, so up to an hour of new secret values can be lost. Telemetry's
   history on a laptop goes with the hub.
 - **Existing buckets are found again** by name, not made again.
+- **After a restart, Crossplane's AWS plugins take a while:** S3 did nothing for about 100 seconds once, and usually for 30. On an overloaded hub it is minutes. The log says nothing meanwhile.
+- **A hub from before plugins had their own rights** keeps the old copies running, with their wide rights. Create the DeploymentRuntimeConfig `local-fast-poll` again
+  (it is in the git history of `packages.yaml`), wait until every `provider-` pod is new, then delete it and the ClusterRoleBindings that start with `crossplane:provider:`. A new hub needs none of this.
 - **If applications stay `OutOfSync` and `Missing`,** they gave up before Crossplane was ready. `make publish-platform` or a sync in Argo CD starts them again. This happened to the buckets once, and
   they now try for longer.
 - **If the hub made clusters itself,** don't delete it: a new one would make them a second time. The commands refuse, until their backup [is built](clusters.md#losing-the-hub).

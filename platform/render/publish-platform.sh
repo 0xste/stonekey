@@ -112,6 +112,18 @@ spec:
       namespace: crossplane-system
       name: kubeconfig-$cluster
       key: kubeconfig
+---
+# Only provider-kubernetes may read that key.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: kubeconfig-$cluster, namespace: crossplane-system }
+rules: [{ apiGroups: [""], resources: [secrets], resourceNames: [kubeconfig-$cluster], verbs: [get] }]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: kubeconfig-$cluster, namespace: crossplane-system }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: kubeconfig-$cluster }
+subjects: [{ kind: ServiceAccount, name: provider-kubernetes, namespace: crossplane-system }]
 YAML
 }
 

@@ -1,0 +1,237 @@
+# What each Crossplane plugin may do on the hub. Crossplane's own permissions manager is off (crossplane-values.yaml): it gives
+# every plugin every Secret on the hub, and each AWS plugin the kinds of all the others.
+#
+# A plugin gets the kinds it makes, the settings and usages of its family, and the one or two Secrets with its own credentials, by name.
+# A new kind in packages.yaml needs a line here too, and in crossplane.yaml.
+---
+# For all of them: say what happened, look up which kinds exist, and choose which copy leads.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: { name: crossplane-plugin, annotations: { argocd.argoproj.io/sync-wave: "-1" } }
+rules:
+  - { apiGroups: ["", events.k8s.io], resources: [events], verbs: [create, patch, update] }
+  - { apiGroups: [apiextensions.k8s.io], resources: [customresourcedefinitions], verbs: [get, list, watch] }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: { name: crossplane-plugin, annotations: { argocd.argoproj.io/sync-wave: "-1" } }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: crossplane-plugin }
+subjects:
+  - { kind: ServiceAccount, name: crossplane-contrib-provider-family-aws, namespace: crossplane-system }
+  - { kind: ServiceAccount, name: provider-aws-s3, namespace: crossplane-system }
+  - { kind: ServiceAccount, name: provider-aws-iam, namespace: crossplane-system }
+  - { kind: ServiceAccount, name: provider-aws-eks, namespace: crossplane-system }
+  - { kind: ServiceAccount, name: crossplane-contrib-provider-family-gcp, namespace: crossplane-system }
+  - { kind: ServiceAccount, name: provider-gcp-storage, namespace: crossplane-system }
+  - { kind: ServiceAccount, name: provider-kubernetes, namespace: crossplane-system }
+  - { kind: ServiceAccount, name: provider-vault, namespace: crossplane-system }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: crossplane-plugin, namespace: crossplane-system, annotations: { argocd.argoproj.io/sync-wave: "-1" } }
+rules:
+  - { apiGroups: [coordination.k8s.io], resources: [leases], verbs: [get, list, watch, create, update, patch] }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: crossplane-plugin, namespace: crossplane-system, annotations: { argocd.argoproj.io/sync-wave: "-1" } }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: crossplane-plugin }
+subjects:
+  - { kind: ServiceAccount, name: crossplane-contrib-provider-family-aws, namespace: crossplane-system }
+  - { kind: ServiceAccount, name: provider-aws-s3, namespace: crossplane-system }
+  - { kind: ServiceAccount, name: provider-aws-iam, namespace: crossplane-system }
+  - { kind: ServiceAccount, name: provider-aws-eks, namespace: crossplane-system }
+  - { kind: ServiceAccount, name: crossplane-contrib-provider-family-gcp, namespace: crossplane-system }
+  - { kind: ServiceAccount, name: provider-gcp-storage, namespace: crossplane-system }
+  - { kind: ServiceAccount, name: provider-kubernetes, namespace: crossplane-system }
+  - { kind: ServiceAccount, name: provider-vault, namespace: crossplane-system }
+---
+# Only looks after the settings the AWS plugins share.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: { name: crossplane-contrib-provider-family-aws, annotations: { argocd.argoproj.io/sync-wave: "-1" } }
+rules:
+  - { apiGroups: [s3.aws.m.upbound.io, iam.aws.m.upbound.io, eks.aws.m.upbound.io], resources: ["*"], verbs: [get] } # is a setting still in use?
+  - { apiGroups: [aws.m.upbound.io, aws.upbound.io], resources: [clusterproviderconfigs, providerconfigs, providerconfigusages], verbs: [get, list, watch, update, patch, create] }
+  - { apiGroups: [aws.m.upbound.io, aws.upbound.io], resources: [clusterproviderconfigs/status, providerconfigs/status, providerconfigusages/status, clusterproviderconfigs/finalizers, providerconfigs/finalizers, providerconfigusages/finalizers], verbs: [get, update, patch] }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: { name: crossplane-contrib-provider-family-aws, annotations: { argocd.argoproj.io/sync-wave: "-1" } }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: crossplane-contrib-provider-family-aws }
+subjects: [{ kind: ServiceAccount, name: crossplane-contrib-provider-family-aws, namespace: crossplane-system }]
+---
+# Buckets.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: { name: provider-aws-s3, annotations: { argocd.argoproj.io/sync-wave: "-1" } }
+rules:
+  - { apiGroups: [s3.aws.m.upbound.io], resources: [buckets, bucketlifecycleconfigurations, bucketpublicaccessblocks, bucketserversideencryptionconfigurations, bucketversionings], verbs: [get, list, watch, update, patch, create] }
+  - { apiGroups: [s3.aws.m.upbound.io], resources: [buckets/status, bucketlifecycleconfigurations/status, bucketpublicaccessblocks/status, bucketserversideencryptionconfigurations/status, bucketversionings/status], verbs: [get, update, patch] }
+  - { apiGroups: [s3.aws.m.upbound.io], resources: [buckets/finalizers, bucketlifecycleconfigurations/finalizers, bucketpublicaccessblocks/finalizers, bucketserversideencryptionconfigurations/finalizers, bucketversionings/finalizers], verbs: [update] }
+  - { apiGroups: [aws.m.upbound.io, aws.upbound.io], resources: [clusterproviderconfigs, providerconfigs, providerconfigusages], verbs: [get, list, watch, update, patch, create] }
+  - { apiGroups: [aws.m.upbound.io, aws.upbound.io], resources: [clusterproviderconfigs/status, providerconfigs/status, providerconfigusages/status, clusterproviderconfigs/finalizers, providerconfigs/finalizers, providerconfigusages/finalizers], verbs: [get, update, patch] }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: { name: provider-aws-s3, annotations: { argocd.argoproj.io/sync-wave: "-1" } }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: provider-aws-s3 }
+subjects: [{ kind: ServiceAccount, name: provider-aws-s3, namespace: crossplane-system }]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: provider-aws-s3, namespace: crossplane-system, annotations: { argocd.argoproj.io/sync-wave: "-1" } }
+rules: [{ apiGroups: [""], resources: [secrets], resourceNames: [aws-emulator-creds, s3-compatible-creds], verbs: [get] }]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: provider-aws-s3, namespace: crossplane-system, annotations: { argocd.argoproj.io/sync-wave: "-1" } }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: provider-aws-s3 }
+subjects: [{ kind: ServiceAccount, name: provider-aws-s3, namespace: crossplane-system }]
+---
+# What a service may do in AWS.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: { name: provider-aws-iam, annotations: { argocd.argoproj.io/sync-wave: "-1" } }
+rules:
+  - { apiGroups: [iam.aws.m.upbound.io], resources: [roles, rolepolicies], verbs: [get, list, watch, update, patch, create] }
+  - { apiGroups: [iam.aws.m.upbound.io], resources: [roles/status, rolepolicies/status], verbs: [get, update, patch] }
+  - { apiGroups: [iam.aws.m.upbound.io], resources: [roles/finalizers, rolepolicies/finalizers], verbs: [update] }
+  - { apiGroups: [aws.m.upbound.io, aws.upbound.io], resources: [clusterproviderconfigs, providerconfigs, providerconfigusages], verbs: [get, list, watch, update, patch, create] }
+  - { apiGroups: [aws.m.upbound.io, aws.upbound.io], resources: [clusterproviderconfigs/status, providerconfigs/status, providerconfigusages/status, clusterproviderconfigs/finalizers, providerconfigs/finalizers, providerconfigusages/finalizers], verbs: [get, update, patch] }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: { name: provider-aws-iam, annotations: { argocd.argoproj.io/sync-wave: "-1" } }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: provider-aws-iam }
+subjects: [{ kind: ServiceAccount, name: provider-aws-iam, namespace: crossplane-system }]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: provider-aws-iam, namespace: crossplane-system, annotations: { argocd.argoproj.io/sync-wave: "-1" } }
+rules: [{ apiGroups: [""], resources: [secrets], resourceNames: [aws-emulator-creds], verbs: [get] }]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: provider-aws-iam, namespace: crossplane-system, annotations: { argocd.argoproj.io/sync-wave: "-1" } }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: provider-aws-iam }
+subjects: [{ kind: ServiceAccount, name: provider-aws-iam, namespace: crossplane-system }]
+---
+# Ties such a role to a service.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: { name: provider-aws-eks, annotations: { argocd.argoproj.io/sync-wave: "-1", stonekey.xyz/only-for: eks } }
+rules:
+  - { apiGroups: [eks.aws.m.upbound.io], resources: [podidentityassociations], verbs: [get, list, watch, update, patch, create] }
+  - { apiGroups: [eks.aws.m.upbound.io], resources: [podidentityassociations/status], verbs: [get, update, patch] }
+  - { apiGroups: [eks.aws.m.upbound.io], resources: [podidentityassociations/finalizers], verbs: [update] }
+  - { apiGroups: [aws.m.upbound.io, aws.upbound.io], resources: [clusterproviderconfigs, providerconfigs, providerconfigusages], verbs: [get, list, watch, update, patch, create] }
+  - { apiGroups: [aws.m.upbound.io, aws.upbound.io], resources: [clusterproviderconfigs/status, providerconfigs/status, providerconfigusages/status, clusterproviderconfigs/finalizers, providerconfigs/finalizers, providerconfigusages/finalizers], verbs: [get, update, patch] }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: { name: provider-aws-eks, annotations: { argocd.argoproj.io/sync-wave: "-1", stonekey.xyz/only-for: eks } }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: provider-aws-eks }
+subjects: [{ kind: ServiceAccount, name: provider-aws-eks, namespace: crossplane-system }]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: provider-aws-eks, namespace: crossplane-system, annotations: { argocd.argoproj.io/sync-wave: "-1", stonekey.xyz/only-for: eks } }
+rules: [{ apiGroups: [""], resources: [secrets], resourceNames: [aws-emulator-creds], verbs: [get] }]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: provider-aws-eks, namespace: crossplane-system, annotations: { argocd.argoproj.io/sync-wave: "-1", stonekey.xyz/only-for: eks } }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: provider-aws-eks }
+subjects: [{ kind: ServiceAccount, name: provider-aws-eks, namespace: crossplane-system }]
+---
+# Only looks after the settings the Google plugins share.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: { name: crossplane-contrib-provider-family-gcp, annotations: { argocd.argoproj.io/sync-wave: "-1", stonekey.xyz/only-for: gcs } }
+rules:
+  - { apiGroups: [storage.gcp.m.upbound.io], resources: ["*"], verbs: [get] } # is a setting still in use?
+  - { apiGroups: [gcp.m.upbound.io, gcp.upbound.io], resources: [clusterproviderconfigs, providerconfigs, providerconfigusages], verbs: [get, list, watch, update, patch, create] }
+  - { apiGroups: [gcp.m.upbound.io, gcp.upbound.io], resources: [clusterproviderconfigs/status, providerconfigs/status, providerconfigusages/status, clusterproviderconfigs/finalizers, providerconfigs/finalizers, providerconfigusages/finalizers], verbs: [get, update, patch] }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: { name: crossplane-contrib-provider-family-gcp, annotations: { argocd.argoproj.io/sync-wave: "-1", stonekey.xyz/only-for: gcs } }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: crossplane-contrib-provider-family-gcp }
+subjects: [{ kind: ServiceAccount, name: crossplane-contrib-provider-family-gcp, namespace: crossplane-system }]
+---
+# Buckets on Google Cloud.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: { name: provider-gcp-storage, annotations: { argocd.argoproj.io/sync-wave: "-1", stonekey.xyz/only-for: gcs } }
+rules:
+  - { apiGroups: [storage.gcp.m.upbound.io], resources: [buckets, bucketiammembers], verbs: [get, list, watch, update, patch, create] }
+  - { apiGroups: [storage.gcp.m.upbound.io], resources: [buckets/status, bucketiammembers/status], verbs: [get, update, patch] }
+  - { apiGroups: [storage.gcp.m.upbound.io], resources: [buckets/finalizers, bucketiammembers/finalizers], verbs: [update] }
+  - { apiGroups: [gcp.m.upbound.io, gcp.upbound.io], resources: [clusterproviderconfigs, providerconfigs, providerconfigusages], verbs: [get, list, watch, update, patch, create] }
+  - { apiGroups: [gcp.m.upbound.io, gcp.upbound.io], resources: [clusterproviderconfigs/status, providerconfigs/status, providerconfigusages/status, clusterproviderconfigs/finalizers, providerconfigs/finalizers, providerconfigusages/finalizers], verbs: [get, update, patch] }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: { name: provider-gcp-storage, annotations: { argocd.argoproj.io/sync-wave: "-1", stonekey.xyz/only-for: gcs } }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: provider-gcp-storage }
+subjects: [{ kind: ServiceAccount, name: provider-gcp-storage, namespace: crossplane-system }]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: provider-gcp-storage, namespace: crossplane-system, annotations: { argocd.argoproj.io/sync-wave: "-1", stonekey.xyz/only-for: gcs } }
+rules: [{ apiGroups: [""], resources: [secrets], resourceNames: [gcp-creds], verbs: [get] }]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: provider-gcp-storage, namespace: crossplane-system, annotations: { argocd.argoproj.io/sync-wave: "-1", stonekey.xyz/only-for: gcs } }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: provider-gcp-storage }
+subjects: [{ kind: ServiceAccount, name: provider-gcp-storage, namespace: crossplane-system }]
+---
+# Puts things on workload clusters. The key to each cluster comes with that cluster (publish-platform.sh).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: { name: provider-kubernetes, annotations: { argocd.argoproj.io/sync-wave: "-1" } }
+rules:
+  - { apiGroups: [kubernetes.m.crossplane.io], resources: [objects], verbs: [get, list, watch, update, patch, create] }
+  - { apiGroups: [kubernetes.m.crossplane.io], resources: [objects/status], verbs: [get, update, patch] }
+  - { apiGroups: [kubernetes.m.crossplane.io], resources: [objects/finalizers], verbs: [update] }
+  - { apiGroups: [kubernetes.m.crossplane.io, kubernetes.crossplane.io], resources: [clusterproviderconfigs, providerconfigs, providerconfigusages], verbs: [get, list, watch, update, patch, create] }
+  - { apiGroups: [kubernetes.m.crossplane.io, kubernetes.crossplane.io], resources: [clusterproviderconfigs/status, providerconfigs/status, providerconfigusages/status, clusterproviderconfigs/finalizers, providerconfigs/finalizers, providerconfigusages/finalizers], verbs: [get, update, patch] }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: { name: provider-kubernetes, annotations: { argocd.argoproj.io/sync-wave: "-1" } }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: provider-kubernetes }
+subjects: [{ kind: ServiceAccount, name: provider-kubernetes, namespace: crossplane-system }]
+---
+# Who may read which secret in OpenBao.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: { name: provider-vault, annotations: { argocd.argoproj.io/sync-wave: "-1" } }
+rules:
+  - { apiGroups: [vault.vault.m.upbound.io], resources: [policies], verbs: [get, list, watch, update, patch, create] }
+  - { apiGroups: [vault.vault.m.upbound.io], resources: [policies/status], verbs: [get, update, patch] }
+  - { apiGroups: [vault.vault.m.upbound.io], resources: [policies/finalizers], verbs: [update] }
+  - { apiGroups: [jwt.vault.m.upbound.io], resources: [authbackendroles], verbs: [get, list, watch, update, patch, create] }
+  - { apiGroups: [jwt.vault.m.upbound.io], resources: [authbackendroles/status], verbs: [get, update, patch] }
+  - { apiGroups: [jwt.vault.m.upbound.io], resources: [authbackendroles/finalizers], verbs: [update] }
+  - { apiGroups: [vault.m.upbound.io, vault.upbound.io], resources: [clusterproviderconfigs, providerconfigs, providerconfigusages], verbs: [get, list, watch, update, patch, create] }
+  - { apiGroups: [vault.m.upbound.io, vault.upbound.io], resources: [clusterproviderconfigs/status, providerconfigs/status, providerconfigusages/status, clusterproviderconfigs/finalizers, providerconfigs/finalizers, providerconfigusages/finalizers], verbs: [get, update, patch] }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: { name: provider-vault, annotations: { argocd.argoproj.io/sync-wave: "-1" } }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: provider-vault }
+subjects: [{ kind: ServiceAccount, name: provider-vault, namespace: crossplane-system }]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: provider-vault, namespace: crossplane-system, annotations: { argocd.argoproj.io/sync-wave: "-1" } }
+rules: [{ apiGroups: [""], resources: [secrets], resourceNames: [openbao-creds], verbs: [get] }]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: provider-vault, namespace: crossplane-system, annotations: { argocd.argoproj.io/sync-wave: "-1" } }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: provider-vault }
+subjects: [{ kind: ServiceAccount, name: provider-vault, namespace: crossplane-system }]

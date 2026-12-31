@@ -45,12 +45,12 @@ production deploys before anything is public.
   image. Each private tenant has to agree before it builds.
 
 - **A known serious problem blocks a new version** of someone else's image. On one already running it only reports.
-- **Two scanners, not one:** [Trivy](https://github.com/aquasecurity/trivy) and [Grype](https://github.com/anchore/grype),
-  because each misses things the other finds. If either finds a serious problem, the new version is blocked.
+- **One scanner:** [Grype](https://github.com/anchore/grype). It was two, until we
+  [compared them](image-scanning.md#why-one-scanner). An image it can't scan is blocked too.
 - **Running images are scanned again every day,** because problems are often found after an image ships.
   [How](image-scanning.md).
 - **Copies live in GitHub's registry,** next to the tenants' images.
 
 ## Done when
 On a local cluster with Kyverno, our copy of Grafana starts, the original is refused, and so is a tenant image built outside
-the platform's workflow. An image with a known serious problem is not copied, whichever scanner finds it.
+the platform's workflow. An image with a known serious problem is not copied, and neither is one that couldn't be scanned.

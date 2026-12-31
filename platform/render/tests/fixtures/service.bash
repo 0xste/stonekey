@@ -4,7 +4,7 @@ service() {
   T="$BATS_TEST_TMPDIR"
   export GITOPS_DIR="$T/gitops" CHART_DIR="$BATS_TEST_DIRNAME/fixtures/chart"
   export TARGETS_DIR="$BATS_TEST_DIRNAME/fixtures/targets"
-  export INVENTORY="$T/clusters.yaml" REGIONS="$T/regions.yaml"
+  export INVENTORY="$T/clusters.yaml" REGIONS="$T/regions.yaml" QUOTAS="$T/quotas.yaml"
   cat >"$REGIONS" <<'EOF'
 regions:
   us-east:    { continents: [NA], failover: [eu-central], providers: { eks: us-east-1,    kind: us-east-1 } }
@@ -14,6 +14,12 @@ default: us-east
 environments:
   development: { regions: [eu-west] }
   production:  { regions: [us-east, eu-central] }
+EOF
+  cat >"$QUOTAS" <<'EOF'
+environments:
+  development: { cpu: 2, memory: 2Gi, pods: 10 }
+  production:  { cpu: 4, memory: 4Gi, pods: 20 }
+tenants: {}
 EOF
   cat >"$INVENTORY" <<'EOF'
 clusters:

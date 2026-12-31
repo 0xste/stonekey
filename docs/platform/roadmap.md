@@ -60,7 +60,6 @@ hold, so each phase is done locally as far as it goes.
   many clusters send. Separate clusters, so a flood of logs can't slow a tenant down, and tenants' Kafka runs beside their
   services, not on the hub. We looked at NATS and chose one technology for both. Data in object storage: compare [AutoMQ](https://github.com/AutoMQ/automq) with Kafka's own
   [diskless topics](https://cwiki.apache.org/confluence/display/KAFKA/KIP-1150%3A+Diskless+Topics) by then.
-- **Tenant quotas**, before there are many tenants.
 - **A copy of every image near each region,** so new pods still start when GitHub's registry is down. The cloud's own
   registry where there is one; on bare metal [zot](https://zotregistry.dev), or [Harbor](https://goharbor.io) if we need
   its access rules. Signatures have to be copied too.

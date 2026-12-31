@@ -31,7 +31,7 @@ but the validated output. Each commit records the tenant repository, the SHA and
 | Claims are an allowed kind | arbitrary objects on the hub | done, in the renderer and the AppProject |
 | **Images are pinned by digest, built from the tenant's repository by the platform's build workflow** | images built elsewhere, or by altered build steps | done, `deliver.sh`; refused in production, only reported elsewhere |
 | No secrets in values or claims | credentials kept in git for good | done, `validate.sh` |
-| Within the tenant's quota | one tenant using up a cluster or the budget | to build |
+| Within the tenant's quota | one tenant using up a cluster or the budget | done, in the renderer and as a `ResourceQuota` on the cluster |
 | Rendered objects match Kubernetes schemas | manifests the API server rejects | done, `validate.sh`; custom resources without a schema are skipped |
 | Claims match their API and compose | claims that never become ready | API done, `validate.sh`; composing only in CI, for examples |
 | Policy, the same as admission (SK-6.3) | privileged pods, host paths, unsigned images | planned |
@@ -80,7 +80,7 @@ A secret found in the input is rejected. Tenants supply one with a
 ## Requests to the platform
 Issues, each with a form, on the platform-owned repository:
 
-- **Quota:** everyone gets a default; an approved issue sets an override for one tenant.
+- **Quota:** everyone gets a default. A pull request to [`quotas.yaml`](../../platform/inventory/quotas.yaml) gives one tenant another, with the reason.
 - **Removing a service:** a missing or empty `deploy/` is an error, never a removal. An issue asks for it,
   and it deletes the service's data ([data deletion](data-deletion.md)).
 

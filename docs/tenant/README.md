@@ -102,6 +102,8 @@ jobs:
 
 - **It signs only what is built from your default branch.** Copy the digest from the run's summary into `image.digest`.
 - **The names of your repository and workflow go into a public log, for good.** Your code and image don't.
+- **Your services share a quota** on each cluster: 8 CPUs, 16 GB and 50 pods, and in production 32 CPUs, 64 GB and 200 pods. It counts what they request, for as many copies as they can grow to.
+  A deploy that would go over it fails, and says by how much. For more, open a pull request on [`quotas.yaml`](../../platform/inventory/quotas.yaml) with the reason.
 - **A service can't run as root, be privileged, or name a cloud role on its account.** Its cloud access comes from its claims.
 - **Third-party images are refused.** The platform has [its own versions](../platform/kyverno.md#step-2-refuse) of common ones.
 - **You can't run your own image on the local clusters yet.** They accept only images signed with a key made on that machine, and only the

@@ -203,6 +203,10 @@ route() { echo "{ apiVersion: gateway.networking.k8s.io/v1, kind: HTTPRoute, met
 refused "Every hostname must be" "another tenant's hostname" "$(route "example-api.$other.global.example.com")"
 refused "A cloud role can't be named" "a cloud role on a service's account" \
   "{ apiVersion: v1, kind: ServiceAccount, metadata: { name: $bad-role, namespace: $ns, annotations: { eks.amazonaws.com/role-arn: 'arn:aws:iam::123456789012:role/admin' } } }"
+# A dry run doesn't count against a quota, so ask for more than all of it in one pod.
+got="$(k apply --dry-run=server -f - 2>&1 <<<"{ apiVersion: v1, kind: Pod, metadata: { name: $bad-size, namespace: $ns }, spec: { securityContext: { runAsNonRoot: true, seccompProfile: { type: RuntimeDefault } },
+  containers: [{ name: a, image: '$(k -n "$other" get deploy example-api -o jsonpath='{.spec.template.spec.containers[0].image}')', resources: { requests: { cpu: 999 } }, securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: [ALL] } } }] } }" || true)"
+if grep -q "exceeded quota: tenant" <<<"$got"; then ok "refused: more than the tenant's quota"; else bad "a pod larger than the quota: $got"; fi
 # These are refused, so nothing is created. A server-side dry run asks Kyverno too, without leaving a pod behind if it isn't.
 pod() { # <image>
   k apply --dry-run=server -f - 2>&1 <<EOF || true

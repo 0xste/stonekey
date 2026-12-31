@@ -327,6 +327,75 @@ EOF
   [ "$(spread eks/development)" = null ]; [ "$(spread kind/production)" = null ]
 }
 
+# A chart with a Deployment, whose size comes from the service's values.
+sized_chart() {
+  cp -R "$CHART_DIR" "$T/sized"; export CHART_DIR="$T/sized"
+  cat >"$CHART_DIR/templates/size.yaml" <<'EOF'
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: {{ .Release.Name }} }
+spec:
+  replicas: {{ .Values.copies | default 2 }}
+  strategy: { rollingUpdate: { maxSurge: {{ .Values.surge | default "25%" }} } }
+  template: { spec: { containers: [{ name: a, resources: { requests: { cpu: {{ .Values.cpu | default "500m" }}, memory: {{ .Values.memory | default "512Mi" }} } } }] } }
+{{- with .Values.most }}
+---
+kind: HorizontalPodAutoscaler
+spec: { maxReplicas: {{ . }} }
+{{- end }}
+EOF
+}
+over() { [ "$status" -ne 0 ] && [[ "$output" == *"$1"* ]] || { echo "$output"; return 1; }; }
+
+@test "quota: every tenant namespace gets one, by environment, and pods without a size get a small one" {
+  render; [ "$status" -eq 0 ]
+  q() { yq -N 'select(.kind == "ResourceQuota") | .spec.hard | [."requests.cpu", ."requests.memory", .pods] | join(" ")' "$GITOPS_DIR"/clusters/$1/*/*/_cluster/tenants/team--a/_tenant.yaml | grep . | sort -u; }
+  [ "$(q eks/development)" = "2 2Gi 10" ]; [ "$(q eks/production)" = "4 4Gi 20" ]; [ "$(q kind/production)" = "4 4Gi 20" ]
+  # Without this, Kubernetes refuses a pod that doesn't say how much it needs.
+  [ "$(yq -N 'select(.kind == "LimitRange") | .spec.limits[0] | .type + " " + (.defaultRequest | keys | join(","))' "$GITOPS_DIR"/clusters/eks/production/*/*/_cluster/tenants/team--a/_tenant.yaml | grep . | sort -u)" = "Container cpu,memory" ]
+}
+
+@test "quota: a tenant gets more where it is listed, with a reason, and only there" {
+  yq -i '.tenants."team/a".production = {"cpu": 12, "reason": "load test"}' "$QUOTAS"
+  render; echo "$output"; [ "$status" -eq 0 ]
+  q() { yq -N 'select(.kind == "ResourceQuota") | .spec.hard | [."requests.cpu", ."requests.memory", .pods] | join(" ")' "$GITOPS_DIR"/clusters/eks/$1/*/*/_cluster/tenants/team--a/_tenant.yaml | grep . | sort -u; }
+  [ "$(q production)" = "12 4Gi 20" ]; [ "$(q development)" = "2 2Gi 10" ]
+  yq -i 'del(.tenants."team/a".production.reason)' "$QUOTAS"
+  render; over "team/a: more quota in production needs a reason"
+}
+
+@test "quota: a service that asks for too much fails before anything is written" {
+  sized_chart; render; echo "$output"; [ "$status" -eq 0 ]
+  before="$(git -C "$GITOPS_DIR" rev-parse HEAD)"
+  no() { printf '%s\n' "$1" >"$SVC/deploy/base/values.yaml"; render; over "$2"; }
+  no '{ copies: 5000, cpu: 1m, memory: 1Mi }' "pods"
+  no '{ copies: 3, cpu: 1 }' "4 CPUs, and may have 2" # the fourth is there while it is updated
+  no '{ copies: 2, memory: 1Gi, cpu: 1m }' "of memory"
+  no '{ copies: 2, most: 4, cpu: 500m }' "2.5 CPUs, and may have 2" # as many as it can grow to
+  no '{ copies: 2, cpu: lots }' "can't read"
+  [ "$(git -C "$GITOPS_DIR" rev-parse HEAD)" = "$before" ]
+  printf '%s\n' '{ copies: 3, cpu: 500m, memory: 256Mi }' >"$SVC/deploy/base/values.yaml"
+  render; echo "$output"; [ "$status" -eq 0 ] # exactly the limit
+}
+
+@test "quota: a tenant's services count together, and other tenants' don't" {
+  sized_chart; rm -r "$SVC/deploy/base/claims"; printf '%s\n' '{ copies: 2, cpu: 500m }' >"$SVC/deploy/base/values.yaml"
+  render; [ "$status" -eq 0 ]
+  render; echo "$output"; [ "$status" -eq 0 ] # itself isn't counted twice
+  sed -i.bak 's/name: api/name: web/' "$SVC/catalog-info.yaml"
+  render; over "2.5 CPUs, and may have 2"
+  sed -i.bak 's#Team/a#team/b#' "$SVC/catalog-info.yaml"
+  render; echo "$output"; [ "$status" -eq 0 ]
+}
+
+@test "quota: the real file gives every environment one, and every exception says why" {
+  f="$INFRA/platform/inventory/quotas.yaml"; r="$INFRA/platform/inventory/regions.yaml"
+  [ "$(yq '.environments | keys | sort | join(" ")' "$f")" = "$(yq '.environments | keys | sort | join(" ")' "$r")" ]
+  [ "$(yq '[.environments[] | select((.cpu and .memory and .pods) | not)] | length' "$f")" = 0 ]
+  [ -z "$(yq '.tenants[] | to_entries[] | select(.value.reason // "" == "") | .key' "$f")" ]
+  [ -z "$(comm -23 <(yq '.tenants[] | keys | .[]' "$f" | sort -u) <(yq '.environments | keys | .[]' "$f" | sort))" ]
+}
+
 @test "tenancy: an unsigned image is refused in production, and on kind clusters where we can sign; elsewhere reported" {
   unsigned() { # <provider>/<env>: the policy's action, what happens when Kyverno can't answer, and the label image-build goes by
     yq -N '(select(.kind == "NamespacedImageValidatingPolicy") | .spec | .validationActions[] + " " + .failurePolicy), (select(.kind == "Namespace") | .metadata.labels."stonekey.xyz/unsigned-images")' \
@@ -345,7 +414,7 @@ EOF
   render
   t="$GITOPS_DIR/clusters/kind/production/us-east/loc-us/_cluster/tenants/team--a/_tenant.yaml"
   [ -f "$t" ]
-  [ "$(yq -N '.kind' "$t" | xargs)" = "Namespace NetworkPolicy NamespacedImageValidatingPolicy" ]   # no AppProject (no Argo CD there)
+  [ "$(yq -N '.kind' "$t" | xargs)" = "Namespace NetworkPolicy ResourceQuota LimitRange NamespacedImageValidatingPolicy" ]   # no AppProject (no Argo CD there)
   [ "$(yq -N 'select(.kind == "Namespace") | .metadata.labels."pod-security.kubernetes.io/enforce"' "$t")" = restricted ]
   # Matches the Gateway listener's allowedRoutes selector (platform/gateway/gateway.yaml).
   [ "$(yq -N 'select(.kind == "Namespace") | .metadata.labels."stonekey.xyz/gateway-access"' "$t")" = true ]

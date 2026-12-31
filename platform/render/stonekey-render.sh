@@ -35,6 +35,7 @@
 #   CHART_REF   if set, clone CHART_REPO at this git ref and use its tenant/chart instead
 #   GITOPS_DIR  GitOps repo (default: build/gitops)
 #   PROVIDERS   space-separated providers to render (default: all in the inventory)
+#   QUOTAS      how much each tenant may ask for (default: platform/inventory/quotas.yaml)
 #   TARGETS_DIR target overlays, <target>.yaml (default: platform/targets)
 #   NO_COMMIT=1 write the tree but don't commit (tests)
 #   GITOPS_MODE=monorepo  GITOPS_DIR is a directory inside a larger repo: never git-init or commit it
@@ -48,6 +49,7 @@ repo_dir="$(cd "${REPO_DIR:-$svc}" && pwd)"
 GITOPS_DIR="${GITOPS_DIR:-$infra/build/gitops}"
 INVENTORY="${INVENTORY:-$infra/platform/inventory/clusters.yaml}"
 REGIONS="${REGIONS:-$infra/platform/inventory/regions.yaml}"
+QUOTAS="${QUOTAS:-$infra/platform/inventory/quotas.yaml}"
 TARGETS_DIR="${TARGETS_DIR:-$infra/platform/targets}"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -251,6 +253,55 @@ render_workload() {
   [ -z "$changed" ] || die "$cluster: the chart changes the selector of Deployment $changed, which Kubernetes refuses. Put the old labels back in the chart"
 }
 
+# What the workloads in a file ask for at most: <pods> <millicores> <bytes>. Counts what a service can grow to, and with "update" the
+# extra copies that are there while it is updated.
+asks() { # <workload file> [update]
+  local most; most="$(yq -N 'select(.kind == "HorizontalPodAutoscaler") | .spec.maxReplicas' "$1" | head -1)"
+  yq -N 'select(.kind == "Deployment") | [.spec.replicas // 1, .spec.strategy.rollingUpdate.maxSurge // "25%",
+      ([.spec.template.spec.containers[].resources.requests.cpu // 0] | join("+")),
+      ([.spec.template.spec.containers[].resources.requests.memory // 0] | join("+"))] | join(" ")' "$1" |
+    awk -v most="$most" -v update="${2:-}" '
+      BEGIN { split("m k M G T Ki Mi Gi Ti", u); split("0.001 1e3 1e6 1e9 1e12 1024 1048576 1073741824 1099511627776", f); for (i in u) by[u[i]] = f[i] }
+      function amount(list, parts, n, i, sum, unit) {
+        n = split(list, parts, "+")
+        for (i = 1; i <= n; i++) {
+          if (parts[i] !~ /^[0-9]+(\.[0-9]+)?(m|k|M|G|T|Ki|Mi|Gi|Ti)?$/) { print "cannot read " parts[i] >"/dev/stderr"; bad = 1; exit 1 }
+          unit = parts[i]; gsub(/[0-9.]/, "", unit); sum += (parts[i] + 0) * (unit == "" ? 1 : by[unit])
+        }
+        return sum
+      }
+      { copies = (most != "" ? most : $1); extra = $2 + 0; if ($2 ~ /%/) { extra = copies * extra / 100; if (extra > int(extra)) extra = int(extra) + 1 }
+        if (update != "") copies += extra
+        pods += copies; cpu += copies * amount($3) * 1000; memory += copies * amount($4) }
+      END { if (!bad) printf "%d %.0f %.0f\n", pods, cpu, memory }'
+}
+
+# What this tenant may ask for in this environment: <cpu> <memory> <pods> (platform/inventory/quotas.yaml).
+read_quota() {
+  local own
+  own="$(REPO="$repository" E="$env" yq -o=json -I0 '.tenants[strenv(REPO)][strenv(E)] // {}' "$QUOTAS")"
+  [ "$own" = "{}" ] || [ -n "$(yq '.reason // ""' <<<"$own")" ] || die "$repository: more quota in $env needs a reason ($(rel "$QUOTAS"))"
+  read -r quota_cpu quota_memory quota_pods < <(OWN="$own" E="$env" yq '.environments[strenv(E)] * env(OWN) | [.cpu, .memory, .pods] | join(" ")' "$QUOTAS") || true
+  [[ "$quota_cpu" =~ ^[0-9]+$ && "$quota_memory" =~ ^[0-9]+Gi$ && "$quota_pods" =~ ^[0-9]+$ ]] \
+    || die "$(rel "$QUOTAS"): $repository in $env needs cpu and pods as whole numbers, and memory like 16Gi"
+}
+
+# All services of the tenant on this cluster, with this one as it will be. Fails here, so a team hears it before a deploy.
+check_quota() {
+  local pods cpu memory p c m other what=""
+  read_quota
+  read -r pods cpu memory < <(asks "$out/workload.yaml" update) || die "$cluster: can't read what $name requests (cpu like 500m, memory like 512Mi)"
+  for other in "$GITOPS_DIR/clusters/$provider/$env/$region/$cluster/$repository"/*/workload.yaml; do
+    [ "$(basename "$(dirname "$other")")" != "$name" ] || continue
+    read -r p c m < <(asks "$other") || die "$cluster: can't read what $(rel "$other") requests"
+    pods=$((pods + p)); cpu=$((cpu + c)); memory=$((memory + m))
+  done
+  [ "$pods" -le "$quota_pods" ] || what="$what, $pods pods, and may have $quota_pods"
+  [ "$cpu" -le $((quota_cpu * 1000)) ] || what="$what, $(awk -v c="$cpu" 'BEGIN { print c / 1000 }') CPUs, and may have $quota_cpu"
+  [ "$memory" -le $((${quota_memory%Gi} * 1073741824)) ] || what="$what, $(awk -v m="$memory" 'BEGIN { printf "%.1f", m / 1073741824 }')Gi of memory, and may have $quota_memory"
+  [ -z "$what" ] || die "$cluster: with this, the services of $repository can ask for ${what#, }. Lower the copies or requests, or ask for more in platform/inventory/quotas.yaml"
+}
+
 claim_names() { yq -N '.kind + " " + .metadata.labels."stonekey.xyz/logical-name"' "$1" | sort; } # <hub claim file>
 
 add_claims() {
@@ -374,6 +425,18 @@ spec:
         - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
           podSelector: { matchLabels: { k8s-app: kube-dns } }
       ports: [{ protocol: UDP, port: 53 }, { protocol: TCP, port: 53 }]
+---
+# All the tenant's services on this cluster together (platform/inventory/quotas.yaml).
+apiVersion: v1
+kind: ResourceQuota
+metadata: { name: tenant, namespace: $ns }
+spec: { hard: { requests.cpu: "$quota_cpu", requests.memory: $quota_memory, pods: "$quota_pods" } }
+---
+# With a quota, Kubernetes refuses a pod that doesn't say what it needs. The chart always says it; this is for any other.
+apiVersion: v1
+kind: LimitRange
+metadata: { name: tenant, namespace: $ns }
+spec: { limits: [{ type: Container, defaultRequest: { cpu: 50m, memory: 64Mi } }] }
 ---
 # Every image was built by the platform's workflow, from this tenant's repository or the platform's own
 # (docs/platform/kyverno.md). One per tenant, because Kyverno takes only a fixed repository name.
@@ -788,6 +851,7 @@ while read -r provider env region cluster target storage mode placed unlock_b64;
   platform_identity
   stored_buckets
   render_workload
+  check_quota
   render_info
   cluster_tenancy
   network_rules

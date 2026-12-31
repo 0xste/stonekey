@@ -1,0 +1,12 @@
+# How much one tenant may ask for on one cluster, all its services together (docs/tenant/README.md).
+# The renderer refuses a deploy that would go over, and the cluster refuses the pods.
+# cpu and memory are what pods request, for as many copies as a service can grow to.
+environments:
+  development: { cpu: 8,  memory: 16Gi, pods: 50 }
+  beta:        { cpu: 8,  memory: 16Gi, pods: 50 }
+  acceptance:  { cpu: 8,  memory: 16Gi, pods: 50 }
+  production:  { cpu: 32, memory: 64Gi, pods: 200 }
+
+# A tenant that needs more, or less: only what differs, and why. By pull request.
+#   acme/orders: { production: { cpu: 64, reason: "Black Friday, until 15 January" } }
+tenants: {}

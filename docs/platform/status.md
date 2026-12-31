@@ -47,6 +47,7 @@ details are in the [spec](spec.md).
 | Image policy (digest), report only | Kyverno | ✅ | 🟡 | 🟡 | 🟡 |
 | Refusing a tenant's change to a platform-owned object | Kyverno | ✅ | 🟡 | 🟡 | 🟡 |
 | Refusing root and privileged services, before the cluster does | chart | ✅ | 🟡 | 🟡 | 🟡 |
+| A quota for each tenant, by environment; a deploy that would go over it fails before it is written | Renderer, `ResourceQuota` | ✅ | 🟡 | 🟡 | 🟡 |
 | Refusing another tenant's hostname, and a cloud role on a service's account | Kyverno, and the chart before it | ✅ | 🟡 | 🟡 | 🟡 |
 | Refusing unsigned images, in production and on local clusters | Kyverno | ✅ | 🟡 | 🟡 | 🟡 |
 | One sign-in for the platform's tools (OpenBao, Argo CD, Grafana, the traffic map) | Dex, with GitHub | 🟡 [^github] | ⛔️ | ⛔️ | ⛔️ |

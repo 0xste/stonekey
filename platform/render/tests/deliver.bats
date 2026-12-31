@@ -67,7 +67,8 @@ refused() {
   machine; deliver copy "$PATCH"; [ "$status" -eq 0 ]
   files="$(on_main ls-tree -r --name-only main)"; ! grep -vE '^clusters/(kind|_hub/local-mgmt-1)/' <<<"$files" || false; ! grep '/production/' <<<"$files" || false
   info="$(on_main show "main:clusters/kind/acceptance/eu-central/local-acceptance-1/org/repo/example-api/RENDER_INFO")"
-  grep -q "^repository: org/repo @ abc123$" <<<"$info"; grep -q "@ $(git -C "$R" rev-parse --short HEAD)" <<<"$info"
+  [ "$(yq '.source.repository + " " + .source.commit' <<<"$info")" = "org/repo abc123" ]
+  [[ "$(yq .chart.commit <<<"$info")" == "$(git -C "$R" rev-parse --short HEAD)"* ]] || false
   # The tenant's project takes it from there only.
   [ "$(on_main show main:clusters/_hub/local-mgmt-1/tenants/org--repo/_tenant.yaml | yq -N 'select(.kind == "AppProject") | .spec.sourceRepos[]' | sort -u)" = "https://github.com/$(yq .repository "$R/platform/inventory/platform.yaml")-deploy" ]
   count="$(on_main rev-list --count main)"; export SOURCE_SHA=def456

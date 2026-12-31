@@ -352,8 +352,8 @@ test-capabilities: ## Every capability, and broken ones that check-capability ha
 
 test-chart: ## Workload chart: helm-unittest (chart + target suites) + lint every target (no cluster)
 	@# -f globs resolve relative to the chart dir, so the target suites are reached via ../../platform.
-	@helm unittest -f 'tests/**/*_test.yaml' -f '../../platform/targets/tests/*_test.yaml' tenant/chart \
-	  && for t in platform/targets/*.yaml; do helm lint tenant/chart -f $$t --set image.name=x --set image.tag=y >/dev/null || exit 1; done \
+	@helm unittest -f 'tests/**/*_test.yaml' -f '../../platform/targets/tests/*_test.yaml' charts/workload \
+	  && for t in platform/targets/*.yaml; do helm lint charts/workload -f $$t --set image.name=x --set image.tag=y >/dev/null || exit 1; done \
 	  && echo "chart lint OK (all targets)"
 
 test: check-cluster ## End to end on CLUSTER via the hub: the example service, then a throwaway tenant (isolation, removal)
@@ -362,7 +362,7 @@ test: check-cluster ## End to end on CLUSTER via the hub: the example service, t
 
 test-manifests: ## Schema-check every target's rendered manifests and the platform's own, for this and the next Kubernetes version
 	@mkdir -p build/manifests; for t in platform/targets/*.yaml; do \
-	  helm template example tenant/chart -f $$t --set image.name=x --set image.tag=y >build/manifests/$$(basename $$t) || exit 1; done
+	  helm template example charts/workload -f $$t --set image.name=x --set image.tag=y >build/manifests/$$(basename $$t) || exit 1; done
 	@$(MISE) platform/render/check-schemas.sh build/manifests
 	@$(MISE) platform/render/check-schemas.sh platform/workload capabilities platform/telemetry/*.yaml
 	@# One file here that Argo CD can't read stops the whole platform from syncing. Its reader is stricter than yq.

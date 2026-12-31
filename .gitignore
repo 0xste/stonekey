@@ -2,7 +2,7 @@
 build/
 
 # Helm
-tenant/chart/charts/
+charts/*/charts/
 
 # OS
 .DS_Store

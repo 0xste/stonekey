@@ -26,7 +26,7 @@ but the validated output. Each commit records the tenant repository, the SHA and
 | --- | --- | --- |
 | Repository is onboarded; namespace comes from GitHub | impersonating another tenant | to build |
 | Only regular files of expected types, within a size limit | symlinks that read the runner's files | done, `validate.sh` |
-| Values match a schema | typos and unknown keys | done, `tenant/chart/values.schema.json` |
+| Values match a schema | typos and unknown keys | done, `charts/workload/values.schema.json` |
 | Chart rules, placement, platform identity | unsafe or spoofed settings | done, in the chart and renderer |
 | Claims are an allowed kind | arbitrary objects on the hub | done, in the renderer and the AppProject |
 | **Images are pinned by digest, built from the tenant's repository by the platform's build workflow** | images built elsewhere, or by altered build steps | done, `deliver.sh`; refused in production, only reported elsewhere |

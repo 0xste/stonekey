@@ -18,7 +18,7 @@ the reason on the commit. Nothing on the laptop can be reached from the internet
 
 Any other branch gets steps 2 and 5 only, and its check is called `stonekey`.
 
-**Which version runs?** Each service's `RENDER_INFO` in the deploy repository says it, as YAML: `yq .source.commit RENDER_INFO` is the service's commit, and `yq .chart.commit RENDER_INFO` the platform's that rendered it. Services need no
+**Which version runs?** Each service's `RENDER_INFO` in the deploy repository says it, as YAML: `yq .source.commit RENDER_INFO` is the service's commit, and `yq .platform.commit RENDER_INFO` the platform's that rendered it. Services need no
 version numbers of their own.
 
 **Deliver again:** after a [lock](locks.md) is gone or the platform changed, run the workflow by hand with "again". A change to the platform doesn't do it by itself.

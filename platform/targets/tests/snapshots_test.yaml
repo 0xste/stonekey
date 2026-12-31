@@ -1,5 +1,5 @@
 # Full-output snapshots per target. Regenerate after an intended change with:
-#   helm unittest -u -f '../../platform/targets/tests/snapshots_test.yaml' tenant/chart
+#   helm unittest -u -f '../../platform/targets/tests/snapshots_test.yaml' charts/workload
 suite: "targets > snapshots"
 templates:
   - templates/deployment.yaml

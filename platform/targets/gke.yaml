@@ -1,5 +1,5 @@
 # Target gke: regional GKE Standard clusters run by the platform team.
-# Only the differences from the chart defaults (tenant/chart/values.yaml) belong here.
+# Only the differences from the chart defaults (charts/workload/values.yaml) belong here.
 #
 # Workload Identity: a service gets access to the buckets it claims by itself. It can't name a Google
 # service account of its own.

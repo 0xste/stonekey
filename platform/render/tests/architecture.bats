@@ -50,7 +50,7 @@ none() { [ -z "$1" ] || { printf 'FOUND\n%s\n' "$1"; return 1; }; }
   cp -R "$EX" "$A/attack"
   yq '{"global": .global, "fullnameOverride": "", "serviceAccount": {"name": ""}, "dns": {"target": ""}}
     | (.. | select(tag == "!!str")) = "attacked" | (.. | select(tag == "!!seq")) = ["attacked"] | (.. | select(tag == "!!bool")) |= not' \
-    "$INFRA/tenant/chart/values.yaml" >"$A/attack.yaml"
+    "$INFRA/charts/workload/values.yaml" >"$A/attack.yaml"
   some "$(grep attacked "$A/attack.yaml")"
   for e in $(yq '.environments | keys | .[]' "$INFRA/platform/inventory/regions.yaml"); do
     f="$A/attack/deploy/env/$e/values.yaml"; mkdir -p "${f%/*}"; [ -f "$f" ] || echo '{}' >"$f"

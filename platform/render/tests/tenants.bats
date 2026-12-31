@@ -67,7 +67,9 @@ tenants() { run "$INFRA/platform/render/tenants.sh" "$@"; echo "$output"; }
 
 @test "check: a good repository passes, a bad value says why" {
   tenants check "$T/repo" "$T/out"; [ "$status" -eq 0 ]
-  cat "$T/out"; [ "$(cat "$T/out")" = "$(echo success)" ]
+  # Which chart it got, for each environment, and nothing else.
+  cat "$T/out"; [ "$(head -1 "$T/out")" = success ]; ! tail -n +2 "$T/out" | grep -vE '^example-api, [a-z]+: chart workload [0-9.]+, platform [0-9a-f]+([+]dirty)?$' || false
+  grep -q '^example-api, production: chart' "$T/out"
   yq -i '.podSecurityContext.runAsUser = 0' "$T/repo/deploy/base/values.yaml"
   tenants check "$T/repo" "$T/out"; [ "$status" -eq 0 ]
   cat "$T/out"; [ "$(head -1 "$T/out")" = failure ]

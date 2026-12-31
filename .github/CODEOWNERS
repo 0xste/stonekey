@@ -2,5 +2,5 @@
 # One owner for everything. With more teams, add a line per folder: the last one that matches wins. Worth their own owners:
 #   /platform/                    clusters, policies, the renderer and whose images are trusted (platform/inventory/platform.yaml)
 #   /platform/capabilities/       the checks every capability has to pass, so not whoever adds one
-#   /tenant/ and /docs/tenant/    what service teams build against. A change here can break all of them
+#   /charts/, /tenant/ and /docs/tenant/    what service teams build against. A change here can break all of them
 * @0xste

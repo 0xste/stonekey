@@ -6,7 +6,7 @@ setup() {
   R="$BATS_TEST_TMPDIR/repo"; mkdir -p "$R/platform" "$R/tenant" "$R/local"
   cp -R "$INFRA/capabilities" "$R/"
   cp -R "$INFRA"/platform/{capabilities,inventory,render,targets} "$R/platform/"
-  cp -R "$INFRA"/tenant/{apis,chart,example-service} "$R/tenant/"; cp -R "$INFRA"/local/{scripts,storage} "$R/local/"
+  cp -R "$INFRA"/tenant/{apis,example-service} "$R/tenant/"; cp -R "$INFRA/charts" "$R/"; cp -R "$INFRA"/local/{scripts,storage} "$R/local/"
   # One production cluster for each provider, which is quicker.
   yq -i '.clusters |= map(select(.role == "mgmt" or (.cluster | test("^(eks-prod-use1|gke-prod-euc1|rke2-prod-euc1|local-prod-eu1)$"))))' "$R/platform/inventory/clusters.yaml"
   yq -i '.environments |= pick(["production"])' "$R/platform/inventory/regions.yaml"

@@ -9,7 +9,7 @@ Everything you build against lives under `tenant/` in the Stonekey repo:
 
 | Path | What it is |
 | --- | --- |
-| [`tenant/chart/`](../../tenant/chart/README.md) | The workload chart and its values reference |
+| [`charts/workload/`](../../charts/workload/README.md) | The workload chart and its values reference |
 | [`capabilities/`](../../capabilities/), [`tenant/apis/`](../../tenant/apis/) | The claim APIs: [Bucket](../../capabilities/bucket/definition.yaml) and [Secret](../../tenant/apis/secret/definition.yaml) |
 | [`tenant/crds/`](../../tenant/crds/) | Draft schemas for claims that aren't built yet |
 | [`tenant/example-service/`](../../tenant/example-service/README.md) | A complete service repo to copy from |
@@ -63,6 +63,9 @@ A minimal service:
 
 ```yaml
 # deploy/base/values.yaml
+chart:
+  name: workload                  # one of the approved charts, see below
+  version: "0.2"                  # the newest 0.2.x
 image:
   repositoryBase: my-org
   name: my-repo
@@ -76,6 +79,9 @@ httpRoute:
   enabled: true
 ```
 
+`chart` names one of Stonekey's approved [charts](../../charts/). Fixes arrive with your next delivery. Moving to a newer version, such as `"0.3"`, is your change, and you can try it in `deploy/env/development/values.yaml`
+first. The version before the current one still works, an older one is refused.
+
 The target overlay supplies the image registry. The chart fills in hardened defaults and fails the render with a message naming the key to fix when something is unsafe:
 
 - At least 2 replicas, unless `availability.allowSingleReplica` is set. PDB `maxUnavailable: 1`, zone and node spread, rolling updates that never drop capacity, and a `preStop` sleep.
@@ -84,7 +90,7 @@ The target overlay supplies the image registry. The chart fills in hardened defa
 - Startup, liveness and readiness probes.
 - Only `workloadType: deployment` is implemented. `statefulset`, `job` and `cronjob` fail the render for now.
 
-The full values reference, with every key and its default, is the [chart README](../../tenant/chart/README.md).
+The full values reference, with every key and its default, is the [chart README](../../charts/workload/README.md).
 
 Your pods can reach each other, and nothing else: no other tenant and no internet address, unless you list it under [`network`](../platform/network-isolation.md#what-a-tenant-writes). Your namespace runs with the `restricted` Pod Security Standard, your pods run on tenant nodes only, and your Argo CD project can deploy only into your namespace. Only the kinds the chart renders are allowed; anything else is refused.
 
@@ -151,17 +157,16 @@ The example service sends no traces yet.
 make validate                      # check everything below without deploying; also scans for secrets
 make render                        # every env, region and cluster; commits to the GitOps repo as stonekey-bot
 PROVIDERS=kind make render         # only the local harness clusters
-CHART_REF=<git ref> CHART_REPO=<git url> scripts/render.sh   # pin the chart to a git ref
 make diff                          # what the last render changed for this service
 make log                           # render history for this service
 ```
 
-The render validates placement and values for every environment before it writes anything, so an error means nothing was committed. An unknown key or a wrong type is an error too (`tenant/chart/values.schema.json`). Each rendered service folder gets a `RENDER_INFO` file recording the cluster, placement, chart version and the values layers in order. In CI the same renderer runs as the render bot, and there's no separate deploy step: the commit is the deploy.
+The render validates placement and values for every environment before it writes anything, so an error means nothing was committed. An unknown key or a wrong type is an error too (`charts/workload/values.schema.json`). Each rendered service folder gets a `RENDER_INFO` file recording the cluster, placement, chart version and the values layers in order. In CI the same renderer runs as the render bot, and there's no separate deploy step: the commit is the deploy.
 
 To check one values file against one target without the renderer:
 
 ```sh
-helm template my-service tenant/chart -f platform/targets/eks.yaml -f deploy/base/values.yaml
+helm template my-service charts/workload -f platform/targets/eks.yaml -f deploy/base/values.yaml
 ```
 
 ## Running against the local harness

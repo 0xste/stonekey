@@ -21,7 +21,7 @@ to your machine, such as an extra CA bundle behind a TLS-inspecting proxy, goes 
 - `make test-all` passes (renderer, chart, Crossplane, manifests, edge config). See [testing](testing.md).
 - Changes under `tenant/` are tenant-facing API changes: say what changes for service teams in the PR.
 - Changes to the platform or renderer: run the live tests too (`make up-prod`, `make test CLUSTER=local-prod-us1`, `make edge-up && make test-geo`) and say so in the PR.
-- Chart changes: add or update tests under `tenant/chart/tests/` (overlay tests under `platform/targets/tests/`), bump `tenant/chart/Chart.yaml`, and regenerate the README with `mise run docs`.
+- Chart changes: add or update tests under `charts/workload/tests/` (overlay tests under `platform/targets/tests/`), bump `charts/workload/Chart.yaml`, and regenerate the README with `mise run docs`.
 - New pinned versions: exact versions only.
 
 ## Pull requests

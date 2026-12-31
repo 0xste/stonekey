@@ -34,7 +34,7 @@ refuses non-bot commits, as a real GitOps repo would through branch protection.
 
 This example lives inside the Stonekey repo (`tenant/example-service`), so `scripts/render.sh` finds
 the renderer ([`platform/render/stonekey-render.sh`](../../platform/render/stonekey-render.sh)) two
-directories up. It renders the [workload chart](../chart/) against the
+directories up. It renders the [workload chart](../../charts/workload/) against the
 [platform inventory](../../platform/inventory/). A tenant repo of its own sets `STONEKEY_ROOT` to a
 Stonekey checkout.
 

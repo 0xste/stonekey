@@ -34,6 +34,14 @@
     }
   },
   "properties": {
+    "chart": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "version": { "type": "string", "pattern": "^([0-9]+\\.[0-9]+)?$" }
+      }
+    },
     "deploymentTarget": { "type": "string" },
     "global": {
       "type": "object",

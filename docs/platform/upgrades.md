@@ -77,7 +77,9 @@ fixes. Its owners get an alert. A service that has [used up its day's allowance]
 **What we can't promise:** a service with one copy is down while it moves, and one that can't stop cleanly loses requests.
 
 ## A new chart for every service
-Tenants give us settings and claims, never Kubernetes objects. So when Kubernetes takes an API away, we change the chart, and no tenant has to do anything.
+Tenants give us settings and claims, never Kubernetes objects. So when Kubernetes takes an API away, we fix the chart, and no tenant has to do anything.
+
+This is for fixes, `0.2.x`. A version a team can notice, such as `0.3`, is [the team's own step](../../charts/README.md#a-new-version).
 
 1. **Every service is rendered again** with the new chart, from **the commit it was last delivered from** (it is in its `RENDER_INFO`). So nothing its team hasn't delivered yet goes along. Reading their repository is enough.
 2. **The old and the new output are compared,** for every service, before anything is delivered. What Kubernetes refuses to change on something that exists, such as a Deployment's selector, stops the chart. We
@@ -106,7 +108,7 @@ health, know no waiting time, and don't cover the machines.
   pull request for production in the first version.
 - **New versions propose themselves:** a bot raises the version in Git, and it is merged once the tests pass, as Dependabot's changes are.
 - **A person is asked only when something stopped,** and then gets one message with what, where and why.
-- **The Helm chart is one of the parts.** The platform renders every service again with the new chart, and its team does nothing ([how](#a-new-chart-for-every-service)). This replaces the first version, where a service
+- **The Helm chart is one of the parts, for fixes.** The platform renders every service again with the fixed chart, and its team does nothing ([how](#a-new-chart-for-every-service)). This replaces the first version, where a service
   only got a new chart with its team's next delivery.
 - **A day outside production,** then production.
 - **Problems are written to a log at first,** like every other [alert](alerts.md).

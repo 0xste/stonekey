@@ -30,7 +30,7 @@ The render fails, before anything is written, when:
 
 The reason is recorded in each service's `RENDER_INFO`, so the GitOps repo's history is the audit trail. Stamping it on the rendered objects as an annotation is still to do.
 
-Implemented in `platform/render/stonekey-render.sh` and the chart's validation (`tenant/chart/templates/_helpers.tpl`); tested in `platform/render/tests/render.bats` and `tenant/chart/tests/base/placement/`.
+Implemented in `platform/render/stonekey-render.sh` and the chart's validation (`charts/workload/templates/_helpers.tpl`); tested in `platform/render/tests/render.bats` and `charts/workload/tests/base/placement/`.
 
 ## SK-5.3 The region registry
 

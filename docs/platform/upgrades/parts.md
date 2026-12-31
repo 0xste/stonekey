@@ -17,7 +17,7 @@ Where the table below has no link, it is our own advice. "Touches us" says if we
 | [cert-manager](#cert-manager) | 1.22.0 | None: [one minor at a time](https://cert-manager.io/docs/installation/upgrade/) | CRDs, which its chart brings with our settings |
 | [Cluster API](#cluster-api) | 1.15.1, operator 0.30.1 | [Up to three](https://cluster-api.sigs.k8s.io/reference/versions.html) | cert-manager, the operator, then all three providers together |
 | [Telemetry](#telemetry) | Below | Loki: possible, not advised. Mimir 3.2: only from 3.1 | Stores before collectors |
-| [Our chart and claims](#our-own-chart-and-claims) | 0.2.0, `v1alpha1` | Ours to decide: none | The API before whoever uses it |
+| [Our chart and claims](#our-own-chart-and-claims) | 0.2.1, `v1alpha1` | Ours to decide: none | The API before whoever uses it |
 
 ## Kubernetes
 Notes: [what is removed when](https://kubernetes.io/docs/reference/using-api/deprecation-guide/), [allowed differences](https://kubernetes.io/releases/version-skew-policy/), and the changelogs of

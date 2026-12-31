@@ -70,7 +70,7 @@ The renderer generates both from the repository name (namespace `<org>--<repo>`)
 
 ## Workload defaults
 
-From `tenant/chart`; the render fails rather than produce an unsafe workload. See SK-1.2 to SK-1.4 in [spec.md](spec.md): at least 2 replicas, PDB `maxUnavailable: 1`, zone and node spread, zero-downtime rollouts, non-root, read-only root filesystem, dropped capabilities, seccomp, startup/liveness/readiness probes, `preStop` sleep, required CPU requests, and `fullnameOverride` set to the catalog name.
+From `charts/workload`; the render fails rather than produce an unsafe workload. See SK-1.2 to SK-1.4 in [spec.md](spec.md): at least 2 replicas, PDB `maxUnavailable: 1`, zone and node spread, zero-downtime rollouts, non-root, read-only root filesystem, dropped capabilities, seccomp, startup/liveness/readiness probes, `preStop` sleep, required CPU requests, and `fullnameOverride` set to the catalog name.
 
 ## How local maps to real targets
 

@@ -164,7 +164,7 @@ PodIdentityAssociation team--a/eks-us--api" ]
 
 @test "identity: a service runs as its own ServiceAccount, whatever its values say" {
   printf 'image: { name: api, tag: v1 }\nserviceAccount: { create: false, name: other-svc }\n' >"$SVC/deploy/base/values.yaml"
-  CHART_DIR="$INFRA/tenant/chart" TARGETS_DIR="$INFRA/platform/targets" PROVIDERS=kind render
+  CHART_DIR="$INFRA/charts/workload" TARGETS_DIR="$INFRA/platform/targets" PROVIDERS=kind render
   [ "$status" -eq 0 ]
   w="$(out kind/development/eu-west/loc-dev)/workload.yaml"
   [ "$(yq -N 'select(.kind == "Deployment") | .spec.template.spec.serviceAccountName' "$w")" = api ]
@@ -294,14 +294,14 @@ EOF
 @test "claims: a service gets its own secrets as files, and can't ask for another's" {
   printf 'apiVersion: platform.stonekey.xyz/v1alpha1\nkind: Secret\nmetadata: { name: db }\nspec: { keys: [DB_PASSWORD] }\n' >"$SVC/deploy/base/claims/secret.yaml"
   printf 'image: { name: api, tag: v1 }\nglobal: { secrets: [theirs] }\n' >"$SVC/deploy/base/values.yaml"
-  CHART_DIR="$INFRA/tenant/chart" TARGETS_DIR="$INFRA/platform/targets" PROVIDERS=kind render
+  CHART_DIR="$INFRA/charts/workload" TARGETS_DIR="$INFRA/platform/targets" PROVIDERS=kind render
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   w="$(out kind/development/eu-west/loc-dev)/workload.yaml"
   [ "$(yq -N 'select(.kind == "Deployment") | .spec.template.spec.volumes[] | select(.csi) | .csi.volumeAttributes.secretProviderClass' "$w" | grep .)" = db-secret ]
   [ "$(yq -N 'select(.kind == "Deployment") | .spec.template.spec.containers[0].volumeMounts[] | select(.name == "platform-secret-*") | .mountPath' "$w" | grep .)" = /secrets/db ]
   # Without a claim, nothing, whatever its values say.
   rm "$SVC/deploy/base/claims/secret.yaml"
-  CHART_DIR="$INFRA/tenant/chart" TARGETS_DIR="$INFRA/platform/targets" PROVIDERS=kind render
+  CHART_DIR="$INFRA/charts/workload" TARGETS_DIR="$INFRA/platform/targets" PROVIDERS=kind render
   ! grep -q 'csi:' "$w" || false
 }
 
@@ -475,7 +475,7 @@ EOF
   [ "$(yq '.spec.clusterResourceWhitelist | length' "$ap")" = 0 ]
   # Exactly the kinds the real chart renders, so a new template has to be added here on purpose.
   [ "$(yq '.spec.namespaceResourceWhitelist[] | .group + " " + .kind' "$ap" | sort)" = \
-    "$(yq -N '(.apiVersion | sub("/?v[0-9][a-z0-9]*$", "")) + " " + .kind' <(grep -hE '^(apiVersion|kind):' "$INFRA"/tenant/chart/templates/*.yaml | sed 's/^apiVersion/---\n&/') | sort)" ]
+    "$(yq -N '(.apiVersion | sub("/?v[0-9][a-z0-9]*$", "")) + " " + .kind' <(grep -hE '^(apiVersion|kind):' "$INFRA"/charts/workload/templates/*.yaml | sed 's/^apiVersion/---\n&/') | sort)" ]
   # Claims: the only project that reaches the hub, and only for the platform's claim APIs. The dot
   # keeps it apart from every tenant's own project: a namespace can't contain one.
   yq 'select(.kind=="AppProject" and .metadata.name=="team--a.claims")' "$h" >"$ap"
@@ -620,7 +620,7 @@ EOF
 }
 
 @test "a chart that changes a Deployment's selector fails before anything is written" {
-  export CHART_DIR="$T/chart"; cp -R "$INFRA/tenant/chart" "$CHART_DIR"; export TARGETS_DIR="$INFRA/platform/targets"
+  export CHART_DIR="$T/chart"; cp -R "$INFRA/charts/workload" "$CHART_DIR"; export TARGETS_DIR="$INFRA/platform/targets"
   printf 'image: { name: api, tag: "1" }\n' >"$SVC/deploy/base/values.yaml"
   render; echo "$output"; [ "$status" -eq 0 ]
   # Another label on the pods is fine.
@@ -929,4 +929,27 @@ hub_files() { (cd "$GITOPS_DIR/clusters/_hub/$1/tenants" && find . -name '*.yaml
   yq -i '(.clusters[] | select(.cluster == "eks-dev")).hub = "eks-us"' "$INVENTORY"; no "cluster eks-dev needs hub"      # not a hub
   yq -i 'del(.clusters[] | select(.cluster == "hub") | .git)' "$INVENTORY"; no "needs hub: a cluster with role: mgmt and git"
   yq -i '(.clusters[] | select(.cluster == "eks-us")).hub = "loc-mgmt"' "$INVENTORY"; no "the clusters of eks/production need the same hub"
+}
+
+@test "chart: an approved one, in the current version or the one before" {
+  R="$T/platform"; mkdir "$R"; cp -R "$INFRA/platform" "$INFRA/tenant" "$INFRA/capabilities" "$INFRA/local" "$R/"; mkdir -p "$R/charts"; cp -R "$CHART_DIR" "$R/charts/workload"
+  unset CHART_DIR; INFRA="$R"; c="$R/charts/workload/Chart.yaml"
+  g() { git -C "$R" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false -c tag.gpgsign=false "$@"; }
+  g init -q
+  release() { yq -i ".version = \"$1\"" "$c"; g add -A; g commit -qm "$1"; [ -z "${2:-}" ] || g tag "workload-v$1"; }
+  release 0.8.0 tag; release 0.9.9 tag; release 0.9.10 tag; release 0.10.0 tag; release 0.10.1
+  used() { yq '.chart.version + " " + .chart.source' "$(out "$1")/RENDER_INFO"; }
+  render; [ "$status" -eq 0 ]; [ "$(used kind/production/us-east/loc-us)" = "0.10.1 charts/workload" ]
+  # Each environment on its own, so a new version can be tried in development.
+  printf 'chart: { name: workload, version: "0.9" }\n' >>"$SVC/deploy/base/values.yaml"; envdir development 'chart: { version: "0.10" }'
+  render; echo "$output"; [ "$status" -eq 0 ]
+  [ "$(used kind/production/us-east/loc-us)" = "0.9.10 tag workload-v0.9.10" ]; [ "$(used kind/development/eu-west/loc-dev)" = "0.10.1 charts/workload" ]
+  refused() { envdir production "chart: $1"; before="$(cd "$GITOPS_DIR" && git rev-parse HEAD)"; render; echo "$output"; [ "$status" -ne 0 ]; [[ "$output" == *"$2"* ]] || return 1
+    [ "$(cd "$GITOPS_DIR" && git rev-parse HEAD)" = "$before" ]; rm "$SVC/deploy/env/production/values.yaml"; }
+  refused '{ version: "0.8" }' 'Use "0.10", or "0.9" for now'
+  refused '{ version: "0.11" }' "isn't supported"
+  refused '{ version: "0.9.10" }' "isn't supported"
+  refused '{ name: redis }' "isn't approved. Use one of: workload"
+  refused '{ name: ../platform }' "isn't approved"
+  refused '"0.9"' "chart must be"
 }

@@ -1,5 +1,5 @@
 # Target rke2: self-hosted clusters run by the platform team, possibly air-gapped.
-# Only the differences from the chart defaults (tenant/chart/values.yaml) belong here.
+# Only the differences from the chart defaults (charts/workload/values.yaml) belong here.
 #
 #   - Pulling images: nodes authenticate to the registry (registries.yaml) or images are pre-loaded.
 #     Set imagePullSecrets if your registry needs one per namespace.

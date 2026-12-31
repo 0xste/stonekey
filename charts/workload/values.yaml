@@ -1,4 +1,16 @@
 # ---------------------------------------------------------------------------
+# Chart
+# ---------------------------------------------------------------------------
+
+chart:
+  # -- Which of the approved charts this service uses: a folder in Stonekey's `charts/`. The platform reads it, not the chart.
+  # @section -- Chart
+  name: workload
+  # -- (string) Its version, without the last number: `"0.2"` gets the newest `0.2.x` with every delivery. Empty: the newest of all.
+  # @section -- Chart
+  version: ""
+
+# ---------------------------------------------------------------------------
 # Deployment target
 # ---------------------------------------------------------------------------
 

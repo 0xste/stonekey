@@ -1,6 +1,6 @@
 # Deliver a service from its own repository
 
-Status: **built,** and tried once from a push to a local cluster, when the result still went to a branch of this repository.
+Status: **built,** and tried from a push to a local cluster.
 It is step 4 of [how tenant repos get deployed](tenant-delivery.md#building-it).
 
 ## Goal
@@ -9,8 +9,8 @@ the reason on the commit. Nothing on the laptop can be reached from the internet
 
 ## How it works
 1. **Push.** A team pushes to the default branch of its repository.
-2. **Check.** Every 15 minutes [`tenants.yml`](../../.github/workflows/tenants.yml) looks at each repository the App is installed on. It checks a new commit with
-   the same `validate.sh` as on a laptop, and renders it. GitHub can start a timer late when it is busy.
+2. **Check.** Someone starts [`tenants.yml`](../../.github/workflows/tenants.yml), with the button on GitHub or `gh workflow run tenants.yml`. It looks at each repository the App is installed on, checks a new commit with
+   the same `validate.sh` as on a laptop, and renders it.
 3. **Copy.** Another job, which runs nothing from the tenant, commits the result to the deploy repository,
    which is named after this one: [`stonekey-deploy`](https://github.com/0xste/stonekey-deploy).
 4. **Deploy.** Argo CD on the hub pulls that repository. GitHub never calls the hub. The platform's own parts still come from the laptop.
@@ -80,8 +80,9 @@ The command puts the client ID in the Actions variable `STONEKEY_APP_CLIENT_ID` 
 showing it or keeping a file. By hand, do the same and delete the downloaded file.
 
 ## Decided
-- **It starts by itself, on a timer.** GitHub can't tell this repository about a push without something that listens, so the workflow looks for new
-  commits every 15 minutes. A button starts it at once. A webhook comes with a real hub. In a private copy each look costs a minute, so make it less often there.
+- **Someone starts it, for now.** GitHub can't tell this repository about a push without something that listens, and its timer never started in the two hours we tried it.
+- **The end state is event driven.** A push starts its own delivery, with nobody and no timer in between. The App sends the event to a small receiver, which starts the same workflow for that commit. It comes with the first real
+  hub, and runs outside it, because nothing on a hub can be reached from the internet.
 - **A public platform repository checks public repositories only.** Its logs and artifacts are public, and would show a private one's name and files.
 - **The example's image is public.** It is a hello world. A private image needs a password on every cluster and one for Kyverno: a change of its own,
   needed before the first real private tenant. Signing also puts the names of both repositories in a public log, for good.

@@ -31,7 +31,8 @@ stringData:
   type: git
   url: ${GITOPS_URL}
 ---
-# The platform's own applications: any object on any cluster, but only from git and the charts we install.
+# The platform's own applications: any object on any cluster, but only from git and the charts we install. The only project
+# without destinationServiceAccounts, so the only one that is deployed with Argo CD's own rights (platform/hub/tenant-deployers.yaml).
 # Before every application, which can't start without it.
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
@@ -273,6 +274,7 @@ spec:
   destinations: [{ server: https://kubernetes.default.svc, namespace: stonekey-buckets }]
   clusterResourceWhitelist: []
   namespaceResourceWhitelist: [{ group: platform.stonekey.xyz, kind: StoredBucket }]
+  destinationServiceAccounts: [{ server: https://kubernetes.default.svc, namespace: stonekey-buckets, defaultServiceAccount: "tenant-deployers:stonekey-buckets" }]
 ---
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet

@@ -414,7 +414,7 @@ over() { [ "$status" -ne 0 ] && [[ "$output" == *"$1"* ]] || { echo "$output"; r
   render
   t="$GITOPS_DIR/clusters/kind/production/us-east/loc-us/_cluster/tenants/team--a/_tenant.yaml"
   [ -f "$t" ]
-  [ "$(yq -N '.kind' "$t" | xargs)" = "Namespace NetworkPolicy ResourceQuota LimitRange NamespacedImageValidatingPolicy" ]   # no AppProject (no Argo CD there)
+  [ "$(yq -N '.kind' "$t" | xargs)" = "Namespace NetworkPolicy ResourceQuota LimitRange Role RoleBinding NamespacedImageValidatingPolicy" ]   # no AppProject (no Argo CD there)
   [ "$(yq -N 'select(.kind == "Namespace") | .metadata.labels."pod-security.kubernetes.io/enforce"' "$t")" = restricted ]
   # Matches the Gateway listener's allowedRoutes selector (platform/gateway/gateway.yaml).
   [ "$(yq -N 'select(.kind == "Namespace") | .metadata.labels."stonekey.xyz/gateway-access"' "$t")" = true ]
@@ -473,6 +473,23 @@ EOF
   # The other hub: workload clusters by registered name.
   yq 'select(.kind=="AppProject" and .metadata.name=="team--a")' "$GITOPS_DIR/clusters/_hub/hub/tenants/team--a/_tenant.yaml" >"$ap"
   [ "$(yq '[.spec.destinations[] | select(has("name")) | .name] | sort | join(",")' "$ap")" = eks-dev,eks-eu,eks-us ]
+}
+
+@test "tenancy: Argo CD deploys a tenant with an identity that can only make what its project allows, in its own namespace" {
+  render; [ "$status" -eq 0 ]
+  hub="$GITOPS_DIR/clusters/_hub/loc-mgmt/tenants/team--a/_tenant.yaml"; cluster="$GITOPS_DIR/clusters/kind/production/us-east/loc-us/_cluster/tenants/team--a/_tenant.yaml"
+  as() { P="$1" yq -N 'select(.kind == "AppProject" and .metadata.name == strenv(P)) | .spec.destinationServiceAccounts[] | .server + " " + .namespace + " " + .defaultServiceAccount' "$hub" | grep .; }
+  [ "$(as team--a)" = "* team--a tenant-deployers:team--a" ]
+  [ "$(as team--a.claims)" = "https://kubernetes.default.svc team--a tenant-deployers:team--a" ]
+  for f in "$hub" "$cluster"; do
+    [ "$(yq -N 'select(.kind == "RoleBinding") | .metadata.namespace + " " + .roleRef.kind + "/" + .roleRef.name + " " + .subjects[0].kind + " " + .subjects[0].namespace + ":" + .subjects[0].name + " " + (.subjects | length)' "$f" | grep .)" = "team--a Role/deployer ServiceAccount tenant-deployers:team--a 1" ]
+  done
+  # Groups it may change things in, with how many kinds: the same as its project's list. Reading more is fine, but never Secrets.
+  changes() { yq -N 'select(.kind == "Role") | .rules[] | select(.verbs | contains(["create"])) | (.apiGroups[0]) as $g | .resources[] | $g + " " + .' "$1" | grep . | sort; }
+  listed() { P="$1" yq -N 'select(.kind == "AppProject" and .metadata.name == strenv(P)) | .spec.namespaceResourceWhitelist[] | .group + " " + (.kind | downcase) + "s"' "$hub" | grep . | sort; }
+  some="$(changes "$cluster")"; [ -n "$some" ]; [ "$some" = "$(listed team--a)" ]; [ "$(changes "$hub")" = "$(listed team--a.claims)" ]
+  [ -z "$(yq -N 'select(.kind == "Role") | .rules[] | select((.apiGroups[] == "") and (.resources[] | test("^(secrets|[*]|configmaps|pods/exec)$"))) | .resources[]' "$hub" "$cluster" | grep . )" ]
+  [ -z "$(yq -N 'select(.kind == "Role") | .rules[].verbs[] | select(test("[*]|escalate|bind|impersonate"))' "$hub" "$cluster" | grep .)" ]
 }
 
 @test "moving to regional removes old region output and prunes its tenancy" {

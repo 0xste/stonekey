@@ -1,6 +1,6 @@
 # Spec: hardening, after looking at it as an attacker
 
-Status: **agreed.** The review was done on 30 December 2026, on the local hub and one cluster, reading only and with dry runs. Fixed since: A3, A7, the page's part of A2, and A1 on the hub, except that Crossplane can still read every Secret, B2 but for the image rules, B5 and B6.
+Status: **agreed.** The review was done on 30 December 2026, on the local hub and one cluster, reading only and with dry runs. Fixed since: A3, A7, A2 for tenants and the page, but not for the platform's own add-ons, and A1 on the hub, except that Crossplane can still read every Secret, B2 but for the image rules, B5 and B6.
 
 ## Goal
 **No single mistake, stolen key or broken program is enough.** For each way in, at least two layers that don't depend on each other stand between it and other tenants, secrets or production.

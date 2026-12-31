@@ -114,6 +114,8 @@ load_platform() {
   # Anything else would run on the hub, next to the platform's credentials.
   claim_apis="$(yq -N '.spec.group as $g | .spec.names.kind as $k | .spec.versions[] | select(.served) | $g + "/" + .name + " " + $k' "$infra"/{capabilities,tenant/apis}/*/definition.yaml)"
   [ -n "$claim_apis" ] || die "no claim APIs in capabilities/ or tenant/apis/"
+  # The same, as <group> <kind> <plural>.
+  claim_kinds="$(yq -N '.spec.group + " " + .spec.names.kind + " " + .spec.names.plural' "$infra"/{capabilities,tenant/apis}/*/definition.yaml | sort -u)"
 
   # --- Inventory checks: every workload cluster has a storage, and a region that maps to its provider ---
   while read -r c p r s; do
@@ -379,6 +381,42 @@ signed_from() { # <name> <repository>: images the platform's build made from it
 EOF
 }
 
+# What the chart renders, so what a tenant's deploy may contain: <group> <kind> <plural>. "core" is Kubernetes' group without a name.
+DEPLOY_KINDS='core Service services
+core ServiceAccount serviceaccounts
+apps Deployment deployments
+autoscaling HorizontalPodAutoscaler horizontalpodautoscalers
+externaldns.k8s.io DNSEndpoint dnsendpoints
+gateway.networking.k8s.io HTTPRoute httproutes
+policy PodDisruptionBudget poddisruptionbudgets'
+
+allowed_kinds() { # <kinds>: for an AppProject
+  awk '{ print "    - { group: " ($1 == "core" ? "\"\"" : $1) ", kind: " $2 " }" }' <<<"$1"
+}
+
+# Argo CD acts as this when it deploys for the tenant (destinationServiceAccounts in its project), so Kubernetes refuses what
+# isn't here, also when a project is wrong. No such account exists, so nobody can get a token for it.
+deployer() { # <kinds>
+  cat <<EOF
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: deployer, namespace: $ns }
+rules:
+$(awk '{ print "  - { apiGroups: [" ($1 == "core" ? "\"\"" : $1) "], resources: [" $3 "], verbs: [get, create, update, patch, delete] }" }' <<<"$1")
+  # For the owners' page: what runs, its log and what happened to it.
+  - { apiGroups: [""], resources: [pods, pods/log], verbs: [get] }
+  - { apiGroups: [""], resources: [events], verbs: [list] }
+  - { apiGroups: [apps], resources: [replicasets], verbs: [get] }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: deployer, namespace: $ns }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: deployer }
+subjects: [{ kind: ServiceAccount, name: $ns, namespace: tenant-deployers }]
+EOF
+}
+
 cluster_tenancy() {
   # Tenancy on the workload cluster: the Namespace (restricted Pod Security) and its network rules. Its
   # AppProject lives on the hub, where Argo CD runs. Generated here because nobody else writes to the repo.
@@ -437,6 +475,7 @@ apiVersion: v1
 kind: LimitRange
 metadata: { name: tenant, namespace: $ns }
 spec: { limits: [{ type: Container, defaultRequest: { cpu: 50m, memory: 64Mi } }] }
+$(deployer "$DEPLOY_KINDS")
 ---
 # Every image was built by the platform's workflow, from this tenant's repository or the platform's own
 # (docs/platform/kyverno.md). One per tenant, because Kyverno takes only a fixed repository name.
@@ -727,13 +766,8 @@ EOF
   # Only what the chart renders. Everything else is the platform's, even inside the tenant namespace,
   # and add-ons bring new kinds that could open something, like a Kyverno exception.
   namespaceResourceWhitelist:
-    - { group: "", kind: Service }
-    - { group: "", kind: ServiceAccount }
-    - { group: apps, kind: Deployment }
-    - { group: autoscaling, kind: HorizontalPodAutoscaler }
-    - { group: externaldns.k8s.io, kind: DNSEndpoint }
-    - { group: gateway.networking.k8s.io, kind: HTTPRoute }
-    - { group: policy, kind: PodDisruptionBudget }
+$(allowed_kinds "$DEPLOY_KINDS")
+  destinationServiceAccounts: [{ server: "*", namespace: $ns, defaultServiceAccount: "tenant-deployers:$ns" }]
 $(project_owners "$ns")
 ---
 apiVersion: argoproj.io/v1alpha1
@@ -751,8 +785,10 @@ spec:
     - { server: https://kubernetes.default.svc, namespace: $ns }
   clusterResourceWhitelist: []
   namespaceResourceWhitelist:
-$(awk '{ split($1, api, "/"); print "    - { group: " api[1] ", kind: " $2 " }" }' <<<"$claim_apis" | sort -u)
+$(allowed_kinds "$claim_kinds")
+  destinationServiceAccounts: [{ server: https://kubernetes.default.svc, namespace: $ns, defaultServiceAccount: "tenant-deployers:$ns" }]
 $(project_owners "$ns.claims")
+$(deployer "$claim_kinds")
 EOF
       owner_access "" "$ns" "$ns"
     } >"$hdir/_tenant.yaml"

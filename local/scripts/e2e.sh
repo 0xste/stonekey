@@ -164,6 +164,11 @@ done
 xp annotate --overwrite crd storedbuckets.platform.stonekey.xyz stonekey.xyz/e2e=1 --dry-run=server >/dev/null 2>&1 || open+="(and it can't change its own); "
 if [ -z "$open" ]; then ok "Crossplane can't act as others, or change what isn't its own"; else bad "Crossplane may: $open"; fi
 
+echo "== hub: who Argo CD's page may act as"
+page() { h auth can-i impersonate serviceaccounts "$@" --as=system:serviceaccount:argocd:argocd-server 2>/dev/null; }
+if [ "$(page -n tenant-deployers)" = yes ] && [ "$(page -A)$(page -n argocd)$(page -n crossplane-system)" = nonono ]; then ok "a tenant's deployer, and nobody else"
+else bad "Argo CD's page may act as others"; fi
+
 echo "== hub: network rules"
 # <namespace> <label>: what a pod there can reach. It is never ready, so Grafana's Service sends nobody to it.
 reaches() {

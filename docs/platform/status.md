@@ -39,6 +39,7 @@ details are in the [spec](spec.md).
 | Handing a bucket to another service or tenant | Agreed ([design](moving-buckets.md)), not built | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
 | **Safety** | | | | | |
 | Tenants kept apart in the cluster and on the hub; one's broken setup doesn't hold up another | Argo CD projects, namespaces | ✅ | 🟡 | 🟡 | 🟡 |
+| Argo CD deploys a tenant with an identity that can only make that tenant's kinds, in its namespace | Argo CD impersonation, Kubernetes roles | ✅ | 🟡 | 🟡 | 🟡 |
 | Network closed by default, encrypted between nodes | Cilium | ✅ | ⛔️ | 🟡 | ⛔️ |
 | The hub's own programs closed to each other, but for a list | Network rules ([design](hub-network.md)): so far OpenBao, telemetry and audit | ✅ | ⛔️ | ⛔️ | ⛔️ |
 | Crossplane's plugins make only their own kinds, and read only their own Secrets | Kubernetes rights, one set for each plugin | ✅ | 🟡 | 🟡 | 🟡 |

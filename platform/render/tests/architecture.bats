@@ -195,6 +195,19 @@ none() { [ -z "$1" ] || { printf 'FOUND\n%s\n' "$1"; return 1; }; }
   none "$(yq -N 'select(.kind == "ClusterRole") | .rules[] | (.resources | join(",")) + " " + (.verbs | join(","))' "$f" | grep -E 'mutating|impersonate|escalate|roles|serviceaccounts.*\*' || true)"
 }
 
+@test "architecture: only the platform's own project deploys as admin" {
+  rule "Every other Argo CD project has an identity of its own" "Without one, Argo CD deploys it with its own rights: admin on every cluster" \
+    "Add destinationServiceAccounts to the project, and a Role for that identity"
+  [ "$(yq '.configs.cm."application.sync.impersonation.enabled"' "$INFRA/local/values/argocd-values.yaml")" = true ]
+  NO_COMMIT=1 GITOPS_DIR="$A/identity" "$INFRA/platform/render/publish-platform.sh" >/dev/null
+  all="$(find "$A/identity" -name '*.yaml')"; some "$all"
+  [ "$(yq -N 'select(.kind == "AppProject" and (.spec.destinations | length) > 0 and .spec.destinationServiceAccounts == null) | .metadata.name' $all | grep .)" = platform ]
+  # The page may act as tenants' identities, and as nobody else: never everywhere, and never as the platform.
+  none "$(yq -N 'select(.kind == "ClusterRole") | select(.rules[].verbs[] == "impersonate") | .metadata.name' $all "$INFRA/local/values/argocd-values.yaml" | grep . || true)"
+  [ "$(yq -N 'select(.kind == "Role") | select(.rules[].verbs[] == "impersonate") | .metadata.namespace' $all | grep .)" = tenant-deployers ]
+  none "$(yq -N 'select(.kind == "ServiceAccount" and .metadata.namespace == "tenant-deployers") | .metadata.name' $all | grep . || true)"
+}
+
 @test "architecture: every namespace on the hub refuses programs with root's rights" {
   rule "Each one has the restricted Pod Security level, but for those that can't" "The hub controls every cluster" \
     "Label it pod-security.kubernetes.io/enforce: restricted, and set the program's securityContext"

@@ -48,6 +48,10 @@ configs:
       clientID: argocd
       clientSecret: local-only
       requestedScopes: [openid, profile, groups]
+    # Deploy for a tenant as an identity that can only do that (platform/hub/tenant-deployers.yaml).
+    application.sync.impersonation.enabled: "true"
+    # The platform's project has none. Strict would need one that is admin everywhere, which the page could then act as too.
+    application.sync.impersonation.enforced: "false"
     # Poll every minute. Commits trigger a refresh at once (post-commit hook); `make sync` forces one.
     timeout.reconciliation: 60s
     # Argo CD ignores the health of child Applications by default. Sync waves need it: Crossplane must be

@@ -182,6 +182,27 @@ if granted "$ns" >/dev/null && granted "$other" >/dev/null && h -n aws-emulator 
 else bad "no permissions to try, or no emulator to try them on"; fi
 h -n aws-emulator delete pod "$bad" --wait=false >/dev/null
 }
+echo "== what Argo CD can do for this tenant"
+deployer="system:serviceaccount:tenant-deployers:$ns"
+wide=""
+while read -r on ask; do
+  # shellcheck disable=SC2086 # one word each
+  [ "$("$on" auth can-i $ask --as="$deployer" 2>/dev/null)" = no ] || wide+="$on: $ask; "
+done <<EOF
+k create secrets -n $ns
+k get secrets -n $ns
+k create rolebindings.rbac.authorization.k8s.io -n $ns
+k create pods --subresource=exec -n $ns
+k create deployments.apps -n $other
+k patch namespaces
+k create clusterroles.rbac.authorization.k8s.io
+h create deployments.apps -n $ns
+h create buckets.platform.stonekey.xyz -n $other
+h create storedbuckets.platform.stonekey.xyz -n stonekey-buckets
+h create applications.argoproj.io -n argocd
+EOF
+if [ -z "$wide" ]; then ok "refused: anything but its kinds, in its namespace"; else bad "the tenant's deploy may: $wide"; fi
+
 kyverno_policies() {
 echo "== what Kyverno refuses and reports"
 # Argo CD already refuses the ConfigMap, so write it here the way Argo CD would for this tenant.
@@ -301,6 +322,19 @@ check service SecretProviderClass "$ns" "a secret it picks itself from OpenBao" 
 check claims Bucket "$other" "a bucket in another tenant's namespace on the hub" h
 check claims ConfigMap "$ns" "anything but a claim on the hub" h
 check claims Secret argocd "a Secret next to Argo CD" h
+# A project set up wrongly: it allows a kind too many. Then Kubernetes has to refuse, and it says to whom.
+mine="{ apiVersion: v1, kind: ConfigMap, metadata: { name: $bad, namespace: $ns } }"
+echo "$mine" >"$svcdir/$bad.yaml"; echo "$mine" >"$svcdir/claims/$bad.yaml"
+project="$GITOPS_DIR/clusters/_hub/${hub#kind-}/tenants/$ns/_tenant.yaml"; cp "$project" "$side/project.yaml"
+yq -i '(select(.kind == "AppProject") | .spec.namespaceResourceWhitelist) += [{"group": "", "kind": "ConfigMap"}]' "$project"
+commit_as_bot "$GITOPS_DIR" "e2e: the project of $repo allows too much" >/dev/null
+forbidden() { apps -l "stonekey.xyz/cluster=$cluster,stonekey.xyz/namespace=$ns,stonekey.xyz/component=$1" -o json | grep -F "User \\\"$deployer\\\" cannot" | grep -c configmaps >/dev/null; }
+for part in "service k $cluster" "claims h the hub"; do
+  read -r component on where <<<"$part"
+  if wait_for 180 forbidden "$component" && absent "$on" -n "$ns" get configmap "$bad"; then ok "refused by Kubernetes on $where, when its project allows too much"
+  else bad "on $where a project that allows too much is enough"; fi
+done
+cp "$side/project.yaml" "$project"
 
 echo "== what its pods can reach"
 pods() { k -n "$1" get pods -l app.kubernetes.io/instance=example-api --field-selector status.phase=Running -o jsonpath="{.items[*]['$2']}"; }

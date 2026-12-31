@@ -9,6 +9,8 @@ policies:
   - ../workload/policies/image-digest.yaml
   - ../workload/policies/platform-owned.yaml
   - ../workload/policies/spread.yaml
+  - ../workload/policies/tenant-names.yaml
+  - ../workload/policies/tenant-roles.yaml
 clusterResources: [namespaces.yaml]
 resources: [resources.yaml]
 results:
@@ -27,3 +29,9 @@ results:
   # Not in production, and never for a job.
   - { policy: spread, isValidatingPolicy: true, kind: Deployment, resources: [bad-deployment], result: skip }
   - { policy: spread, isValidatingPolicy: true, kind: Job, resources: [a-job], result: skip }
+  - { policy: tenant-names, isValidatingPolicy: true, kind: HTTPRoute, resources: [own-name], result: pass }
+  - { policy: tenant-names, isValidatingPolicy: true, kind: HTTPRoute, resources: [others-name, one-of-others, any-name, no-name], result: fail }
+  - { policy: tenant-names, isValidatingPolicy: true, kind: DNSEndpoint, resources: [own-record], result: pass }
+  - { policy: tenant-names, isValidatingPolicy: true, kind: DNSEndpoint, resources: [others-record], result: fail }
+  - { policy: tenant-roles, isValidatingPolicy: true, kind: ServiceAccount, resources: [no-role], result: pass }
+  - { policy: tenant-roles, isValidatingPolicy: true, kind: ServiceAccount, resources: [aws-role, google-role], result: fail }

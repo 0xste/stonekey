@@ -32,15 +32,6 @@ tests:
     asserts:
       - notExists:
           path: metadata.annotations
-  - it: passes a Workload Identity annotation through when the service sets one
-    template: templates/serviceaccount.yaml
-    set:
-      serviceAccount.annotations:
-        iam.gke.io/gcp-service-account: my-app@my-project.iam.gserviceaccount.com
-    asserts:
-      - equal:
-          path: metadata.annotations["iam.gke.io/gcp-service-account"]
-          value: my-app@my-project.iam.gserviceaccount.com
   - it: attaches HTTPRoutes to the Envoy Gateway
     template: templates/httproute.yaml
     set:

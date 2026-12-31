@@ -1,0 +1,36 @@
+# A tenant's routes and DNS records only carry names of its own namespace: <service>.<namespace>.<region or global>.<domain>
+# (docs/platform/kyverno.md). The chart makes those names itself, and this holds if something gets past it: otherwise a
+# tenant could take another one's traffic.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: tenant-names
+spec:
+  validationActions: [Deny]
+  failurePolicy: Fail
+  # Only refuses. Reports would need the right to read these kinds, and Kyverno never looks again if that comes a moment later.
+  evaluation: { background: { enabled: false } }
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions: [{ key: stonekey.xyz/tenant, operator: Exists }]
+    resourceRules:
+      - apiGroups: [gateway.networking.k8s.io]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: [httproutes, grpcroutes, tlsroutes]
+      - apiGroups: [externaldns.k8s.io]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: [dnsendpoints]
+  variables:
+    - name: names
+      expression: >-
+        object.kind == "DNSEndpoint"
+        ? object.spec.?endpoints.orValue([]).map(e, e.?dnsName.orValue(""))
+        : object.spec.?hostnames.orValue([])
+  validations:
+    # Without a name, a route gets the traffic of every service.
+    - expression: >-
+        size(variables.names) > 0
+        && variables.names.all(n, size(n.split(".")) > 2 && n.split(".")[1] == object.metadata.namespace)
+      message: Every hostname must be <service>.<this namespace>.<region or global>.<domain>.

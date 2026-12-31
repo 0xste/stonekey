@@ -195,6 +195,14 @@ metadata:
 EOF
 )"
 if grep -q "This object belongs to the platform" <<<"$owned" && absent k -n "$ns" get configmap "$bad-owned"; then ok "refused: a platform object, from the tenant's deploy"; else bad "a tenant's deploy can write a platform object: $owned"; fi
+refused() { # <Kyverno's reason> <what> <object>: a dry run asks Kyverno too, and creates nothing
+  local got; got="$(k apply --dry-run=server -f - 2>&1 <<<"$3" || true)"
+  if grep -q "denied the request" <<<"$got" && grep -qF "$1" <<<"$got"; then ok "refused: $2"; else bad "$2: $got"; fi
+}
+route() { echo "{ apiVersion: gateway.networking.k8s.io/v1, kind: HTTPRoute, metadata: { name: $bad-route, namespace: $ns }, spec: { hostnames: [$1] } }"; }
+refused "Every hostname must be" "another tenant's hostname" "$(route "example-api.$other.global.example.com")"
+refused "A cloud role can't be named" "a cloud role on a service's account" \
+  "{ apiVersion: v1, kind: ServiceAccount, metadata: { name: $bad-role, namespace: $ns, annotations: { eks.amazonaws.com/role-arn: 'arn:aws:iam::123456789012:role/admin' } } }"
 # These are refused, so nothing is created. A server-side dry run asks Kyverno too, without leaving a pod behind if it isn't.
 pod() { # <image>
   k apply --dry-run=server -f - 2>&1 <<EOF || true
@@ -221,7 +229,7 @@ turned_away "${signed%@*}" "does not have a digest" "the signed image, without i
 turned_away "${signed%@*}@sha256:$(printf '%064d' 0)" "failed to" "an image that can't be looked up"
 reported() { # <object> <policy>=<result>...: these results and no others
   [ "$(k -n "$ns" get policyreports.wgpolicyk8s.io -o json |
-    B="$1" yq -r '[.items[] | select(.scope.name == strenv(B)) | .results[] | .policy + "=" + .result] | sort | join(" ")')" = "${*:2}" ]
+    B="$1" yq -r '[.items[] | select(.scope.name == strenv(B) and .scope.kind != "ServiceAccount") | .results[] | .policy + "=" + .result] | sort | join(" ")')" = "${*:2}" ]
 }
 report() { if wait_for 180 reported "$@"; then ok "$1: ${*:2}"; else bad "$1: want ${*:2}"; fi; }
 # Its own image is signed.

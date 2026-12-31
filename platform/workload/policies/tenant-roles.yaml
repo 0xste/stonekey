@@ -1,0 +1,22 @@
+# A tenant's service gets its cloud access from its claims, never by naming a role on its account (docs/platform/kyverno.md).
+# The chart refuses it first.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: tenant-roles
+spec:
+  validationActions: [Deny]
+  failurePolicy: Fail
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions: [{ key: stonekey.xyz/tenant, operator: Exists }]
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [serviceaccounts]
+  validations:
+    - expression: >-
+        !object.metadata.?annotations.orValue({}).exists(k,
+        k.startsWith("eks.amazonaws.com/") || k.startsWith("iam.gke.io/") || k.startsWith("azure.workload.identity/"))
+      message: A cloud role can't be named on a service's account. Claim what the service needs instead.

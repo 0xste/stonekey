@@ -46,6 +46,8 @@ details are in the [spec](spec.md).
 | Nothing on the hub runs with root's rights, but for what has to read the node | Pod Security, restricted in every namespace | ✅ | ⛔️ | ⛔️ | ⛔️ |
 | Image policy (digest), report only | Kyverno | ✅ | 🟡 | 🟡 | 🟡 |
 | Refusing a tenant's change to a platform-owned object | Kyverno | ✅ | 🟡 | 🟡 | 🟡 |
+| Refusing root and privileged services, before the cluster does | chart | ✅ | 🟡 | 🟡 | 🟡 |
+| Refusing another tenant's hostname, and a cloud role on a service's account | Kyverno, and the chart before it | ✅ | 🟡 | 🟡 | 🟡 |
 | Refusing unsigned images, in production and on local clusters | Kyverno | ✅ | 🟡 | 🟡 | 🟡 |
 | One sign-in for the platform's tools (OpenBao, Argo CD, Grafana, the traffic map) | Dex, with GitHub | 🟡 [^github] | ⛔️ | ⛔️ | ⛔️ |
 | Watching what runs: reports only | Tetragon ([design](runtime-security.md)) | ✅ [^tetragon] | ⛔️ | ⛔️ | ⛔️ |

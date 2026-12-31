@@ -102,6 +102,7 @@ jobs:
 
 - **It signs only what is built from your default branch.** Copy the digest from the run's summary into `image.digest`.
 - **The names of your repository and workflow go into a public log, for good.** Your code and image don't.
+- **A service can't run as root, be privileged, or name a cloud role on its account.** Its cloud access comes from its claims.
 - **Third-party images are refused.** The platform has [its own versions](../platform/kyverno.md#step-2-refuse) of common ones.
 - **You can't run your own image on the local clusters yet.** They accept only images signed with a key made on that machine, and only the
   platform's own images are.

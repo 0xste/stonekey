@@ -32,8 +32,8 @@ helm template my-service tenant/chart \
 
 | Target | Environment | Registry | Identity | Replicas / PDB | Topology | Ingress | DNS |
 |---|---|---|---|---|---|---|---|
-| `eks` | Managed Kubernetes on AWS | `registry.example.com` (placeholder, e.g. ECR) | Pod Identity / IRSA (`serviceAccount.annotations`) | 2 / `maxUnavailable: 1` | Zone + node spread | Gateway API (HTTPRoute) | Regional + Route 53 geolocation records (`dns.geoProvider: aws`) |
-| `gke` | Managed Kubernetes on Google Cloud | `registry.example.com` (placeholder, e.g. Artifact Registry) | Workload Identity (`iam.gke.io/gcp-service-account` annotation) | 2 / `maxUnavailable: 1` | Zone + node spread | Gateway API on Envoy Gateway | Regional record only (`dns.geoProvider: none`); the platform owns global geo records |
+| `eks` | Managed Kubernetes on AWS | `registry.example.com` (placeholder, e.g. ECR) | Pod Identity, from the claims | 2 / `maxUnavailable: 1` | Zone + node spread | Gateway API (HTTPRoute) | Regional + Route 53 geolocation records (`dns.geoProvider: aws`) |
+| `gke` | Managed Kubernetes on Google Cloud | `registry.example.com` (placeholder, e.g. Artifact Registry) | Workload Identity, from the claims | 2 / `maxUnavailable: 1` | Zone + node spread | Gateway API on Envoy Gateway | Regional record only (`dns.geoProvider: none`); the platform owns global geo records |
 | `rke2` | Self-hosted (e.g. RKE2), possibly air-gapped | `registry.example.local` (placeholder) | None (Secrets) | 2 / `maxUnavailable: 1` (single-node sites opt out per service) | Node spread (zones if labelled) | Gateway API on Envoy Gateway, MetalLB/kube-vip for the address | Off; global hostnames need a GSLB (e.g. k8gb) or an edge proxy |
 
 The `local` target ([`platform/targets/local.yaml`](../../platform/targets/local.yaml)) is the laptop KIND harness (provider `kind`): no DNS, a plain-HTTP Gateway listener, public images and no OTel. It's a test harness, not a deployment target. Target overlays are tested in [`platform/targets/tests/`](../../platform/targets/tests/) (`make test-chart` runs them with the chart's own suites).
@@ -169,7 +169,7 @@ namespace; the platform provisions it per target.
 | podSecurityContext | object | `{"fsGroup":2000,"runAsGroup":2000,"runAsNonRoot":true,"runAsUser":2000,"seccompProfile":{"type":"RuntimeDefault"}}` | Pod-level security context. |
 | serviceAccount.create | bool | `true` | Create a ServiceAccount for the workload. The platform's renderer always does. |
 | serviceAccount.name | string | `""` | ServiceAccount name. Defaults to the fullname when `create` is true, `default` otherwise. The platform's renderer always uses the service's own name. |
-| serviceAccount.annotations | object | `{}` | ServiceAccount annotations (e.g. `eks.amazonaws.com/role-arn` for IRSA). |
+| serviceAccount.annotations | object | `{}` | ServiceAccount annotations. Never a cloud role: a service gets its access from its claims. |
 | serviceAccount.automountServiceAccountToken | bool | `false` | Mount the ServiceAccount API token into pods. Enable only if the app calls the Kubernetes API. |
 | imagePullSecrets | list | `[{"name":"regcred"}]` | Image pull secrets. Set per target. |
 | terminationGracePeriodSeconds | int | `30` | Termination grace period in seconds. Must be greater than `lifecycle.preStopSleepSeconds`. |

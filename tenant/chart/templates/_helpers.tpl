@@ -366,6 +366,28 @@ Validation. Fails with a clear error for invalid inputs.
 {{- end }}
 {{- end }}
 
+{{- /* Rights. The cluster refuses these too; here the team hears it before a deploy. */}}
+{{- $pod := $v.podSecurityContext | default dict }}
+{{- $box := $v.securityContext | default dict }}
+{{- $nonRoot := get $pod "runAsNonRoot" }}
+{{- if kindIs "bool" (get $box "runAsNonRoot") }}{{- $nonRoot = $box.runAsNonRoot }}{{- end }}
+{{- $root := ne (toString $nonRoot) "true" }}
+{{- range list $pod $box }}
+{{- $user := get . "runAsUser" }}
+{{- if and (not (kindIs "invalid" $user)) (ne (toString $user) "") (eq (int $user) 0) }}{{- $root = true }}{{- end }}
+{{- end }}
+{{- if $root }}
+{{- fail "a service can't run as root: keep runAsNonRoot true, and runAsUser anything but 0, in securityContext and podSecurityContext" }}
+{{- end }}
+{{- if eq (toString (get $box "privileged")) "true" }}
+{{- fail "a service can't be privileged: that gives it the whole machine. Remove securityContext.privileged" }}
+{{- end }}
+{{- range $key, $_ := ($v.serviceAccount.annotations | default dict) }}
+{{- if regexMatch "^(eks\\.amazonaws\\.com|iam\\.gke\\.io|azure\\.workload\\.identity)/" $key }}
+{{- fail (printf "serviceAccount.annotations: %s gives a cloud role. A service gets its access from its claims instead" $key) }}
+{{- end }}
+{{- end }}
+
 {{- /* Replicas */}}
 {{- $min := int (include "workload.minReplicas" .) }}
 {{- if and (lt $min 2) (not $v.availability.allowSingleReplica) }}

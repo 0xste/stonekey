@@ -266,3 +266,29 @@ tests:
             - { key: pool, operator: Exists }
     asserts:
       - notFailedTemplate: {}
+
+  # --- rights ---
+  - it: refuses a service that runs as root, set on the container
+    set: { securityContext.runAsUser: 0 }
+    asserts: [{ failedTemplate: { errorPattern: "can't run as root" } }]
+  - it: refuses a service that runs as root, set on the pod
+    set: { podSecurityContext.runAsUser: 0 }
+    asserts: [{ failedTemplate: { errorPattern: "can't run as root" } }]
+  - it: refuses a service that may run as root
+    set: { securityContext.runAsNonRoot: false }
+    asserts: [{ failedTemplate: { errorPattern: "can't run as root" } }]
+  - it: refuses a service that removed both rules against root
+    set: { securityContext.runAsNonRoot: null, podSecurityContext.runAsNonRoot: null }
+    asserts: [{ failedTemplate: { errorPattern: "can't run as root" } }]
+  - it: refuses a privileged service
+    set: { securityContext.privileged: true }
+    asserts: [{ failedTemplate: { errorPattern: "can't be privileged" } }]
+  - it: allows a user of its own
+    set: { securityContext.runAsUser: 10001 }
+    asserts: [{ equal: { path: "spec.template.spec.containers[0].securityContext.runAsUser", value: 10001 } }]
+  - it: refuses a cloud role on the service's account
+    set: { serviceAccount.annotations: { eks.amazonaws.com/role-arn: "arn:aws:iam::123456789012:role/admin" } }
+    asserts: [{ failedTemplate: { errorPattern: "eks.amazonaws.com/role-arn gives a cloud role" } }]
+  - it: refuses a Google service account on the service's account
+    set: { serviceAccount.annotations: { iam.gke.io/gcp-service-account: "a@b.iam.gserviceaccount.com" } }
+    asserts: [{ failedTemplate: { errorPattern: "iam.gke.io/gcp-service-account gives a cloud role" } }]

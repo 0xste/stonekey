@@ -3,6 +3,7 @@ kind: ClusterResource
 metadata:
   name: namespaces
 spec:
+  crds: [crd-httproute.yaml, crd-dnsendpoint.yaml]
   resources:
     - { apiVersion: v1, kind: Namespace, metadata: { name: org--repo, labels: { stonekey.xyz/tenant: org--repo } } }
     - { apiVersion: v1, kind: Namespace, metadata: { name: org--live, labels: { stonekey.xyz/tenant: org--live, stonekey.xyz/spread: required } } }

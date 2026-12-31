@@ -224,7 +224,7 @@ serviceAccount:
   # always uses the service's own name.
   # @section -- Pod
   name: ""
-  # -- ServiceAccount annotations (e.g. `eks.amazonaws.com/role-arn` for IRSA).
+  # -- ServiceAccount annotations. Never a cloud role: a service gets its access from its claims.
   # @section -- Pod
   annotations: {}
   # -- Mount the ServiceAccount API token into pods. Enable only if the app calls the Kubernetes API.

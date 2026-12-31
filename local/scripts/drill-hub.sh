@@ -6,6 +6,7 @@
 # the example service every second. After: the value, the file and the bucket have to be the same ones.
 set -euo pipefail
 infra="$(cd "$(dirname "$0")/../.." && pwd)"; cd "$infra"
+. local/scripts/restricted.sh
 inventory=platform/inventory/clusters.yaml; hub="$(yq '.clusters[] | select(.provider == "kind" and .role == "mgmt") | .cluster' "$inventory")"
 cluster="${CLUSTER:-local-dev-1}"; ns=example-org--example-service; claim="$cluster--assets"
 h() { kubectl --context "kind-$hub" "$@"; }; k() { kubectl --context "kind-$cluster" "$@"; }
@@ -27,7 +28,8 @@ step() { # <what> <command...>
 }
 bao() { h -n openbao exec deploy/openbao -- env BAO_ADDR=http://127.0.0.1:8200 BAO_TOKEN=local-only bao "$@"; }
 s3() { # through the hub's own address for it, as the provider does
-  h -n aws-emulator run "drill-$RANDOM" --rm -i --quiet --restart=Never --image=docker.io/amazon/aws-cli:2.43.7 --env AWS_ACCESS_KEY_ID=drill --env AWS_SECRET_ACCESS_KEY=drill \
+  local pod="drill-$RANDOM"
+  h -n aws-emulator run "$pod" --override-type=strategic --overrides="$(restricted "$pod")" --rm -i --quiet --restart=Never --image=docker.io/amazon/aws-cli:2.43.7 --env AWS_ACCESS_KEY_ID=drill --env AWS_SECRET_ACCESS_KEY=drill \
     --env AWS_DEFAULT_REGION=eu-west-1 --env AWS_ENDPOINT_URL=http://aws-emulator.aws-emulator.svc.cluster.local:4566 --command -- sh -c "$1"
 }
 bucket_name() { h -n "$ns" get buckets.platform.stonekey.xyz "$claim" -o jsonpath='{.status.bucketName}'; }

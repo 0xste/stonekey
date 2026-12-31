@@ -11,3 +11,6 @@ provider:
 args: [--circuit-breaker-burst=500]
 # It gives every plugin every Secret on the hub, and can't be told otherwise. Ours are in platform/hub/crossplane/rights/.
 rbacManager: { deploy: false }
+# What the restricted Pod Security level asks for on top of the chart's own.
+podSecurityContextCrossplane: { runAsNonRoot: true, seccompProfile: { type: RuntimeDefault } }
+securityContextCrossplane: { capabilities: { drop: [ALL] } }

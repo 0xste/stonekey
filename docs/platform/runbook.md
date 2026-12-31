@@ -70,7 +70,7 @@ Services keep answering. Deploys, new secret values and dashboards stop. `make d
   (it is in the git history of `packages.yaml`), wait until every `provider-` pod is new, then delete it and the ClusterRoleBindings that start with `crossplane:provider:`. A new hub needs none of this.
 - **Before a new version of Crossplane,** compare its chart's role with ours (`platform/hub/crossplane/core/rights.yaml`), and put the new version in both. A test fails until then.
 - **Workload clusters made by the hub don't always survive a restart of Docker or of their containers.** They need the addresses they were made with, which Docker gives out in the order they start. If the
-  API doesn't answer, make the cluster again.
+  API doesn't answer, make the cluster again. If only your own machine can't reach it, its port changed: `local/scripts/kubeconfig.sh <cluster>`.
 - **If applications stay `OutOfSync` and `Missing`,** they gave up before Crossplane was ready. `make publish-platform` or a sync in Argo CD starts them again. This happened to the buckets once, and
   they now try for longer.
 - **If the hub made clusters itself,** don't delete it: a new one would make them a second time. The commands refuse, until their backup [is built](clusters.md#losing-the-hub).

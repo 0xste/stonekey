@@ -1,7 +1,7 @@
 # The parts of Cluster API, one version for all three (platform/hub/addons/cluster-api.yaml). What makes the machines comes with the first provider.
 apiVersion: v1
 kind: Namespace
-metadata: { name: capi-system }
+metadata: { name: capi-system, labels: { pod-security.kubernetes.io/enforce: restricted } }
 ---
 apiVersion: operator.cluster.x-k8s.io/v1alpha2
 kind: CoreProvider
@@ -22,7 +22,7 @@ spec:
 ---
 apiVersion: v1
 kind: Namespace
-metadata: { name: capi-kubeadm-bootstrap-system }
+metadata: { name: capi-kubeadm-bootstrap-system, labels: { pod-security.kubernetes.io/enforce: restricted } }
 ---
 apiVersion: operator.cluster.x-k8s.io/v1alpha2
 kind: BootstrapProvider
@@ -43,7 +43,7 @@ spec:
 ---
 apiVersion: v1
 kind: Namespace
-metadata: { name: capi-kubeadm-control-plane-system }
+metadata: { name: capi-kubeadm-control-plane-system, labels: { pod-security.kubernetes.io/enforce: restricted } }
 ---
 apiVersion: operator.cluster.x-k8s.io/v1alpha2
 kind: ControlPlaneProvider

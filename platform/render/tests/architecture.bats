@@ -194,3 +194,15 @@ none() { [ -z "$1" ] || { printf 'FOUND\n%s\n' "$1"; return 1; }; }
   none "$(grep -v ' list,watch$' <<<"$wide" || true)"
   none "$(yq -N 'select(.kind == "ClusterRole") | .rules[] | (.resources | join(",")) + " " + (.verbs | join(","))' "$f" | grep -E 'mutating|impersonate|escalate|roles|serviceaccounts.*\*' || true)"
 }
+
+@test "architecture: every namespace on the hub refuses programs with root's rights" {
+  rule "Each one has the restricted Pod Security level, but for those that can't" "The hub controls every cluster" \
+    "Label it pod-security.kubernetes.io/enforce: restricted, and set the program's securityContext"
+  # One line each: <name> <level>
+  written="$(cd "$INFRA" && yq -N 'select(.kind == "Namespace") | .metadata.name + " " + (.metadata.labels["pod-security.kubernetes.io/enforce"] // "none")' \
+    $(grep -rlE '^kind: Namespace' platform/cluster-api platform/clusters platform/hub platform/telemetry capabilities local/emulators local/machines local/manifests --include='*.yaml' --exclude-dir=tests))"
+  made="$(yq -N 'select(.kind == "Application" and (.spec.syncPolicy.syncOptions[] | . == "CreateNamespace=true")) | .spec.destination.namespace + " " + (.spec.syncPolicy.managedNamespaceMetadata.labels["pod-security.kubernetes.io/enforce"] // "none")' "$INFRA"/platform/hub/addons/*.yaml)"
+  some "$written"; some "$made"
+  # Reading the node's logs, and on a laptop its container runtime and a folder of it.
+  none "$(printf '%s\n' "$written" "$made" | grep -v ' restricted$' | grep -vxE '(audit|capd-system|stonekey-system) privileged' || true)"
+}

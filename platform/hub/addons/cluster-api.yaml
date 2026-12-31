@@ -25,6 +25,7 @@ spec:
   destination: { server: https://kubernetes.default.svc, namespace: cert-manager }
   syncPolicy:
     automated: { prune: true, selfHeal: true }
+    managedNamespaceMetadata: { labels: { pod-security.kubernetes.io/enforce: restricted } }
     syncOptions: [CreateNamespace=true, ServerSideApply=true]
     retry: { limit: 10, backoff: { duration: 15s, factor: 2, maxDuration: 3m } }
 ---
@@ -45,10 +46,13 @@ spec:
       valuesObject:
         logLevel: 0
         enableHelmHook: false # what it would install is in platform/cluster-api
+        securityContext: { runAsNonRoot: true, runAsUser: 65532, seccompProfile: { type: RuntimeDefault } }
+        containerSecurityContext: { manager: { allowPrivilegeEscalation: false, capabilities: { drop: [ALL] } } }
         resources: { manager: { requests: { cpu: 10m, memory: 64Mi }, limits: { cpu: null, memory: 300Mi } } }
   destination: { server: https://kubernetes.default.svc, namespace: capi-operator-system }
   syncPolicy:
     automated: { prune: true, selfHeal: true }
+    managedNamespaceMetadata: { labels: { pod-security.kubernetes.io/enforce: restricted } }
     syncOptions: [CreateNamespace=true, ServerSideApply=true]
     retry: { limit: 10, backoff: { duration: 15s, factor: 2, maxDuration: 3m } }
 ---

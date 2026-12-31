@@ -22,6 +22,7 @@ cluster="${ctx#kind-}"
 k() { kubectl --context "$ctx" "$@"; }   # workload cluster
 h() { kubectl --context "$hub" "$@"; }   # hub
 AWSCLI_IMAGE="docker.io/amazon/aws-cli:2.43.7"
+. "$(dirname "$0")/restricted.sh"
 fail=0
 ok()  { echo "  ok    $*"; }
 bad() { echo "  FAIL  $*"; fail=1; }
@@ -81,7 +82,8 @@ for b in $buckets; do
   physical="$(h -n "$ns" get "buckets.platform.stonekey.xyz/$name" -o jsonpath='{.status.bucketName}')"
   [ -n "$s3ns" ] && [ -n "$endpoint" ] || continue
   # Signed for the bucket's real region: the S3-compatible server rejects any other.
-  if h -n "$s3ns" run "e2e-head-bucket-$RANDOM" --rm -i --quiet --restart=Never --image="$AWSCLI_IMAGE" \
+  pod="e2e-head-bucket-$RANDOM"
+  if h -n "$s3ns" run "$pod" --rm -i --quiet --restart=Never --image="$AWSCLI_IMAGE" --override-type=strategic --overrides="$(restricted "$pod")" \
        --env AWS_ACCESS_KEY_ID="$s3key" --env AWS_SECRET_ACCESS_KEY="$s3secret" --env AWS_DEFAULT_REGION="${preg:-us-east-1}" \
        -- s3api head-bucket --bucket "$physical" --endpoint-url "$endpoint" >/dev/null 2>&1; then
     ok "$b -> s3://$physical exists in $s3what"
@@ -92,7 +94,7 @@ for b in $buckets; do
   if [ "$storage" = s3 ]; then
     # Its log, not `run -i`: attaching late loses the first lines.
     pod="e2e-safety-$RANDOM"
-    h -n "$s3ns" run "$pod" --restart=Never --image="$AWSCLI_IMAGE" \
+    h -n "$s3ns" run "$pod" --restart=Never --image="$AWSCLI_IMAGE" --override-type=strategic --overrides="$(restricted "$pod")" \
       --env AWS_ACCESS_KEY_ID="$s3key" --env AWS_SECRET_ACCESS_KEY="$s3secret" --env AWS_DEFAULT_REGION="${preg:-us-east-1}" \
       --env B="$physical" --env AWS_ENDPOINT_URL="$endpoint" --command -- sh -c '
         aws s3api get-public-access-block --bucket "$B" --query "PublicAccessBlockConfiguration.*" --output text
@@ -136,6 +138,15 @@ for d in customresourcedefinition/storedbuckets.platform.stonekey.xyz customreso
   grep -q stonekey.xyz/allow-delete <<<"$said" || open+="$d "
 done
 if [ -z "$open" ]; then ok "refuses to delete a definition, or the namespace of the buckets or clusters"; else bad "can be deleted, and everything of its kind with it: $open"; fi
+
+echo "== hub: pods without root's rights"
+# Exceptions: Kubernetes' own, KIND's storage, and what has to read the node (architecture.bats).
+open="$(h get ns -o json | yq -p json '.items[] | .metadata.name + " " + (.metadata.labels["pod-security.kubernetes.io/enforce"] // "none")' |
+  grep -v ' restricted$' | grep -vxE '(kube-system|local-path-storage) none|(audit|capd-system|stonekey-system) privileged' | xargs || true)"
+if [ -z "$open" ]; then ok "every namespace asks for the restricted level"; else bad "no restricted level: $open"; fi
+# The label only stops new pods, so also what runs already.
+said="$(h label ns --all --overwrite --dry-run=server pod-security.kubernetes.io/enforce=restricted 2>&1 | grep 'existing pods' | grep -oE 'namespace "[^"]*"' | grep -vE '"(kube-system|local-path-storage|audit|capd-system|stonekey-system)"' | xargs || true)"
+if [ -z "$said" ]; then ok "and every pod in them meets it"; else bad "a pod doesn't meet it: $said"; fi
 
 echo "== hub: what Crossplane may do"
 # As Crossplane, with dry runs: each of these is a way to the whole hub.

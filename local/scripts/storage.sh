@@ -51,7 +51,7 @@ wire() { # <hub>
     kubectl --context "kind-$1" apply -f - <<EOF
 apiVersion: v1
 kind: Namespace
-metadata: { name: $name }
+metadata: { name: $name, labels: { pod-security.kubernetes.io/enforce: restricted } }
 ---
 apiVersion: v1
 kind: Service

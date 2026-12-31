@@ -1,0 +1,17 @@
+# Namespaces that nothing else here makes: Argo CD's own, from before it runs, and Kubernetes', where nothing of ours belongs.
+# kube-system isn't one of them: it is the control plane's, and needs more.
+apiVersion: v1
+kind: Namespace
+metadata: { name: argocd, labels: { pod-security.kubernetes.io/enforce: restricted }, annotations: { argocd.argoproj.io/sync-options: "Prune=false,Delete=false" } }
+---
+apiVersion: v1
+kind: Namespace
+metadata: { name: default, labels: { pod-security.kubernetes.io/enforce: restricted }, annotations: { argocd.argoproj.io/sync-options: "Prune=false,Delete=false" } }
+---
+apiVersion: v1
+kind: Namespace
+metadata: { name: kube-public, labels: { pod-security.kubernetes.io/enforce: restricted }, annotations: { argocd.argoproj.io/sync-options: "Prune=false,Delete=false" } }
+---
+apiVersion: v1
+kind: Namespace
+metadata: { name: kube-node-lease, labels: { pod-security.kubernetes.io/enforce: restricted }, annotations: { argocd.argoproj.io/sync-options: "Prune=false,Delete=false" } }

@@ -6,6 +6,7 @@ apiVersion: v1
 kind: Namespace
 metadata:
   name: openbao
+  labels: { pod-security.kubernetes.io/enforce: restricted }
   annotations: { argocd.argoproj.io/sync-wave: "-1" }
 ---
 # Every request goes to the pod's log: who, what and when, with the values scrambled.

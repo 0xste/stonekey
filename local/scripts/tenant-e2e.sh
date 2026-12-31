@@ -14,6 +14,7 @@ export GITOPS_DIR="${GITOPS_DIR:-$infra/build/gitops}"
 k() { kubectl --context "$ctx" "$@"; }   # workload cluster
 h() { kubectl --context "$hub" "$@"; }   # hub
 AWSCLI_IMAGE="docker.io/amazon/aws-cli:2.43.7"
+. "$(dirname "$0")/restricted.sh"
 repo=e2e/throwaway ns=e2e--throwaway bad="stonekey-e2e-intruder"
 fail=0
 ok()  { echo "  ok    $*"; }
@@ -426,7 +427,8 @@ if wait_for 300 k -n "$ns" get service stonekey-e2e-fix && wait_for 60 healthy; 
 echo "== leaving a cluster"
 # What moving to another cluster does here: the claim goes, and comes back. Its bucket must not notice.
 aws_cli() { # <aws arguments>, on the cluster's storage
-  h -n aws-emulator run "$bad-$RANDOM" --rm -i --quiet --restart=Never --image="$AWSCLI_IMAGE" --env AWS_ACCESS_KEY_ID="$s3key" --env AWS_SECRET_ACCESS_KEY="$s3secret" --env AWS_DEFAULT_REGION="$(envcfg providerRegion)" \
+  local pod="$bad-$RANDOM"
+  h -n aws-emulator run "$pod" --override-type=strategic --overrides="$(restricted "$pod")" --rm -i --quiet --restart=Never --image="$AWSCLI_IMAGE" --env AWS_ACCESS_KEY_ID="$s3key" --env AWS_SECRET_ACCESS_KEY="$s3secret" --env AWS_DEFAULT_REGION="$(envcfg providerRegion)" \
     --env AWS_ENDPOINT_URL="$(envcfg storageEndpoint)" -- s3api "$@"
 }
 bucket="$(k -n "$ns" get configmap assets-bucket -o jsonpath='{.data.BUCKET_NAME}')"; was="$(stored -o jsonpath='{.items[*].metadata.uid}')"

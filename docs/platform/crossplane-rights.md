@@ -50,11 +50,9 @@ platform/access/
 - **Machines only.** What people may do is kept apart, except for one: an emergency admin for each hub, off by default, that raises an alert and ends after an hour.
 
 ### Removing a claim with data in it
-**The removal fails, and the data stays,** because no role of ours can delete it. An empty bucket goes by itself.
-- The tenant's access ends at once. The claim shows why it is stuck, and the platform team gets an alert.
-- The platform team decides, and empties the bucket with a rule that expires what is in it. Then the removal finishes by itself.
-- This replaces [removing a claim deletes its data](data-deletion.md). It is also the way back from a mistake, and a break-in can't destroy the data at once.
-- **One hole to close:** a role that can set expiry rules can delete by setting them to a day. So `apply` can't change those on a bucket that exists. Lowering `retentionDays` then needs the platform team too.
+**The access ends and the data stays.** None of these three roles can delete it. [What nobody claims any more](unclaimed.md) is cleaned up later by a job with a role of its own, `cleanup`.
+
+**One hole to close:** a role that can set expiry rules can delete by setting them to a day. So `apply` can't change those on a bucket that exists. Lowering `retentionDays` then needs the platform team.
 
 ### What keeps it that way
 - **A composition can't borrow another's identity.** Which one it uses is set by the platform, and a rule on the hub refuses anything else.
@@ -76,14 +74,14 @@ Each has to fail before the change.
 - As the bucket capability on a cluster, making a Deployment, a ClusterRole or anything in another tenant's namespace is refused.
 - A composition that names another capability's identity is refused.
 - As `apply`, reading or deleting a file, or shortening how long files are kept, is refused.
-- Removing a claim with files in it leaves every file, raises the alert, and finishes once the bucket is empty.
+- Removing a claim with files in it leaves every file.
 - Every claim that works today still works, and an empty one is removed cleanly.
 
 ## Decided
 - **Rights follow purpose and tenancy:** an identity per capability, which works only for tenants with a claim. On a cluster one identity serves all of those. In the cloud each tenant's account has its own.
 - **All roles are described in one place,** by identity, with a file per provider.
 - **Three roles for each capability:** plan and apply are the platform's, use is the tenant's.
-- **A bucket with files in it isn't deleted.** A person does that.
+- **A claim never deletes data.** A [cleanup job](unclaimed.md) does, later.
 - **A role changed by hand in the cloud is put back.** Crossplane does that by itself. The alert is ours to add.
 - **All of this comes before the first real cloud,** as a condition.
 

@@ -34,7 +34,7 @@ capability can't be stable. Leaving one out fails the checks.
 | Compliance | Which control does it meet, and where is the evidence? | Encryption, access and the audit trail are read back from the running thing, and kept with the date and commit |
 | Recovery | How much can be lost, and how long until it is back? | Data is written, the thing is lost and restored, and the data compared |
 | Geo | What happens when a region is lost, and may data leave its region? | The region is taken away, and the declared behaviour has to follow |
-| Removal | What happens to the data when the claim, or the capability, goes? | Both are removed. **Removing the claim ends the access, and never deletes data.** The platform team does that, for every capability. Removing a whole capability never deletes a tenant's data |
+| Removal | What happens to the data when the claim, or the capability, goes? | Both are removed. **Removing the claim ends the access at once and deletes no data.** [A job cleans up later](unclaimed.md), on the same schedule for every capability. Removing a whole capability never deletes a tenant's data |
 | Cost | What makes it expensive, and what is the limit? | A claim over the limit is refused |
 
 This helps with SOC 2, but doesn't give it: that takes an auditor, and rules for people as well.

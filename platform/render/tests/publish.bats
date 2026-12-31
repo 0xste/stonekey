@@ -340,6 +340,20 @@ g, bob, role:admin" ]
   [ "$(grep -c '^ *bind ' <<<"$conf")" = 1 ]; [ "$port" != 6443 ]; [ "$port" != 8404 ]; ! grep -q stats <<<"$conf" || false
 }
 
+@test "clusters: a cluster survives a restart that gives its containers other addresses" {
+  class() { "$R/platform/render/clusters.sh" | yq -N "$1"; }
+  # Reached by name, and that name is in the certificate.
+  host='.spec.patches[].definitions[].jsonPatches[] | select(.path == "/spec/template/spec/controlPlaneEndpoint/host") | .valueFrom.template'
+  san='.spec.patches[].definitions[].jsonPatches[] | select(.path | test("certSANs")) | .valueFrom.template'
+  [ "$(class "select(.kind == \"ClusterClass\") | $host")" = "{{ .builtin.cluster.name }}-lb" ]
+  [ "$(class "select(.kind == \"ClusterClass\") | $san")" = "{{ .builtin.cluster.name }}-lb" ]
+  # The load balancer looks for the control plane by name too.
+  conf="$(class 'select(.kind == "ConfigMap") | .data.value')"
+  grep -q 'JoinHostPort \$server ' <<<"$conf"; ! grep -q 'backend.Address' <<<"$conf" || false
+  # A machine with another address makes its certificate again from this file, or has none.
+  class 'select(.kind == "KubeadmControlPlaneTemplate") | .spec.template.spec.kubeadmConfigSpec.postKubeadmCommands[]' | grep -q '>/kind/kubeadm.conf$'
+}
+
 @test "clusters: Argo CD leaves the order of deleting a cluster to Cluster API" {
   yq -e 'select(.metadata.name == "clusters") | .spec.syncPolicy.syncOptions[] | select(. == "PrunePropagationPolicy=background")' "$R/platform/hub/addons/cluster-api.yaml"
 }

@@ -91,6 +91,9 @@ spec:
       definitions:
         - selector: { apiVersion: controlplane.cluster.x-k8s.io/v1beta2, kind: KubeadmControlPlaneTemplate, matchResources: { controlPlane: true } }
           jsonPatches: [{ op: add, path: /spec/template/spec/kubeadmConfigSpec/clusterConfiguration/apiServer/certSANs/-, valueFrom: { template: "{{ .builtin.cluster.name }}-lb" } }]
+        # By name, as the load balancer can get another address when Docker restarts.
+        - selector: { apiVersion: infrastructure.cluster.x-k8s.io/v1beta2, kind: DevClusterTemplate, matchResources: { infrastructureCluster: true } }
+          jsonPatches: [{ op: add, path: /spec/template/spec/controlPlaneEndpoint/host, valueFrom: { template: "{{ .builtin.cluster.name }}-lb" } }]
 ---
 apiVersion: infrastructure.cluster.x-k8s.io/v1beta2
 kind: DevClusterTemplate
@@ -101,9 +104,9 @@ spec:
       controlPlaneEndpoint: { port: 7443 } # the load balancer's, see below
       backend: { docker: { loadBalancer: { customHAProxyConfigTemplateRef: { name: local-HASH } } } }
 ---
-# The provider opens the load balancer's ports 6443 and 8404 to every network this machine is on, and that can't be set. On the second is a page
+# The provider opens the load balancer's ports 6443 and 8404 to every network this machine is on, and has no setting for it. On the second is a page
 # where anyone can switch the control plane off. So nothing listens on either: other containers use 7443, and this machine asks the control
-# plane directly (local/scripts/kubeconfig.sh). The rest is the provider's own configuration.
+# plane directly (local/scripts/kubeconfig.sh). It finds the control plane by name, as addresses change. The rest is as the provider has it.
 apiVersion: v1
 kind: ConfigMap
 metadata: { name: local-HASH, namespace: clusters }
@@ -130,7 +133,7 @@ data:
     backend kube-apiservers
       option httpchk GET /healthz
       {{- range \$server, \$backend := .BackendServers }}
-      server {{ \$server }} {{ JoinHostPort \$backend.Address \$.BackendControlPlanePort }} weight {{ \$backend.Weight }} check check-ssl verify none resolvers docker resolve-prefer ipv4
+      server {{ \$server }} {{ JoinHostPort \$server \$.BackendControlPlanePort }} weight {{ \$backend.Weight }} check check-ssl verify none resolvers docker resolve-prefer ipv4
       {{- end }}
 ---
 apiVersion: infrastructure.cluster.x-k8s.io/v1beta2
@@ -159,6 +162,8 @@ spec:
               - { name: audit-policy, hostPath: /etc/kubernetes/audit, mountPath: /etc/kubernetes/audit, readOnly: true, pathType: DirectoryOrCreate }
               - { name: audit-log, hostPath: /var/log/kubernetes, mountPath: /var/log/kubernetes, pathType: DirectoryOrCreate }
         preKubeadmCommands: $containerd
+        # A machine that starts with another address removes its certificate, and makes a new one from this file, which KIND writes but the provider leaves out.
+        postKubeadmCommands: ["mkdir -p /kind && kubectl --kubeconfig /etc/kubernetes/admin.conf -n kube-system get configmap kubeadm-config -o 'jsonpath={.data.ClusterConfiguration}' >/kind/kubeadm.conf"]
         files:
 $(indent '          ' <<<"$registry")
           - path: /etc/kubernetes/audit/policy.yaml

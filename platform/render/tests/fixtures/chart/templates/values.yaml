@@ -15,3 +15,4 @@ data:
   regionalUnlock: {{ .Values.global.regionalUnlock | quote }}
   logLevel: {{ .Values.logLevel | default "" | quote }}
   fullname: {{ .Values.fullnameOverride | default "" | quote }}
+  imageRegistry: {{ .Values.global.imageRegistry | quote }}

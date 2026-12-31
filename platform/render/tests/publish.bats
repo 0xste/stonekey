@@ -120,7 +120,8 @@ g, bob, role:admin" ]
   NO_COMMIT=1 publish; [ "$status" -eq 0 ]
   p="$GITOPS_DIR/platform/workload/policies/image-build.yaml"
   [ "$(yq '.spec | .validationActions[] + " " + .failurePolicy + " " + .validationConfigurations.mutateDigest' "$p")" = "Deny Fail false" ]
-  [ "$(yq '.spec.attestors[].cosign.key.data' "$p")" = local-key ]
+  [ "$(yq '.spec.attestors[] | .name + "=" + (.cosign.key.data // "github")' "$p" | xargs)" = "laptop=local-key build=github" ]
+  [[ "$(yq '.spec.validations[].expression' "$p")" == *"[attestors.laptop, attestors.build]"* ]] || false
   # Every tenant's namespace, except where the renderer says "reported".
   [ "$(yq '.spec.matchConstraints.namespaceSelector.matchExpressions[] | .key + " " + .operator + " " + (.values // [] | join(","))' "$p" | xargs)" = "stonekey.xyz/tenant Exists stonekey.xyz/unsigned-images NotIn reported" ]
 }

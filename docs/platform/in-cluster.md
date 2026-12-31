@@ -78,7 +78,7 @@ The renderer picks the chart overlay from each cluster's `target` in the invento
 
 | Concern | `local` (KIND test harness) | `eks` | `gke` | `rke2` |
 | --- | --- | --- | --- | --- |
-| Registry | `10.96.50.50:5000` for tenants' images, no pull secret | `registry.example.com` (placeholder), pull secret `regcred` | Artifact Registry (placeholder), nodes pull with their service account | Private or air-gapped mirror (`registry.example.local`), node-level auth |
+| Registry | `10.96.50.50:5000` for tenants' images, no pull secret. GitHub's own for what is [delivered from there](github-delivery.md) | `registry.example.com` (placeholder), pull secret `regcred` | Artifact Registry (placeholder), nodes pull with their service account | Private or air-gapped mirror (`registry.example.local`), node-level auth |
 | Ingress | Gateway `stonekey`, listener `http` | Gateway `stonekey`, listener `https` (chart default) | Same as eks | Same as eks; the Gateway address comes from MetalLB or kube-vip |
 | DNS | Off; the edge stands in | external-dns `DNSEndpoint`: regional record plus Route 53 geolocation records; `dns.target` from inventory `dnsTarget` | `DNSEndpoint` with the regional record only (`dns.geoProvider: none`), same `dnsTarget`; global geo records owned outside the chart | Off by default; GSLB (k8gb) or an edge for the global hostname |
 | Availability | Chart defaults; tenant pods on one tenant node | Chart defaults: 2+ replicas, PDB, zone spread | Same | Same; single-node sites opt out per service |

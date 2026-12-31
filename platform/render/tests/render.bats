@@ -328,8 +328,20 @@ EOF
   mkdir -p "$T/signing"; echo local-key >"$T/signing/cosign.pub"
   render
   attestors() { yq -N 'select(.kind == "NamespacedImageValidatingPolicy") | .spec.attestors[].cosign | keys | .[]' "$GITOPS_DIR"/clusters/$1/*/*/*/_cluster/tenants/team--a/_tenant.yaml | sort -u | xargs; }
-  [ "$(attestors kind)" = "ctlog key" ]
+  [ "$(attestors kind)" = "ctlog key keyless" ]   # next to our build on GitHub
   [ "$(attestors eks)" = keyless ]
+  # Each of them is asked, or it would be trusted in name only.
+  p="$GITOPS_DIR/clusters/kind/production/us-east/loc-us/_cluster/tenants/team--a/_tenant.yaml"
+  [[ "$(yq -N 'select(.kind == "NamespacedImageValidatingPolicy") | .spec.validations[].expression' "$p")" == *"[attestors.laptop, attestors.tenant, attestors.platform]"* ]] || false
+}
+
+@test "images: a kind cluster gets them from this machine if it signs them, or else from GitHub" {
+  registry() { yq .data.imageRegistry "$(out "$1")/workload.yaml"; }
+  render; [ "$(registry kind/production/us-east/loc-us)" = "ghcr.io/$(yq '.repository | sub("/.*", "") | downcase' "$INFRA/platform/inventory/platform.yaml")" ]
+  eks="$(registry eks/production/us-east/eks-us)"; [[ "$eks" != ghcr.io/* ]] || false
+  mkdir -p "$T/signing"; echo local-key >"$T/signing/cosign.pub"
+  render; [ "$(registry kind/production/us-east/loc-us)" = registry.example.test ]
+  [ "$(registry eks/production/us-east/eks-us)" = "$eks" ]
 }
 
 @test "tenancy: copies have to run on different machines in production, not elsewhere and not on kind" {
@@ -408,14 +420,14 @@ over() { [ "$status" -ne 0 ] && [[ "$output" == *"$1"* ]] || { echo "$output"; r
   [ -z "$(comm -23 <(yq '.tenants[] | keys | .[]' "$f" | sort -u) <(yq '.environments | keys | .[]' "$f" | sort))" ]
 }
 
-@test "tenancy: an unsigned image is refused in production, and on kind clusters where we can sign; elsewhere reported" {
+@test "tenancy: an unsigned image is refused in production and on kind clusters, elsewhere reported" {
   unsigned() { # <provider>/<env>: the policy's action, what happens when Kyverno can't answer, and the label image-build goes by
     yq -N '(select(.kind == "NamespacedImageValidatingPolicy") | .spec | .validationActions[] + " " + .failurePolicy), (select(.kind == "Namespace") | .metadata.labels."stonekey.xyz/unsigned-images")' \
       "$GITOPS_DIR"/clusters/$1/*/*/_cluster/tenants/team--a/_tenant.yaml | sort -u | xargs; }
   render
   [ "$(unsigned eks/production)" = "Deny Fail refused" ]
   [ "$(unsigned eks/development)" = "Audit Ignore reported" ]
-  [ "$(unsigned kind/production)" = "Audit Ignore reported" ]
+  [ "$(unsigned kind/development)" = "Deny Fail refused" ]
   mkdir -p "$T/signing"; echo local-key >"$T/signing/cosign.pub"
   render
   [ "$(unsigned kind/production)" = "Deny Fail refused" ]

@@ -37,6 +37,9 @@ if [ -n "$remove" ]; then
   for app in $(hk -n argocd get applications -l "stonekey.xyz/cluster=$cluster" -o name 2>/dev/null); do
     hk -n argocd patch "$app" --type merge -p '{"metadata":{"finalizers":null}}' >/dev/null 2>&1 || true
   done
+  # Argo CD remembers what runs on a cluster by its address. One made again under this name has the same address, and
+  # would never get anything it thinks is there. Only a restart makes it forget.
+  hk -n argocd delete pod -l app.kubernetes.io/name=argocd-application-controller --ignore-not-found >/dev/null
   echo "deregistered $cluster from $HUB"
   exit 0
 fi

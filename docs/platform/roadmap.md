@@ -27,9 +27,12 @@ hold, so each phase is done locally as far as it goes.
 | | How long each kind of log is kept. The audit trail gets a way out of its own: the collector also writes it straight to S3 or another store, write-once | to write | |
 | | Our own copies of other people's images | [agreed](image-trust.md) | |
 | | People sign in to clusters under their own name, so the audit trail can say who | to write | |
+| | Hardening after a security review: least privilege for our own tools, two layers everywhere, and the public way in | [agreed](hardening.md) | |
+| | What Crossplane may do: many small identities in place of admin | [draft](crossplane-rights.md) | One answer |
 | | How AWS is laid out: an account and a network per tenant and environment, one for the hub, one central router as the only way between networks, IPv6 next to IPv4 | to write, just before AWS | |
 | | Everything on a real cluster: network, claims, sign-in, signing, delivery | none, it's the test | An AWS account, GitHub's runners |
 | **A paved path** | Anyone can add a capability with an AI agent, and checks nobody can bend keep tenants safe. The form and the quick checks now, next to everything else. The checks on a cluster once the hub makes clusters | [agreed](capabilities.md) | |
+| | Something complex with an operator, such as ClickHouse, as a capability on machines of its own | [draft](capability-operators.md) | Four answers |
 | | Better telemetry without new programs: alerts for slow services and lack of memory, links between logs and traces, a target for every service, and noticing what got lost | [agreed](telemetry-shortlist.md) | |
 | | Agents can read telemetry: Grafana's own [MCP server](https://github.com/grafana/mcp-grafana), read-only, on the hub behind our sign-in. Then something that looks into an alert by itself, [HolmesGPT](https://github.com/HolmesGPT/holmesgpt). [What we looked at](observability.md#agents) | [agreed](telemetry-agents.md) | |
 | | Agents reach their models through one central service of ours, such as [LiteLLM](https://github.com/BerriAI/litellm), and only models under contract. Quite a bit later | to write | |

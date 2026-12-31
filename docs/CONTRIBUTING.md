@@ -2,6 +2,8 @@
 
 Thanks for contributing to Stonekey. Issues and pull requests are welcome.
 
+**Open an issue first**, and wait for a reply before you write code. Typos and broken links can go straight to a pull request.
+
 ## Setup
 
 ```sh
@@ -21,6 +23,13 @@ to your machine, such as an extra CA bundle behind a TLS-inspecting proxy, goes 
 - Changes to the platform or renderer: run the live tests too (`make up-prod`, `make test CLUSTER=local-prod-us1`, `make edge-up && make test-geo`) and say so in the PR.
 - Chart changes: add or update tests under `tenant/chart/tests/` (overlay tests under `platform/targets/tests/`), bump `tenant/chart/Chart.yaml`, and regenerate the README with `mise run docs`.
 - New pinned versions: exact versions only.
+
+## Pull requests
+
+- One concern each, and link its issue (`Closes #123`).
+- [Sign every commit](https://docs.github.com/en/authentication/managing-commit-signature-verification/signing-commits). One unsigned commit blocks the merge, even though pull requests are squashed.
+- The title becomes the commit on `main`, so write it as one (see below).
+- `check` has to pass and every review comment has to be resolved. A maintainer starts the checks for people outside the project.
 
 ## Commits
 

@@ -1,3 +1,5 @@
+Closes #<!-- the issue where this was agreed. Delete this line for a typo or a broken link. -->
+
 **What and why**
 <!-- The problem this solves and the approach taken. -->
 

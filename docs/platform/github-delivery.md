@@ -74,7 +74,7 @@ By hand: Settings, Developer settings, GitHub Apps, New GitHub App.
 | Repository permissions | Contents: read. Checks: write. Issues: write. Metadata: read comes by itself |
 | Everything else, and user permissions | None |
 | Where it can be installed | Only this account |
-| Installed on | The service's repository only |
+| Installed on | The services' repositories only. Not this one, and not the deploy repository |
 
 The command puts the client ID in the Actions variable `STONEKEY_APP_CLIENT_ID` and the private key in the secret `STONEKEY_APP_KEY`, without
 showing it or keeping a file. By hand, do the same and delete the downloaded file.

@@ -44,8 +44,9 @@ remove() {
 gone() { absent h -n argocd get appproject "$ns" "$ns.claims" && [ -z "$(apps -o name)" ] && absent k get ns "$ns" && absent stored; }
 wait_for 300 gone || { bad "an earlier $repo is still being removed"; exit 1; }
 trap remove EXIT
-other="$(h get ns -l stonekey.xyz/tenant -o name | grep -v "/$ns$" | head -1)"; other="${other#*/}"
-[ -n "$other" ] || { bad "no other tenant to attack"; exit 1; }
+# One that runs the example too: the checks compare the two services. On a new cluster it may still be on its way.
+find_other() { other="$(k get deploy -A -l app.kubernetes.io/instance=example-api -o jsonpath='{range .items[*]}{.metadata.namespace}{"\n"}{end}' | grep -vx -- "$ns" | head -1)" && [ -n "$other" ]; }
+wait_for 300 find_other || { bad "no other tenant to attack"; exit 1; }
 
 echo "== a new tenant, $repo, on $cluster"
 # The example service, with a secret as well. Its value is entered later, so it can't start yet.
@@ -140,11 +141,11 @@ kind: Pod
 metadata: { name: $bad }
 spec:
   restartPolicy: Never
-  securityContext: { fsGroup: 1000 }
+  securityContext: { runAsNonRoot: true, runAsUser: 1000, fsGroup: 1000, seccompProfile: { type: RuntimeDefault } }
   volumes: [{ name: keys, emptyDir: {} }]
   containers:
-    - { name: emulator, image: "$emulator", args: [--auth, "on"], volumeMounts: [{ name: keys, mountPath: /home/emulator/.aws }] }
-    - { name: aws, image: "$AWSCLI_IMAGE", command: [sleep, "600"], volumeMounts: [{ name: keys, mountPath: /keys }] }
+    - { name: emulator, image: "$emulator", args: [--auth, "on"], volumeMounts: [{ name: keys, mountPath: /home/emulator/.aws }], securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: [ALL] } } }
+    - { name: aws, image: "$AWSCLI_IMAGE", command: [sleep, "600"], volumeMounts: [{ name: keys, mountPath: /keys }], securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: [ALL] } } }
 EOF
 if granted "$ns" >/dev/null && granted "$other" >/dev/null && h -n aws-emulator wait pod "$bad" --for=condition=Ready --timeout=120s >/dev/null; then
   input() { # <tenant>: its bucket and its permission

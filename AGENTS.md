@@ -20,7 +20,7 @@ Stonekey is a platform pattern for declarative services, in one monorepo split b
 | `tenant/example-service/` | A tenant repo, used by the tests. |
 | `platform/inventory/` | `clusters.yaml` (clusters, and any reserved for some tenants; `role: mgmt` marks the hub), `regions.yaml` (regions, domains, geo routing). |
 | `platform/targets/` | Chart overlays per target: `eks`, `gke`, `rke2`, and `local` for the KIND harness (provider `kind`). Tests in `platform/targets/tests/`. |
-| `platform/render/` | `stonekey-render.sh` (tenant repo to rendered manifests + claims in the GitOps repo), `deliver.sh` (checked output to `deploy/`, in CI), `publish-platform.sh`, and the renderer bats tests in `tests/`. |
+| `platform/render/` | `stonekey-render.sh` (tenant repo to rendered manifests + claims in the GitOps repo), `deliver.sh` (checked output to the branch `deploy`, in CI), `publish-platform.sh`, and the renderer bats tests in `tests/`. |
 | `platform/bootstrap/` | Root Applications and ApplicationSets applied to the hub. |
 | `platform/policy-tests/` | Good and bad objects for the Kyverno policies (`make test-policies`). |
 | `docs/decisions/` | Decision records: why the platform works the way it does. |
@@ -32,7 +32,6 @@ Stonekey is a platform pattern for declarative services, in one monorepo split b
 | `local/storage/` | Settings of AWS Emulator and Garage, the local stand-ins for S3 and an S3-compatible store, which run next to the clusters. |
 | `local/images/`, `local/edge/`, `local/scripts/` | Local images, the geo edge, and scripts (register-cluster, registry, gitops-init, e2e, geo-e2e, image builds). |
 | `docs/` | `docs/tenant/` (guide for service teams) and `docs/platform/` (architecture, spec, geo, local, in-cluster, DR). |
-| `deploy/` | Rendered output for real targets, written only by the render bot. Never edit by hand. |
 
 `build/gitops/` (the local GitOps repo, its own git repo) and `build/` are generated and gitignored.
 

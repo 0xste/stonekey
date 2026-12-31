@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
-# Deliver a service to deploy/ in this repo (docs/platform/tenant-delivery.md).
-# Separate steps, so the one that reads tenant input has no write credential (.github/workflows/deliver.yml):
+# Deliver a service to deploy/ on this repo's branch `deploy`, which has nothing else (docs/platform/github-delivery.md).
+# Separate steps, so the one that reads tenant input has no write credential (.github/workflows/tenants.yml):
 #
 #   deliver.sh render <service-dir> <patch>   check it, render it, and save the changes to deploy/ as patches:
 #                                             <patch> for everything but production, <patch>.<region> for each production region
-#   deliver.sh copy <patch>                   refuse anything but the tenant's own files outside production, then push to main
+#   deliver.sh copy <patch>                   refuse anything but the tenant's own files outside production, then push
 #   deliver.sh rollout <patch>                production: once acceptance is healthy, one region after another
 #
 # <patch> is an absolute path. Next to it, <patch>.held says what a LOCK held back.
-# Env: REPOSITORY (<org>/<repo>) and REPOSITORY_ID of the tenant; copy and rollout also need SOURCE_SHA.
+# Env: REPOSITORY (<org>/<repo>) and REPOSITORY_ID of the tenant; copy and rollout also need SOURCE_SHA, render records it.
+# PROVIDERS: which providers to render for (default: every real one). DEPLOY_DIR: a checkout of the branch (default: build/deploy, made here).
 # rollout asks Argo CD through kubectl: HUB_CONTEXT (default: the current one), HEALTHY_TIMEOUT in seconds (default 900).
 set -euo pipefail
 
@@ -16,6 +17,21 @@ infra="$(cd "$(dirname "$0")/../.." && pwd)"
 # shellcheck source=shared.sh
 . "$infra/platform/render/shared.sh"
 die() { echo "error: $*" >&2; exit 1; }
+BRANCH=deploy
+repo="${DEPLOY_DIR:-$infra/build/deploy}"
+export GITOPS_URL="https://github.com/$PLATFORM_REPO" # where a hub reads what we write
+
+# The newest state of the branch. The first delivery ever starts it, with nothing in it.
+newest() {
+  local start found=0
+  git -C "$infra" ls-remote --exit-code origin "refs/heads/$BRANCH" >/dev/null || found=$?
+  case $found in
+    0) git -C "$infra" fetch -q origin "$BRANCH"; start="$(git -C "$infra" rev-parse FETCH_HEAD)" ;;
+    2) start="$(git -C "$infra" -c user.name="$BOT_NAME" -c user.email="$BOT_EMAIL" commit-tree -m "chore: start the branch $BRANCH" "$(git -C "$infra" mktree </dev/null)")" ;;
+    *) die "can't read the branch $BRANCH" ;;
+  esac
+  if [ -e "$repo/.git" ]; then git -C "$repo" checkout -q --detach "$start"; else git -C "$infra" worktree add -q --detach "$repo" "$start"; fi
+}
 
 # "<provider> <env> <region> <cluster> <hub>" for each real cluster, in the order of the inventory.
 clusters() { yq '.clusters[] | select(.provider != "kind" and .role != "mgmt") | [.provider, .env, .region, .cluster, .hub] | join(" ")' "$infra/platform/inventory/clusters.yaml"; }
@@ -42,7 +58,7 @@ production() { # [region]
 staged() { # <in|out> <region, or nothing> <args...>
   local magic=glob path paths=(); [ "$1" = in ] || { magic=exclude,glob; paths=(deploy); }
   while read -r path; do paths+=(":($magic)$path"); done < <(production "$2")
-  git -C "$infra" diff --cached --no-renames "${@:3}" -- "${paths[@]}"
+  git -C "$repo" diff --cached --no-renames "${@:3}" -- "${paths[@]}"
 }
 
 # Built from this tenant's repository or the platform's own (platform/images), by our build workflow on main, on GitHub's own machines. Says why not.
@@ -72,10 +88,10 @@ signed() { # <image>
 
 render() { # <service-dir> <patch>
   "$infra/platform/render/validate.sh" "$1"
-  PROVIDERS="$(clusters | cut -d' ' -f1 | sort -u | tr '\n' ' ')"
+  PROVIDERS="${PROVIDERS:-$(clusters | cut -d' ' -f1 | sort -u | tr '\n' ' ')}"
   [ -n "$PROVIDERS" ] || die "the inventory has no real cluster"
   local r=0 region image why; rm -f "$2" "$2".*
-  PROVIDERS="$PROVIDERS" GITOPS_MODE=monorepo GITOPS_DIR="$infra/deploy" REPO_DIR="${REPO_DIR:-$infra}" "$infra/platform/render/stonekey-render.sh" "$1" 2>"$2.log" || r=$?
+  PROVIDERS="$PROVIDERS" GITOPS_MODE=monorepo GITOPS_DIR="$repo/deploy" REPO_DIR="${REPO_DIR:-$infra}" "$infra/platform/render/stonekey-render.sh" "$1" 2>"$2.log" || r=$?
   cat "$2.log" >&2
   # What a LOCK held is reported at the end, after the rest is deployed.
   case $r in 0) ;; 3)
@@ -83,17 +99,17 @@ render() { # <service-dir> <patch>
     grep '^production held: ' "$2.log" >"$2.refused" || rm "$2.refused" ;;
   *) exit "$r" ;; esac
   yq 'select(.kind == "Component") | .metadata.name' "$1/catalog-info.yaml" >"$2.service"
-  git -C "$infra" add -A -- deploy
+  git -C "$repo" add -A -- deploy
   staged out "" --binary >"$2"
   for image in $(images out); do why="$(signed "$image")" || echo "warning: $image $why" >&2; done
   for image in $(images in); do why="$(signed "$image")" || echo "production refused: $image $why" | tee -a "$2.refused" >&2; done
   [ ! -s "$2.refused" ] || return 0
   for region in $(production_regions); do staged in "$region" --binary >"$2.$region"; done
 }
-images() { # <in|out>: the images in changed workloads, in or outside production
+images() { # <in|out>: the images in changed workloads, in or outside production. Not on kind: its registry is on somebody's laptop
   local f
-  for f in $(staged "$1" "" --name-only --diff-filter=d | grep '/workload\.yaml$'); do
-    yq -N '.. | select(tag == "!!map" and has("image")) | .image | select(tag == "!!str")' "$infra/$f"
+  for f in $(staged "$1" "" --name-only --diff-filter=d | grep '/workload\.yaml$' | grep -v '^deploy/clusters/kind/'); do
+    yq -N '.. | select(tag == "!!map" and has("image")) | .image | select(tag == "!!str")' "$repo/$f"
   done | sort -u
 }
 
@@ -122,7 +138,7 @@ check_paths() { # [region]
   # The renderer leaves out what is locked. This catches a lock added since then.
   local lock
   while read -r path; do
-    lock="$(lock_over "$infra/deploy" "${path#deploy/}")"
+    lock="$(lock_over "$repo/deploy" "${path#deploy/}")"
     [ -z "$lock" ] || die "locked since the render, at $lock ($(cat "deploy/$lock")); run the delivery again"
   done < <(git diff --cached --name-only --no-renames)
 }
@@ -134,25 +150,24 @@ finish() { # <patch> <message>
 
 copy() { # <patch> [region]
   [ -s "$1" ] || finish "$1" "nothing changed"
-  # main can move before the push: start again from the new main, never force.
+  # The branch can move before the push: start again from its newest commit, never force.
   for _ in 1 2 3 4 5; do
-    git fetch -q origin main
-    git checkout -q --detach FETCH_HEAD
+    newest
     git apply --index --whitespace=nowarn "$1" || die "deploy/ changed since the render; run the delivery again"
     check_paths "${2:-}"
     git -c user.name="$BOT_NAME" -c user.email="$BOT_EMAIL" commit -q -m "chore: deploy $repository${2:+ to production in $2}" \
       -m "Source: $repository@$SOURCE_SHA
 Checks: passed${RUN_URL:+ ($RUN_URL)}"
-    if git push -q origin HEAD:refs/heads/main; then finish "$1" "deployed $repository@$SOURCE_SHA${2:+ to production in $2}"; fi
+    if git push -q origin HEAD:refs/heads/$BRANCH; then finish "$1" "deployed $repository@$SOURCE_SHA${2:+ to production in $2}"; fi
   done
-  die "could not push to main"
+  die "could not push to $BRANCH"
 }
 
 # Argo CD has this commit, or a newer one, and is happy with the service's setup, workload and claims on each cluster.
 # Says what it waits for.
 happy() { # <service> <env> [region]
   local ns="${repository/\//--}" dir cluster apps found=""
-  git fetch -q origin main 2>/dev/null || true   # Argo CD can be ahead of us
+  git fetch -q origin "$BRANCH" 2>/dev/null || true   # Argo CD can be ahead of us
   # shellcheck disable=SC2086
   apps="$(kubectl ${HUB_CONTEXT:+--context "$HUB_CONTEXT"} --request-timeout=20s -n argocd get applications.argoproj.io -l "stonekey.xyz/namespace=$ns" -o json |
     yq -p json -oy '.items[] | [.metadata.labels."stonekey.xyz/component", .metadata.labels."stonekey.xyz/cluster", .metadata.labels."stonekey.xyz/service" // "-",
@@ -192,7 +207,7 @@ rollout() { # <patch>
     [ ! -s "$1.$region" ] || changed="$changed $region"
   done
   [ -n "$changed" ] || { echo "nothing changed in production"; exit 0; }
-  git fetch -q origin main; git checkout -q --detach FETCH_HEAD
+  newest
   wait_happy "$service" acceptance
   for region in $changed; do
     (copy "$1.$region" "$region")
@@ -200,12 +215,13 @@ rollout() { # <patch>
   done
 }
 
-tree="$infra/deploy"
+tree="$repo/deploy"
+[ -e "$repo/.git" ] || newest
 # shortcut: a renamed repository is refused by copy, look the first name up by ID when tenants are other repositories.
 repository="$(tr '[:upper:]' '[:lower:]' <<<"${REPOSITORY:?}")"
 case "${1:-}" in
   render) render "${2:?service folder}" "${3:?patch file}" ;;
-  copy) cd "$infra"; copy "${2:?patch file}" ;;
-  rollout) cd "$infra"; rollout "${2:?patch file}" ;;
+  copy) cd "$repo"; copy "${2:?patch file}" ;;
+  rollout) cd "$repo"; rollout "${2:?patch file}" ;;
   *) die "usage: $0 render <service-dir> <patch> | copy <patch> | rollout <patch>" ;;
 esac

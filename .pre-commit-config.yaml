@@ -1,6 +1,6 @@
 ---
-# deploy/ is rendered output written by the render bot, and the dashboards are their vendors', unedited: hooks never touch them.
-exclude: ^(deploy|platform/telemetry/dashboards/vendor)/
+# The dashboards are their vendors', unedited: hooks never touch them.
+exclude: ^platform/telemetry/dashboards/vendor/
 # CI's lint job runs exactly these hooks. To run them on every commit: pre-commit install
 default_install_hook_types: [pre-commit, commit-msg]
 default_stages: [pre-commit] # not on the commit message, which only the hook that says so checks

@@ -1,6 +1,6 @@
 # Design: how tenant repos get deployed
 
-Status: steps 1 and 2 of [Building it](#building-it) are built, and step 3 except for connecting GitHub to a hub.
+Status: see [Building it](#building-it). How it runs on GitHub today is in [its own page](github-delivery.md).
 
 ## Aim
 A tenant keeps values and claims in their own repository. The platform renders and validates them, and
@@ -10,13 +10,13 @@ only then copies the result into the GitOps repo. Nothing new is hosted.
 checked it, at one exact commit, and the checks run again at every later layer.
 
 ## Flow
-A workflow in this repository. It starts when a tenant changes `deploy/`, or by hand, naming the tenant repository:
+A workflow in this repository, which looks for new commits in the tenants' repositories:
 
 1. **Fetch** `deploy/` at one commit SHA, through the platform's GitHub App (read access only).
 2. **Render** with the existing renderer and the platform's chart, into a scratch directory.
 3. **Validate** the input and the rendered output (below). Any failure stops here with the reason, and
    nothing is copied, for any environment.
-4. **Copy.** The bot commits the output to `deploy/` in this repository. Production follows by itself (below).
+4. **Copy.** The bot commits the output to the branch `deploy` of this repository. Production follows by itself (below).
 
 Steps 1 to 3 run in a job with no write credential. Only the copy job holds one, and it accepts nothing
 but the validated output. Each commit records the tenant repository, the SHA and the check results.
@@ -147,8 +147,8 @@ Each environment is defined separately (`deploy/env/<env>/`). A change to `deplo
 them: non-production first, then production.
 
 ## Decided
-- **The first tenant is `tenant/example-service`,** in this repository. It goes through the same checks as an outside one.
-- **One repository for the platform:** the workflow, the renderer and the output in `deploy/` all live here.
+- **The first tenant is [`stonekey-example`](https://github.com/0xste/stonekey-example).** `tenant/example-service` here is for tests, and isn't delivered.
+- **One repository for the platform:** the workflow, the renderer and the output, on the branch `deploy`, all live here.
 - **Until images are signed,** a digest from the tenant's own registry is accepted outside production. Production waits.
 - **No approval by the platform team,** in any environment.
 - **A failed deploy** shows as a status on the tenant's commit, with the reason.
@@ -157,15 +157,12 @@ them: non-production first, then production.
 
 ## Building it
 Each step is its own PR and is useful by itself:
-1. **The example service, non-production.** A change to it on `main` is checked and committed to `deploy/`. The workflow's
-   own token is enough, and its commits don't start other workflows. **Built:** [`deliver.yml`](../../.github/workflows/deliver.yml)
-   and `platform/render/deliver.sh`. Outside production a missing digest or signature is only reported.
+1. **Non-production.** A change to a service is checked and committed to the branch `deploy`. The workflow's own token is enough. **Built:**
+   `platform/render/deliver.sh`. Outside production a missing digest or signature is only reported.
 2. **Check the signature** of every image before production. Outside production a missing one is only reported. **Built.**
 3. **Production,** one region at a time, with the check in Argo CD: `deliver.sh rollout`. **Built, not connected:** the workflow
-   runs it once there is a hub that reads `deploy/` and GitHub may ask it.
-4. **Tenants in other repositories,** private ones included. This needs a GitHub App, which the owner creates. [Agreed](github-delivery.md).
+   runs it once there is a production hub that GitHub may ask.
+4. **Tenants in other repositories,** through a GitHub App, which the owner creates. **Built** for public ones and local clusters: [delivery on GitHub](github-delivery.md).
 
 ## Keep in mind
-- `deploy/` shows every tenant's settings. Before this repository becomes public, it has to move or tenants have to agree.
-- Once `main` is protected, the bot needs permission to commit to it past the pull request rule, for `deploy/` only as far
-  as GitHub allows it.
+- The branch `deploy` shows every tenant's settings, and this repository is public. It moves out before a real tenant comes, or they agree.

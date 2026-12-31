@@ -13,7 +13,7 @@ file it starts from is in git like the rest. What is missing:
 - Only KIND clusters can be registered, with a cluster-admin certificate.
 - The platform's own files are only published to a local hub, and `publish-platform.sh` refuses any other: they still have the local
   test tokens, people and storage in them. Delivery commits the tenants' and nothing else.
-- The committed output sits under `deploy/`, one folder deeper than locally, where nothing has been tried yet.
+- The committed output is on the branch `deploy`, in a folder `deploy/`, one deeper than locally. Local hubs can read it ([delivery](github-delivery.md)); a real one hasn't tried.
 - Two hubs side by side: each one's files are tested, but only one hub has ever run.
 - OpenBao, Dex, the gateway and Crossplane's access to the cloud exist only as local versions: plain HTTP, and test sign-ins.
 

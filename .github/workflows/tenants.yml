@@ -1,15 +1,21 @@
-# Checks services in repositories of their own, and puts the answer on the commit (docs/platform/github-delivery.md).
-# Deploys nothing yet. GitHub can't tell us about a push there, so this looks for commits we haven't answered.
-# One job a right: the one that reads the tenant's files can't answer, and the one that answers can't read them.
+# Checks services in repositories of their own, delivers their default branch to our branch `deploy`, and puts the answer on
+# the commit (docs/platform/github-delivery.md). GitHub can't tell us about a push there, so this looks for commits we haven't answered.
+# The job that reads the tenant's files can't write anywhere. The one that writes gets only its result, and runs nothing from the tenant.
 name: tenants
 on:
+  schedule:
+    - cron: "*/5 * * * *"
   workflow_dispatch:
+    inputs:
+      again:
+        description: Deliver every default branch again, for example after a lock or a change to the platform
+        type: boolean
 permissions: {}
 concurrency:
   group: tenants
 jobs:
   find:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && vars.STONEKEY_APP_CLIENT_ID != '' # a copy without an App yet does nothing
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -32,8 +38,10 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           APP: ${{ steps.app.outputs.app-slug }}
-          PLATFORM_PRIVATE: ${{ github.event.repository.private }}
+          TOKEN: ${{ github.token }}
+          AGAIN: ${{ inputs.again }}
         run: |
+          PLATFORM_PRIVATE="$(GH_TOKEN="$TOKEN" gh api "repos/$GITHUB_REPOSITORY" --jq .private)"; export PLATFORM_PRIVATE
           commits="$(platform/render/tenants.sh find)"
           echo "commits=$commits" | tee -a "$GITHUB_OUTPUT"
   check:
@@ -64,7 +72,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: platform
-          persist-credentials: false
+          persist-credentials: true # it can only read, and a private copy needs it for the branch deploy
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ matrix.commit.repository }}
@@ -76,17 +84,22 @@ jobs:
         with:
           version: 2026.12.21
           working_directory: platform # never the tenant's own mise settings
-          install_args: helm yq gitleaks kubeconform
-      - name: Check every service in it
+          install_args: helm yq gitleaks kubeconform cosign
+      - name: Check every service in it, and render the default branch
         working-directory: platform
         env:
           REPOSITORY: ${{ matrix.commit.repository }}
           REPOSITORY_ID: ${{ matrix.commit.id }}
-        run: platform/render/tenants.sh check ../tenant "$RUNNER_TEMP/answer"
+          SOURCE_SHA: ${{ matrix.commit.sha }}
+          PROVIDERS: kind # the only hub that reads it is on a laptop
+          PATCH: ${{ matrix.commit.main && format('{0}/deploy.patch', runner.temp) || '' }}
+        run: platform/render/tenants.sh check ../tenant "$RUNNER_TEMP/answer" "$PATCH"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: answer-${{ matrix.commit.id }}-${{ matrix.commit.sha }}
-          path: ${{ runner.temp }}/answer
+          path: |
+            ${{ runner.temp }}/answer
+            ${{ runner.temp }}/deploy.patch
           retention-days: 7
   answer:
     needs: [find, check]
@@ -94,7 +107,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
-      contents: read
+      contents: write # the branch deploy
     strategy:
       fail-fast: false
       max-parallel: 5
@@ -103,12 +116,21 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          persist-credentials: false
+          persist-credentials: true # to push
       # Missing when our own check broke. Then this fails, and the next run tries that commit again.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: answer-${{ matrix.commit.id }}-${{ matrix.commit.sha }}
-          path: ${{ runner.temp }}
+          path: ${{ runner.temp }} # never over our own scripts
+      # If this fails there is no answer, so the next run tries again.
+      - name: Commit it to the branch deploy
+        if: matrix.commit.main
+        env:
+          REPOSITORY: ${{ matrix.commit.repository }}
+          REPOSITORY_ID: ${{ matrix.commit.id }}
+          SOURCE_SHA: ${{ matrix.commit.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: "[ ! -e \"$RUNNER_TEMP/deploy.patch\" ] || platform/render/deliver.sh copy \"$RUNNER_TEMP/deploy.patch\"" # none if a check stopped it
       - id: name
         env:
           REPOSITORY: ${{ matrix.commit.repository }}
@@ -125,5 +147,6 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           REPOSITORY: ${{ matrix.commit.repository }}
           SHA: ${{ matrix.commit.sha }}
+          MAIN: ${{ matrix.commit.main }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: platform/render/tenants.sh answer "$RUNNER_TEMP/answer"

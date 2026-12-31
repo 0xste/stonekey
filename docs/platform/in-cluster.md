@@ -86,12 +86,9 @@ The renderer picks the chart overlay from each cluster's `target` in the invento
 | Storage | `s3` (AWS Emulator, any key works) or `s3-compatible` (Garage, one fixed key), next to the clusters | `s3` with Pod Identity, checked offline only | `gcs` with Workload Identity, checked offline only | `s3-compatible` against the site's store, **not built** |
 | Cluster registration | `register-cluster.sh` with KIND's admin certs (local only) | Scoped identity for Argo CD and provider-kubernetes, **not built** | **Not built** | **Not built** |
 
-## CI hand-off (`deploy/`)
+## Delivery on GitHub
 
-Locally, rendering is a script that commits to a separate gitignored repo (`build/gitops/`). For real targets, rendered output lives in this monorepo under `deploy/`:
-- The [`deliver` workflow](../../.github/workflows/deliver.yml) (the example service, not production yet) renders a tenant repo with `GITOPS_MODE=monorepo GITOPS_DIR=deploy`, which writes the same `clusters/<provider>/<env>/<region>/<cluster>/...` layout without a nested repo, and commits it as `stonekey-bot`. Renders are serialised.
-- Only the bot writes `deploy/`. CODEOWNERS gates reviews on it, and a branch ruleset must block direct human pushes outside break-glass. CI and pre-commit ignore `deploy/**`.
-- It is meant for the two real hubs (production, and everything else). No hub reads it yet. A webhook plus `manifest-generate-paths` replaces the local post-commit hook, so code commits don't refresh every Application.
-- Trade-off, accepted: code and rendered output share one history, with a coarser permission boundary than a separate bot-only repo.
+Locally, rendering is a script that commits to a separate gitignored repo (`build/gitops/`). On GitHub, a workflow renders services from their own repositories
+to the branch `deploy` of this one, in the same layout ([how](github-delivery.md)). The real hubs will read that branch too.
 
 `stonekey-render.sh` already renders the example `eks`, `gke` and `rke2` clusters in the inventory into `build/gitops/clusters/<provider>/` locally, so real-target output can be reviewed and diffed today. `PROVIDERS=kind` limits a render to the local clusters.

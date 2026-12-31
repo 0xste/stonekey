@@ -12,7 +12,7 @@ Stonekey is a platform pattern for declarative services, in one monorepo split b
 
 | Path | What it is |
 |---|---|
-| `tenant/chart/` | The hardened workload Helm chart: the only chart tenants use. |
+| `charts/workload/` | The hardened workload Helm chart. Tenants can only use the charts in [`charts/`](charts/README.md), and it is the only one so far. |
 | `capabilities/` | What tenants can claim, one folder each with its form, claim API (a Crossplane v2 namespaced XRD), compositions and examples: Bucket so far ([spec](docs/platform/capabilities.md)). Start one with `make capability NAME=<name>`, and run `make check-capability NAME=<name>` after every change. |
 | `platform/capabilities/` | The checks for those. Never change them to make a capability pass. |
 | `tenant/apis/` | Secret's claim API, until it moves to `capabilities/`. |
@@ -44,7 +44,7 @@ Stonekey is a platform pattern for declarative services, in one monorepo split b
 - **The GitOps repo is bot-only.** Change it by rendering (`platform/render/stonekey-render.sh`, `make publish-platform`), never by hand-committing. Its pre-commit hook rejects other authors.
 - **Site-specific setup goes in `.local/local.mk`** (gitignored, included by the Makefile if present), never in tracked files. Corporate proxies, extra CA bundles and machine sizing belong there.
 - **Pin versions exactly** (charts, packages, images). Dependabot bumps what it can read; `.github/dependabot.yml` lists the rest.
-- Never edit `tenant/chart/README.md` by hand; it's generated (below).
+- Never edit `charts/workload/README.md` by hand; it's generated (below).
 
 ## Make targets
 
@@ -63,8 +63,8 @@ make down-all             # delete every local cluster
 - `values.yaml` is the reference; every parameter has a helm-docs `@section` annotation, and sections are separated by `# ---` comment blocks.
 - Templates start with `{{- include "workload.validate" . }}`; validation lives in `_helpers.tpl`.
 - Image: `<global.imageRegistry>/<image.repositoryBase>/<image.name>:<image.tag>`. Target overlays (`platform/targets/`) set the registry; `registry.example.com` is a placeholder.
-- Tests: `tenant/chart/tests/base/<area>/` per template, `platform/targets/tests/` per overlay. Run `make test-chart`.
-- Regenerate the chart README: `mise run docs` (writes `tenant/chart/README.md` from `README.md.gotmpl`).
+- Tests: `charts/workload/tests/base/<area>/` per template, `platform/targets/tests/` per overlay. Run `make test-chart`.
+- Regenerate the chart README: `mise run docs` (writes `charts/workload/README.md` from `README.md.gotmpl`).
 
 ## Style
 

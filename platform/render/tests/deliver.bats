@@ -8,7 +8,7 @@ setup() {
   export DEPLOY_DIR="$R" # on GitHub it is a repository of its own. Here the platform's files are next to it
   export REPOSITORY="Org/Repo" REPOSITORY_ID=42 SOURCE_SHA=abc123
   mkdir -p "$R/clusters" "$INFRA/build/.kubeconform-cache"
-  cp -R "$INFRA/capabilities" "$INFRA/platform" "$INFRA/tenant" "$INFRA/local" "$INFRA/.gitleaks.toml" "$INFRA/.gitignore" "$R/"
+  cp -R "$INFRA/capabilities" "$INFRA/platform" "$INFRA/tenant" "$INFRA/charts" "$INFRA/local" "$INFRA/.gitleaks.toml" "$INFRA/.gitignore" "$R/"
   touch "$R/clusters/.gitkeep"
   git init -q --bare -b main "$T/origin"
   git -C "$R" init -q -b main
@@ -68,7 +68,7 @@ refused() {
   files="$(on_main ls-tree -r --name-only main)"; ! grep -vE '^clusters/(kind|_hub/local-mgmt-1)/' <<<"$files" || false; ! grep '/production/' <<<"$files" || false
   info="$(on_main show "main:clusters/kind/acceptance/eu-central/local-acceptance-1/org/repo/example-api/RENDER_INFO")"
   [ "$(yq '.source.repository + " " + .source.commit' <<<"$info")" = "org/repo abc123" ]
-  [[ "$(yq .chart.commit <<<"$info")" == "$(git -C "$R" rev-parse --short HEAD)"* ]] || false
+  [[ "$(yq .platform.commit <<<"$info")" == "$(git -C "$R" rev-parse --short HEAD)"* ]] || false
   # The tenant's project takes it from there only.
   [ "$(on_main show main:clusters/_hub/local-mgmt-1/tenants/org--repo/_tenant.yaml | yq -N 'select(.kind == "AppProject") | .spec.sourceRepos[]' | sort -u)" = "https://github.com/$(yq .repository "$R/platform/inventory/platform.yaml")-deploy" ]
   count="$(on_main rev-list --count main)"; export SOURCE_SHA=def456

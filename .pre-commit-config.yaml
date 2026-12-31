@@ -17,7 +17,7 @@ repos:
       - id: check-yaml
         args: [--allow-multiple-documents]
         # Helm templates aren't YAML until rendered; snapshots and kind configs with ${VARS} are fine.
-        exclude: (^tenant/chart|/fixtures/chart)/templates/
+        exclude: (^charts/workload|/fixtures/chart)/templates/
       - id: detect-private-key
 
   - repo: https://github.com/gitleaks/gitleaks
@@ -35,7 +35,7 @@ repos:
     rev: 5580cba648acd95542447c4240c78a65a01db437 # frozen: v1.16.1
     hooks:
       - id: helm-docs-built # builds helm-docs from source, no local install needed
-        args: [--chart-search-root=tenant/chart, --sort-values-order=file]
+        args: [--chart-search-root=charts/workload, --sort-values-order=file]
 
   - repo: https://github.com/compilerla/conventional-pre-commit
     rev: 33b50eb042bee26eac0ee96ad84aa9c1b4dccdd8 # frozen: v4.5.0

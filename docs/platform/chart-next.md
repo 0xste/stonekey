@@ -21,7 +21,7 @@ last one stays refused: it would get around every rule above.
 
 ## Decided
 - **Workers without a web address are common,** so several workloads come before config files.
-- **The platform releases new chart versions,** and every service gets them by itself, in the same steps as the platform's own [upgrades](upgrades.md#a-new-chart-for-every-service).
+- **The platform releases new chart versions.** Fixes reach every service by themselves, and a version a team can notice is [the team's own step](../../charts/README.md#a-new-version).
 
 ## Done when
 The example service uses each new feature on a local cluster.

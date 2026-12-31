@@ -78,9 +78,11 @@ low() { is Low "$1"; [[ "$output" == *"safe to merge"* ]] || false; }
 
 @test "the command compares with a Git ref, and says what is refused" {
   repo="$BATS_TEST_TMPDIR/repo"; mkdir "$repo"
-  (cd "$INFRA" && git ls-files -z platform capabilities tenant local/scripts Makefile .gitleaks.toml | tar --null -T - -cf -) | tar -xf - -C "$repo"
+  (cd "$INFRA" && git ls-files -z platform capabilities charts tenant local/scripts Makefile .gitleaks.toml | tar --null -T - -cf -) | tar -xf - -C "$repo"
   cp "$INFRA"/platform/render/review-change.* "$repo/platform/render/"
-  git -C "$repo" init -q; git -C "$repo" add -A; git -C "$repo" -c user.name=t -c user.email=t@example.com commit -qm base
+  # On an older chart, which is a tag.
+  yq -i '.chart.version = "0.1"' "$repo/tenant/example-service/deploy/base/values.yaml"
+  git -C "$repo" init -q; git -C "$repo" add -A; git -C "$repo" -c user.name=t -c user.email=t@example.com commit -qm base; git -C "$repo" -c tag.gpgsign=false tag workload-v0.1.0
   values="$repo/tenant/example-service/deploy/env/production/values.yaml"
   yq -i '.replicaCount = 5' "$values"
   run "$repo/platform/render/review-change.sh" "$repo/tenant/example-service" HEAD
@@ -91,7 +93,8 @@ low() { is Low "$1"; [[ "$output" == *"safe to merge"* ]] || false; }
 
   # An API that both versions lack is refused, one that only the next lacks is a warning, though nothing of it changed.
   git -C "$repo" checkout -q .
-  chart="$repo/tenant/chart/templates/old.yaml"
+  yq -i 'del(.chart)' "$repo/tenant/example-service/deploy/base/values.yaml"
+  chart="$repo/charts/workload/templates/old.yaml"
   printf 'apiVersion: flowcontrol.apiserver.k8s.io/v1beta3\nkind: FlowSchema\nmetadata: { name: old, namespace: {{ .Release.Namespace }} }\n' >"$chart"
   git -C "$repo" add -A; git -C "$repo" -c user.name=t -c user.email=t@example.com commit -qm old
   run "$repo/platform/render/review-change.sh" "$repo/tenant/example-service" HEAD

@@ -1,5 +1,8 @@
 # Base values for every environment. Precedence (later wins):
 #   chart defaults < platform target overlay < this file < env/<env> < env/<env>/<region>
+chart:
+  name: workload
+  version: "0.2"
 team: platform
 partOf: example-service
 

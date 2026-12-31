@@ -23,7 +23,7 @@ httpRoute:
 Render it locally against a target:
 
 ```bash
-helm template my-service tenant/chart \
+helm template my-service charts/workload \
   -f platform/targets/eks.yaml \
   -f deploy/base/values.yaml
 ```
@@ -88,10 +88,17 @@ namespace; the platform provisions it per target.
 | Claim | Status | Spec |
 |---|---|---|
 | Bucket | Implemented (Crossplane v2) | [`capabilities/bucket/definition.yaml`](../../capabilities/bucket/definition.yaml) |
-| Secret | Implemented (Crossplane v2, OpenBao) | [`tenant/apis/secret/definition.yaml`](../apis/secret/definition.yaml) |
-| KafkaTopicsClaim | Proposed | [`tenant/crds/kafka-topic/spec.yaml`](../crds/kafka-topic/spec.yaml) |
+| Secret | Implemented (Crossplane v2, OpenBao) | [`tenant/apis/secret/definition.yaml`](../../tenant/apis/secret/definition.yaml) |
+| KafkaTopicsClaim | Proposed | [`tenant/crds/kafka-topic/spec.yaml`](../../tenant/crds/kafka-topic/spec.yaml) |
 
 ## Values
+
+### Chart
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| chart.name | string | `"workload"` | Which of the approved charts this service uses: a folder in Stonekey's `charts/`. The platform reads it, not the chart. |
+| chart.version | string | `""` | Its version, without the last number: `"0.2"` gets the newest `0.2.x` with every delivery. Empty: the newest of all. |
 
 ### Deployment Target
 

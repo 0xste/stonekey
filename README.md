@@ -86,7 +86,7 @@ That is enough to run it on a laptop. For real clusters, also replace the exampl
 | `rke2` | `platform/targets/rke2.yaml` | Self-hosted Kubernetes (RKE2 or similar). Buckets on the site's S3-compatible store, no managed DNS. |
 | `local` | `platform/targets/local.yaml` | The local KIND harness (provider `kind`), **not a deployment target**. |
 
-Each overlay holds only what differs from the chart defaults in `tenant/chart/values.yaml`. Real clusters are rendered for review and diff; only `kind` clusters are synced locally. A kind cluster uses the `local` target and mimics EKS or RKE2 through its `storage` in the inventory: `s3` uses AWS Emulator, `s3-compatible` uses Garage. GKE is checked offline only (render and schema validation).
+Each overlay holds only what differs from the chart defaults in `charts/workload/values.yaml`. Real clusters are rendered for review and diff; only `kind` clusters are synced locally. A kind cluster uses the `local` target and mimics EKS or RKE2 through its `storage` in the inventory: `s3` uses AWS Emulator, `s3-compatible` uses Garage. GKE is checked offline only (render and schema validation).
 
 ## Clusters
 
@@ -104,13 +104,13 @@ Regions are logical (`us-east`, `eu-central`, `eu-west`); `platform/inventory/re
 
 The repo is split by who it's for:
 
-- **`tenant/` is the contract.** It's what service teams build against: the chart values, the claim APIs and a reference service repo. A change here is a tenant-facing API change and is reviewed as one.
+- **`tenant/` is the contract.** With `charts/`, it's what service teams build against: the chart values, the claim APIs and a reference service repo. A change here is a tenant-facing API change and is reviewed as one.
 - **`platform/` is run by the platform team.** It covers inventory, target overlays, the renderer and what Argo CD applies to the hub and to workload clusters. Teams read it but never change it, and service repos don't change when it does.
 - **`local/` is the laptop rig.** It's the KIND clusters, emulators, local edge and scripts that both sides use to run the whole flow locally. Nothing in it ships to a real target.
 
 | Path | What it holds |
 | --- | --- |
-| `tenant/chart/` | The workload Helm chart: the only chart tenants use ([values reference](tenant/chart/README.md)) |
+| `charts/workload/` | The workload Helm chart, the only [approved one](charts/README.md) so far ([values reference](charts/workload/README.md)) |
 | `capabilities/` | What a service can claim, one folder each: Bucket so far ([the form](docs/platform/capabilities.md)) |
 | `tenant/apis/` | The claim API of Secret (a Crossplane XRD), until it moves to `capabilities/` |
 | `tenant/crds/` | A draft for Kafka topics, not built |

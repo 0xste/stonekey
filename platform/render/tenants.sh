@@ -66,7 +66,9 @@ check() { # <repo-dir> <out> [patch]
   # All of its services or none.
   [ -z "$broken" ] || rm -f "$3"
   # What it rendered where is noise here. GitHub takes 65535 characters.
-  { echo "$result"; sed -E "s/$(printf '\033')\[[0-9;]*m//g; s#$repo/##g" "$log" | { grep -vE '^(note:|rendered |valid: |Summary:|$)| INF ' || true; } | tail -60 | cut -c1-500; } >"$2"; rm "$log"
+  { echo "$result"
+    sed -nE 's#^rendered [^/]*/([^/]*)/.*/([^/ ]*) \(.*\) with (chart .*)#\2, \1: \3#p' "$log" | sort -u
+    sed -E "s/$(printf '\033')\[[0-9;]*m//g; s#$repo/##g" "$log" | { grep -vE '^(note:|rendered |valid: |Summary:|$)| INF ' || true; } | tail -60 | cut -c1-500; } >"$2"; rm "$log"
 }
 
 answer() { # <out>

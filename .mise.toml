@@ -17,8 +17,8 @@ description = "Install tools (helm-unittest is a helm plugin: helm plugin instal
 run = "mise install"
 
 [tasks.docs]
-description = "Regenerate tenant/chart/README.md via helm-docs"
-run = "helm-docs --chart-search-root tenant/chart --sort-values-order file --output-file README.md"
+description = "Regenerate charts/workload/README.md via helm-docs"
+run = "helm-docs --chart-search-root charts/workload --sort-values-order file --output-file README.md"
 
 [tasks.test]
 description = "Every offline test (same as make test-all)"

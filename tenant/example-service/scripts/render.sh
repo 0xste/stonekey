@@ -6,8 +6,7 @@
 #
 #   scripts/render.sh                       # all envs, kind + real (eks, gke, rke2) clusters
 #   PROVIDERS=kind scripts/render.sh        # only what the local KIND clusters sync
-#   CHART_REF=v0.2.0 CHART_REPO=<git url> scripts/render.sh   # pin the chart to a git ref
-#   CHART_DIR=/path/to/tenant/chart scripts/render.sh       # try another chart checkout
+#   CHART_DIR=/path/to/charts/workload scripts/render.sh       # try another chart checkout
 set -euo pipefail
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 STONEKEY_ROOT="${STONEKEY_ROOT:-$(cd "$repo/../.." && pwd)}"

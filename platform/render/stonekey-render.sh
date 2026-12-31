@@ -31,8 +31,7 @@
 #   REPOSITORY_ID  the host's ID of that repository. Recorded on first render: a renamed repository keeps
 #               its folder, and another repository can't take over a name. The delivery workflow must set it
 #   REPO_DIR    root of the tenant's repository, where its CODEOWNERS is (default: <service-dir>)
-#   CHART_DIR   workload chart (default: tenant/chart)
-#   CHART_REF   if set, clone CHART_REPO at this git ref and use its tenant/chart instead
+#   CHART_DIR   use this chart, whatever the service asks for (tests)
 #   GITOPS_DIR  GitOps repo (default: build/gitops)
 #   SOURCE_SHA  the commit it is rendered from, for RENDER_INFO
 #   GITOPS_URL  where the hub reads GITOPS_DIR from (default: the hub's git in the inventory)
@@ -93,21 +92,6 @@ read_service() {
     owner="$(sed -n 's/^    stonekey.xyz\/repository-id: "\(.*\)"$/\1/p' "$t")"
     [ -z "$owner" ] || [ "$owner" = "$id" ] || die "$repository belongs to repository ID $owner, not '$id'"
   done
-}
-
-# The workload chart: this repo's, or CHART_REF.
-load_chart() {
-  if [ -n "${CHART_REF:-}" ]; then
-    repo="${CHART_REPO:-https://github.com/$PLATFORM_REPO.git}"
-    git -c advice.detachedHead=false clone -q --depth 1 --branch "$CHART_REF" "$repo" "$work/charts"
-    chart="$work/charts/tenant/chart"; chart_src="$repo@$CHART_REF"
-  else
-    chart="$(cd "${CHART_DIR:-$infra/tenant/chart}" && pwd)"; chart_src="$(rel "$chart")"
-  fi
-  [ -f "$chart/Chart.yaml" ] || die "no chart at $chart"
-  chart_version="$(yq '.version' "$chart/Chart.yaml")"
-  chart_commit="$(git -C "$chart" rev-parse --short HEAD 2>/dev/null || echo unknown)"
-  chart_dirty="$([ -z "$(git -C "$chart" status --porcelain -- . 2>/dev/null)" ] || echo "+dirty")"
 }
 
 # What the platform offers: claim APIs, and the clusters that take this service.
@@ -210,6 +194,32 @@ make_plan() {
 }
 
 # --- Per cluster: these use the variables of the loop at the end ---
+
+# The chart the service asks for (chart: in its values). Approved is what has a folder in charts/, in its version there or the one
+# before, which is the newest tag <chart>-v<version>.*.
+pick_chart() {
+  local f v want="" now tag=""; chart_name=workload
+  for f in "$svc/deploy/base/values.yaml" "$svc/deploy/env/$env/values.yaml" "$svc/deploy/env/$env/$region/values.yaml"; do
+    [ -f "$f" ] || continue
+    case "$(yq '.chart | tag' "$f")" in '!!map' | '!!null') ;; *) die "${f#"$svc/"}: chart must be { name: workload, version: \"0.2\" }" ;; esac
+    v="$(yq '.chart.name // ""' "$f")"
+    [ -z "$v" ] || chart_name="$v"
+    v="$(yq '.chart.version // ""' "$f")"; [ -z "$v" ] || want="$v"
+  done
+  # Before it is used in a path.
+  [[ "$chart_name" =~ ^[a-z][a-z0-9-]*$ ]] && [ -f "$infra/charts/$chart_name/Chart.yaml" ] \
+    || die "chart '$chart_name' isn't approved. Use one of: $(cd "$infra/charts" && echo *)"
+  chart="$(cd "${CHART_DIR:-$infra/charts/$chart_name}" && pwd)"; chart_src="$(rel "$chart")"
+  now="$(yq .version "$infra/charts/$chart_name/Chart.yaml")"; now="${now%.*}"
+  if [ -n "$want" ] && [ "$want" != "$now" ]; then
+    tag="$(git -C "$infra" tag -l "$chart_name-v*" --sort=-v:refname 2>/dev/null | awk -v now="$chart_name-v$now." 'index($0, now) != 1 && !n++')"
+    v="${tag#"$chart_name-v"}"; v="${v%.*}"
+    [ -n "$tag" ] && [ "$want" = "$v" ] || die "chart $chart_name \"$want\" isn't supported. Use \"$now\"${tag:+, or \"$v\" for now}"
+    chart="$work/charts/$tag/charts/$chart_name"; chart_src="tag $tag"
+    [ -d "$chart" ] || { mkdir -p "$work/charts/$tag"; git -C "$infra" archive "$tag" "charts/$chart_name" | tar -x -C "$work/charts/$tag"; }
+  fi
+  chart_version="$(yq .version "$chart/Chart.yaml")"
+}
 
 platform_identity() {
   # Platform identity: last layer, so a tenant can't spoof where it's running. fullnameOverride
@@ -364,12 +374,13 @@ render_info() {
     used="$used$f"$'\n'
   done
   N="$name" NS="$ns" REPO="$repository" SHA="${SOURCE_SHA:-}" PR="$provider" E="$env" R="$region" C="$cluster" PRR="$preg" T="$target" ST="$storage" \
-    M="$mode" P="$placed" U="$unlock" CV="$chart_version" CC="$chart_commit$chart_dirty" CS="$chart_src" F="${used%$'\n'}" yq -n '
+    M="$mode" P="$placed" U="$unlock" CN="$chart_name" CV="$chart_version" CS="$chart_src" PC="$platform_commit" F="${used%$'\n'}" yq -n '
     .service = strenv(N) | .namespace = strenv(NS)
     | .source = {"repository": strenv(REPO), "commit": strenv(SHA)}
     | .cluster = {"name": strenv(C), "provider": strenv(PR), "environment": strenv(E), "region": strenv(R), "providerRegion": strenv(PRR), "target": strenv(T), "storage": strenv(ST)}
     | .placement = {"mode": strenv(M), "regions": (strenv(P) | split(",")), "regionalUnlock": strenv(U)}
-    | .chart = {"name": "workload", "version": strenv(CV), "commit": strenv(CC), "source": strenv(CS)}
+    | .chart = {"name": strenv(CN), "version": strenv(CV), "source": strenv(CS)}
+    | .platform = {"commit": strenv(PC)}
     | .values = (strenv(F) | split("\n")) | .values head_comment = "lowest to highest precedence"
     | del(.source.commit | select(. == "")) | del(.placement.regionalUnlock | select(. == ""))
     | (.. | select(tag == "!!str")) style = "double"' >"$out/RENDER_INFO" # quoted, or a commit like 12e4567 is read as a number
@@ -510,7 +521,7 @@ $(signed_from platform "$PLATFORM_REPO")
       message: Images must be signed by the platform's build, from this repository or the platform's own.
 EOF
   [ "$provider" != kind ] || trust_local_key "$tdir/$ns/_tenant.yaml"
-  echo "rendered $provider/$env/$region/$cluster/$repository/$name ($target, $mode)"
+  echo "rendered $provider/$env/$region/$cluster/$repository/$name ($target, $mode) with chart $chart_name $chart_version, platform $platform_commit"
 }
 
 ip() { local IFS=.; set -- $1; echo $((($1 << 24) + ($2 << 16) + ($3 << 8) + $4)); } # <a.b.c.d>  -> number
@@ -876,12 +887,13 @@ write_output() {
   [ ! -d "$new/clusters" ] || cp -R "$new/clusters" "$GITOPS_DIR/"
 
   if [ -z "${NO_COMMIT:-}" ] && [ "${GITOPS_MODE:-repo}" != monorepo ]; then
-    commit_as_bot "$GITOPS_DIR" "render $repository/$name (workload $chart_version @ $chart_commit$chart_dirty)"
+    commit_as_bot "$GITOPS_DIR" "render $repository/$name (platform $platform_commit)"
   fi
 }
 
 read_service
-load_chart
+platform_commit="$(git -C "$infra" rev-parse --short HEAD 2>/dev/null || echo unknown)"
+[ -z "$(git -C "$infra" status --porcelain -- charts platform 2>/dev/null)" ] || platform_commit="$platform_commit+dirty"
 load_platform
 make_plan
 while read -r provider env region cluster target storage mode placed unlock_b64; do
@@ -889,6 +901,7 @@ while read -r provider env region cluster target storage mode placed unlock_b64;
   tf="$TARGETS_DIR/$target.yaml"   # platform-owned, not part of the chart
   [ -f "$tf" ] || die "target '$target' (cluster $cluster): $tf not found"
   out="$work/out/clusters/$provider/$env/$region/$cluster/$repository/$name"; mkdir -p "$out"
+  pick_chart
   add_claims
   platform_identity
   stored_buckets

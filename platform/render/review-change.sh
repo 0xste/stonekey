@@ -8,12 +8,12 @@
 set -euo pipefail
 infra="$(cd "$(dirname "$0")/../.." && pwd)"
 svc="$(cd "${1:?usage: $0 <service-dir> [<base>]}" && pwd)"; base="${2:-origin/main}"
-work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
-mkdir "$work/base" "$work/old" "$work/new"
+work="$(mktemp -d)"; trap 'git -C "$infra" worktree remove --force "$work/base" 2>/dev/null || true; rm -rf "$work"' EXIT
+mkdir "$work/old" "$work/new"
 render() { # <repository> <GitOps folder>
   GITOPS_MODE=monorepo GITOPS_DIR="$2" "$1/platform/render/stonekey-render.sh" "$1/${svc#"$infra/"}" >"$work/log" 2>&1
 }
-git -C "$infra" archive "$base" | tar -x -C "$work/base"
+git -C "$infra" worktree add -q --detach "$work/base" "$base" # with the tags, for a service on an older chart
 if [ -d "$work/base/${svc#"$infra/"}" ]; then
   render "$work/base" "$work/old" || { cat "$work/log" >&2; echo "error: $base itself doesn't render" >&2; exit 2; }
 fi

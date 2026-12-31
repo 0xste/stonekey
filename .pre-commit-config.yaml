@@ -1,7 +1,9 @@
 ---
 # deploy/ is rendered output written by the render bot, and the dashboards are their vendors', unedited: hooks never touch them.
 exclude: ^(deploy|platform/telemetry/dashboards/vendor)/
-# pre-commit install && pre-commit install --hook-type commit-msg
+# CI's lint job runs exactly these hooks. To run them on every commit: pre-commit install
+default_install_hook_types: [pre-commit, commit-msg]
+default_stages: [pre-commit] # not on the commit message, which only the hook that says so checks
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c # frozen: v6.0.0
@@ -43,6 +45,16 @@ repos:
 
   - repo: local
     hooks:
+      - id: no-secrets
+        name: no secrets in any file
+        entry: scripts/check-secrets.sh
+        language: script
+        pass_filenames: false
+      - id: ci-jobs
+        name: every offline test has a CI job
+        entry: scripts/check-ci-jobs.sh
+        language: script
+        pass_filenames: false
       - id: markdown-links
         name: relative Markdown links resolve
         entry: scripts/check-links.py

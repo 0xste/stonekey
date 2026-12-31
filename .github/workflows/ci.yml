@@ -1,25 +1,69 @@
 name: ci
 on:
   pull_request:
-    types: [opened, synchronize, reopened, edited] # edited: re-check the title
   push:
     branches: [main]
 permissions:
   contents: read
+# A new push to a pull request replaces the run of the old one.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  # The tenants' image build, on a small image of ours. Pull requests only build, so
-  # pushing and signing are not tested here.
-  image:
-    if: github.event_name == 'pull_request'
-    permissions: { contents: read, packages: write, id-token: write }
-    uses: ./.github/workflows/build.yml
-    with:
-      context: local/images/git-server
-  check:
+  # Its own job, so that the tests don't wait for lint.
+  changes:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 5
+    outputs:
+      docs_only: ${{ steps.change.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2 # the change and what it is based on
+      # A failing diff counts as code, so the tests run.
+      - id: change
+        run: if git diff --quiet HEAD^1 HEAD -- . ':!*.md'; then echo docs_only=true >> "$GITHUB_OUTPUT"; fi
+
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     env:
       PRE_COMMIT: git+https://github.com/pre-commit/pre-commit@65bb884a567e8be6adc51e8bfbcf26f708eb35a2 # v4.7.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+        with:
+          version: 2026.12.21
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ hashFiles('.pre-commit-config.yaml') }}
+      - name: Lint (every hook in .pre-commit-config.yaml)
+        run: pipx run --spec "$PRE_COMMIT" pre-commit run --all-files --show-diff-on-failure
+
+  # Only pull requests: what reaches main has passed here, on a branch that was up to date.
+  test:
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.docs_only != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Files are shared out by first letter, so that between them the jobs take every one.
+          - { name: render 1, targets: "test-render RENDER_TESTS=platform/render/tests/[a-q]*.bats" }
+          - { name: render 2, targets: "test-render RENDER_TESTS=platform/render/tests/[!a-q]*.bats" }
+          - { name: containers 1, targets: "test-openbao CONTAINER_TESTS=local/tests/[a-f]*.bats" }
+          - { name: containers 2, targets: "test-openbao CONTAINER_TESTS=local/tests/[g-n]*.bats" }
+          - { name: containers 3, targets: "test-openbao CONTAINER_TESTS=local/tests/[!a-n]*.bats" }
+          - { name: crossplane, targets: test-crossplane }
+          - { name: capabilities, targets: test-capabilities }
+          - { name: static, targets: test-chart test-manifests test-policies test-edge }
+    env:
       # The runner has both runtimes; this job uses Docker.
       KIND_EXPERIMENTAL_PROVIDER: docker
       RENDER_ENGINE: docker
@@ -27,36 +71,28 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 2 # the change and what it is based on
       - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
           version: 2026.12.21
-      # Downloads that failed a run at random: hooks built from source, and Kubernetes schemas.
+      # Kubernetes schemas, which failed a run at random when downloaded.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            ~/.cache/pre-commit
-            build/.kubeconform-cache
-          key: downloads-${{ hashFiles('.pre-commit-config.yaml', 'Makefile', 'platform/render/validate.sh') }}
-          restore-keys: downloads-
-      # A failing diff counts as code, so the tests run.
-      - id: change
-        run: if git diff --quiet HEAD^1 HEAD -- . ':!*.md'; then echo docs_only=true >> "$GITHUB_OUTPUT"; fi
+          path: build/.kubeconform-cache
+          key: schemas-${{ matrix.name }}-${{ hashFiles('Makefile', 'platform/render/validate.sh') }}
+          restore-keys: schemas-
       - name: helm-unittest plugin
-        if: steps.change.outputs.docs_only != 'true'
+        if: matrix.name == 'static'
         run: helm plugin install https://github.com/helm-unittest/helm-unittest --version 6f82a998e0b5461762ca959f87f5dd344af5e4eb --verify=false # v1.0.3, not signed, so pinned by commit
-      - name: Lint (every hook in .pre-commit-config.yaml)
-        run: pipx run --spec "$PRE_COMMIT" pre-commit run --all-files --show-diff-on-failure
-      # The gitleaks hook only looks at what is about to be committed, which is nothing here.
-      - name: No secrets in any file
-        run: gitleaks dir . --redact --no-banner
-      - name: PR title is a semantic commit
-        if: github.event_name == 'pull_request'
-        env:
-          TITLE: ${{ github.event.pull_request.title }}
-        run: |
-          printf '%s\n' "$TITLE" > "$RUNNER_TEMP/title"
-          pipx run --spec "$PRE_COMMIT" pre-commit run --hook-stage commit-msg --commit-msg-filename "$RUNNER_TEMP/title"
-      - name: Offline tests (renderer, Crossplane, chart, edge config)
-        if: steps.change.outputs.docs_only != 'true'
-        run: make test-all
+      - name: Offline tests
+        run: make ${{ matrix.targets }}
+
+  # One name to require, whatever runs above.
+  check:
+    needs: [changes, lint, test]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: '[[ ! "$RESULTS" =~ failure|cancelled ]]'

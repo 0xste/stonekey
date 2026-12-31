@@ -2,12 +2,20 @@
 name: images
 on:
   pull_request:
-    paths: [platform/images/**, .github/workflows/images.yml]
+    paths: [platform/images/**, local/images/git-server/**, .github/workflows/images.yml, .github/workflows/build.yml]
   push:
     branches: [main]
     paths: [platform/images/**, .github/workflows/images.yml]
 permissions: {}
 jobs:
+  # The tenants' image build, on a small image of ours. Pull requests only build, so
+  # pushing and signing are not tested here.
+  git-server:
+    if: github.event_name == 'pull_request'
+    permissions: { contents: read, packages: write, id-token: write }
+    uses: ./.github/workflows/build.yml
+    with:
+      context: local/images/git-server
   nginx:
     permissions: { contents: read, packages: write, id-token: write }
     uses: ./.github/workflows/build.yml

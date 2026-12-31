@@ -327,8 +327,10 @@ BASE    ?= origin/main
 review-change: ## What your change does to a service on every cluster, and its risk (SERVICE=, BASE=<git ref>). Deploys nothing
 	@$(MISE) platform/render/review-change.sh $(SERVICE) $(BASE)
 
+RENDER_TESTS ?= platform/render/tests
 test-render: ## Renderer contract: placement, overlays, claims, tenancy, bot-only repo (no cluster)
-	@$(MISE) bats platform/render/tests
+	@# Four at a time where GNU parallel is installed, as on GitHub.
+	@$(MISE) bats $(if $(shell command -v parallel),--jobs 4) $(RENDER_TESTS)
 
 test-crossplane: ## crossplane render + validate for every XRD/composition and real claim (no cluster)
 	@DOCKER_HOST=$${DOCKER_HOST:-unix:///var/run/docker.sock} $(MISE) platform/hub/crossplane/tests/crossplane-check.sh
@@ -349,8 +351,8 @@ test-chart: ## Workload chart: helm-unittest (chart + target suites) + lint ever
 	  && echo "chart lint OK (all targets)"
 
 test: check-cluster ## End to end on CLUSTER via the hub: the example service, then a throwaway tenant (isolation, removal)
-	@local/scripts/e2e.sh $(KUBECTX) $(HUBCTX)
-	@local/scripts/tenant-e2e.sh $(KUBECTX) $(HUBCTX)
+	@[ "$(EXAMPLE)" = off ] || local/scripts/e2e.sh $(KUBECTX) $(HUBCTX)
+	@[ "$(TENANTS)" = off ] || local/scripts/tenant-e2e.sh $(KUBECTX) $(HUBCTX)
 
 test-manifests: ## Schema-check every target's rendered manifests and the platform's own, for this and the next Kubernetes version
 	@mkdir -p build/manifests; for t in platform/targets/*.yaml; do \
@@ -371,8 +373,9 @@ test-policies: ## Check every Kyverno policy against good and bad objects (no cl
 test-edge: ## Validate the generated edge config with envoy (no cluster)
 	@local/edge/edge.sh check
 
+CONTAINER_TESTS ?= local/tests
 test-openbao: ## OpenBao, the storage and the pages with their local settings, in containers (no cluster)
-	@$(MISE) bats local/tests
+	@$(MISE) bats $(CONTAINER_TESTS)
 
 test-geo: ## Geo e2e through the edge: regional, global by geography, failover + recovery (prod pair up)
 	@local/scripts/geo-e2e.sh

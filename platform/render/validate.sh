@@ -40,7 +40,7 @@ ns="$(basename "$(dirname "${tenancy[0]}")")"
 workloads=("$work"/out/clusters/*/*/*/*/*/*/*/workload.yaml)
 claims=("$work"/out/clusters/*/*/*/*/*/*/*/claims/*.yaml)
 other="$(NS="$ns" yq -N 'select(. != null and .metadata.namespace != strenv(NS)) | .kind + " in namespace " + (.metadata.namespace // "(none)")' \
-  "${workloads[@]}" "${claims[@]}" | sort -u)"
+  "${workloads[@]}" ${claims[@]+"${claims[@]}"} | sort -u)"   # macOS has bash 3.2: there an empty list is an unset one
 [ -z "$other" ] || die "objects outside namespace $ns: $other"
 # Skipped kinds have no published schema. The cache keeps a failed download from failing the check.
 cache="$infra/build/.kubeconform-cache"; mkdir -p "$cache"

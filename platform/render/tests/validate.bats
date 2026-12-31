@@ -14,6 +14,14 @@ setup() {
 validate() { run "$INFRA/platform/render/validate.sh" "$SVC"; }
 fails_with() { validate; [ "$status" -ne 0 ]; [[ "$output" == *"$1"* ]] || { echo "$output"; return 1; }; }
 
+@test "a service without claims is valid" {
+  rm -r "$SVC"/deploy/base/claims "$SVC"/deploy/env/*/claims
+  yq -i 'del(.envFrom)' "$SVC/deploy/base/values.yaml"
+  validate
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"valid: nothing was deployed"* ]] || false
+}
+
 @test "the example service is valid, and nothing is written" {
   before="$(cd "$SVC" && find . | sort)"
   GITOPS_DIR="$BATS_TEST_TMPDIR/gitops" validate

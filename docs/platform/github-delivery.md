@@ -34,7 +34,10 @@ Each key does one thing, for one repository where GitHub allows it:
 | A deploy key that can only read | Read this repository only | The hub |
 
 ## The GitHub App
-The owner makes it, because it is an identity: Settings, Developer settings, GitHub Apps, New GitHub App.
+Everyone who copies Stonekey makes their own, so no one else holds a key to their code. `make github-app` opens GitHub with the settings below
+filled in, and needs [`gh`](https://cli.github.com) signed in as someone who may set the repository's secrets. Then choose the repositories it may see.
+
+By hand: Settings, Developer settings, GitHub Apps, New GitHub App.
 
 | Setting | Value |
 | --- | --- |
@@ -44,7 +47,8 @@ The owner makes it, because it is an identity: Settings, Developer settings, Git
 | Where it can be installed | Only this account |
 | Installed on | The service's repository only |
 
-Its private key goes from the downloaded file into an Actions secret with one command, and the file is deleted.
+The command puts the client ID in the Actions variable `STONEKEY_APP_CLIENT_ID` and the private key in the secret `STONEKEY_APP_KEY`, without
+showing it or keeping a file. By hand, do the same and delete the downloaded file.
 
 ## Decided
 - **It starts by itself, on a timer.** GitHub can't tell this repository about a push without something that listens, so the workflow looks for new

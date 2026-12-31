@@ -1,11 +1,9 @@
 # Checks services in repositories of their own, delivers their default branch to the repository <this one>-deploy, and puts the answer on
-# the commit (docs/platform/github-delivery.md). GitHub can't tell us about a push there, so this looks for commits we haven't answered.
+# the commit (docs/platform/github-delivery.md). GitHub can't tell us about a push there, so someone starts this, and it looks for commits we haven't answered.
 # The job that reads the tenant's files can't write anywhere. The one that writes gets only its result, and runs nothing from the tenant.
 name: tenants
 on:
-  schedule:
-    - cron: "7-59/15 * * * *" # not on the round minutes, when GitHub is busy and starts timers late or not at all
-  workflow_dispatch:
+  workflow_dispatch: # by hand. GitHub never started a timer here
     inputs:
       again:
         description: Deliver every default branch again, for example after a lock or a change to the platform

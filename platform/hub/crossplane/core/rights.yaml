@@ -1,0 +1,64 @@
+# What Crossplane itself may do on the hub. The ClusterRole replaces the one of the same name in its chart, which can't be made
+# smaller: with that, Crossplane may start programs anywhere, change every Secret, and act as Argo CD. This is part of
+# Crossplane's own Application (platform/hub/addons/crossplane.yaml), after the chart, and Argo CD applies the last of two.
+# publish-platform.sh puts it in platform/crossplane/. Its claims, and what they make: platform/hub/crossplane/rights/crossplane.yaml.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: crossplane
+  # A new version may need something new. Compare with cluster/charts/crossplane/templates/clusterrole.yaml of that version first.
+  annotations: { stonekey.xyz/compared-with: 2.5.0 }
+rules:
+  - { apiGroups: ["", events.k8s.io], resources: [events], verbs: [create, update, patch, delete] }
+  - { apiGroups: [apiextensions.crossplane.io, ops.crossplane.io, pkg.crossplane.io, protection.crossplane.io], resources: ["*"], verbs: ["*"] }
+  # Which ones: the policy below. A role can't say that.
+  - { apiGroups: [apiextensions.k8s.io], resources: [customresourcedefinitions, customresourcedefinitions/status], verbs: [get, list, watch, create, update, patch, delete] }
+  - { apiGroups: [admissionregistration.k8s.io], resources: [validatingwebhookconfigurations], verbs: [create] }
+  # Its own, and the one of older versions, which it looks for and removes each time it starts.
+  - { apiGroups: [admissionregistration.k8s.io], resources: [validatingwebhookconfigurations], resourceNames: [crossplane-no-usages, crossplane], verbs: [get, update, patch, delete] }
+  # shortcut: it can still read every Secret on the hub. It watches them everywhere to notice changes to its own, and doesn't start
+  # without. Its switch against that (--watch-cache-namespaced) hides our claims too. Move it to the Role once Crossplane can.
+  - { apiGroups: [""], resources: [secrets, serviceaccounts, services], verbs: [list, watch] }
+  - { apiGroups: [apps], resources: [deployments], verbs: [list, watch] }
+---
+# Its plugins, and what they need to run.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: crossplane, namespace: crossplane-system }
+rules:
+  - { apiGroups: [""], resources: [secrets, serviceaccounts, services], verbs: [get, list, watch, create, update, patch, delete] }
+  - { apiGroups: [apps], resources: [deployments], verbs: [get, list, watch, create, update, patch, delete] }
+  - { apiGroups: [coordination.k8s.io], resources: [leases], verbs: [get, list, watch, create, update, patch, delete] }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: crossplane, namespace: crossplane-system }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: crossplane }
+subjects: [{ kind: ServiceAccount, name: crossplane, namespace: crossplane-system }]
+---
+# A definition can send every object of its kind through a program of your choice, which may change it on the way. For Argo CD's
+# applications that is the whole hub.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata: { name: crossplane-own-definitions }
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - { apiGroups: [apiextensions.k8s.io], apiVersions: ["*"], operations: [CREATE, UPDATE], resources: [customresourcedefinitions, customresourcedefinitions/status] }
+      - { apiGroups: [admissionregistration.k8s.io], apiVersions: ["*"], operations: [CREATE, UPDATE], resources: [validatingwebhookconfigurations] }
+  matchConditions:
+    - { name: crossplane, expression: 'request.userInfo.username == "system:serviceaccount:crossplane-system:crossplane"' }
+  validations:
+    - expression: >-
+        request.resource.resource == "customresourcedefinitions"
+        ? object.spec.group == "platform.stonekey.xyz" || object.spec.group.endsWith(".crossplane.io") || object.spec.group.endsWith(".upbound.io")
+        : object.metadata.name == "crossplane-no-usages"
+      messageExpression: '"Crossplane may only change its own kinds and its own webhook, not " + object.metadata.name'
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata: { name: crossplane-own-definitions }
+spec:
+  policyName: crossplane-own-definitions
+  validationActions: [Deny]

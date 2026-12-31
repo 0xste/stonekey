@@ -1,6 +1,6 @@
 # Spec: what Crossplane may do
 
-Status: **agreed.** On the hub, the [plugins](../../platform/hub/crossplane/rights/plugins.yaml) have their own rights. The rest isn't built.
+Status: **agreed.** On the hub, the [plugins](../../platform/hub/crossplane/rights/plugins.yaml) and [Crossplane itself](../../platform/hub/crossplane/core/rights.yaml) have their own rights. The rest isn't built.
 
 ## Goal
 Whoever breaks into one part of Crossplane, or gets a bad composition merged, can do what that one capability does, for one tenant in one environment. No more.

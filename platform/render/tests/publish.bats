@@ -264,6 +264,13 @@ g, bob, role:admin" ]
   packages | grep -qx provider-gcp-storage
 }
 
+@test "publish: Crossplane's own rights belong to its own Application only" {
+  NO_COMMIT=1 publish; [ "$status" -eq 0 ]
+  [ -f "$GITOPS_DIR/platform/crossplane/rights.yaml" ]
+  # Under platform/hub another Application would apply them too, and the two would take turns.
+  [ -z "$(grep -rl 'compared-with' "$GITOPS_DIR/platform/hub")" ]
+}
+
 @test "publish: a hub takes the clusters and buckets that name it, no other hub's" {
   export NO_COMMIT=1
   takes() { # <hub>: its clusters, then where its buckets are

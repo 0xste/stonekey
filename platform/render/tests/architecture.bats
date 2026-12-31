@@ -180,3 +180,17 @@ none() { [ -z "$1" ] || { printf 'FOUND\n%s\n' "$1"; return 1; }; }
   # Who can make a role in the cloud: one plugin.
   [ "$(rules ClusterRole | awk '$1 != "crossplane-claims" && $2 ~ /iam[.]aws/ && $5 ~ /create|update|[*]/ { print $1 }' | sort -u)" = provider-aws-iam ]
 }
+
+@test "architecture: Crossplane itself changes only its own namespace, and its rights fit its version" {
+  rule "Crossplane's role is ours, and replaces the one in its chart" \
+    "With the chart's role it may start programs anywhere, change every Secret and act as Argo CD" \
+    "Give it the right in platform/hub/crossplane/core/rights.yaml, by name or in its own namespace"
+  f="$INFRA/platform/hub/crossplane/core/rights.yaml"; app="$INFRA/platform/hub/addons/crossplane.yaml"
+  # Argo CD applies the last of two with the same name, so ours comes after the chart.
+  [ "$(yq '.spec.sources[-1].path' "$app")" = platform/crossplane ]
+  [ "$(yq -N 'select(.kind == "ClusterRole" and .metadata.name == "crossplane") | .metadata.annotations["stonekey.xyz/compared-with"]' "$f")" = "$(yq '.spec.sources[0].targetRevision' "$app")" ]
+  # On the whole hub it only looks at the kinds that aren't its own. One line each: <kinds> <verbs>
+  wide="$(yq -N 'select(.kind == "ClusterRole") | .rules[] | select(.apiGroups[] | . == "" or . == "apps") | (.resources | join(",")) + " " + (.verbs | join(","))' "$f" | grep -v '^events ')"; some "$wide"
+  none "$(grep -v ' list,watch$' <<<"$wide" || true)"
+  none "$(yq -N 'select(.kind == "ClusterRole") | .rules[] | (.resources | join(",")) + " " + (.verbs | join(","))' "$f" | grep -E 'mutating|impersonate|escalate|roles|serviceaccounts.*\*' || true)"
+}

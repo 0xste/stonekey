@@ -9,6 +9,7 @@
 # Copies only Kubernetes manifests, never tests or scripts, because Argo CD applies all of it:
 #   platform/hub/        from platform/hub/, platform/bootstrap/, the claim APIs in tenant/apis/, capabilities/ and local/emulators/
 #   platform/hub/environments/<cluster>.yaml   generated from the inventory, for each local cluster
+#   platform/crossplane/  Crossplane's own rights, from platform/hub/crossplane/core/
 #   platform/workload/   from platform/workload/
 #   platform/cluster-api/ from platform/cluster-api/
 #   platform/telemetry/  from platform/telemetry/, unless TELEMETRY=off. Its agents.yaml only with TELEMETRY_AGENTS=on
@@ -171,7 +172,8 @@ copy_manifests() { # <src> <dst> [find predicates]
 }
 
 copy_manifests "$infra/platform/bootstrap" "$stage/hub"
-copy_manifests "$infra/platform/hub" "$stage/hub" -not -path "$infra/platform/hub/crossplane/tests/*"
+copy_manifests "$infra/platform/hub" "$stage/hub" -not -path "$infra/platform/hub/crossplane/tests/*" -not -path "$infra/platform/hub/crossplane/core/*"
+copy_manifests "$infra/platform/hub/crossplane/core" "$stage/crossplane" # part of Crossplane's own Application. One object can't have two
 # What only some clusters need, such as a cloud's provider, says so: annotation stonekey.xyz/only-for, a provider or a storage.
 used="$(yq '.clusters[] | select((.role // "workload") == "workload" and .hub == strenv(HUB)) | (.provider, .storage)' "$INVENTORY" | sort -u | paste -sd' ' -)"
 { grep -rl 'stonekey.xyz/only-for:' "$stage/hub" || true; } | while read -r f; do

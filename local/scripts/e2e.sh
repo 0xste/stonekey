@@ -137,6 +137,22 @@ for d in customresourcedefinition/storedbuckets.platform.stonekey.xyz customreso
 done
 if [ -z "$open" ]; then ok "refuses to delete a definition, or the namespace of the buckets or clusters"; else bad "can be deleted, and everything of its kind with it: $open"; fi
 
+echo "== hub: what Crossplane may do"
+# As Crossplane, with dry runs: each of these is a way to the whole hub.
+xp() { h --as=system:serviceaccount:crossplane-system:crossplane "$@"; }
+open=""
+for ask in "impersonate serviceaccounts -n argocd" "create deployments.apps -n openbao" "patch secrets -n argocd" \
+  "create serviceaccounts --subresource=token -n argocd" "create mutatingwebhookconfigurations" "patch validatingwebhookconfigurations/cert-manager-webhook"; do
+  # shellcheck disable=SC2086 # one word each
+  [ "$(xp auth can-i $ask 2>/dev/null)" = no ] || open+="$ask; "
+done
+for d in applications.argoproj.io clusters.cluster.x-k8s.io; do
+  said="$(xp annotate --overwrite crd "$d" stonekey.xyz/e2e=1 --dry-run=server 2>&1 || true)"
+  grep -q "Crossplane may only change its own" <<<"$said" || open+="change $d; "
+done
+xp annotate --overwrite crd storedbuckets.platform.stonekey.xyz stonekey.xyz/e2e=1 --dry-run=server >/dev/null 2>&1 || open+="(and it can't change its own); "
+if [ -z "$open" ]; then ok "Crossplane can't act as others, or change what isn't its own"; else bad "Crossplane may: $open"; fi
+
 echo "== hub: network rules"
 # <namespace> <label>: what a pod there can reach. It is never ready, so Grafana's Service sends nobody to it.
 reaches() {

@@ -42,6 +42,7 @@ details are in the [spec](spec.md).
 | Network closed by default, encrypted between nodes | Cilium | ✅ | ⛔️ | 🟡 | ⛔️ |
 | The hub's own programs closed to each other, but for a list | Network rules ([design](hub-network.md)): so far OpenBao, telemetry and audit | ✅ | ⛔️ | ⛔️ | ⛔️ |
 | Crossplane's plugins make only their own kinds, and read only their own Secrets | Kubernetes rights, one set for each plugin | ✅ | 🟡 | 🟡 | 🟡 |
+| Crossplane itself starts programs and changes Secrets only in its own namespace, and can't act as others. It can still read every Secret | Kubernetes rights and a rule on the hub | ✅ | 🟡 | 🟡 | 🟡 |
 | Image policy (digest), report only | Kyverno | ✅ | 🟡 | 🟡 | 🟡 |
 | Refusing a tenant's change to a platform-owned object | Kyverno | ✅ | 🟡 | 🟡 | 🟡 |
 | Refusing unsigned images, in production and on local clusters | Kyverno | ✅ | 🟡 | 🟡 | 🟡 |

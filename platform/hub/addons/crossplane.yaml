@@ -24,6 +24,10 @@ spec:
     - repoURL: ${GITOPS_URL}
       targetRevision: main
       ref: values
+    # Smaller rights than the chart's. It has to come after the chart.
+    - repoURL: ${GITOPS_URL}
+      targetRevision: main
+      path: platform/crossplane # platform/hub/crossplane/core here
   destination: { server: https://kubernetes.default.svc, namespace: crossplane-system }
   syncPolicy:
     automated: { prune: true, selfHeal: true }

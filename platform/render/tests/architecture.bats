@@ -40,7 +40,7 @@ none() { [ -z "$1" ] || { printf 'FOUND\n%s\n' "$1"; return 1; }; }
     yq '.regions[].providers[]' "$INFRA/platform/inventory/regions.yaml"; } | sort -u | paste -sd'|' -)"; some "$words"
   tenant="$(find "$EX/deploy" -name '*.yaml' -exec yq -N '.. | (key, select(tag == "!!str"))' {} +)"; some "$tenant"
   claims="$(yq -N '.spec.versions[].schema | .. | select(has("properties")) | .properties | to_entries[] | (.key, .value.enum[], .value.default)' \
-    "$INFRA"/{capabilities,tenant/apis}/*/definition.yaml)"; some "$claims"
+    "$INFRA"/claims/*/definition.yaml)"; some "$claims"
   none "$(printf '%s\n%s\n' "$tenant" "$claims" | grep -wiE "$words|aws|google|azure" | sort -u)"
 }
 
@@ -214,7 +214,7 @@ none() { [ -z "$1" ] || { printf 'FOUND\n%s\n' "$1"; return 1; }; }
   # One line each: <name> <level>
   # shellcheck disable=SC2046 # one argument a file, and none of ours has a space
   written="$(cd "$INFRA" && yq -N 'select(.kind == "Namespace") | .metadata.name + " " + (.metadata.labels["pod-security.kubernetes.io/enforce"] // "none")' \
-    $(grep -rlE '^kind: Namespace' platform/cluster-api platform/clusters platform/hub platform/telemetry capabilities local/emulators local/machines local/manifests --include='*.yaml' --exclude-dir=tests))"
+    $(grep -rlE '^kind: Namespace' platform/cluster-api platform/clusters platform/hub platform/telemetry claims local/emulators local/machines local/manifests --include='*.yaml' --exclude-dir=tests))"
   made="$(yq -N 'select(.kind == "Application" and (.spec.syncPolicy.syncOptions[] | . == "CreateNamespace=true")) | .spec.destination.namespace + " " + (.spec.syncPolicy.managedNamespaceMetadata.labels["pod-security.kubernetes.io/enforce"] // "none")' "$INFRA"/platform/hub/addons/*.yaml)"
   some "$written"; some "$made"
   # Reading the node's logs, and on a laptop its container runtime and a folder of it.

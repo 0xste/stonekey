@@ -4,14 +4,12 @@
 
 setup() {
   INFRA="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
-  R="$BATS_TEST_TMPDIR/repo"; mkdir -p "$R/platform" "$R/tenant" "$R/local"
+  R="$BATS_TEST_TMPDIR/repo"; mkdir -p "$R/platform" "$R/local"
   cp -R "$INFRA"/platform/{render,bootstrap,hub,cluster-api,clusters,workload,inventory,telemetry,tetragon} "$R/platform/"
-  cp -R "$INFRA/tenant/apis" "$R/tenant/"
   cp -R "$INFRA"/local/{emulators,kind,machines,scripts,storage,values} "$R/local/"
   export GITOPS_DIR="$BATS_TEST_TMPDIR/gitops"
-  cp -R "$INFRA/capabilities" "$R/"
+  cp -R "$INFRA/claims" "$R/"
   unset INVENTORY REGIONS REGISTRY NO_COMMIT ARGOCD_EXTRA_VALUES CROSSPLANE_EXTRA_VALUES
-  xrds="$R/platform/hub/crossplane/xrds"
 }
 
 publish() { run "$R/platform/render/publish-platform.sh"; }
@@ -154,25 +152,19 @@ g, bob, role:admin" ]
   refuses 'unsubstituted placeholder: http://${SOME_HOST}/'
 }
 
-@test "refuses: a claim API without compositions, and compositions without an API" {
-  mkdir "$R/tenant/apis/queue"; refuses "tenant/apis/queue has no compositions"
-  rmdir "$R/tenant/apis/queue"
-  mkdir "$xrds/queue"; refuses "compositions but no XRD in tenant/apis/queue/"
-}
-
-@test "publish: a capability's manifests go to the hub as they are, its form and examples don't" {
+@test "publish: a kind of claim's manifests go to the hub as they are, its form and examples don't" {
   NO_COMMIT=1 publish; [ "$status" -eq 0 ]
   to="$GITOPS_DIR/platform/hub/crossplane/xrds"
-  diff -r -x capability.yaml -x examples -x stored-bucket "$R/capabilities/bucket" "$to/bucket"
-  diff -r "$R/capabilities/bucket/stored-bucket" "$to/stored-bucket"
-  [ -z "$(find "$GITOPS_DIR" -name capability.yaml -o -name examples)" ]
+  diff -r -x form.yaml -x examples -x stored-bucket "$R/claims/bucket" "$to/bucket"
+  diff -r "$R/claims/bucket/stored-bucket" "$to/stored-bucket"
+  [ -z "$(find "$GITOPS_DIR" -name form.yaml -o -name examples)" ]
 }
 
-@test "refuses: a capability without a definition or compositions, or that takes another's place" {
-  c="$R/capabilities/queue"; mkdir "$c"; refuses "capabilities/queue needs definition.yaml and a composition"
-  touch "$c/definition.yaml"; refuses "capabilities/queue needs definition.yaml and a composition"
-  cp "$R"/capabilities/bucket/{definition,composition}.yaml "$c/"
-  mkdir "$c/secret"; refuses "xrds/secret comes from more than one place"
+@test "refuses: a kind of claim without a definition or compositions, or that takes another's place" {
+  c="$R/claims/queue"; mkdir "$c"; refuses "claims/queue needs definition.yaml and a composition"
+  touch "$c/definition.yaml"; refuses "claims/queue needs definition.yaml and a composition"
+  cp "$R"/claims/bucket/{definition,composition}.yaml "$c/"
+  mkdir "$c/bucket"; refuses "xrds/bucket comes from more than one place"
 }
 
 @test "refuses: a cluster its storage or region can't serve" {

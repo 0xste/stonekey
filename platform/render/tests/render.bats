@@ -932,7 +932,7 @@ hub_files() { (cd "$GITOPS_DIR/clusters/_hub/$1/tenants" && find . -name '*.yaml
 }
 
 @test "chart: an approved one, in the current version or the one before" {
-  R="$T/platform"; mkdir "$R"; cp -R "$INFRA/platform" "$INFRA/tenant" "$INFRA/capabilities" "$INFRA/local" "$R/"; mkdir -p "$R/charts"; cp -R "$CHART_DIR" "$R/charts/workload"
+  R="$T/platform"; mkdir "$R"; cp -R "$INFRA/platform" "$INFRA/tenant" "$INFRA/claims" "$INFRA/local" "$R/"; mkdir -p "$R/charts"; cp -R "$CHART_DIR" "$R/charts/workload"
   unset CHART_DIR; INFRA="$R"; c="$R/charts/workload/Chart.yaml"
   g() { git -C "$R" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false -c tag.gpgsign=false "$@"; }
   g init -q

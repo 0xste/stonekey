@@ -1,19 +1,19 @@
 #!/usr/bin/env bats
-# What check.sh accepts and refuses (docs/platform/capabilities.md), tried on broken copies of Bucket.
+# What check.sh accepts and refuses (docs/platform/claims.md), tried on broken copies of Bucket.
 
 setup() {
   INFRA="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
   R="$BATS_TEST_TMPDIR/repo"; mkdir -p "$R/platform" "$R/tenant" "$R/local"
-  cp -R "$INFRA/capabilities" "$R/"
-  cp -R "$INFRA"/platform/{capabilities,inventory,render,targets} "$R/platform/"
-  cp -R "$INFRA"/tenant/{apis,example-service} "$R/tenant/"; cp -R "$INFRA/charts" "$R/"; cp -R "$INFRA"/local/{scripts,storage} "$R/local/"
+  cp -R "$INFRA/claims" "$R/"
+  cp -R "$INFRA"/platform/{claims,inventory,render,targets} "$R/platform/"
+  cp -R "$INFRA/tenant/example-service" "$R/tenant/"; cp -R "$INFRA/charts" "$R/"; cp -R "$INFRA"/local/{scripts,storage} "$R/local/"
   # One production cluster for each provider, which is quicker.
   yq -i '.clusters |= map(select(.role == "mgmt" or (.cluster | test("^(eks-prod-use1|gke-prod-euc1|rke2-prod-euc1|local-prod-eu1)$"))))' "$R/platform/inventory/clusters.yaml"
   yq -i '.environments |= pick(["production"])' "$R/platform/inventory/regions.yaml"
   rm -rf "$R"/tenant/example-service/deploy/env/{acceptance,development}
-  bucket="$R/capabilities/bucket"; form="$bucket/capability.yaml"
+  bucket="$R/claims/bucket"; form="$bucket/form.yaml"
 }
-check() { run "$R/platform/capabilities/check.sh" bucket; }
+check() { run "$R/platform/claims/check.sh" bucket; }
 refuses() { # <texts in the message>
   check; echo "$output"
   [ "$status" -ne 0 ]; for text in "$@"; do [[ "$output" == *"$text"* ]] || { echo "NOT SAID: $text"; return 1; }; done
@@ -21,10 +21,11 @@ refuses() { # <texts in the message>
 change() { # <file> <text> <new text>: every place it is in
   grep -qF -- "$2" "$1"; FROM="$2" TO="$3" perl -0pi -e 's/\Q$ENV{FROM}\E/$ENV{TO}/g' "$1"
 }
-form() { cp "$INFRA/capabilities/bucket/capability.yaml" "$form"; yq -i "$1" "$form"; }
+form() { cp "$INFRA/claims/bucket/form.yaml" "$form"; yq -i "$1" "$form"; }
 
-@test "every capability in the repository passes its check" {
-  for d in "$INFRA"/capabilities/*/; do "$INFRA/platform/capabilities/check.sh" "$(basename "$d")"; done
+@test "every kind of claim in the repository passes its check" {
+  # Secret is older than the form. Everything new needs one.
+  for d in "$INFRA"/claims/*/; do [ "$(basename "$d")" != secret ] || continue; "$INFRA/platform/claims/check.sh" "$(basename "$d")"; done
 }
 
 @test "form: a missing or half an answer is refused" {
@@ -39,10 +40,10 @@ form() { cp "$INFRA/capabilities/bucket/capability.yaml" "$form"; yq -i "$1" "$f
 }
 
 @test "form: a check that isn't there proves nothing" {
-  form '.answers.cost = {"supported": "There is a limit.", "check": {"file": "platform/capabilities/tests/check.bats", "name": "a check that is not there, " + "really"}}'
+  form '.answers.cost = {"supported": "There is a limit.", "check": {"file": "platform/claims/tests/check.bats", "name": "a check that is not there, " + "really"}}'
   refuses "answers.cost: no check"
-  form '.answers.cost = {"supported": "There is a limit.", "check": {"file": "platform/capabilities/tests/gone.bats", "name": "form:"}}'; refuses "answers.cost: no check"
-  form '.answers.cost = {"supported": "There is a limit.", "check": {"file": "platform/capabilities/tests/check.bats", "name": "a check that isn'"'"'t there proves nothing"}}'
+  form '.answers.cost = {"supported": "There is a limit.", "check": {"file": "platform/claims/tests/gone.bats", "name": "form:"}}'; refuses "answers.cost: no check"
+  form '.answers.cost = {"supported": "There is a limit.", "check": {"file": "platform/claims/tests/check.bats", "name": "a check that isn'"'"'t there proves nothing"}}'
   check; [ "$status" -eq 0 ]
 }
 
@@ -78,7 +79,7 @@ form() { cp "$INFRA/capabilities/bucket/capability.yaml" "$form"; yq -i "$1" "$f
   change "$bucket/composition.yaml" 'arn:aws:s3:::{{ $id }}"' 'arn:aws:s3:::*"'
   change "$bucket/composition.yaml" 'roles/storage.objectUser' 'roles/storage.admin'
   refuses "'<cluster>--<service>: s3:* on arn:aws:s3:::<StoredBucket>/*'" "s3:ListBucket on arn:aws:s3:::*'" "roles/storage.admin on <StoredBucket>'"
-  cp "$INFRA/capabilities/bucket/composition.yaml" "$bucket/"
+  cp "$INFRA/claims/bucket/composition.yaml" "$bucket/"
   sed -i.bak 's#member: principal:.*#member: allUsers#; s#name: {{ $cluster }}--{{ $service }}#name: everyone#' "$bucket/composition.yaml"; rm "$bucket/composition.yaml.bak"
   refuses "'allUsers: roles/storage.objectUser on <StoredBucket>'" "'everyone: s3:GetObject"
 }
@@ -115,7 +116,7 @@ form() { cp "$INFRA/capabilities/bucket/capability.yaml" "$form"; yq -i "$1" "$f
     c="$(yq "$ours"' | select(.kind == "Bucket") | .metadata.labels."stonekey.xyz/cluster"' "$f")"; to="$W/xrs/$c/$(basename "$f" .yaml)"; mkdir -p "$to"
     for k in Bucket StoredBucket; do yq "$ours"' | select(.kind == "'$k'") | del(.status)' "$f" >"$to/$k.yaml"; done
   done
-  "$INFRA/platform/capabilities/compose.sh" "$INFRA/capabilities/bucket" "$W"
+  "$INFRA/platform/claims/compose.sh" "$INFRA/claims/bucket" "$W"
   # Crossplane adds the namespace, a label, and its own name for the annotation.
   same='[select(.apiVersion != "platform.stonekey.xyz/v1alpha1") | del(.metadata.namespace, .metadata.labels, .metadata.annotations."crossplane.io/composition-resource-name",
     .metadata.annotations."gotemplating.fn.crossplane.io/composition-resource-name", .metadata.annotations."gotemplating.fn.crossplane.io/ready")
@@ -126,12 +127,12 @@ form() { cp "$INFRA/capabilities/bucket/capability.yaml" "$form"; yq -i "$1" "$f
   [ "$n" -gt 0 ]
 }
 
-@test "make capability: every answer is open, so the check fails until they are filled in" {
-  new() { run "$R/platform/capabilities/new.sh" "$@"; }
+@test "make claim: every answer is open, so the check fails until they are filled in" {
+  new() { run "$R/platform/claims/new.sh" "$@"; }
   new queue; [ "$status" -eq 0 ]
-  run "$R/platform/capabilities/check.sh" queue; echo "$output"; [ "$status" -ne 0 ]
+  run "$R/platform/claims/check.sh" queue; echo "$output"; [ "$status" -ne 0 ]
   for q in isolation security compliance recovery geo removal cost; do [[ "$output" == *"/answers/$q"* ]] || false; done
-  new queue; [ "$status" -ne 0 ]; [[ "$output" == *"capabilities/queue is already there"* ]] || false
+  new queue; [ "$status" -ne 0 ]; [[ "$output" == *"claims/queue is already there"* ]] || false
   new ../queue; [ "$status" -ne 0 ]
   new; [ "$status" -ne 0 ]
 }

@@ -98,10 +98,10 @@ read_service() {
 load_platform() {
   # --- Claims: tenants may only submit the platform's own claim APIs, at a served version ------------
   # Anything else would run on the hub, next to the platform's credentials.
-  claim_apis="$(yq -N '.spec.group as $g | .spec.names.kind as $k | .spec.versions[] | select(.served) | $g + "/" + .name + " " + $k' "$infra"/{capabilities,tenant/apis}/*/definition.yaml)"
-  [ -n "$claim_apis" ] || die "no claim APIs in capabilities/ or tenant/apis/"
+  claim_apis="$(yq -N '.spec.group as $g | .spec.names.kind as $k | .spec.versions[] | select(.served) | $g + "/" + .name + " " + $k' "$infra"/claims/*/definition.yaml)"
+  [ -n "$claim_apis" ] || die "no claim APIs in claims/"
   # The same, as <group> <kind> <plural>.
-  claim_kinds="$(yq -N '.spec.group + " " + .spec.names.kind + " " + .spec.names.plural' "$infra"/{capabilities,tenant/apis}/*/definition.yaml | sort -u)"
+  claim_kinds="$(yq -N '.spec.group + " " + .spec.names.kind + " " + .spec.names.plural' "$infra"/claims/*/definition.yaml | sort -u)"
 
   # --- Inventory checks: every workload cluster has a storage, and a region that maps to its provider ---
   while read -r c p r s; do
@@ -555,7 +555,7 @@ storage_rule() {
 }
 
 # The AWS role a service with a bucket runs as, on the hub. Each of its buckets adds its own permission to
-# the role (capabilities/bucket/composition.yaml). Written here and not by a claim, because a service has one role for all
+# the role (claims/bucket/composition.yaml). Written here and not by a claim, because a service has one role for all
 # its buckets. The delivery check keeps tenants out of this folder.
 aws_role() {
   [ "$storage" = s3 ] && grep -q '^kind: Bucket$' /dev/null "$out"/claims/*.yaml || return 0

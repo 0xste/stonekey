@@ -5,7 +5,7 @@ Status: **agreed.** Nothing here is built.
 ## The rule
 **For everything that holds data: take away the reference and the access at once, and clean up later, on one schedule.**
 
-A claim points at data and never owns it. So removing a claim, a service or a tenant deletes nothing by itself, and a new capability can't choose otherwise.
+A claim points at data and never owns it. So removing a claim, a service or a tenant deletes nothing by itself, and a new kind of claim can't choose otherwise.
 
 | | At once, when the last claim goes | On the schedule |
 | --- | --- | --- |
@@ -69,7 +69,7 @@ Until this is built, [removing a claim on a full bucket](data-deletion.md) makes
 back takes a command.
 
 ## Tests
-Each has to fail before the change, and each capability with data has to pass them.
+Each has to fail before the change, and each kind of claim with data has to pass them.
 - The claim goes: the file, the bucket and its safety settings stay, and the access doesn't. The claim comes back: the same bucket, with nothing done by hand.
 - On any other day, or outside working hours, the job does nothing. Before the waiting time nothing is touched. After it, only that bucket.
 - A claim that comes back between the list and the cleanup stops it.
@@ -86,4 +86,4 @@ Each has to fail before the change, and each capability with data has to pass th
 ## To find out first
 - **Where the job runs.** It needs git and the hub. A job on the hub works without GitHub, but then the hub may write to git, which it can't today.
 - **Self-hosted storage:** whether it expires files by rule. If not, the job has to delete them itself there.
-- **Databases and queues** have no such rule, so there the job removes them itself. Each capability says how in its [form](capabilities.md#the-form), and its removal check has to show it.
+- **Databases and queues** have no such rule, so there the job removes them itself. Each kind of claim says how in its [form](claims.md#the-form), and its removal check has to show it.

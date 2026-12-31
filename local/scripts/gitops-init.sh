@@ -32,7 +32,7 @@ The repo the local clusters reconcile from. **Don't edit or commit by hand,** ex
 - `stonekey/platform/render/stonekey-render.sh` (called by each tenant's `scripts/render.sh`) writes
   `clusters/<provider>/<env>/<region>/<cluster>/<org>/<repo>/<service>/` and the tenancy files in
   `clusters/.../<cluster>/_cluster/tenants/`
-- `stonekey/platform/render/publish-platform.sh` assembles `platform/` (hub: `platform/hub` = stonekey platform/hub + tenant/apis XRDs + local/emulators + one EnvironmentConfig per workload cluster in `platform/hub/environments/`; every workload cluster: `platform/workload`)
+- `stonekey/platform/render/publish-platform.sh` assembles `platform/` (hub: `platform/hub` = stonekey platform/hub + claims + local/emulators + one EnvironmentConfig per workload cluster in `platform/hub/environments/`; every workload cluster: `platform/workload`)
 
 Every commit is reconciled by Argo CD on the running local clusters straight away.
 EOF

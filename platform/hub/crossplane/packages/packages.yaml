@@ -78,7 +78,7 @@ spec:
   runtimeConfigRef: { name: provider-aws-s3 }
 ---
 # AWS roles: one per service with a bucket on S3 (stonekey-render.sh), and each bucket's permission on it
-# (xrds/bucket/composition.yaml).
+# (claims/bucket/composition.yaml).
 apiVersion: pkg.crossplane.io/v1
 kind: Provider
 metadata:

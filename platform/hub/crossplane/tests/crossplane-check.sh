@@ -9,7 +9,7 @@
 # Steps:
 #   1. validate the platform manifests (packages, provider configs, XRD, composition, the
 #      generated per-cluster EnvironmentConfigs) against the Crossplane and pinned
-#      provider/function schemas (from capabilities, tenant/apis and platform/hub/crossplane/xrds);
+#      provider/function schemas (from claims);
 #      the hub tree publish-platform.sh assembles holds the XRD, compositions and emulators, no fixtures
 #   2. render the fixture claims in platform/hub/crossplane/tests/xrs (turned into hub XRs the way
 #      stonekey-render.sh does) for every kind workload cluster and one real cluster per
@@ -38,7 +38,7 @@ tests="$infra/platform/hub/crossplane/tests"
 out="$infra/build/crossplane-check"
 cache="$infra/build/.crossplane-cache"
 platform="$infra/platform/hub/crossplane"
-bucket_dir="$infra/capabilities/bucket"
+bucket_dir="$infra/claims/bucket"
 xrd="$bucket_dir/definition.yaml" # the Bucket XRD (tenant contract); what a claim makes is next to it, the bucket itself in stored-bucket/
 stored_xrd="$bucket_dir/stored-bucket/definition.yaml"
 inventory="$infra/platform/inventory/clusters.yaml"
@@ -98,7 +98,7 @@ packages | yq 'select(.kind == "Function")' >"$out/functions.yaml"
         | .spec.package |= sub("/provider-[a-z]+-[a-z0-9]+:", "/provider-family-" + strenv(F) + ":")' |
       yq 'select(di == 0)'
   done
-  for d in "$infra"/{capabilities,tenant/apis}/*/definition.yaml "$stored_xrd"; do echo "---"; cat "$d"; done
+  for d in "$infra"/claims/*/definition.yaml "$stored_xrd"; do echo "---"; cat "$d"; done
 } >"$out/extensions.yaml"
 
 # Per-cluster identity, written by publish-platform.sh itself (one per workload cluster, every
@@ -181,9 +181,9 @@ check_bucket_name() { # <name>
 # --- 1. platform manifests ----------------------------------------------------------------------
 echo "== platform manifests"
 manifests="$platform/packages/packages.yaml,$platform/config/provider-configs.yaml"
-for d in "$infra"/{capabilities,tenant/apis}/*/definition.yaml; do manifests+=",$d"; done
+for d in "$infra"/claims/*/definition.yaml; do manifests+=",$d"; done
 manifests+=",$stored_xrd"
-for f in "$bucket_dir"/{,stored-bucket/}composition*.yaml "$platform"/xrds/*/composition*.yaml; do manifests+=",$f"; done
+for f in "$bucket_dir"/{,stored-bucket/}composition*.yaml "$infra/claims/secret/composition.yaml"; do manifests+=",$f"; done
 for e in "$out"/envs-full/*.yaml; do manifests+=",$e"; done
 if ! "$XP" resource validate "${validate_flags[@]}" "$out/extensions.yaml" "$manifests" >"$out/platform.validate" 2>&1; then
   err "crossplane resource validate failed"
@@ -365,8 +365,8 @@ collect
 printf 'apiVersion: %s\nkind: Secret\nmetadata: { name: db, namespace: team--a }\nspec: { keys: [DB_USER, DB_PASSWORD] }\n' "$GROUP_VERSION" >"$out/secret.yaml"
 for c in "${fixture_clusters[@]}"; do
   hubify "$out/secret.yaml" "$c" "$out/renders/hub-$c-secret.yaml"; r="$out/renders/$c-secret.yaml"
-  "$XP" render "${engine_flags[@]}" --timeout=5m -x --required-resources="$all_envs" --xrd="$infra/tenant/apis/secret/definition.yaml" \
-    "$out/renders/hub-$c-secret.yaml" "$platform/xrds/secret/composition.yaml" "$out/functions.yaml" >"$r" 2>"$r.err" || err "crossplane render failed: $(cat "$r.err")"
+  "$XP" render "${engine_flags[@]}" --timeout=5m -x --required-resources="$all_envs" --xrd="$infra/claims/secret/definition.yaml" \
+    "$out/renders/hub-$c-secret.yaml" "$infra/claims/secret/composition.yaml" "$out/functions.yaml" >"$r" 2>"$r.err" || err "crossplane render failed: $(cat "$r.err")"
   path="team--a/example-api/$(envdata "$c" env)/db"
   eq "who may read it" "$(yq -N 'select(.kind == "AuthBackendRole") | .spec.forProvider | .backend + " " + .roleName + " " + .boundSubject + " " + (.boundAudiences + .tokenPolicies | join(" "))' "$r")" \
     "$c team--a--db system:serviceaccount:team--a:example-api openbao $c--team--a--db"
@@ -447,7 +447,7 @@ must_fail_render "XR without the logical-name label fails the render" \
   "$out/renders/hub-no-label.yaml" "$all_envs" "must carry the stonekey.xyz/logical-name label"
 yq 'del(.metadata.labels."stonekey.xyz/service")' "$out/renders/hub-${fixture_clusters[0]}-secret.yaml" >"$out/renders/hub-no-service-secret.yaml"
 must_fail_render "a secret without the service label fails the render" \
-  "$out/renders/hub-no-service-secret.yaml" "$all_envs" "must carry the stonekey.xyz/service label" "$platform/xrds/secret/composition.yaml"
+  "$out/renders/hub-no-service-secret.yaml" "$all_envs" "must carry the stonekey.xyz/service label" "$infra/claims/secret/composition.yaml"
 one="$out/renders/hub-${fixture_clusters[0]}-minimal.yaml"
 yq 'del(.metadata.labels."stonekey.xyz/service")' "$one" >"$out/renders/hub-no-service.yaml"
 must_fail_render "a bucket claim without the service label fails the render" "$out/renders/hub-no-service.yaml" "$all_envs" "must carry the stonekey.xyz/service label"

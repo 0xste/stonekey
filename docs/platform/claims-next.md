@@ -39,7 +39,7 @@ Always on, with no tenant setting:
 without a key. Another server might support them.
 
 ## 3. Postgres
-The first claim an agent adds, once the [paved path](capabilities.md) is there, and in its own spec. Decided now: **schema changes run with
+The first claim an agent adds, once the [paved path](claims.md) is there, and in its own spec. Decided now: **schema changes run with
 [Flyway](https://github.com/flyway/flyway), as part of the platform.** A tenant keeps its changes in its repository, as
 plain SQL files, and sets up nothing else. That spec has to settle:
 - when they run: before the new version starts, and a failed change stops the deploy
@@ -56,7 +56,7 @@ local stand-in, and the [data rules](data-deletion.md).
 
 ## Decided
 - **One claim, one service.** Sharing a claim between services, and read-only access, come later ([roadmap](roadmap.md)).
-- **Kafka topics are skipped for now.** The [draft](../../tenant/crds/kafka-topic/) stays, unbuilt.
+- **Kafka topics are skipped for now.**
 - **Secrets** have their own spec.
 
 ## Done when

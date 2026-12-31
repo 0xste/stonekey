@@ -22,7 +22,7 @@ spec:
 
 Unknown fields are rejected. Only the kinds on this page that are built are accepted; any other object in `claims/`, or a symlink, fails the render. A service can have as many buckets as it needs, one file each. Only `metadata.name` and `spec` are used: the renderer sets the namespace, labels and annotations, and drops anything else you write. A claim under `deploy/env/<env>/claims/` with the same filename as a base claim replaces it in that environment, for example a shorter retention in acceptance.
 
-The schema is [`capabilities/bucket/definition.yaml`](../../capabilities/bucket/definition.yaml).
+The schema is [`claims/bucket/definition.yaml`](../../claims/bucket/definition.yaml).
 
 ### What appears in your namespace
 
@@ -106,7 +106,7 @@ If a team owns the line and not you by name, add `.team` to the role. No other p
 
 To change a value, do the same again. **Enter every key, not only the one you change:** saving replaces the whole secret, and a pod can't start while a key is missing. Nobody can read a value back, so keep your own copy if you need it. Every change is logged with who made it, never the value.
 
-The schema is [`tenant/apis/secret/definition.yaml`](../../tenant/apis/secret/definition.yaml).
+The schema is [`claims/secret/definition.yaml`](../../claims/secret/definition.yaml).
 
 ## Planned claims
 
@@ -114,4 +114,3 @@ Draft schemas, not implemented:
 
 | Claim | Draft |
 | --- | --- |
-| `KafkaTopicsClaim`: topics a service publishes and consumes, with clients, ACLs and credentials handled by the platform | [`tenant/crds/kafka-topic/spec.yaml`](../../tenant/crds/kafka-topic/spec.yaml) |

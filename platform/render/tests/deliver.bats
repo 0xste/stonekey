@@ -8,7 +8,7 @@ setup() {
   export DEPLOY_DIR="$R" # on GitHub it is a repository of its own. Here the platform's files are next to it
   export REPOSITORY="Org/Repo" REPOSITORY_ID=42 SOURCE_SHA=abc123
   mkdir -p "$R/clusters" "$INFRA/build/.kubeconform-cache"
-  cp -R "$INFRA/capabilities" "$INFRA/platform" "$INFRA/tenant" "$INFRA/charts" "$INFRA/local" "$INFRA/.gitleaks.toml" "$INFRA/.gitignore" "$R/"
+  cp -R "$INFRA/claims" "$INFRA/platform" "$INFRA/tenant" "$INFRA/charts" "$INFRA/local" "$INFRA/.gitleaks.toml" "$INFRA/.gitignore" "$R/"
   touch "$R/clusters/.gitkeep"
   git init -q --bare -b main "$T/origin"
   git -C "$R" init -q -b main

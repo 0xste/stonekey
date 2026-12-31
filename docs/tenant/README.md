@@ -10,8 +10,7 @@ Everything you build against lives under `tenant/` in the Stonekey repo:
 | Path | What it is |
 | --- | --- |
 | [`charts/workload/`](../../charts/workload/README.md) | The workload chart and its values reference |
-| [`capabilities/`](../../capabilities/), [`tenant/apis/`](../../tenant/apis/) | The claim APIs: [Bucket](../../capabilities/bucket/definition.yaml) and [Secret](../../tenant/apis/secret/definition.yaml) |
-| [`tenant/crds/`](../../tenant/crds/) | Draft schemas for claims that aren't built yet |
+| [`claims/`](../../claims/) | The claim APIs: [Bucket](../../claims/bucket/definition.yaml) and [Secret](../../claims/secret/definition.yaml) |
 | [`tenant/example-service/`](../../tenant/example-service/README.md) | A complete service repo to copy from |
 
 A change under `tenant/` changes what service teams see. Everything else in the repo is platform-internal and can change without touching your repo.

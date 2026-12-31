@@ -70,7 +70,7 @@ spec:
   clusterResourceWhitelist: []
   namespaceResourceWhitelist: []
 ---
-# Hub platform: Crossplane packages/config, XRDs (from tenant/apis) and compositions, Dex and
+# Hub platform: Crossplane packages/config, XRDs and compositions (from claims), Dex and
 # OpenBao (from local/emulators), per-cluster EnvironmentConfigs
 # and provider-kubernetes ClusterProviderConfigs, and the addon ApplicationSets for workload clusters.
 # Every YAML under gitops/platform/hub is applied, so publish-platform.sh copies no tests or fixtures there.

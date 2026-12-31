@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Check one capability without a cluster (docs/platform/capabilities.md). Writes nothing.
+# Check one kind of claim without a cluster (docs/platform/claims.md). Writes nothing.
 #
-#   check.sh <name>        (make check-capability NAME=<name>)
+#   check.sh <name>        (make check-claim NAME=<name>)
 #
-#   1. The form, capabilities/<name>/capability.yaml, is complete, and what it says is there is there.
+#   1. The form, claims/<name>/form.yaml, is complete, and what it says is there is there.
 #   2. The examples are valid, and what a tenant would get from them is made for every platform it names.
 #   3. That is no more than the form declares: the kinds of objects, and the rights.
 #   4. Every setting does something on every platform.
@@ -14,36 +14,36 @@ shopt -s nullglob
 
 infra="$(cd "$(dirname "$0")/../.." && pwd)"
 name="${1:-}"
-[[ "$name" =~ ^[a-z][a-z0-9-]*$ ]] || { echo "usage: $0 <name of a folder in capabilities/>" >&2; exit 2; }
-form="$infra/capabilities/$name/capability.yaml"
+[[ "$name" =~ ^[a-z][a-z0-9-]*$ ]] || { echo "usage: $0 <name of a folder in claims/>" >&2; exit 2; }
+form="$infra/claims/$name/form.yaml"
 failed=0
 bad() { echo "  FAIL  $*"; failed=1; }
-finish() { [ "$failed" = 0 ] || { echo "capability $name: not good yet"; exit 1; }; }
+finish() { [ "$failed" = 0 ] || { echo "claim $name: not good yet"; exit 1; }; }
 
-[ -f "$form" ] || { echo "error: no capabilities/$name/capability.yaml" >&2; exit 1; }
+[ -f "$form" ] || { echo "error: no claims/$name/form.yaml" >&2; exit 1; }
 
 # --- The form ---
-if ! out="$(kubeconform -schema-location "$infra/platform/capabilities/capability.schema.json" "$form" 2>&1)"; then
-  out="${out#*"#' "}"; bad "capability.yaml:${out//- at /$'\n'          at }"; finish
+if ! out="$(kubeconform -schema-location "$infra/platform/claims/form.schema.json" "$form" 2>&1)"; then
+  out="${out#*"#' "}"; bad "form.yaml:${out//- at /$'\n'          at }"; finish
 fi
-[ "$(yq '.metadata.name' "$form")" = "$name" ] || bad "capability.yaml: metadata.name must be the folder's name, $name"
+[ "$(yq '.metadata.name' "$form")" = "$name" ] || bad "form.yaml: metadata.name must be the folder's name, $name"
 for p in $(yq '.platforms | keys | .[]' "$form"); do
   P="$p" yq -e '.clusters[] | select((.role // "workload") == "workload" and .provider == strenv(P))' "$infra/platform/inventory/clusters.yaml" >/dev/null 2>&1 ||
-    bad "capability.yaml: platform '$p' has no cluster in the inventory"
+    bad "form.yaml: platform '$p' has no cluster in the inventory"
 done
 # An answer's check has to exist, or renaming a test would leave a promise that nothing proves.
 while IFS=$'\t' read -r q file text; do
   case "/$file/" in */../*) file=/dev/null ;; esac
-  { [ -f "$infra/$file" ] && grep -qF -- "$text" "$infra/$file"; } || bad "capability.yaml: answers.$q: no check '$text' in $file"
+  { [ -f "$infra/$file" ] && grep -qF -- "$text" "$infra/$file"; } || bad "form.yaml: answers.$q: no check '$text' in $file"
 done < <(yq '.answers | to_entries | .[] | select(.value.check) | .key + "	" + .value.check.file + "	" + .value.check.name' "$form")
 open="$(yq '.answers | to_entries | map(select(.value.notProven) | .key) | join(", ")' "$form")"
-[ "$(yq '.stage' "$form")" != stable ] || [ -z "$open" ] || bad "capability.yaml: it can't be stable, as this isn't proven yet: $open"
+[ "$(yq '.stage' "$form")" != stable ] || [ -z "$open" ] || bad "form.yaml: it can't be stable, as this isn't proven yet: $open"
 finish
 echo "  ok    the form is complete"
 [ -z "$open" ] || echo "  note  not proven yet, so it can't be stable: $open"
 
 # --- The examples ---
-dir="$infra/capabilities/$name"; definition="$dir/definition.yaml"
+dir="$infra/claims/$name"; definition="$dir/definition.yaml"
 for f in definition.yaml examples/smallest.yaml examples/everything.yaml; do [ -f "$dir/$f" ] || bad "no $f"; done
 finish
 work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
@@ -66,7 +66,7 @@ while IFS= read -r s; do
   settings+=("$s"); at=".spec.\"${s//./\".\"}\""; f="$claims/example-everything-without-${#settings[@]}.yaml"
   yq -e "$at != null" "$claims/example-everything.yaml" >/dev/null 2>&1 || { bad "examples/everything.yaml doesn't set spec.$s"; continue; }
   N="$(basename "$f" .yaml)" yq ".metadata.name = strenv(N) | del($at)" <"$claims/example-everything.yaml" >"$f"
-  # shortcut: a required setting can't be left out, so nothing checks that it does something. Try another value when a capability has one.
+  # shortcut: a required setting can't be left out, so nothing checks that it does something. Try another value when a kind of claim has one.
   kubeconform -schema-location "$work/schemas/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" "$f" >/dev/null 2>&1 || rm "$f"
 done < <(yq '.spec.versions[] | select(.referenceable) | .schema.openAPIV3Schema.properties.spec | .. | select(tag == "!!map" and has("type") and (has("properties") | not)) | path | join(".")' "$definition" |
   sed -n 's/.*\.openAPIV3Schema\.properties\.spec\.properties\.//p' | grep -E '^[^.]+(\.properties\.[^.]+)*$' | sed 's/\.properties\./\./g')
@@ -87,7 +87,7 @@ while IFS=' ' read -r cluster provider storage env; do
 done < <(yq '.clusters[] | select((.role // "workload") == "workload") | [.cluster, .provider, .storage, .env] | join(" ")' "$infra/platform/inventory/clusters.yaml")
 for p in $(yq '.platforms | keys | .[]' "$form"); do [[ "$rendered" == *" $p/"* ]] || bad "the examples reach no cluster on $p"; done
 finish
-"$infra/platform/capabilities/compose.sh" "$dir" "$work" >"$work/log" 2>&1 || { bad "$(cat "$work/log")"; finish; }
+"$infra/platform/claims/compose.sh" "$dir" "$work" >"$work/log" 2>&1 || { bad "$(cat "$work/log")"; finish; }
 
 # The same text for every cluster and claim: names become what they stand for, such as <cluster> or <StoredBucket>.
 for d in "$work"/xrs/*/*/; do
@@ -105,16 +105,16 @@ echo "  ok    the examples are valid, and rendered on:$(printf '%s' "${rendered%
 compare() { # <field in the form> <file with "what it made<TAB>file">
   local what
   while IFS= read -r what; do
-    bad "$1: it makes '$what', which capability.yaml doesn't declare ($(W="$what" awk -F'\t' '$1 == ENVIRON["W"] { n = split($2, p, "/"); print p[n-1]; exit }' "$2"))"
+    bad "$1: it makes '$what', which form.yaml doesn't declare ($(W="$what" awk -F'\t' '$1 == ENVIRON["W"] { n = split($2, p, "/"); print p[n-1]; exit }' "$2"))"
   done < <(comm -23 <(cut -f1 "$2" | sort -u) <(yq ".$1[]" "$form" | sort -u))
-  while IFS= read -r what; do bad "$1: capability.yaml declares '$what', but no example makes it"; done < <(comm -13 <(cut -f1 "$2" | sort -u) <(yq ".$1[]" "$form" | sort -u))
+  while IFS= read -r what; do bad "$1: form.yaml declares '$what', but no example makes it"; done < <(comm -13 <(cut -f1 "$2" | sort -u) <(yq ".$1[]" "$form" | sort -u))
 }
 yq -N 'select(.kind) | (., .spec.forProvider.manifest | select(.)) | .apiVersion + " " + .kind + "	" + filename' "${plain[@]}" >"$work/makes"
 compare makes "$work/makes"
 # The examples don't take every branch of a template, so read its text for kinds too.
 { yq ".makes[] | sub(\"^.* \", \"\")" "$form"; yq '.spec.names.kind' "$dir"/{,*/}definition.yaml; printf '%s\n' ExtraResources ClusterProviderConfig; } | sort -u >"$work/known"
 hidden="$(cat "$work"/templates/* | sed -nE 's/^[[:space:]-]*kind:[[:space:]]*//p' | sed 's/[[:space:]]*#.*//' | sort -u | comm -23 - "$work/known" | paste -sd, -)"
-[ -z "$hidden" ] || bad "makes: a composition mentions a kind that capability.yaml doesn't declare: $hidden"
+[ -z "$hidden" ] || bad "makes: a composition mentions a kind that form.yaml doesn't declare: $hidden"
 elsewhere="$(yq -N '.spec.forProvider.manifest | select(. != null) | select(.metadata.namespace != "<tenant>") | .kind + " " + .metadata.name' "${plain[@]}" | sort -u)"
 [ -z "$elsewhere" ] || bad "it writes outside the tenant's namespace: $elsewhere"
 # Rights are read from the two kinds below. Anything else that looks like it gives some, or that hides what it makes, is refused
@@ -143,4 +143,4 @@ for s in ${settings[@]+"${settings[@]}"}; do
 done
 finish
 echo "  ok    it makes what it declares, and every setting works on every platform"
-echo "capability $name: good"
+echo "claim $name: good"

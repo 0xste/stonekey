@@ -159,7 +159,7 @@ try it for that team.
 | Open a pull request in that team's repository | Merge, sign off, or push to a main branch |
 | Comment on the issue | Run a shell, or call an address that isn't listed |
 
-- **The form names its steps, its inputs and who may start it.** A check refuses one that does more than its form says, the way it works for a [capability](capabilities.md).
+- **The form names its steps, its inputs and who may start it.** A check refuses one that does more than its form says, the way it works for a [kind of claim](claims.md).
 - **A new kind of step isn't a workflow.** People design that, as it widens what every workflow could do.
 - **The agent can't change the check,** the list of steps or its own limits. Nor can a pull request that adds a workflow.
 

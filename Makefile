@@ -68,7 +68,7 @@ FROM_ROW := $(filter-out null,$(call inv,kubernetes))
 .PHONY: help traffic-map check-cluster up up-hub ensure-hub up-all up-prod up-preprod down down-hub down-all down-prod down-preprod \
         reset podman-up podman-resize gitops limits hub-cluster cluster register registry images emulator-image \
         publish-platform bootstrap-hub hub-sign-in sync wait wait-hub status deploy-repo github-app github-sign-in ui telemetry-ui check-dashboards secrets-ui secrets-restore drill-hub kubeconfig \
-        edge-up edge-down test test-render test-crossplane test-chart test-manifests test-policies test-edge test-openbao test-geo test-all clean review-change test-capabilities capability check-capability open-network telemetry-agents
+        edge-up edge-down test test-render test-crossplane test-chart test-manifests test-policies test-edge test-openbao test-geo test-all clean review-change test-claims claim check-claim open-network telemetry-agents
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
@@ -201,7 +201,7 @@ emulator-image: ## Build/push the AWS Emulator image pinned in local/images/aws-
 	@local/scripts/registry.sh up >/dev/null
 	@local/scripts/emulator-image.sh
 
-publish-platform: gitops ## Assemble the hub tree (platform/hub + capabilities + tenant/apis + local/emulators + EnvironmentConfigs) and platform/workload into the GitOps repo
+publish-platform: gitops ## Assemble the hub tree (platform/hub + claims + local/emulators + EnvironmentConfigs) and platform/workload into the GitOps repo
 	@GITOPS_DIR=$(GITOPS_DIR) platform/render/publish-platform.sh
 
 # --- Bootstrap (the only imperative step, hub only) ----------------------------
@@ -341,14 +341,14 @@ test-render: ## Renderer contract: placement, overlays, claims, tenancy, bot-onl
 test-crossplane: ## crossplane render + validate for every XRD/composition and real claim (no cluster)
 	@DOCKER_HOST=$${DOCKER_HOST:-unix:///var/run/docker.sock} $(MISE) platform/hub/crossplane/tests/crossplane-check.sh
 
-capability: ## Start a new capability, with every answer still open: NAME=<name>
-	@platform/capabilities/new.sh $(NAME)
+claim: ## Start a new kind of claim, with every answer still open: NAME=<name>
+	@platform/claims/new.sh $(NAME)
 
-check-capability: ## Everything about one capability that needs no cluster: NAME=bucket (docs/platform/capabilities.md)
-	@$(MISE) platform/capabilities/check.sh $(NAME)
+check-claim: ## Everything about one kind of claim that needs no cluster: NAME=bucket (docs/platform/claims.md)
+	@$(MISE) platform/claims/check.sh $(NAME)
 
-test-capabilities: ## Every capability, and broken ones that check-capability has to refuse (no cluster)
-	@$(MISE) bats platform/capabilities/tests
+test-claims: ## Every kind of claim, and broken ones that check-claim has to refuse (no cluster)
+	@$(MISE) bats platform/claims/tests
 
 test-chart: ## Workload chart: helm-unittest (chart + target suites) + lint every target (no cluster)
 	@# -f globs resolve relative to the chart dir, so the target suites are reached via ../../platform.
@@ -364,7 +364,7 @@ test-manifests: ## Schema-check every target's rendered manifests and the platfo
 	@mkdir -p build/manifests; for t in platform/targets/*.yaml; do \
 	  helm template example charts/workload -f $$t --set image.name=x --set image.tag=y >build/manifests/$$(basename $$t) || exit 1; done
 	@$(MISE) platform/render/check-schemas.sh build/manifests
-	@$(MISE) platform/render/check-schemas.sh platform/workload capabilities platform/telemetry/*.yaml
+	@$(MISE) platform/render/check-schemas.sh platform/workload claims platform/telemetry/*.yaml
 	@# One file here that Argo CD can't read stops the whole platform from syncing. Its reader is stricter than yq.
 	@$(MISE) platform/render/check-schemas.sh platform/cluster-api/*.yaml platform/clusters/*.yaml local/machines/docker.yaml $$(find platform/hub platform/bootstrap platform/tetragon local/emulators -name '*.yaml' ! -path '*/tests/*')
 
@@ -386,7 +386,7 @@ test-openbao: ## OpenBao, the storage and the pages with their local settings, i
 test-geo: ## Geo e2e through the edge: regional, global by geography, failover + recovery (prod pair up)
 	@local/scripts/geo-e2e.sh
 
-test-all: test-render test-capabilities test-crossplane test-chart test-manifests test-policies test-edge test-openbao ## Every offline test
+test-all: test-render test-claims test-crossplane test-chart test-manifests test-policies test-edge test-openbao ## Every offline test
 	@echo "all offline tests passed"
 
 clean: ## Remove build output

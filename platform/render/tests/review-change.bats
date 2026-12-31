@@ -78,7 +78,7 @@ low() { is Low "$1"; [[ "$output" == *"safe to merge"* ]] || false; }
 
 @test "the command compares with a Git ref, and says what is refused" {
   repo="$BATS_TEST_TMPDIR/repo"; mkdir "$repo"
-  (cd "$INFRA" && git ls-files -z platform capabilities charts tenant local/scripts Makefile .gitleaks.toml | tar --null -T - -cf -) | tar -xf - -C "$repo"
+  (cd "$INFRA" && git ls-files -z platform claims charts tenant local/scripts Makefile .gitleaks.toml | tar --null -T - -cf -) | tar -xf - -C "$repo"
   cp "$INFRA"/platform/render/review-change.* "$repo/platform/render/"
   # On an older chart, which is a tag.
   yq -i '.chart.version = "0.1"' "$repo/tenant/example-service/deploy/base/values.yaml"

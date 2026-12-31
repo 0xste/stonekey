@@ -12,7 +12,7 @@ case "$*" in
   "repo view --json nameWithOwner"*) echo acme/platform ;;
   "repo view"*) echo public ;;
   *"--input -"*) echo "$4 $(cat)" >>"$T/sent" ;;
-  *rulesets*) [ -z "${THERE:-}" ] || printf '7\thistory stays\n8\tonly the bot pushes\n' ;;
+  *rulesets*) [ -z "${THERE:-}" ] || printf '7\thistory stays\n8\tonly the bot pushes\n9\tno other branches\n10\tno tags\n' ;;
   *branch-policies*) [ -z "${THERE:-}" ] || echo main ;;
   *"/keys --jq"*) [ -z "${THERE:-}" ] || printf '11\tstonekey bot\n12\tsomeone else\n' ;;
   "secret set"*) [ -z "${REFUSE:-}" ] || exit 1; cat >"$T/key" ;;
@@ -27,7 +27,10 @@ make_it() { PATH="$T/bin:/usr/bin:/bin" run "$BATS_TEST_DIRNAME/../scripts/deplo
   make_it; [ "$status" -eq 0 ]
   grep -q "^repo create $P-deploy --public --hash-algorithm sha1 " "$T/calls"
   grep -q '"type":"update".*"bypass_actors":\[{"actor_id":null,"actor_type":"DeployKey","bypass_mode":"always"},{"actor_id":5,"actor_type":"RepositoryRole","bypass_mode":"pull_request"}\]' "$T/sent"
-  grep -q '"type":"deletion"},{"type":"non_fast_forward"}\],"bypass_actors":\[\]' "$T/sent"
+  grep -q '"type":"deletion"},{"type":"non_fast_forward"},{"type":"required_linear_history"}\],"bypass_actors":\[\]' "$T/sent"
+  # And with that key nothing but main.
+  for t in branch tag; do grep -q '"target":"'$t'".*"include":\["~ALL"\].*"type":"creation"' "$T/sent"; done
+  grep -q '"pull_request_creation_policy":"collaborators_only"' "$T/sent"
   grep -qx "repos/$P-deploy/actions/permissions {\"enabled\":false}" "$T/sent"
   grep -qx "repos/$P/environments/deploy/deployment-branch-policies {\"name\":\"main\"}" "$T/sent"
   grep -qx "secret set STONEKEY_DEPLOY_KEY --repo $P --env deploy" "$T/calls"

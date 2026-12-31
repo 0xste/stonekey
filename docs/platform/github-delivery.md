@@ -34,9 +34,9 @@ ApplicationSets on the hub.
 
 ## The deploy repository
 Whoever can write to it decides what runs on the clusters. So:
-- **Only the bot can push.** People, admins too, need a pull request: to add or remove a [`LOCK`](locks.md), or in an emergency.
+- **Only the bot can push,** and only to `main`: its key can't make other branches or tags. People, admins too, need a pull request: to add or remove a [`LOCK`](locks.md), or in an emergency.
 - **Nobody can rewrite or delete its history,** which is the list of every deploy.
-- **Nothing runs there:** Actions are off.
+- **Nothing runs there:** Actions are off. Outsiders can read it, but can't open pull requests.
 - **To replace the bot's key,** run `make deploy-repo` again. The old one stops working.
 
 GitHub doesn't sign the bot's commits, so they show as unverified. What counts is that nothing else can push.

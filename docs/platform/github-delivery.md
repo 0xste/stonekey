@@ -1,6 +1,7 @@
 # Spec: deliver a service from its own repository
 
-Status: **agreed,** not built yet. It is step 4 of [how tenant repos get deployed](tenant-delivery.md#building-it).
+Status: **agreed.** Built, but never run on GitHub: the check and its answer on the commit, started with a button
+([`tenants.yml`](../../.github/workflows/tenants.yml)). The timer comes once it has worked there. Delivering is next. It is step 4 of [how tenant repos get deployed](tenant-delivery.md#building-it).
 
 ## Goal
 A team changes a service in its own GitHub repository. The platform checks the change, and a local cluster runs it. A bad change stops with

@@ -1,0 +1,68 @@
+#!/usr/bin/env bats
+# platform/render/tenants.sh: services in repositories of their own. gh is a stand-in here.
+
+setup() {
+  INFRA="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"; T="$BATS_TEST_TMPDIR"
+  export APP=stonekey-app REPOSITORY=acme/shop REPOSITORY_ID=7 SHA=abc RUN_URL=https://example.com/run
+  mkdir -p "$T/bin" "$T/repo/deploy/base"; export PATH="$T/bin:$PATH" T
+  # It answers from files, through the same --jq filter: those here mean the same to yq.
+  cat >"$T/bin/gh" <<'EOF'
+#!/usr/bin/env bash
+filter=.; url=""
+for ((i = 1; i <= $#; i++)); do case "${!i}" in --jq) j=$((i + 1)); filter="${!j}" ;; repos/*|installation/*) url="${!i}" ;; esac; done
+[[ "$*" != *head_sha=* ]] || { printf '%s\n' "$@" >"$T/sent"; exit 0; }
+file="$T/$(sed 's/?.*//; s#/#_#g' <<<"$url").json"
+[ -f "$file" ] || { echo "no answer for $url" >&2; exit 1; }
+yq -p json -oy -r "$filter" "$file"
+EOF
+  chmod +x "$T/bin/gh"
+  cp -R "$INFRA/tenant/example-service/." "$T/repo/"
+}
+tenants() { run "$INFRA/platform/render/tenants.sh" "$@"; echo "$output"; }
+
+@test "find: the newest commit of every branch, once, unless we answered it" {
+  echo '{"repositories":[{"full_name":"acme/shop","id":7,"default_branch":"main","archived":false},{"full_name":"acme/old","id":8,"default_branch":"main","archived":true}]}' >"$T/installation_repositories.json"
+  echo '[{"name":"a-copy","commit":{"sha":"111"}},{"name":"fix","commit":{"sha":"222"}},{"name":"main","commit":{"sha":"111"}},{"name":"seen","commit":{"sha":"333"}}]' >"$T/repos_acme_shop_branches.json"
+  echo '{"check_runs":[]}' >"$T/repos_acme_shop_commits_111_check-runs.json"
+  echo '{"check_runs":[{"app":{"slug":"github-actions"}}]}' >"$T/repos_acme_shop_commits_222_check-runs.json"   # the tenant's own
+  echo '{"check_runs":[{"app":{"slug":"stonekey-app"}}]}' >"$T/repos_acme_shop_commits_333_check-runs.json"
+  tenants find; [ "$status" -eq 0 ]
+  [ "$output" = '[{"repository":"acme/shop","id":"7","sha":"111","main":true},{"repository":"acme/shop","id":"7","sha":"222","main":false}]' ]
+}
+
+@test "find: nothing new is an empty list" {
+  echo '{"repositories":[]}' >"$T/installation_repositories.json"
+  tenants find; [ "$status" -eq 0 ]; [ "$output" = "[]" ]
+}
+
+@test "find: fails when GitHub doesn't answer, rather than find nothing" {
+  tenants find; [ "$status" -ne 0 ]
+  echo '{"repositories":[{"full_name":"acme/shop","id":7,"default_branch":"main","archived":false}]}' >"$T/installation_repositories.json"
+  tenants find; [ "$status" -ne 0 ]
+}
+
+@test "check: a good repository passes, a bad value says why" {
+  tenants check "$T/repo" "$T/out"; [ "$status" -eq 0 ]
+  cat "$T/out"; [ "$(cat "$T/out")" = "$(printf 'success\nvalid: nothing was deployed')" ]
+  yq -i '.podSecurityContext.runAsUser = 0' "$T/repo/deploy/base/values.yaml"
+  tenants check "$T/repo" "$T/out"; [ "$status" -eq 0 ]
+  cat "$T/out"; [ "$(head -1 "$T/out")" = failure ]
+  grep -qi root "$T/out"
+}
+
+@test "check: no service, or a link to a file outside the repository, fails" {
+  mv "$T/repo/CODEOWNERS" "$T/real"; ln -s "$T/real" "$T/repo/CODEOWNERS"
+  tenants check "$T/repo" "$T/out"; cat "$T/out"
+  [ "$(head -1 "$T/out")" = failure ]; grep -q symlinks "$T/out"
+  rm "$T/repo/CODEOWNERS" "$T/repo/catalog-info.yaml"
+  tenants check "$T/repo" "$T/out"
+  [ "$(head -1 "$T/out")" = failure ]; grep -q "no catalog-info.yaml" "$T/out"
+}
+
+@test "answer: says it on the commit, and shows what a tenant wrote as plain text" {
+  printf 'failure\n# not a heading\n' >"$T/out"
+  tenants answer "$T/out"; [ "$status" -eq 0 ]
+  cat "$T/sent"; grep -qx repos/acme/shop/check-runs "$T/sent"; grep -qx head_sha=abc "$T/sent"; grep -qx conclusion=failure "$T/sent"
+  grep -q '=    # not a heading$' "$T/sent"
+  echo nonsense >"$T/out"; tenants answer "$T/out"; [ "$status" -ne 0 ]
+}

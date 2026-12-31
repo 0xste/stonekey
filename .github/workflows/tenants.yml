@@ -1,0 +1,128 @@
+# Checks services in repositories of their own, and puts the answer on the commit (docs/platform/github-delivery.md).
+# Deploys nothing yet. GitHub can't tell us about a push there, so this looks for commits we haven't answered.
+# One job a right: the one that reads the tenant's files can't answer, and the one that answers can't read them.
+name: tenants
+on:
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: tenants
+jobs:
+  find:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      commits: ${{ steps.find.outputs.commits }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.STONEKEY_APP_CLIENT_ID }}
+          private-key: ${{ secrets.STONEKEY_APP_KEY }}
+          owner: ${{ github.repository_owner }} # every repository it is installed on
+          permission-contents: read # the branches
+          permission-checks: read
+      - id: find
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          APP: ${{ steps.app.outputs.app-slug }}
+        run: |
+          commits="$(platform/render/tenants.sh find)"
+          echo "commits=$commits" | tee -a "$GITHUB_OUTPUT"
+  check:
+    needs: find
+    if: needs.find.outputs.commits != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false # one tenant never stops another
+      max-parallel: 5
+      matrix:
+        commit: ${{ fromJSON(needs.find.outputs.commits) }}
+    steps:
+      - id: name
+        env:
+          REPOSITORY: ${{ matrix.commit.repository }}
+        run: echo "repo=${REPOSITORY#*/}" >> "$GITHUB_OUTPUT"
+      - id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.STONEKEY_APP_CLIENT_ID }}
+          private-key: ${{ secrets.STONEKEY_APP_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.name.outputs.repo }}
+          permission-contents: read
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: platform
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ matrix.commit.repository }}
+          ref: ${{ matrix.commit.sha }}
+          token: ${{ steps.app.outputs.token }}
+          path: tenant
+          persist-credentials: false
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+        with:
+          version: 2026.12.21
+          working_directory: platform # never the tenant's own mise settings
+          install_args: helm yq gitleaks kubeconform
+      - name: Check every service in it
+        working-directory: platform
+        env:
+          REPOSITORY: ${{ matrix.commit.repository }}
+          REPOSITORY_ID: ${{ matrix.commit.id }}
+        run: platform/render/tenants.sh check ../tenant "$RUNNER_TEMP/answer"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: answer-${{ matrix.commit.id }}-${{ matrix.commit.sha }}
+          path: ${{ runner.temp }}/answer
+          retention-days: 7
+  answer:
+    needs: [find, check]
+    if: ${{ !cancelled() && needs.find.result == 'success' && needs.find.outputs.commits != '[]' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        commit: ${{ fromJSON(needs.find.outputs.commits) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Missing when our own check broke. Then this fails, and the next run tries that commit again.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: answer-${{ matrix.commit.id }}-${{ matrix.commit.sha }}
+          path: ${{ runner.temp }}
+      - id: name
+        env:
+          REPOSITORY: ${{ matrix.commit.repository }}
+        run: echo "repo=${REPOSITORY#*/}" >> "$GITHUB_OUTPUT"
+      - id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.STONEKEY_APP_CLIENT_ID }}
+          private-key: ${{ secrets.STONEKEY_APP_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.name.outputs.repo }}
+          permission-checks: write
+      - env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          REPOSITORY: ${{ matrix.commit.repository }}
+          SHA: ${{ matrix.commit.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: platform/render/tenants.sh answer "$RUNNER_TEMP/answer"

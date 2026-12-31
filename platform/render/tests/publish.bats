@@ -247,6 +247,19 @@ g, bob, role:admin" ]
   [ "$(yq -N '.metadata.annotations."argocd.argoproj.io/sync-options"' "$root" | sort -u)" = Prune=false,Delete=false ]
 }
 
+@test "publish: with FROM_GITHUB, also what is delivered on GitHub, next to this machine's" {
+  export NO_COMMIT=1; publish; [ "$status" -eq 0 ]; hub="$GITOPS_DIR/platform/hub"; [ ! -e "$hub/from-github.yaml" ]
+  url="https://github.com/$(yq .repository "$R/platform/inventory/platform.yaml")"; ! grep -q "$url" "$hub/root-apps.yaml" || false
+  FROM_GITHUB=on publish; echo "$output"; [ "$status" -eq 0 ]
+  github="$hub/from-github.yaml"
+  [ "$(yq -N .metadata.name "$github" | xargs)" = "github-hub-tenants github-tenants github-services github-buckets github-claims" ]
+  [ "$(yq -N '.. | select(has("repoURL")) | .repoURL + " " + (.revision // .targetRevision)' "$github" | sort -u)" = "$url deploy" ]
+  [ -z "$(yq -N '.spec.generators[] | .. | select(has("directories")) | .directories[].path' "$github" | grep -v '^deploy/clusters/')" ]
+  # Two applications can't share a name. A tenant is in one place, but a region's buckets can come from both.
+  [ "$(yq -N 'select(.metadata.name == "*buckets") | .spec.template.metadata.name' "$hub/root-apps.yaml" "$github" | sort -u | grep -c buckets)" -eq 2 ]
+  for p in platform buckets; do P=$p yq -N 'select(.kind == "AppProject" and .metadata.name == strenv(P)) | .spec.sourceRepos[]' "$hub/root-apps.yaml" | grep -qxF "$url"; done
+}
+
 @test "publish: refuses a hub without a git address" {
   yq -i 'del(.clusters[] | select(.role == "mgmt") | .git)' "$R/platform/inventory/clusters.yaml"
   refuses "needs git"

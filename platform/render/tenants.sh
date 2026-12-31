@@ -4,17 +4,20 @@
 #
 #   tenants.sh find                    commits without an answer from us, as a JSON list: the newest of every branch, in every
 #                                      repository the GitHub App is installed on. Private ones only if ours is private
-#   tenants.sh check <repo-dir> <out>  check every service in it. <out> gets "success" or "failure", and then what it said
+#   tenants.sh check <repo-dir> <out> [patch]  check every service in it. <out> gets "success" or "failure", and then what it said.
+#                                      With <patch>, an absolute path: also save what to deliver there (deliver.sh copy)
 #   tenants.sh answer <out>            put that on the commit
 #
-# Env: APP, the App's slug (find); REPOSITORY and REPOSITORY_ID (check); REPOSITORY, SHA and RUN_URL (answer).
-# find and answer talk to GitHub through gh, with GH_TOKEN. find reads PLATFORM_PRIVATE (true or false).
+# Env: APP, the App's slug (find); REPOSITORY and REPOSITORY_ID (check, and SOURCE_SHA with a patch); REPOSITORY, SHA, MAIN and RUN_URL (answer).
+# find and answer talk to GitHub through gh, with GH_TOKEN. find reads PLATFORM_PRIVATE (true or false), and AGAIN=true
+# to list every default branch, also if we answered: after a lock, or a change to the platform.
 set -euo pipefail
 infra="$(cd "$(dirname "$0")/../.." && pwd)"
-CHECK=stonekey
+# Another name for a deploy: a commit that was checked on a branch, and then became the default branch, still has to be delivered.
+check_name() { if [ "$1" = true ]; then echo "stonekey deploy"; else echo stonekey; fi; } # <default branch?>
 
 find_new() {
-  local repository id main archived private sha branch repositories branches answers seen rows=()
+  local repository id main archived private sha branch on_main name repositories branches answers seen rows=()
   # Into variables first, so no answer from GitHub is an error and not an empty list.
   repositories="$(gh api --paginate installation/repositories --jq '.repositories[] | [.full_name, .id, .default_branch, .archived, .private] | @tsv')"
   while IFS=$'\t' read -r repository id main archived private; do
@@ -28,36 +31,46 @@ find_new() {
       [ -n "$sha" ] || continue
       case "$seen" in *" $sha "*) continue ;; esac; seen="$seen$sha "
       # Only our own answer counts: a tenant can make a check with any name.
-      answers="$(gh api "repos/$repository/commits/$sha/check-runs?check_name=$CHECK" --jq '.check_runs[].app.slug')"
-      ! grep -qxF "$APP" <<<"$answers" || continue
-      rows+=("{\"repository\":\"$repository\",\"id\":\"$id\",\"sha\":\"$sha\",\"main\":$([ "$branch" = "$main" ] && echo true || echo false)}")
+      on_main=false; [ "$branch" != "$main" ] || on_main=true
+      name="$(check_name $on_main)"
+      answers="$(gh api "repos/$repository/commits/$sha/check-runs?check_name=${name/ /%20}" --jq '.check_runs[] | [.name, .app.slug] | @tsv')"
+      [ "$on_main ${AGAIN:-}" = "true true" ] || ! grep -qxF "$name"$'\t'"$APP" <<<"$answers" || continue
+      rows+=("{\"repository\":\"$repository\",\"id\":\"$id\",\"sha\":\"$sha\",\"main\":$on_main}")
     done < <(M="$main" awk -F'\t' '$2 == ENVIRON["M"] { print; next } { rest = rest $0 "\n" } END { printf "%s", rest }' <<<"$branches")
   done <<<"$repositories"
   # shortcut: 50 a run, the rest waits for the next one. More when tenants have to wait for it.
   local list=(${rows[@]+"${rows[@]:0:50}"}) IFS=,; echo "[${list[*]-}]"
 }
 
-check() { # <repo-dir> <out>
-  local repo result=success found="" log; repo="$(cd "$1" && pwd)"; log="$(mktemp)"
+check() { # <repo-dir> <out> [patch]
+  local repo result=success found="" broken="" log; repo="$(cd "$1" && pwd)"; log="$(mktemp)"
   # A link could point at a file of ours, and its content end up in the answer.
   if [ -n "$(find "$repo" -name .git -prune -o -type l \( -name CODEOWNERS -o -name .github -o -name docs -o -name catalog-info.yaml -o -name deploy \) -print)" ]; then
     echo "error: CODEOWNERS, .github, docs, catalog-info.yaml and deploy can't be symlinks" >"$log"; result=failure
   else
     while IFS= read -r f; do
       found=1
-      REPO_DIR="$repo" "$infra/platform/render/validate.sh" "$(dirname "$f")" >>"$log" 2>&1 || result=failure
+      # Each render builds on the one before, so the last patch has every service.
+      if [ -z "${3:-}" ]; then REPO_DIR="$repo" "$infra/platform/render/validate.sh" "$(dirname "$f")" >>"$log" 2>&1 || result=failure
+      else
+        REPO_DIR="$repo" "$infra/platform/render/deliver.sh" render "$(dirname "$f")" "$3" >>"$log" 2>&1 || result=failure broken=1
+        [ ! -s "$3.held" ] || result=failure # by a LOCK. The rest is delivered
+      fi
     done < <(find "$repo" -name .git -prune -o -type f -name catalog-info.yaml -print | sort)
     [ -n "$found" ] || { echo "error: no catalog-info.yaml in this repository" >"$log"; result=failure; }
   fi
+  # All of its services or none.
+  [ -z "$broken" ] || rm -f "$3"
   # What it rendered where is noise here. GitHub takes 65535 characters.
-  { echo "$result"; sed -E "s/$(printf '\033')\[[0-9;]*m//g; s#$repo/##g" "$log" | grep -vE '^(note:|rendered |Summary:|$)| INF ' | tail -60 | cut -c1-500; } >"$2"; rm "$log"
+  { echo "$result"; sed -E "s/$(printf '\033')\[[0-9;]*m//g; s#$repo/##g" "$log" | { grep -vE '^(note:|rendered |valid: |Summary:|$)| INF ' || true; } | tail -60 | cut -c1-500; } >"$2"; rm "$log"
 }
 
 answer() { # <out>
-  local result title; result="$(head -1 "$1")"
+  local result title name; name="$(check_name "$MAIN")"; result="$(head -1 "$1")"
   case "$result" in success) title="Ready to deploy" ;; failure) title="Stopped: this would not be deployed" ;; *) echo "error: no result in $1" >&2; exit 1 ;; esac
+  [ "$MAIN $result" != "true success" ] || title="Delivered: running within a few minutes"
   # Indented, so nothing a tenant wrote is read as markup.
-  gh api "repos/$REPOSITORY/check-runs" -f name="$CHECK" -f head_sha="$SHA" -f status=completed -f conclusion="$result" -f details_url="$RUN_URL" \
+  gh api "repos/$REPOSITORY/check-runs" -f name="$name" -f head_sha="$SHA" -f status=completed -f conclusion="$result" -f details_url="$RUN_URL" \
     -f "output[title]=$title" -f "output[summary]=$(tail -n +2 "$1" | sed 's/^/    /')
 
 Run the same check yourself, with a checkout of Stonekey: \`platform/render/validate.sh <service-folder>\`" --jq .html_url
@@ -65,7 +78,7 @@ Run the same check yourself, with a checkout of Stonekey: \`platform/render/vali
 
 case "${1:-}" in
   find) find_new ;;
-  check) check "$2" "$3" ;;
+  check) check "$2" "$3" "${4:-}" ;;
   answer) answer "$2" ;;
-  *) sed -n '2,12s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
+  *) sed -n '2,13s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
 esac

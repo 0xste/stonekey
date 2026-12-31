@@ -34,6 +34,8 @@
 #   CHART_DIR   workload chart (default: tenant/chart)
 #   CHART_REF   if set, clone CHART_REPO at this git ref and use its tenant/chart instead
 #   GITOPS_DIR  GitOps repo (default: build/gitops)
+#   SOURCE_SHA  the commit it is rendered from, for RENDER_INFO
+#   GITOPS_URL  where the hub reads GITOPS_DIR from (default: the hub's git in the inventory)
 #   PROVIDERS   space-separated providers to render (default: all in the inventory)
 #   QUOTAS      how much each tenant may ask for (default: platform/inventory/quotas.yaml)
 #   TARGETS_DIR target overlays, <target>.yaml (default: platform/targets)
@@ -357,7 +359,7 @@ stored_buckets() {
 render_info() {
   {
     echo "service:   $name"
-    echo "repository: $repository"
+    echo "repository: $repository${SOURCE_SHA:+ @ $SOURCE_SHA}"
     echo "namespace: $ns"
     echo "cluster:   $provider/$env/$region/$cluster (target: $target, storage: $storage, $provider region: $preg)"
     echo "placement: $mode [$placed]${unlock:+ (regional unlock: $unlock)}"
@@ -728,7 +730,7 @@ hub_tenancy() {
   local h git
   for h in $(awk 'NR == FNR { hub[$1] = $2; next } { print hub[$4] }' "$work/hubs" "$work/plan" | sort -u); do
     hdir="$work/out/clusters/_hub/$h/tenants/$ns"; mkdir -p "$hdir"
-    git="$(H="$h" yq '.clusters[] | select(.cluster == strenv(H)) | .git' "$INVENTORY")"
+    git="${GITOPS_URL:-$(H="$h" yq '.clusters[] | select(.cluster == strenv(H)) | .git' "$INVENTORY")}"
     read_owners; viewers="$(printf '%s,%s' "$people" "$teams" | sed 's/^,//; s/,$//')"
     read_owners '*'
     {

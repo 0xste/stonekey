@@ -113,8 +113,7 @@ The repo is split by who it's for:
 | `local/edge/` | The local geo edge (Envoy) |
 | `local/scripts/` | Cluster registration, registry, GitOps repo setup, image builds, end-to-end and geo tests |
 | `docs/` | [Tenant guide](docs/tenant/README.md) and [platform docs](docs/platform/README.md) |
-| `deploy/` | Rendered output for real targets, written only by the render bot (break-glass for humans) |
-| `build/` | Generated locally, gitignored (`build/gitops/` is the local stand-in for `deploy/`) |
+| `build/` | Generated locally, gitignored (`build/gitops/` is what the local hub deploys. What GitHub renders is on the branch `deploy`) |
 
 ## Tests
 

@@ -3,7 +3,7 @@
 
 setup() {
   INFRA="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"; T="$BATS_TEST_TMPDIR"
-  export APP=stonekey-app REPOSITORY=acme/shop REPOSITORY_ID=7 SHA=abc RUN_URL=https://example.com/run
+  export APP=stonekey-app REPOSITORY=acme/shop REPOSITORY_ID=7 SHA=abc MAIN=false RUN_URL=https://example.com/run
   mkdir -p "$T/bin" "$T/repo/deploy/base"; export PATH="$T/bin:$PATH" T
   # It answers from files, through the same --jq filter: those here mean the same to yq.
   cat >"$T/bin/gh" <<'EOF'
@@ -24,10 +24,19 @@ tenants() { run "$INFRA/platform/render/tenants.sh" "$@"; echo "$output"; }
   echo '{"repositories":[{"full_name":"acme/shop","id":7,"default_branch":"main","archived":false,"private":false},{"full_name":"acme/old","id":8,"default_branch":"main","archived":true,"private":false}]}' >"$T/installation_repositories.json"
   echo '[{"name":"a-copy","commit":{"sha":"111"}},{"name":"fix","commit":{"sha":"222"}},{"name":"main","commit":{"sha":"111"}},{"name":"seen","commit":{"sha":"333"}}]' >"$T/repos_acme_shop_branches.json"
   echo '{"check_runs":[]}' >"$T/repos_acme_shop_commits_111_check-runs.json"
-  echo '{"check_runs":[{"app":{"slug":"github-actions"}}]}' >"$T/repos_acme_shop_commits_222_check-runs.json"   # the tenant's own
-  echo '{"check_runs":[{"app":{"slug":"stonekey-app"}}]}' >"$T/repos_acme_shop_commits_333_check-runs.json"
+  echo '{"check_runs":[{"name":"stonekey","app":{"slug":"github-actions"}}]}' >"$T/repos_acme_shop_commits_222_check-runs.json"   # the tenant's own
+  echo '{"check_runs":[{"name":"stonekey","app":{"slug":"stonekey-app"}}]}' >"$T/repos_acme_shop_commits_333_check-runs.json"
   tenants find; [ "$status" -eq 0 ]
   [ "$output" = '[{"repository":"acme/shop","id":"7","sha":"111","main":true},{"repository":"acme/shop","id":"7","sha":"222","main":false}]' ]
+}
+
+@test "find: the default branch is done once it is delivered, not when it was only checked" {
+  echo '{"repositories":[{"full_name":"acme/shop","id":7,"default_branch":"main","archived":false,"private":false}]}' >"$T/installation_repositories.json"
+  echo '[{"name":"main","commit":{"sha":"111"}}]' >"$T/repos_acme_shop_branches.json"
+  answered() { echo '{"check_runs":[{"name":"'"$1"'","app":{"slug":"stonekey-app"}}]}' >"$T/repos_acme_shop_commits_111_check-runs.json"; tenants find; }
+  answered stonekey; [[ "$output" == *'"sha":"111","main":true'* ]] || false
+  answered "stonekey deploy"; [ "$output" = "[]" ]
+  AGAIN=true tenants find; [[ "$output" == *'"sha":"111","main":true'* ]] || false
 }
 
 @test "find: a private repository is checked only if the platform's repository is private too" {
@@ -52,11 +61,27 @@ tenants() { run "$INFRA/platform/render/tenants.sh" "$@"; echo "$output"; }
 
 @test "check: a good repository passes, a bad value says why" {
   tenants check "$T/repo" "$T/out"; [ "$status" -eq 0 ]
-  cat "$T/out"; [ "$(cat "$T/out")" = "$(printf 'success\nvalid: nothing was deployed')" ]
+  cat "$T/out"; [ "$(cat "$T/out")" = "$(echo success)" ]
   yq -i '.podSecurityContext.runAsUser = 0' "$T/repo/deploy/base/values.yaml"
   tenants check "$T/repo" "$T/out"; [ "$status" -eq 0 ]
   cat "$T/out"; [ "$(head -1 "$T/out")" = failure ]
   grep -qi root "$T/out"
+}
+
+@test "check: the default branch also gets what to deliver, for all of its services or none" {
+  git init -q --bare "$T/origin"; git init -q "$T/deploy"; git -C "$T/deploy" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m start
+  export DEPLOY_DIR="$T/deploy" PROVIDERS=kind SOURCE_SHA=abc
+  mkdir "$T/repo/second"; cp -R "$T/repo/catalog-info.yaml" "$T/repo/deploy" "$T/repo/second/"; rm -rf "$T"/repo/second/deploy/{base,env/acceptance}/claims
+  yq -i '.metadata.name = "second"' "$T/repo/second/catalog-info.yaml"; yq -i 'del(.envFrom)' "$T/repo/second/deploy/base/values.yaml"
+  tenants check "$T/repo" "$T/out" "$T/patch"; cat "$T/out"; [ "$(head -1 "$T/out")" = success ]
+  for s in example-api second; do grep -q "^+++ b/.*/local-acceptance-1/acme/shop/$s/workload.yaml" "$T/patch"; done
+  # Held by a lock: the answer says so, and the rest still goes.
+  git -C "$T/deploy" reset -q --hard; mkdir -p "$T/deploy/deploy/clusters/kind/development/eu-west/local-dev-1/acme/shop/second"
+  (cd "$T/deploy/deploy/clusters/kind/development"; echo old >eu-west/local-dev-1/acme/shop/second/workload.yaml; echo "ask Dana" >LOCK)
+  tenants check "$T/repo" "$T/out" "$T/patch"; cat "$T/out"; [ "$(head -1 "$T/out")" = failure ]; grep -q "ask Dana" "$T/out"
+  grep -q "^+++ b/.*/local-acceptance-1/" "$T/patch"
+  yq -i '.podSecurityContext.runAsUser = 0' "$T/repo/second/deploy/base/values.yaml"
+  tenants check "$T/repo" "$T/out" "$T/patch"; [ "$(head -1 "$T/out")" = failure ]; [ ! -e "$T/patch" ]
 }
 
 @test "check: no service, or a link to a file outside the repository, fails" {
@@ -73,5 +98,7 @@ tenants() { run "$INFRA/platform/render/tenants.sh" "$@"; echo "$output"; }
   tenants answer "$T/out"; [ "$status" -eq 0 ]
   cat "$T/sent"; grep -qx repos/acme/shop/check-runs "$T/sent"; grep -qx head_sha=abc "$T/sent"; grep -qx conclusion=failure "$T/sent"
   grep -q '=    # not a heading$' "$T/sent"
+  grep -qx name=stonekey "$T/sent"
+  printf 'success\n' >"$T/out"; MAIN=true tenants answer "$T/out"; grep -qx "name=stonekey deploy" "$T/sent"; grep -q '=Delivered' "$T/sent"
   echo nonsense >"$T/out"; tenants answer "$T/out"; [ "$status" -ne 0 ]
 }

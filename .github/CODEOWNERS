@@ -3,5 +3,4 @@
 #   /platform/                    clusters, policies, the renderer and whose images are trusted (platform/inventory/platform.yaml)
 #   /platform/capabilities/       the checks every capability has to pass, so not whoever adds one
 #   /tenant/ and /docs/tenant/    what service teams build against. A change here can break all of them
-#   /deploy/                      written by the render bot only. This file only asks for a review, so a push ruleset has to block people too
 * @0xste

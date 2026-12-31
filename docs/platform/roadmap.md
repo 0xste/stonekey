@@ -28,7 +28,7 @@ hold, so each phase is done locally as far as it goes.
 | | Our own copies of other people's images | [agreed](image-trust.md) | |
 | | People sign in to clusters under their own name, so the audit trail can say who | to write | |
 | | Hardening after a security review: least privilege for our own tools, two layers everywhere, and the public way in | [agreed](hardening.md) | |
-| | What Crossplane may do: many small identities in place of admin | [draft](crossplane-rights.md) | One answer |
+| | What Crossplane may do: many small identities in place of admin | [agreed](crossplane-rights.md) | |
 | | How AWS is laid out: an account and a network per tenant and environment, one for the hub, one central router as the only way between networks, IPv6 next to IPv4 | to write, just before AWS | |
 | | Everything on a real cluster: network, claims, sign-in, signing, delivery | none, it's the test | An AWS account, GitHub's runners |
 | **A paved path** | Anyone can add a capability with an AI agent, and checks nobody can bend keep tenants safe. The form and the quick checks now, next to everything else. The checks on a cluster once the hub makes clusters | [agreed](capabilities.md) | |

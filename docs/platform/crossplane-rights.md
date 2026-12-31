@@ -1,6 +1,6 @@
 # Spec: what Crossplane may do
 
-Status: **draft, questions open.** Nothing here is built.
+Status: **agreed.** On the hub, the [plugins](../../platform/hub/crossplane/rights/plugins.yaml) have their own rights. The rest isn't built.
 
 ## Goal
 Whoever breaks into one part of Crossplane, or gets a bad composition merged, can do what that one capability does, for one tenant in one environment. No more.
@@ -8,7 +8,7 @@ Whoever breaks into one part of Crossplane, or gets a bad composition merged, ca
 ## Today
 Looked up on the local hub on 30 December 2026:
 - **On workload clusters, Crossplane is cluster admin.** `register-cluster.sh` gives it a certificate in the group `kubeadm:cluster-admins`. It is marked local only, but there is nothing else yet.
-- **On the hub, each of its cloud and cluster plugins can read, change and delete every Secret.** That includes the keys to all clusters, Argo CD's too, and the one that unlocks OpenBao. So a break-in at the S3 plugin is a break-in everywhere.
+- **On the hub, each of its cloud and cluster plugins could read, change and delete every Secret.** This is fixed. It included the keys to all clusters, Argo CD's too, and the one that unlocks OpenBao. So a break-in at the S3 plugin is a break-in everywhere.
 - **All capabilities share one identity** for each cloud and cluster.
 
 With made-up data on a laptop this is acceptable. On a real hub it isn't.
@@ -66,7 +66,7 @@ platform/access/
 Someone who takes over all of Crossplane, or the hub itself, still has the sum of these rights. So production gets [a hub of its own](../decisions/0022-how-hubs-grow.md).
 
 ## To find out first
-- **How to take the wide rights on Secrets away.** Crossplane's own RBAC manager gives them to every plugin. Probably it has to be switched off, with the roles in git instead.
+- **How to take the wide rights on Secrets away.** Done for the plugins: Crossplane's own RBAC manager is off, and the roles are in git. Crossplane itself still has to read every Secret: version 2.5.0 watches them all and doesn't start without.
 - **Whether rights per tenant namespace work,** or whether the plugin insists on watching the whole cluster.
 - **How many identities are too many:** plugins keep a client for each, and that takes memory.
 
@@ -85,12 +85,10 @@ Each has to fail before the change.
 - **Three roles for each capability:** plan and apply are the platform's, use is the tenant's.
 - **A bucket with files in it isn't deleted.** A person does that.
 - **A role changed by hand in the cloud is put back.** Crossplane does that by itself. The alert is ours to add.
-
-## Question
-**Before the first real cloud, as a condition?** Suggested: yes.
+- **All of this comes before the first real cloud,** as a condition.
 
 ## In steps
-1. The hub: plugins lose the Secrets that aren't theirs. All of it can be tested on the laptop.
+1. The hub: plugins lose the Secrets that aren't theirs. **Built.**
 2. `platform/access/`, first for what we have today, with the check that finds roles elsewhere.
 3. Workload clusters: an identity per capability, for Bucket and Secret first.
 4. AWS: roles and the boundary, together with the layout of the accounts.

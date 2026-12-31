@@ -19,6 +19,18 @@ setup() { service; }
   [ "$(val kind/production/us-east/loc-us regions)" = "us-east,eu-central" ]
 }
 
+@test "RENDER_INFO is YAML a program can read, whatever a tenant writes in it" {
+  envdir production $'placement:\n  regions: [eu-central]\n  regionalUnlock: "law: \\"EU\\"\\nservice: other"'
+  SOURCE_SHA=12e4567 render; [ "$status" -eq 0 ]
+  i="$(out kind/production/eu-central/loc-eu)/RENDER_INFO"
+  [ "$(yq '[.service, .source.commit, .cluster.name, .cluster.environment, .placement.regions[0], .chart.name] | join(" ")' "$i")" = "$(yq .metadata.name "$T"/svc/catalog-info.yaml) 12e4567 loc-eu production eu-central workload" ]
+  [ "$(yq .placement.regionalUnlock "$i")" = $'law: "EU"\nservice: other' ]
+  grep -qx '  commit: "12e4567"' "$i"
+  # Paths as the service's repository has them, not as this machine does.
+  yq '.values[]' "$i" | grep -qx 'deploy/env/production/values.yaml'
+  [ "$(yq '.values[-1]' "$i")" = "platform identity" ]
+}
+
 @test "target overlay comes from the cluster, not the tenant" {
   render
   [ "$(val eks/production/us-east/eks-us target)" = eks ]
@@ -48,7 +60,7 @@ setup() { service; }
   [ ! -d "$(out kind/production/us-east/loc-us)" ]
   [ "$(val kind/production/eu-central/loc-eu placementMode)" = regional ]
   [ "$(val kind/production/eu-central/loc-eu regionalUnlock)" = "EU data residency (JIRA-1)" ]
-  grep -q "regional unlock: EU data residency (JIRA-1)" "$(out kind/production/eu-central/loc-eu)/RENDER_INFO"
+  [ "$(yq .placement.regionalUnlock "$(out kind/production/eu-central/loc-eu)/RENDER_INFO")" = "EU data residency (JIRA-1)" ]
   [ -f "$(out kind/development/eu-west/loc-dev)/workload.yaml" ]   # other envs stay global
 }
 

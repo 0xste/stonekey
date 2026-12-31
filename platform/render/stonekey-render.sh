@@ -356,19 +356,23 @@ stored_buckets() {
   done
 }
 
+# What was deployed, and from what. Without .yaml in its name, or Argo CD would try to deploy it.
 render_info() {
-  {
-    echo "service:   $name"
-    echo "repository: $repository${SOURCE_SHA:+ @ $SOURCE_SHA}"
-    echo "namespace: $ns"
-    echo "cluster:   $provider/$env/$region/$cluster (target: $target, storage: $storage, $provider region: $preg)"
-    echo "placement: $mode [$placed]${unlock:+ (regional unlock: $unlock)}"
-    echo "chart:     workload $chart_version @ $chart_commit$chart_dirty ($chart_src)"
-    echo "values (lowest to highest precedence):"
-    for f in "${layers[@]}"; do
-      case "$f" in "$work"/*) echo "  - <platform identity: global.env/region/regions>" ;; *) echo "  - $(rel "$f")" ;; esac
-    done
-  } >"$out/RENDER_INFO"
+  local f used=""
+  for f in "${layers[@]}"; do
+    case "$f" in "$work"/*) f="platform identity" ;; "$repo_dir"/*) f="${f#"$repo_dir/"}" ;; *) f="$(rel "$f")" ;; esac
+    used="$used$f"$'\n'
+  done
+  N="$name" NS="$ns" REPO="$repository" SHA="${SOURCE_SHA:-}" PR="$provider" E="$env" R="$region" C="$cluster" PRR="$preg" T="$target" ST="$storage" \
+    M="$mode" P="$placed" U="$unlock" CV="$chart_version" CC="$chart_commit$chart_dirty" CS="$chart_src" F="${used%$'\n'}" yq -n '
+    .service = strenv(N) | .namespace = strenv(NS)
+    | .source = {"repository": strenv(REPO), "commit": strenv(SHA)}
+    | .cluster = {"name": strenv(C), "provider": strenv(PR), "environment": strenv(E), "region": strenv(R), "providerRegion": strenv(PRR), "target": strenv(T), "storage": strenv(ST)}
+    | .placement = {"mode": strenv(M), "regions": (strenv(P) | split(",")), "regionalUnlock": strenv(U)}
+    | .chart = {"name": "workload", "version": strenv(CV), "commit": strenv(CC), "source": strenv(CS)}
+    | .values = (strenv(F) | split("\n")) | .values head_comment = "lowest to highest precedence"
+    | del(.source.commit | select(. == "")) | del(.placement.regionalUnlock | select(. == ""))
+    | (.. | select(tag == "!!str")) style = "double"' >"$out/RENDER_INFO" # quoted, or a commit like 12e4567 is read as a number
 }
 
 signed_from() { # <name> <repository>: images the platform's build made from it

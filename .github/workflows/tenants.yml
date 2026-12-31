@@ -4,7 +4,7 @@
 name: tenants
 on:
   schedule:
-    - cron: "*/5 * * * *"
+    - cron: "7-59/15 * * * *" # not on the round minutes, when GitHub is busy and starts timers late or not at all
   workflow_dispatch:
     inputs:
       again:

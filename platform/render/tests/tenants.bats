@@ -48,6 +48,12 @@ tenants() { run "$INFRA/platform/render/tenants.sh" "$@"; echo "$output"; }
   PLATFORM_PRIVATE=true tenants find; [[ "$output" == *acme/shop* ]] || false
 }
 
+@test "find: the platform's own repository is no tenant" {
+  own="$(yq .repository "$INFRA/platform/inventory/platform.yaml")"
+  echo '{"repositories":[{"full_name":"'"$own"'","id":7,"default_branch":"main","archived":false,"private":false}]}' >"$T/installation_repositories.json"
+  AGAIN=true tenants find; [ "$status" -eq 0 ]; [ "$output" = "[]" ]
+}
+
 @test "find: nothing new is an empty list" {
   echo '{"repositories":[]}' >"$T/installation_repositories.json"
   tenants find; [ "$status" -eq 0 ]; [ "$output" = "[]" ]

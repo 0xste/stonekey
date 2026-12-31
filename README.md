@@ -33,7 +33,7 @@ flowchart LR
   stonekey -.->|passed, or what to fix| example
 ```
 
-This runs by itself every 5 minutes. [Set it up](docs/platform/github-delivery.md#turn-it-on).
+This runs by itself every 15 minutes. [Set it up](docs/platform/github-delivery.md#turn-it-on).
 
 ## Docs
 - **Structure, trade-offs and what is proven:** [docs/why.md](docs/why.md)

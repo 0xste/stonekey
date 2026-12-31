@@ -13,6 +13,8 @@
 # to list every default branch, also if we answered: after a lock, or a change to the platform.
 set -euo pipefail
 infra="$(cd "$(dirname "$0")/../.." && pwd)"
+# shellcheck source=shared.sh
+. "$infra/platform/render/shared.sh"
 # Another name for a deploy: a commit that was checked on a branch, and then became the default branch, still has to be delivered.
 check_name() { if [ "$1" = true ]; then echo "stonekey deploy"; else echo stonekey; fi; } # <default branch?>
 
@@ -22,6 +24,8 @@ find_new() {
   repositories="$(gh api --paginate installation/repositories --jq '.repositories[] | [.full_name, .id, .default_branch, .archived, .private] | @tsv')"
   while IFS=$'\t' read -r repository id main archived private; do
     [ "$archived" = false ] || continue
+    # Ours is the platform and not a tenant, also when the App is installed on it. Its example service is for tests.
+    [ "$repository" != "$PLATFORM_REPO" ] || continue
     # Our logs and artifacts are public when we are: a private repository's name and files must not get there.
     [ "$private" = false ] || [ "${PLATFORM_PRIVATE:-}" = true ] || continue
     branches="$(gh api --paginate "repos/$repository/branches?per_page=100" --jq '.[] | [.commit.sha, .name] | @tsv')"

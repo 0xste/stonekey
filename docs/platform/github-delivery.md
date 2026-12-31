@@ -9,7 +9,7 @@ the reason on the commit. Nothing on the laptop can be reached from the internet
 
 ## How it works
 1. **Push.** A team pushes to the default branch of its repository.
-2. **Check.** Every 5 minutes [`tenants.yml`](../../.github/workflows/tenants.yml) looks at each repository the App is installed on. It checks a new commit with
+2. **Check.** Every 15 minutes [`tenants.yml`](../../.github/workflows/tenants.yml) looks at each repository the App is installed on. It checks a new commit with
    the same `validate.sh` as on a laptop, and renders it. GitHub can start a timer late when it is busy.
 3. **Copy.** Another job, which runs nothing from the tenant, commits the result to the deploy repository,
    which is named after this one: [`stonekey-deploy`](https://github.com/0xste/stonekey-deploy).
@@ -74,14 +74,14 @@ By hand: Settings, Developer settings, GitHub Apps, New GitHub App.
 | Repository permissions | Contents: read. Checks: write. Issues: write. Metadata: read comes by itself |
 | Everything else, and user permissions | None |
 | Where it can be installed | Only this account |
-| Installed on | The service's repository only |
+| Installed on | The services' repositories only. Not this one, and not the deploy repository |
 
 The command puts the client ID in the Actions variable `STONEKEY_APP_CLIENT_ID` and the private key in the secret `STONEKEY_APP_KEY`, without
 showing it or keeping a file. By hand, do the same and delete the downloaded file.
 
 ## Decided
 - **It starts by itself, on a timer.** GitHub can't tell this repository about a push without something that listens, so the workflow looks for new
-  commits every 5 minutes. A button starts it at once. A webhook comes with a real hub. In a private copy each look costs a minute, so make it every 30 there.
+  commits every 15 minutes. A button starts it at once. A webhook comes with a real hub. In a private copy each look costs a minute, so make it less often there.
 - **A public platform repository checks public repositories only.** Its logs and artifacts are public, and would show a private one's name and files.
 - **The example's image is public.** It is a hello world. A private image needs a password on every cluster and one for Kyverno: a change of its own,
   needed before the first real private tenant. Signing also puts the names of both repositories in a public log, for good.

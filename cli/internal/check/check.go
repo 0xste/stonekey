@@ -181,7 +181,7 @@ var digest = regexp.MustCompile(`@sha256:[a-f0-9]{64}$`)
 func (o output) check() error {
 	other, loose := map[string]bool{}, map[string]bool{}
 	for _, file := range slices.Concat(o.workloads, o.claims) {
-		docs, err := documents(file)
+		docs, err := Documents(file)
 		if err != nil {
 			return err
 		}
@@ -214,8 +214,8 @@ func (o output) check() error {
 	return nil
 }
 
-// documents are the objects in a file, without the empty ones.
-func documents(file string) ([]*yaml.Node, error) {
+// Documents are the objects in a file, without the empty ones.
+func Documents(file string) ([]*yaml.Node, error) {
 	text, err := os.ReadFile(file)
 	if err != nil {
 		return nil, err
@@ -237,7 +237,7 @@ func documents(file string) ([]*yaml.Node, error) {
 
 // Images lists the images in a file of manifests.
 func Images(file string) ([]string, error) {
-	docs, err := documents(file)
+	docs, err := Documents(file)
 	var all []string
 	for _, d := range docs {
 		all = slices.AppendSeq(all, images(d))

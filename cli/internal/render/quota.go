@@ -69,7 +69,7 @@ var (
 	gibibyte = regexp.MustCompile(`^[0-9]+Gi$`)
 )
 
-func amount(s string) (float64, error) {
+func Amount(s string) (float64, error) {
 	if s == "" {
 		return 0, nil
 	}
@@ -121,11 +121,11 @@ func asks(workload string, updating bool) (demand, error) {
 		}
 		d.pods += copies
 		for _, c := range doc.Spec.Template.Spec.Containers {
-			cpu, err := amount(c.Resources.Requests["cpu"])
+			cpu, err := Amount(c.Resources.Requests["cpu"])
 			if err != nil {
 				return d, err
 			}
-			memory, err := amount(c.Resources.Requests["memory"])
+			memory, err := Amount(c.Resources.Requests["memory"])
 			if err != nil {
 				return d, err
 			}
@@ -180,9 +180,9 @@ func (r *renderer) checkQuota(t target, workload string) (quota, error) {
 		total.memory += other.memory
 	}
 	// Both are checked above. Millicores and bytes, so that adding up fractions can't push it over.
-	cpu, _ := amount(q.CPU)
-	memory, _ := amount(q.Memory)
-	pods, _ := amount(q.Pods)
+	cpu, _ := Amount(q.CPU)
+	memory, _ := Amount(q.Memory)
+	pods, _ := Amount(q.Pods)
 	var over []string
 	if total.pods > pods {
 		over = append(over, fmt.Sprintf("%.0f pods, and may have %s", total.pods, q.Pods))

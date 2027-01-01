@@ -38,7 +38,7 @@ func (r *renderer) info(t target, c chart, layers []string) (string, error) {
 		Cluster            where
 		Placement          placed
 		Chart              struct{ Name, Version, Source string }
-		Platform           struct{ Commit string }
+		Platform           struct{ Commit, CLI string }
 		Values             []string
 	}{
 		r.service.name, r.service.namespace,
@@ -46,7 +46,7 @@ func (r *renderer) info(t target, c chart, layers []string) (string, error) {
 		where{t.Name, t.Provider, t.Env, t.Region, r.platform.regions[t.Region].Providers[t.Provider], t.Target, t.Storage},
 		placed{t.mode(), t.placed, t.unlock},
 		struct{ Name, Version, Source string }{c.name, c.version, c.source},
-		struct{ Commit string }{r.commit},
+		struct{ Commit, CLI string }{r.commit, r.Version},
 		append(used, "platform identity"),
 	}); err != nil {
 		return "", err

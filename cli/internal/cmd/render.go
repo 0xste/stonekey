@@ -40,6 +40,7 @@ Environment:
 				return cmp.Or(os.Getenv(name), filepath.Join(append([]string{dir}, in...)...))
 			}
 			return render.Run(c.Context(), render.Options{
+				Version:      Version,
 				Root:         dir,
 				ServiceDir:   args[0],
 				Repository:   os.Getenv("REPOSITORY"),

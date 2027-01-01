@@ -29,11 +29,15 @@ func Execute(ctx context.Context) int {
 	}
 }
 
+// Version is set when a release is built: go build -ldflags "-X stonekey.xyz/cli/internal/cmd.Version=v0.1.0".
+var Version = "unreleased"
+
 func newRoot() *cobra.Command {
 	var root string
 	c := &cobra.Command{
 		Use:           "stonekey",
 		Short:         "Run the Stonekey platform",
+		Version:       Version,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}

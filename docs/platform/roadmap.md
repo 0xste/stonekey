@@ -30,7 +30,7 @@ hold, so each phase is done locally as far as it goes.
 | | All data: the access goes with the claim, and a job cleans up later, on one schedule | [agreed](unclaimed.md) | |
 | | Hardening after a security review: least privilege for our own tools, two layers everywhere, and the public way in | [agreed](hardening.md) | |
 | | What Crossplane may do: many small identities in place of admin | [agreed](crossplane-rights.md) | |
-| | [How Stonekey runs on AWS](aws.md): the accounts and networks an organisation hands over, private EKS clusters, and tenants sharing one account for claims in each environment | [draft](aws.md) | Six answers |
+| | [How Stonekey runs on AWS](aws.md): the accounts and networks an organisation hands over, private EKS clusters, and tenants sharing one account for claims in each environment | [draft](aws.md) | Seven answers |
 | | Everything on a real cluster: network, claims, sign-in, signing, delivery | none, it's the test | An AWS account, GitHub's runners |
 | **A paved path** | Anyone can add a kind of claim with an AI agent, and checks nobody can bend keep tenants safe. The form and the quick checks now, next to everything else. The checks on a cluster once the hub makes clusters | [agreed](claims.md) | |
 | | Something complex with an operator, such as ClickHouse, as a kind of claim on machines of its own | [draft](claim-operators.md) | Four answers |

@@ -234,3 +234,22 @@ none() { [ -z "$1" ] || { printf 'FOUND\n%s\n' "$1"; return 1; }; }
     [ "$(J=$job yq '.jobs[strenv(J)].steps[] | select((.run // "") | test("deliver copy|tenants check")) | .env.STONEKEY_CLI' "$f")" = '${{ runner.temp }}/cli/stonekey' ]
   done
 }
+
+@test "architecture: what reads a tenant's files or an unmerged change for an issue has no key, and what writes the issue runs only main" {
+  rule "In tenant-issues.yml the job 'compare' has no key, and only 'issue' can write" "A stranger's file or pull request must never write to a tenant's repository" \
+    "Hand over a file, and read it as a stranger's text (readResult in cli/internal/tenants/compare.go)"
+  f="$INFRA/.github/workflows/tenant-issues.yml"
+  [ "$(yq '.jobs[] | select((.. | select(tag == "!!str")) | test("secrets\\.")) | key' "$f" | sort -u | paste -sd' ' -)" = "changes fetch issue" ]
+  [ "$(yq '.jobs[] | select(.steps[].with.install_args // "" | test("(^| )go( |$)")) | key' "$f" | sort -u | paste -sd' ' -)" = "cli compare" ]
+  # Our own token never writes, and the App's only issues, in one repository.
+  none "$(yq '.jobs[].permissions[] | select(. != "read")' "$f")"
+  [ "$(yq '.jobs[] | select(.steps[].with[] == "write") | key' "$f")" = issue ]
+  [ "$(yq '.jobs.issue.steps[].with | select(.client-id) | with_entries(select(.key | test("^(permission-|repositories)"))) | keys | join(" ")' "$f")" = "repositories permission-issues" ]
+  # Never the pull request's own files: every checkout of this repository is of main.
+  checkouts="$(yq '.jobs[].steps[] | select((.uses // "") | test("^actions/checkout@")) | .with | (.ref // .repository)' "$f" | sort -u)"; some "$checkouts"
+  none "$(grep -vxE 'main|\$\{\{ github.repository \}\}-deploy' <<<"$checkouts" || true)"
+  # Only with the label, and only from a branch of ours.
+  for part in "head.repo.full_name == github.repository" "labels.*.name, 'announce'"; do
+    P="$part" yq -e '.jobs.cli.if | contains(strenv(P))' "$f"; P="$part" yq -e '.concurrency.group | contains(strenv(P))' "$f"
+  done
+}

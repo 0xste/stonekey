@@ -23,6 +23,9 @@ version numbers of their own.
 
 **Deliver again:** after a [lock](locks.md) is gone or the platform changed, run the workflow by hand with "again". A change to the platform doesn't do it by itself.
 
+**When the platform changes** in a way that matters to a team, the App opens [an issue](change-review.md#built-the-first-version) in its repository, and closes it when the change is there.
+It needs the label `announce` in this repository: `gh label create announce --description "Tell tenants about this change"`.
+
 ## Turn it on
 1. `make deploy-repo` makes the deploy repository, its rules and the bot's key.
 2. Make the App (below), and install it on the service's repository.
@@ -58,7 +61,7 @@ Each key does one thing, for one repository where GitHub allows it:
 
 | Key | May | Kept in |
 | --- | --- | --- |
-| The GitHub App | Read code, write checks and issues, in the repositories it is installed on. Never write code | This repository's Actions secrets, to find and fetch new commits and to answer. The job that reads a tenant's files never has it |
+| The GitHub App | Read code, write checks and issues, in the repositories it is installed on. Never write code | This repository's Actions secrets, to find and fetch new commits, to answer and to write issues. The job that reads a tenant's files, or renders a change that isn't merged, never has it |
 | The bot's deploy key | Push to the deploy repository, and nothing else. The job that holds it runs nothing from the tenant, and refuses files that aren't that tenant's. A tenant's setup (its namespace, rights, owners and network rules) is applied with full rights, so this job makes those files again and refuses any that differ | This repository's Actions environment `deploy`, which only workflows on `main` can use |
 | None | Read the deploy repository, while it is public | The hub |
 
@@ -92,7 +95,7 @@ showing it or keeping a file. By hand, do the same and delete the downloaded fil
   yet: the check job and the hub then need a key to read it.
 
 ## Not in this step
-AWS, private images, issues opened by the App, and other people's organisations.
+AWS, private images, and other people's organisations.
 
 ## Done when
 On the local cluster, with nothing copied by hand:

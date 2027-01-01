@@ -1,6 +1,8 @@
 # Spec: what an engineer sees before something changes
 
-Status: **agreed.** Built: step 1 of [the steps](#in-steps), `make review-change`. It also checks the Kubernetes version of each cluster, and the next one. The new policies aren't checked yet.
+Status: **agreed.** Built:
+- Step 1 of [the steps](#in-steps), `make review-change`. It also checks the Kubernetes version of each cluster, and the next one. The new policies aren't checked yet.
+- A first version of steps 3 and 4: [an issue in the tenant's repository](#built-the-first-version) for a change of the platform. Not tried on GitHub yet.
 
 ## Goal
 An engineer sees what will really change in Kubernetes, and how risky it is, before it happens. They are only asked about what they can judge and what matters.
@@ -90,6 +92,35 @@ Each says **why you** and **what to do**. All are made up, and each becomes a te
 - **The issue only shows the state.** The truth is in the GitOps repo and on the clusters. So nobody changes a rollout by editing an issue, and a deleted one is made again.
 - **[The job that moves upgrades along](upgrades.md#what-starts-it) updates it,** every ten minutes. GitHub never has to reach the hub.
 
+### Built: the first version
+[`tenant-issues.yml`](../../.github/workflows/tenant-issues.yml) works everything out again on each run, and changes only what isn't right. Nothing is stored but the issue.
+A hidden first line in it says which change and repository it is for, and counts only in an issue that the App opened.
+
+**A maintainer announces a pull request with the label `announce`.** One from a fork is announced only once it is merged, as its author could change it after the label was set.
+
+| What is true | Issue |
+| --- | --- |
+| An announced pull request makes the tenant's check fail, or is a high risk for it | **Needs you** |
+| It changes something else for them, more than a restart | **Planned** |
+| It changes nothing for them | None. If there was one: **Withdrawn**, closed |
+| It was closed without merging, lost the label before the merge, or was taken back before all had it | **Withdrawn**, closed |
+| It is merged, and their check fails, with the newest platform too | **Needs you** |
+| It is merged, and their check passes | **Rolling out**, with who has it |
+| It is merged, and the last delivery since then failed for another reason, such as a [lock](locks.md) | **Stopped,** with what the delivery said |
+| Every service has it, or a newer version | **Done**, closed |
+| **Nobody announced it,** it is merged, and it makes their check fail | **Needs you**, and on from there |
+| Their check fails with and without it | Left as it is, as we can't tell. Stopped or done still show |
+| Somebody closed, edited or deleted an issue that isn't finished | Put right |
+
+- **A new comment** comes only with **Needs you**, **Stopped** and **Done**. Needs you comes a second time when the change is merged and they haven't fixed it.
+- **It runs** when something reaches `main`, after every run of [`tenants.yml`](github-delivery.md), when an announced pull request changes, and by hand. A merge in the tenant's repository doesn't start it: GitHub can't tell us.
+- **A change is compared as a delivery would make it:** the tenant's default branch, with the platform before and after, each with the CLI version it names. So a change of the CLI shows too, once it is released and the pull request names it.
+- **Done means delivered, not healthy.** GitHub can't reach the hub, and the issue says so.
+- **Taken back** is a commit on `main` that says `reverts commit <its commit>` or `reverts #<its number>`, as git and GitHub write it.
+- **What is delivered** is read from the deploy repository. A service, or an environment of one, that wasn't in the newest delivery and isn't locked doesn't count: the tenant doesn't ask for it any more. So between removing a lock and the next delivery, an issue can say Done too early.
+
+Not built: `/sign-off` and the 7 days, dates, forecasts, new policies, Kubernetes upgrades, numbers from telemetry, closing only after a day, and production's regions.
+
 ## Kubernetes itself: development first, then production
 A new Kubernetes version replaces every machine, so it reaches every service. Each one is judged on **the clusters it runs on**, twice:
 
@@ -171,7 +202,7 @@ repositories come after.
 1. **The diff and its risk, as one command:** `make review-change` shows what the example service's change does on every cluster. It is what the check runs, so a team can also run it before pushing.
 2. **The check** on a pull request here that touches the example service.
 3. **A platform change:** a chart that is risky for the example service opens an issue here, which goes through every status above.
-4. **Other repositories,** with the GitHub App.
+4. **Other repositories,** with the GitHub App. This came before 2, as the only tenant has a repository of its own.
 
 While there are no GitHub runners, step 1 runs on a laptop, and 2 and 3 are only tried there with the same scripts.
 

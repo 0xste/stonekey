@@ -1,6 +1,6 @@
 # Checks services in repositories of their own, delivers their default branch to the repository <this one>-deploy, and puts the answer on
 # the commit (docs/platform/github-delivery.md). GitHub can't tell us about a push there, so someone starts this, and it looks for commits we haven't answered.
-# The job that reads the tenant's files can't write anywhere. The one that writes gets only its result, and runs nothing from the tenant.
+# The job that reads the tenant's files can't write anywhere, and has no key. The one that writes gets only its result, and runs nothing from the tenant.
 name: tenants
 on:
   workflow_dispatch: # by hand. GitHub never started a timer here
@@ -42,13 +42,13 @@ jobs:
           PLATFORM_PRIVATE="$(GH_TOKEN="$TOKEN" gh api "repos/$GITHUB_REPOSITORY" --jq .private)"; export PLATFORM_PRIVATE
           commits="$(platform/render/tenants.sh find)"
           echo "commits=$commits" | tee -a "$GITHUB_OUTPUT"
-  check:
+  # Gets the tenant's files and doesn't open them, so that the job that reads them never has the App's key.
+  fetch:
     needs: find
     if: needs.find.outputs.commits != '[]'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: read
+    timeout-minutes: 5
+    permissions: {}
     strategy:
       fail-fast: false # one tenant never stops another
       max-parallel: 5
@@ -67,18 +67,39 @@ jobs:
           owner: ${{ github.repository_owner }}
           repositories: ${{ steps.name.outputs.repo }}
           permission-contents: read
+      - env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          REPOSITORY: ${{ matrix.commit.repository }}
+          SHA: ${{ matrix.commit.sha }}
+        run: gh api "repos/$REPOSITORY/tarball/$SHA" > "$RUNNER_TEMP/tenant.tar.gz"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tenant-${{ matrix.commit.id }}-${{ matrix.commit.sha }}
+          path: ${{ runner.temp }}/tenant.tar.gz
+          retention-days: 1
+  check:
+    needs: [find, fetch]
+    if: ${{ !cancelled() && needs.find.result == 'success' && needs.find.outputs.commits != '[]' }} # also when another tenant's files didn't come
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        commit: ${{ fromJSON(needs.find.outputs.commits) }}
+    steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: platform
           persist-credentials: false
           fetch-tags: true # the charts' older versions
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          repository: ${{ matrix.commit.repository }}
-          ref: ${{ matrix.commit.sha }}
-          token: ${{ steps.app.outputs.token }}
-          path: tenant
-          persist-credentials: false
+          name: tenant-${{ matrix.commit.id }}-${{ matrix.commit.sha }}
+          path: ${{ runner.temp }}
+      - run: mkdir tenant && tar -xzf "$RUNNER_TEMP/tenant.tar.gz" -C tenant --strip-components 1
       - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
           version: 2026.12.21

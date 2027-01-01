@@ -32,7 +32,6 @@ flowchart LR
   end
   cloud[("Object storage: S3, GCS or S3-compatible<br/>(AWS Emulator or Garage locally)")]
 
-  cat --> render
   vals --> render
   claims --> render
   inv --> render

@@ -7,12 +7,13 @@ Know that we can rebuild, and how long it takes, because we have done it.
 [Outages and recovery](disaster-recovery.md) describes the steps and their order; most of them have never been run as a test.
 
 ## Proposal
-Three drills, each a script that times itself. Drill 2 on a laptop took **7 min 17 s** (30 December 2026), with most images downloaded before. The value, the file and
+Four drills, each a script that times itself. Drill 2 on a laptop took **7 min 17 s** (30 December 2026), with most images downloaded before. The value, the file and
 the bucket were still there, and the example service answered all 399 requests meanwhile. A real hub has more to fetch and more tenants.
 1. **Lose a workload cluster:** rebuild it and check that the example service is back.
 2. **Lose the hub:** check that services keep serving, rebuild it, and check that existing buckets are
    adopted, not replaced. OpenBao is restored from its backup, and the values entered before it are there.
 3. **Lose the GitOps repo:** switch to its mirror and check that nothing on the clusters changes.
+4. **Lose the way in:** with the private network and the hub both down, reach a cluster's control plane, and check that it raises an alert and closes again. Only on a real cloud, before the first tenant.
 
 Locally the storage runs next to the hub, so its buckets and OpenBao's backups are still there for drill 2.
 
@@ -42,4 +43,4 @@ down.** What stops is deploys, new secret values and dashboards.
 - **Drills 1 and 3 run weekly, drill 2 before each platform release.** By hand until CI has the minutes.
 
 ## Done when
-All three run from one command and report how long recovery took.
+All four run from one command and report how long recovery took.

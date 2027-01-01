@@ -63,6 +63,17 @@ What anyone on the internet could reach on a real cluster: the gateway, and noth
 | **C1** | **Names that stay behind.** If a name outlives its load balancer, somebody else can get that address | The name goes first, and a daily check looks for names that lead nowhere |
 | **C2** | **Services say what they run,** such as `nginx/1.31.11` | Our nginx stops saying it. The gateway removes the header |
 
+**Control planes are where a cloud's defaults work against us.** Amazon [gives a new EKS cluster a public one](https://docs.aws.amazon.com/eks/latest/userguide/cluster-endpoint.html), guarded by sign-in alone. On the first real cloud:
+
+| | Rule | How we know |
+| --- | --- | --- |
+| **A8** | Every control plane is private from the moment it is made, not closed afterwards | The render refuses a cluster that doesn't say so, and a check from outside gets no answer |
+| **A9** | GitHub never connects to a cluster. Argo CD fetches from git, so there is no deploy runner with a fixed address to protect | No workflow holds a cluster's login |
+| **A10** | If a workflow ever needs the cloud, it signs in with GitHub's short-lived identity, for one repository and one environment that is for `main` only. Never a stored key | The role refuses another repository, branch or environment |
+| **A11** | A way in for when the private network and the hub are both down, written down and [practised](recovery-drills.md) | Drill 4 |
+
+**Still open for A8:** the laptop makes the first hub, so it has to reach a private control plane before there is a private network. Decide this with the AWS layout.
+
 **The way out matters too.** A tenant's service reaches only listed addresses, but can still leak a little through DNS. Record DNS questions and raise an alert for odd ones, as blocking them all would break too much (**C3**).
 
 ## Who watches
@@ -71,7 +82,7 @@ Each refusal above is only useful if somebody hears of it. Alerts for: a refused
 ## In steps
 1. **On the laptop, now:** A2, A3, A7, B2, B5, B6, and the first step of A1. No cloud needed.
 2. **With GitHub:** A5 and A6. Protection needs a paid plan or a public repository.
-3. **Together with the AWS layout:** the rest of A1, A4, B1, B3, B4, B7 to B11.
+3. **Together with the AWS layout:** the rest of A1, A4, A8 to A11, B1, B3, B4, B7 to B11.
 4. **After that:** C1 to C4, and somebody from outside tries to break in.
 
 **Each finding gets a test that fails today,** so it can't come back quietly.

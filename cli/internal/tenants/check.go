@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"stonekey.xyz/cli/internal/check"
 	"stonekey.xyz/cli/internal/deliver"
@@ -21,7 +22,14 @@ import (
 const (
 	success = "success"
 	failure = "failure"
+	held    = "held" // delivered, but for what a LOCK holds back
 )
+
+// One repository can't hold up the others for longer. Less than the job's 10 minutes (.github/workflows/tenants.yml), which would end it without an
+// answer, and then it would come back in every run.
+const mostServices = 50
+
+var patience = 7 * time.Minute
 
 // Check checks every service in a tenant's repository, and writes the answer to a file: success or failure, and then what there is to say.
 // With a patch it also saves there what to deliver.
@@ -43,8 +51,16 @@ func Check(ctx context.Context, o render.Options, repo, answer, patch string) er
 		fmt.Fprintln(&log, "error:", err)
 		c.broken = true
 	}
+	limited, cancel := context.WithTimeout(ctx, patience)
+	defer cancel()
 	for _, name := range services {
-		if err := c.check(ctx, name); err != nil {
+		err := c.check(limited, name)
+		if limited.Err() != nil && ctx.Err() == nil {
+			fmt.Fprintf(&log, "error: checking this repository takes longer than %s. It got as far as %s\n", patience, name)
+			c.broken = true
+			break
+		}
+		if err != nil {
 			fmt.Fprintln(&log, "error:", err)
 			c.broken = true
 		}
@@ -107,6 +123,9 @@ func (c *checker) services() ([]string, error) {
 	if len(names) == 0 {
 		return nil, errors.New("no service in this repository. Add .stonekey/<service>/values.yaml")
 	}
+	if len(names) > mostServices {
+		return nil, fmt.Errorf("%d services in this repository, and it can have %d", len(names), mostServices)
+	}
 	return names, nil
 }
 
@@ -161,8 +180,10 @@ const (
 // answer is what the commit gets to say.
 func (c *checker) answer(log string, gone []string) string {
 	lines := []string{success}
-	if c.broken || c.held {
+	if c.broken {
 		lines[0] = failure
+	} else if c.held {
+		lines[0] = held
 	}
 	if len(gone) > 0 {
 		lines = append(lines, render.NotRemoved+strings.Join(gone, ", ")+". No longer in this repository: ask the platform to remove it")

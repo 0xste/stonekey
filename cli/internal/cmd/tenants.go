@@ -3,6 +3,7 @@ package cmd
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 
@@ -39,7 +40,7 @@ Environment:
 		Short: "List commits without an answer from us, as JSON: the newest of every branch, wherever the GitHub App is installed",
 		Args:  cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
-			f, _, err := newFinder(*root)
+			f, _, err := newFinder(*root, c.ErrOrStderr())
 			if err != nil {
 				return err
 			}
@@ -79,7 +80,7 @@ Environment:
 		Short: "List the platform's changes that may need an issue in a tenant's repository, or have one that isn't finished, as JSON",
 		Args:  cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
-			f, dir, err := newFinder(*root)
+			f, dir, err := newFinder(*root, c.ErrOrStderr())
 			if err != nil {
 				return err
 			}
@@ -91,7 +92,7 @@ Environment:
 			if _, err := os.Stat(filepath.Join(deploy, "clusters")); err != nil { // or it looks as if nothing runs
 				return err
 			}
-			return tenants.Follower{Finder: f, Root: dir, DeployDir: deploy, Token: token, Warn: c.ErrOrStderr()}.Changes(c.Context(), c.OutOrStdout())
+			return tenants.Follower{Finder: f, Root: dir, DeployDir: deploy, Token: token}.Changes(c.Context(), c.OutOrStdout())
 		},
 	}, &cobra.Command{
 		Use:   "compare <repo> <result>",
@@ -117,7 +118,7 @@ Environment:
 			if err != nil {
 				return err
 			}
-			f, _, err := newFinder(*root)
+			f, _, err := newFinder(*root, c.ErrOrStderr())
 			if err != nil {
 				return err
 			}
@@ -140,7 +141,7 @@ func readChange() (tenants.Change, error) {
 }
 
 // newFinder also returns the checkout it is for.
-func newFinder(root string) (tenants.Finder, string, error) {
+func newFinder(root string, warn io.Writer) (tenants.Finder, string, error) {
 	dir, err := findRoot(root)
 	if err != nil {
 		return tenants.Finder{}, "", err
@@ -150,7 +151,7 @@ func newFinder(root string) (tenants.Finder, string, error) {
 		return tenants.Finder{}, "", err
 	}
 	app, err := needed("APP")
-	return tenants.Finder{App: app, Ours: ours, Private: os.Getenv("PLATFORM_PRIVATE") == "true", Again: os.Getenv("AGAIN") == "true"}, dir, err
+	return tenants.Finder{App: app, Ours: ours, Private: os.Getenv("PLATFORM_PRIVATE") == "true", Again: os.Getenv("AGAIN") == "true", Warn: warn}, dir, err
 }
 
 func needed(name string) (string, error) {

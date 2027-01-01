@@ -89,7 +89,7 @@ func TestChanges(t *testing.T) {
 	}
 	dir := fakeGh(t, answers)
 	var out, warn bytes.Buffer
-	f := Follower{Finder: Finder{App: "our-app", Ours: ours}, Root: root, DeployDir: deploy, Token: "t", Warn: &warn}
+	f := Follower{Finder: Finder{App: "our-app", Ours: ours, Warn: &warn}, Root: root, DeployDir: deploy, Token: "t"}
 	if err := f.Changes(t.Context(), &out); err != nil {
 		t.Fatal(err)
 	}

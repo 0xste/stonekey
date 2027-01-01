@@ -188,6 +188,16 @@ func (p *platform) hub(name string) (cluster, bool) {
 	return p.clusters[i], true
 }
 
+// hubOf returns the name of a cluster's hub, or nothing for a cluster that isn't in the inventory.
+func (p *platform) hubOf(name string) string {
+	for _, c := range p.workloads() {
+		if c.Name == name {
+			return c.Hub
+		}
+	}
+	return ""
+}
+
 func (p *platform) check() error {
 	hubs, projects := map[string]string{}, map[string]string{}
 	for _, c := range p.workloads() {

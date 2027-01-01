@@ -235,6 +235,16 @@ none() { [ -z "$1" ] || { printf 'FOUND\n%s\n' "$1"; return 1; }; }
   done
 }
 
+@test "architecture: a change to what a tenant's render is made from delivers everything again, and waits its turn" {
+  rule "tenants.yml starts on main for what a render reads, with AGAIN, and its runs queue" "Otherwise a merged change never reaches the tenants, and nobody notices"
+  f="$INFRA/.github/workflows/tenants.yml"
+  [ "$(yq '.on.push.branches | join(" ")' "$f")" = main ]
+  [ "$(yq '.on.push.paths | join(" ")' "$f")" = "charts/** platform/targets/** platform/inventory/** platform/render/cli-version" ]
+  for p in $(yq '.on.push.paths[] | sub("/\*\*$", "")' "$f"); do [ -e "$INFRA/$p" ]; done
+  P="github.event_name == 'push'" yq -e '.jobs.find.steps[] | select(.id == "find") | .env.AGAIN | contains(strenv(P))' "$f"
+  [ "$(yq '.concurrency | .queue + " " + (."cancel-in-progress" // false)' "$f")" = "max false" ]
+}
+
 @test "architecture: what reads a tenant's files or an unmerged change for an issue has no key, and what writes the issue runs only main" {
   rule "In tenant-issues.yml the job 'compare' has no key, and only 'issue' can write" "A stranger's file or pull request must never write to a tenant's repository" \
     "Hand over a file, and read it as a stranger's text (readResult in cli/internal/tenants/compare.go)"

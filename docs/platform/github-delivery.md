@@ -9,7 +9,7 @@ the reason on the commit. Nothing on the laptop can be reached from the internet
 
 ## How it works
 1. **Push.** A team pushes to the default branch of its repository.
-2. **Check.** Someone starts [`tenants.yml`](../../.github/workflows/tenants.yml), with the button on GitHub or `gh workflow run tenants.yml`. It looks at each repository the App is installed on, checks a new commit with
+2. **Check.** A timer starts [`tenants.yml`](../../.github/workflows/tenants.yml) every 15 minutes. To be quicker, press the button on GitHub or use `gh workflow run tenants.yml`. It looks at each repository the App is installed on, checks a new commit with
    the same `validate.sh` as on a laptop, and renders it.
 3. **Copy.** Another job, which runs nothing from the tenant, commits the result to the deploy repository,
    which is named after this one: [`stonekey-deploy`](https://github.com/0xste/stonekey-deploy). The CLI it uses was built by a job without any secret, and its SHA-256 is checked first.
@@ -21,7 +21,9 @@ Any other branch gets steps 2 and 5 only, and its check is called `stonekey`.
 **Which version runs?** Each service's `RENDER_INFO` in the deploy repository says it, as YAML: `yq .source.commit RENDER_INFO` is the service's commit, and `yq .platform RENDER_INFO` the platform's commit and the [CLI](../../cli/README.md) version that rendered it. Services need no
 version numbers of their own.
 
-**Deliver again:** after a [lock](locks.md) is gone or the platform changed, run the workflow by hand with "again". A change to the platform doesn't do it by itself.
+**A change to the platform** is delivered to every tenant as soon as it is merged, if a render is made from it: the charts, the targets, the inventory or the CLI's version.
+
+**Deliver again:** after a [lock](locks.md) is gone, run the workflow by hand with "again".
 
 **When the platform changes** in a way that matters to a team, the App opens [an issue](change-review.md#built-the-first-version) in its repository, and closes it when the change is there.
 It needs the label `announce` in this repository: `gh label create announce --description "Tell tenants about this change"`.
@@ -83,7 +85,8 @@ The command puts the client ID in the Actions variable `STONEKEY_APP_CLIENT_ID` 
 showing it or keeping a file. By hand, do the same and delete the downloaded file.
 
 ## Decided
-- **Someone starts it, for now.** GitHub can't tell this repository about a push without something that listens, and its timer never started in the two hours we tried it.
+- **Nobody has to start it.** A change to the platform starts it, and a timer looks for what teams merged, as GitHub can't tell this repository about a push without something that listens. GitHub may start a timer late or leave one out.
+  In the first two hours of this repository it never did, so the button stays.
 - **The end state is event driven.** A push starts its own delivery, with nobody and no timer in between. The App sends the event to a small receiver, which starts the same workflow for that commit. It comes with the first real
   hub, and runs outside it, because nothing on a hub can be reached from the internet.
 - **A public platform repository checks public repositories only.** Its logs and artifacts are public, and would show a private one's name and files.

@@ -30,6 +30,9 @@ func (r *renderer) write(ctx context.Context, where *placement) error {
 	return nil
 }
 
+// NotRemoved starts a line about what is still in the GitOps repository without being asked for. Whether it runs depends on the cluster.
+const NotRemoved = "not removed: "
+
 // removeOld removes what the service had where it is rendered now. Where it doesn't ask to run any more it keeps running as it is, until the
 // platform removes it (docs/platform/where-a-service-runs.md).
 func (r *renderer) removeOld(next tree, where *placement) {
@@ -63,7 +66,7 @@ func (r *renderer) removeOld(next tree, where *placement) {
 		default:
 			mine = strings.HasPrefix(strings.TrimPrefix(p, path.Join(part[:5]...)), ours)
 			if mine && path.Base(p) == "workload.yaml" && !where.mayRun(provider, env) {
-				left[fmt.Sprintf("still running, but not asked for any more: %s, %s on %s. Ask the platform to remove it", s.name, env, provider)] = true
+				left[fmt.Sprintf(NotRemoved+"%s, %s on %s. The service doesn't ask for it any more: ask the platform to remove it", s.name, env, provider)] = true
 			}
 		}
 		if mine && rendered(provider, env) {

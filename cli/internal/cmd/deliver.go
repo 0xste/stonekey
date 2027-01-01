@@ -52,12 +52,17 @@ Environment:
 	return c
 }
 
+// deployDir is the checkout of the deploy repository.
+func deployDir(root string) string {
+	return cmp.Or(os.Getenv("DEPLOY_DIR"), filepath.Join(root, "build", "deploy"))
+}
+
 func newDelivery(c *cobra.Command, root string) (*deliver.Delivery, error) {
 	o, err := options(c, root, "")
 	if err != nil {
 		return nil, err
 	}
-	o.GitOpsDir = cmp.Or(os.Getenv("DEPLOY_DIR"), filepath.Join(o.Root, "build", "deploy"))
+	o.GitOpsDir = deployDir(o.Root)
 	d, err := deliver.New(c.Context(), o)
 	if err != nil {
 		return nil, err

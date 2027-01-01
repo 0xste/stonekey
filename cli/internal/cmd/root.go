@@ -42,7 +42,7 @@ func newRoot() *cobra.Command {
 		SilenceErrors: true,
 	}
 	c.PersistentFlags().StringVar(&root, "root", "", "the Stonekey checkout (default: the one this is run in)")
-	c.AddCommand(newCheck(&root), newDeliver(&root), newRender(&root))
+	c.AddCommand(newCheck(&root), newDeliver(&root), newRender(&root), newTenants(&root))
 	return c
 }
 

@@ -58,7 +58,7 @@ Each key does one thing, for one repository where GitHub allows it:
 
 | Key | May | Kept in |
 | --- | --- | --- |
-| The GitHub App | Read code, write checks and issues, in the repositories it is installed on. Never write code | This repository's Actions secrets, for the check and the answer |
+| The GitHub App | Read code, write checks and issues, in the repositories it is installed on. Never write code | This repository's Actions secrets, to find and fetch new commits and to answer. The job that reads a tenant's files never has it |
 | The bot's deploy key | Push to the deploy repository, and nothing else. The job that holds it runs nothing from the tenant, and refuses files that aren't that tenant's. A tenant's setup (its namespace, rights, owners and network rules) is applied with full rights, so this job makes those files again and refuses any that differ | This repository's Actions environment `deploy`, which only workflows on `main` can use |
 | None | Read the deploy repository, while it is public | The hub |
 

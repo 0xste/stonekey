@@ -9,7 +9,7 @@ the reason on the commit. Nothing on the laptop can be reached from the internet
 
 ## How it works
 1. **Push.** A team pushes to the default branch of its repository.
-2. **Check.** A timer starts [`tenants.yml`](../../.github/workflows/tenants.yml) every 15 minutes. To be quicker, press the button on GitHub or use `gh workflow run tenants.yml`. It looks at each repository the App is installed on, checks a new commit with
+2. **Check.** A timer starts [`tenants.yml`](../../.github/workflows/tenants.yml) every hour. To be quicker, press the button on GitHub or use `gh workflow run tenants.yml`. It looks at each repository the App is installed on, checks a new commit with
    the same `validate.sh` as on a laptop, and renders it.
 3. **Copy.** Another job, which runs nothing from the tenant, commits the result to the deploy repository,
    which is named after this one: [`stonekey-deploy`](https://github.com/0xste/stonekey-deploy). The CLI it uses was built by a job without any secret, and its SHA-256 is checked first.
@@ -88,7 +88,7 @@ showing it or keeping a file. By hand, do the same and delete the downloaded fil
 
 ## Decided
 - **Nobody has to start it.** A change to the platform starts it, and a timer looks for what teams merged, as GitHub can't tell this repository about a push without something that listens. GitHub may start a timer late or leave one out.
-  In the first two hours of this repository it never did, so the button stays.
+  In the hours it was on in the first two days of this repository it didn't once, which [others with a new one](https://github.com/orgs/community/discussions/203822) see too. So the button stays.
 - **The end state is event driven.** A push starts its own delivery, with nobody and no timer in between. The App sends the event to a small receiver, which starts the same workflow for that commit. It comes with the first real
   hub, and runs outside it, because nothing on a hub can be reached from the internet.
 - **A public platform repository checks public repositories only.** Its logs and artifacts are public, and would show a private one's name and files.

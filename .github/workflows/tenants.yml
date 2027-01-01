@@ -7,7 +7,7 @@ on:
     branches: [main]
     paths: [charts/**, platform/targets/**, platform/inventory/**, platform/render/cli-version]
   schedule: # a team merged something. GitHub may start it late, or leave one out
-    - cron: "7,22,37,52 * * * *"
+    - cron: "23 * * * *"
   workflow_dispatch: # when that takes too long, or a lock is gone
     inputs:
       again:

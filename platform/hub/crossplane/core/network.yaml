@@ -1,0 +1,107 @@
+# Who may connect to Crossplane and its plugins, and where they may connect to (docs/platform/hub-network.md). Everything else is closed, in
+# and out. How to read it, and what needs no rule: platform/telemetry/network.yaml. A new plugin needs its own list here, or it reaches nothing.
+# Part of Crossplane's own Application, like rights.yaml.
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: closed, namespace: crossplane-system }
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: crossplane, namespace: crossplane-system }
+spec:
+  podSelector: { matchLabels: { app: crossplane } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports: [{ port: 9443 }] # the hub's control plane, for checks and conversions
+      from:
+        - { ipBlock: { cidr: 10.0.0.0/8, except: [10.244.0.0/16] } }
+        - { ipBlock: { cidr: 172.16.0.0/12 } }
+        - { ipBlock: { cidr: 192.168.0.0/16 } }
+  egress:
+    - to: [{ podSelector: { matchExpressions: [{ key: pkg.crossplane.io/function, operator: Exists }] } }]
+      ports: [{ port: 9443 }]
+    - ports: [{ port: 443 }] # the registries its packages come from
+      to: [{ ipBlock: { cidr: 0.0.0.0/0, except: [10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16] } }]
+    - ports: [{ port: 6443 }] # the hub's control plane
+      to:
+        - { ipBlock: { cidr: 10.0.0.0/8, except: [10.244.0.0/16] } }
+        - { ipBlock: { cidr: 172.16.0.0/12 } }
+        - { ipBlock: { cidr: 192.168.0.0/16 } }
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }, podSelector: { matchLabels: { k8s-app: kube-dns } } }]
+      ports: [{ port: 53, protocol: UDP }, { port: 53 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: functions, namespace: crossplane-system }
+spec:
+  podSelector: { matchExpressions: [{ key: pkg.crossplane.io/function, operator: Exists }] }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{ podSelector: { matchLabels: { app: crossplane } } }]
+      ports: [{ port: 9443 }]
+---
+# What every plugin needs. Below is what some need on top.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: plugins, namespace: crossplane-system }
+spec:
+  podSelector: { matchExpressions: [{ key: pkg.crossplane.io/provider, operator: Exists }] }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports: [{ port: 9443 }] # the hub's control plane, for checks and conversions
+      from:
+        - { ipBlock: { cidr: 10.0.0.0/8, except: [10.244.0.0/16] } }
+        - { ipBlock: { cidr: 172.16.0.0/12 } }
+        - { ipBlock: { cidr: 192.168.0.0/16 } }
+    - from: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: telemetry } }, podSelector: { matchLabels: { app.kubernetes.io/name: hub-metrics } } }]
+      ports: [{ port: 8080 }]
+  egress:
+    - ports: [{ port: 6443 }] # the hub's control plane
+      to:
+        - { ipBlock: { cidr: 10.0.0.0/8, except: [10.244.0.0/16] } }
+        - { ipBlock: { cidr: 172.16.0.0/12 } }
+        - { ipBlock: { cidr: 192.168.0.0/16 } }
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }, podSelector: { matchLabels: { k8s-app: kube-dns } } }]
+      ports: [{ port: 53, protocol: UDP }, { port: 53 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: clouds, namespace: crossplane-system }
+spec:
+  podSelector: { matchExpressions: [{ key: pkg.crossplane.io/provider, operator: In, values: [crossplane-contrib-provider-family-aws, provider-aws-s3, provider-aws-iam, provider-aws-eks, crossplane-contrib-provider-family-gcp, provider-gcp-storage] }] }
+  policyTypes: [Egress]
+  egress:
+    - ports: [{ port: 443 }] # the clouds
+      to: [{ ipBlock: { cidr: 0.0.0.0/0, except: [10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16] } }]
+    - ports: [{ port: 4566 }, { port: 3900 }] # LOCAL ONLY: the stand-ins for S3, next to the clusters
+      to:
+        - { ipBlock: { cidr: 10.0.0.0/8, except: [10.244.0.0/16] } }
+        - { ipBlock: { cidr: 172.16.0.0/12 } }
+        - { ipBlock: { cidr: 192.168.0.0/16 } }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: clusters, namespace: crossplane-system }
+spec:
+  podSelector: { matchLabels: { pkg.crossplane.io/provider: provider-kubernetes } }
+  policyTypes: [Egress]
+  egress:
+    - ports: [{ port: 6443 }, { port: 7443 }] # the clusters' control planes. 7443 is the load balancer's in front of a local one
+      to:
+        - { ipBlock: { cidr: 10.0.0.0/8, except: [10.244.0.0/16] } }
+        - { ipBlock: { cidr: 172.16.0.0/12 } }
+        - { ipBlock: { cidr: 192.168.0.0/16 } }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: openbao, namespace: crossplane-system }
+spec:
+  podSelector: { matchLabels: { pkg.crossplane.io/provider: provider-vault } }
+  policyTypes: [Egress]
+  egress:
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: openbao } }, podSelector: { matchLabels: { app.kubernetes.io/name: openbao } } }]
+      ports: [{ port: 8200 }]

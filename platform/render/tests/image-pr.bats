@@ -51,3 +51,8 @@ open() { rm -f "$T/sent" "$T/new"; run bash -eo pipefail -c 'cd "$T/run" && rm -
   DIGEST=latest open; [ "$status" -ne 0 ]; [ ! -e "$T/sent" ]
   echo 'image: { name: api }' >"$T/main"; open; [ "$status" -ne 0 ]; [ ! -e "$T/sent" ]; grep -q 'needs image.tag' <<<"$output"
 }
+
+@test "image: only a build of the repository's own default branch may open one, never a pull request" {
+  [ "$(yq '.jobs.open.if' "$BATS_TEST_DIRNAME/../../../.github/workflows/image-pr.yml")" = \
+    "contains(fromJSON('[\"push\", \"workflow_dispatch\", \"schedule\"]'), github.event_name) && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)" ]
+}

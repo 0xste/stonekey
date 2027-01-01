@@ -1,3 +1,5 @@
 # This repository's name on GitHub, with capitals as GitHub writes it. Your copy: change it here, and the owner in .github/CODEOWNERS.
 # Images are trusted if this repository's build workflow signed them, so whoever controls it decides what runs on every cluster.
 repository: 0xste/stonekey
+# What a service's manifests have to be valid on: the Kubernetes we run.
+kubernetes: 1.35.8

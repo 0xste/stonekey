@@ -32,33 +32,42 @@ Environment:
   CHART_DIR, INVENTORY, REGIONS, QUOTAS, TARGETS_DIR  use these instead of the platform's own (tests)`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
-			dir, err := findRoot(*root)
+			o, err := options(c, *root, args[0])
 			if err != nil {
 				return err
 			}
-			env := func(name string, in ...string) string {
-				return cmp.Or(os.Getenv(name), filepath.Join(append([]string{dir}, in...)...))
-			}
-			return render.Run(c.Context(), render.Options{
-				Version:      Version,
-				Root:         dir,
-				ServiceDir:   args[0],
-				Repository:   os.Getenv("REPOSITORY"),
-				RepositoryID: os.Getenv("REPOSITORY_ID"),
-				SourceSHA:    os.Getenv("SOURCE_SHA"),
-				GitOpsDir:    env("GITOPS_DIR", "build", "gitops"),
-				GitOpsURL:    os.Getenv("GITOPS_URL"),
-				Monorepo:     os.Getenv("GITOPS_MODE") == "monorepo",
-				NoCommit:     os.Getenv("NO_COMMIT") != "",
-				Providers:    strings.Fields(os.Getenv("PROVIDERS")),
-				ChartDir:     os.Getenv("CHART_DIR"),
-				Inventory:    env("INVENTORY", "platform", "inventory", "clusters.yaml"),
-				Regions:      env("REGIONS", "platform", "inventory", "regions.yaml"),
-				Quotas:       env("QUOTAS", "platform", "inventory", "quotas.yaml"),
-				TargetsDir:   env("TARGETS_DIR", "platform", "targets"),
-				Stdout:       c.OutOrStdout(),
-				Stderr:       c.ErrOrStderr(),
-			})
+			return render.Run(c.Context(), o)
 		},
 	}
+}
+
+// options are what the environment says, for a service.
+func options(c *cobra.Command, root, service string) (render.Options, error) {
+	dir, err := findRoot(root)
+	if err != nil {
+		return render.Options{}, err
+	}
+	env := func(name string, in ...string) string {
+		return cmp.Or(os.Getenv(name), filepath.Join(append([]string{dir}, in...)...))
+	}
+	return render.Options{
+		Version:      Version,
+		Root:         dir,
+		ServiceDir:   service,
+		Repository:   os.Getenv("REPOSITORY"),
+		RepositoryID: os.Getenv("REPOSITORY_ID"),
+		SourceSHA:    os.Getenv("SOURCE_SHA"),
+		GitOpsDir:    env("GITOPS_DIR", "build", "gitops"),
+		GitOpsURL:    os.Getenv("GITOPS_URL"),
+		Monorepo:     os.Getenv("GITOPS_MODE") == "monorepo",
+		NoCommit:     os.Getenv("NO_COMMIT") != "",
+		Providers:    strings.Fields(os.Getenv("PROVIDERS")),
+		ChartDir:     os.Getenv("CHART_DIR"),
+		Inventory:    env("INVENTORY", "platform", "inventory", "clusters.yaml"),
+		Regions:      env("REGIONS", "platform", "inventory", "regions.yaml"),
+		Quotas:       env("QUOTAS", "platform", "inventory", "quotas.yaml"),
+		TargetsDir:   env("TARGETS_DIR", "platform", "targets"),
+		Stdout:       c.OutOrStdout(),
+		Stderr:       c.ErrOrStderr(),
+	}, nil
 }

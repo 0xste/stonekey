@@ -54,6 +54,7 @@ details are in the [spec](spec.md).
 | Refusing another tenant's hostname, and a cloud role on a service's account | Kyverno, and the chart before it | ✅ | 🟡 | 🟡 | 🟡 |
 | Refusing unsigned images, in production and on local clusters | Kyverno | ✅ | 🟡 | 🟡 | 🟡 |
 | A service doesn't see headers that a stranger forged, and its answers don't say what it runs on | Envoy Gateway | ✅ | ⛔️ | ⛔️ | ⛔️ |
+| Limits on requests, for each caller and service, and on connections and slow requests | Envoy Gateway ([values](../../platform/workload/gateway/gateway.yaml)) | ✅ | ⛔️ | ⛔️ | ⛔️ |
 | One sign-in for the platform's tools (OpenBao, Argo CD, Grafana, the traffic map) | Dex, with GitHub | 🟡 [^github] | ⛔️ | ⛔️ | ⛔️ |
 | Watching what runs: reports only | Tetragon ([design](runtime-security.md)) | ✅ [^tetragon] | ⛔️ | ⛔️ | ⛔️ |
 | Audit trail | OpenBao, Dex, Kubernetes ([design](audit.md)) | 🟡 | ⛔️ | ⛔️ | ⛔️ |

@@ -253,9 +253,9 @@ HTTPRoute hostnames as a JSON list: regional, then global. Always derived, so a 
 {{- end }}
 
 {{/*
-HTTPRoute rules as a JSON list. Generates the default rule when none is given and, when
-global.region is set, makes every rule set the x-stonekey-region response header. An existing
-ResponseHeaderModifier filter on a rule is extended (Gateway API allows one per rule).
+HTTPRoute rules as a JSON list. Generates the default rule when none is given. Every rule passes on the caller's address
+as the gateway knows it, and nothing a caller wrote, and sets the x-stonekey-region response header when global.region is
+set. An existing filter of the same type on a rule is extended (Gateway API allows one per rule).
 */}}
 {{- define "workload.httpRouteRules" -}}
 {{- $rules := list }}
@@ -264,25 +264,29 @@ ResponseHeaderModifier filter on a rule is extended (Gateway API allows one per 
 {{- else }}
 {{- $rules = list (dict "backendRefs" (list (dict "name" (include "workload.fullname" .) "port" (int .Values.service.port)))) }}
 {{- end }}
-{{- $region := .Values.global.region }}
-{{- if $region }}
-{{- $header := dict "name" "x-stonekey-region" "value" $region }}
+{{- $headers := list (dict "type" "RequestHeaderModifier" "name" "X-Forwarded-For" "value" "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%") }}
+{{- with .Values.global.region }}
+{{- $headers = append $headers (dict "type" "ResponseHeaderModifier" "name" "x-stonekey-region" "value" .) }}
+{{- end }}
 {{- range $rule := $rules }}
+{{- range $h := $headers }}
+{{- $key := untitle $h.type }}
+{{- $header := pick $h "name" "value" }}
 {{- $filters := list }}
 {{- $found := false }}
 {{- range $f := ($rule.filters | default list) }}
-{{- if eq $f.type "ResponseHeaderModifier" }}
+{{- if eq $f.type $h.type }}
 {{- $found = true }}
-{{- $rhm := $f.responseHeaderModifier | default dict }}
+{{- $modifier := index $f $key | default dict }}
 {{- $set := list }}
-{{- range ($rhm.set | default list) }}{{- if ne (lower .name) "x-stonekey-region" }}{{- $set = append $set . }}{{- end }}{{- end }}
-{{- $_ := set $rhm "set" (append $set $header) }}
-{{- $_ := set $f "responseHeaderModifier" $rhm }}
+{{- range ($modifier.set | default list) }}{{- if ne (lower .name) (lower $h.name) }}{{- $set = append $set . }}{{- end }}{{- end }}
+{{- $_ := set $modifier "set" (append $set $header) }}
+{{- $_ := set $f $key $modifier }}
 {{- end }}
 {{- $filters = append $filters $f }}
 {{- end }}
 {{- if not $found }}
-{{- $filters = append $filters (dict "type" "ResponseHeaderModifier" "responseHeaderModifier" (dict "set" (list $header))) }}
+{{- $filters = append $filters (dict "type" $h.type $key (dict "set" (list $header))) }}
 {{- end }}
 {{- $_ := set $rule "filters" $filters }}
 {{- end }}

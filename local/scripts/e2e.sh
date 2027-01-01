@@ -14,6 +14,7 @@
 #           10. whoever breaks into Grafana reaches the stores and Dex, and nothing else on the hub or outside
 #           11. nobody deletes a definition by accident, and every bucket or cluster with it
 #           12. the gateway drops headers a stranger forged, and those that say what a service runs on
+#           13. and refuses too much from one caller, without cutting off the others or the health check
 #
 #   e2e.sh <workload-context> <hub-context>
 set -euo pipefail
@@ -306,7 +307,7 @@ metadata: { name: echo, namespace: e2e-gateway }
 spec:
   parentRefs: [{ name: stonekey, namespace: stonekey-gateway }]
   hostnames: [echo.e2e-gateway.stonekey.localhost]
-  rules: [{ backendRefs: [{ name: echo, port: 8080 }] }]
+  rules: [{ backendRefs: [{ name: echo, port: 8080 }], filters: [{ type: RequestHeaderModifier, requestHeaderModifier: { set: [{ name: X-Forwarded-For, value: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%" }] } }] }] # as the chart does
 YAML
 k -n e2e-gateway wait pod echo --for=condition=Ready --timeout=120s >/dev/null || true
 kubectl --context "$ctx" -n envoy-gateway-system port-forward service/stonekey-gateway-nodeport 18082:8080 >/dev/null 2>&1 & forward=$!
@@ -316,6 +317,15 @@ got="$(ask -H 'X-Own: mine' -H 'X-Forwarded-For: 192.0.2.66' -H 'Forwarded: for=
   -H 'X-Forwarded-Host: evil.example.com' -H 'X-Forwarded-User: admin' -H 'X-Auth-Request-Email: admin@example.com' -H 'X-Original-URL: /admin')"
 if grep -qE 'forged=\[\] from=\[[0-9a-f.:]+\] own=\[mine\]' <<<"$got" && ! grep -q 192.0.2.66 <<<"$got"; then ok "a service doesn't see what a stranger forged, only the gateway's own"; else bad "forged headers reach a service: $(tail -1 <<<"$got")"; fi
 if grep -qi '^x-own: e2e' <<<"$got" && ! grep -qiE '^(server|x-powered-by|via):' <<<"$got"; then ok "and its answer doesn't say what it runs on"; else bad "its answer says what it runs on: $(grep -iE '^(server|x-powered-by|via):' <<<"$got" | xargs)"; fi
+# As whatever is in front of the gateway says who calls. 300 requests, 30 at once.
+burst() { curl -s --parallel --parallel-max 30 -o /dev/null -w '%{http_code}\n' -H "Host: ${1:-echo.e2e-gateway.stonekey.localhost}" -H "X-Caller-Address: ${2:-192.0.2.1}" "http://127.0.0.1:18082${3:-/}?[1-300]" | sort | uniq -c | xargs; }
+got="$(burst)"; other="$(ask -H 'X-Caller-Address: 192.0.2.2')"
+if grep -q ' 200 .* 429$' <<<"$got" && grep -q 'from=\[192.0.2.2\]' <<<"$other"; then ok "one caller's burst is cut off ($got), and another is still answered"; else bad "limits per caller: got '$got', then '$(tail -1 <<<"$other")'"; fi
+got="$(burst health.stonekey.localhost 192.0.2.1 /healthz)"
+if [ "$got" = "300 200" ]; then ok "nobody can make the health check fail with too many requests"; else bad "the health check under load: $got"; fi
+# A request that never ends. Without a limit this waits for as long as the caller likes.
+t0=$(date +%s); got="$({ printf 'GET / HTTP/1.1\r\nHost: echo'; sleep 20; } | nc -w 20 127.0.0.1 18082 | head -1 | tr -d '\r' || true)"
+if grep -q ' 408 ' <<<"$got"; then ok "a caller who never finishes asking is sent away"; else bad "an unfinished request: '$got' after $(( $(date +%s) - t0 ))s"; fi
 kill "$forward"; wait "$forward" 2>/dev/null || true
 k delete ns e2e-gateway --wait=false >/dev/null
 

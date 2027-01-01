@@ -68,7 +68,7 @@ tests:
             - example-api-workload.example-tenant.eu-central.prod.stonekey.internal
             - example-api-workload.example-tenant.global.prod.stonekey.internal
       - equal:
-          path: spec.rules[0].filters[0].responseHeaderModifier.set[0]
+          path: spec.rules[0].filters[1].responseHeaderModifier.set[0]
           value: {name: x-stonekey-region, value: eu-central}
   - it: rke2 renders the HTTPRoute (Envoy Gateway) but no DNS by default
     values: [../rke2.yaml, fixtures/identity-prod-eu-central.yaml]
@@ -109,7 +109,7 @@ tests:
             - example-api-workload.example-tenant.eu-west.dev.stonekey.localhost
             - example-api-workload.example-tenant.global.dev.stonekey.localhost
       - equal:
-          path: spec.rules[0].filters[0].responseHeaderModifier.set[0].value
+          path: spec.rules[0].filters[1].responseHeaderModifier.set[0].value
           value: eu-west
   - it: local overlay renders no DNSEndpoint
     template: templates/dnsendpoint.yaml

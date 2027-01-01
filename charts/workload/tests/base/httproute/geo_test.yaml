@@ -58,6 +58,9 @@ tests:
                 - name: api-workload
                   port: 8080
               filters:
+                - type: RequestHeaderModifier
+                  requestHeaderModifier:
+                    set: [{name: X-Forwarded-For, value: '%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%'}]
                 - type: ResponseHeaderModifier
                   responseHeaderModifier:
                     set:
@@ -82,12 +85,16 @@ tests:
             - type: RequestHeaderModifier
               requestHeaderModifier:
                 add: [{name: x-from, value: gw}]
+                set: [{name: X-Forwarded-For, value: '%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%'}]
             - type: ResponseHeaderModifier
               responseHeaderModifier:
                 set: [{name: x-stonekey-region, value: eu-central}]
       - equal:
           path: spec.rules[1].filters
           value:
+            - type: RequestHeaderModifier
+              requestHeaderModifier:
+                set: [{name: X-Forwarded-For, value: '%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%'}]
             - type: ResponseHeaderModifier
               responseHeaderModifier:
                 set: [{name: x-stonekey-region, value: eu-central}]
@@ -95,11 +102,14 @@ tests:
           path: spec.rules[0].matches[0].path.value
           value: /api
 
-  - it: merges into an existing ResponseHeaderModifier (one per rule) and overrides a spoofed value
+  - it: merges into existing filters (one of a type per rule) and overrides spoofed values
     set:
       httpRoute.rules:
         - backendRefs: [{name: api-workload, port: 8080}]
           filters:
+            - type: RequestHeaderModifier
+              requestHeaderModifier:
+                set: [{name: x-forwarded-for, value: 192.0.2.66}]
             - type: ResponseHeaderModifier
               responseHeaderModifier:
                 set:
@@ -109,22 +119,30 @@ tests:
     asserts:
       - lengthEqual:
           path: spec.rules[0].filters
-          count: 1
+          count: 2
       - equal:
-          path: spec.rules[0].filters[0].responseHeaderModifier
+          path: spec.rules[0].filters[0].requestHeaderModifier
+          value:
+            set: [{name: X-Forwarded-For, value: '%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%'}]
+      - equal:
+          path: spec.rules[0].filters[1].responseHeaderModifier
           value:
             set:
               - {name: cache-control, value: no-store}
               - {name: x-stonekey-region, value: eu-central}
             remove: [server]
 
-  - it: adds no header without a region
+  - it: adds no region header without a region
     set:
       global.region: ""
       global.regions: []
     asserts:
-      - notExists:
+      - lengthEqual:
           path: spec.rules[0].filters
+          count: 1
+      - equal:
+          path: spec.rules[0].filters[0].type
+          value: RequestHeaderModifier
       - equal:
           path: spec.hostnames
           value:

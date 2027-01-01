@@ -37,6 +37,10 @@ tests:
             - backendRefs:
                 - name: RELEASE-NAME-workload
                   port: 8080
+              filters:
+                - type: RequestHeaderModifier
+                  requestHeaderModifier:
+                    set: [{name: X-Forwarded-For, value: '%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%'}]
 
   - it: uses explicit rules verbatim
     set:

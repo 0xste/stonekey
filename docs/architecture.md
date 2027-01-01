@@ -70,3 +70,45 @@ Don't add an exception just to get past one. An exception needs a reason, and ha
 
 **Add one** only for a rule that is written down, expensive to break and easy to break by accident. Break the rule on purpose once, and see it
 fail.
+
+## Layout
+
+The repo is split by who it's for:
+
+- **`tenant/` is the contract.** With `charts/` and `claims/`, it's what service teams build against: the chart values, the claim APIs and a reference service repo. A change here is a tenant-facing API change and is reviewed as one.
+- **`platform/` is run by the platform team.** It covers inventory, target overlays, the renderer and what Argo CD applies to the hub and to workload clusters. Teams read it but never change it, and service repos don't change when it does.
+- **`local/` is the laptop rig.** It's the KIND clusters, emulators, local edge and scripts that both sides use to run the whole flow locally. Nothing in it ships to a real target.
+
+| Path | What it holds |
+| --- | --- |
+| `charts/workload/` | The workload Helm chart, the only [approved one](../charts/README.md) so far ([values reference](../charts/workload/README.md)) |
+| `claims/` | What a service can ask for, one folder each: Bucket and Secret ([the form](platform/claims.md)) |
+| `tenant/example-service/` | A complete service repo ([README](../tenant/example-service/README.md)) |
+| `platform/inventory/` | `clusters.yaml` (clusters with their provider, target, storage and DNS target) and `regions.yaml` (logical regions, provider mapping, domains, geo routing) |
+| `platform/targets/` | Target overlays `eks`, `gke`, `rke2` and `local`, with their tests |
+| `cli/` | The `stonekey` command: renders, checks, delivers and reviews services, and publishes the platform. It has [its own versions](../cli/README.md) |
+| `platform/render/` | `stonekey.sh`, which runs the CLI version in `cli-version`, and its tests |
+| `platform/bootstrap/` | The root Applications and ApplicationSets on the hub |
+| `platform/hub/` | What the hub runs: Crossplane packages, provider configs, compositions and their tests, add-on ApplicationSets |
+| `platform/workload/` | What every workload cluster runs on its platform nodes (gateway, Kyverno policies, the traffic map's sign-in) |
+| `local/kind/` | KIND configs for the hub and the workload clusters |
+| `local/values/` | Argo CD and Crossplane Helm values for the local hub |
+| `local/manifests/` | The local git-server that serves `build/gitops/` to the hub |
+| `local/images/` | git-server and AWS Emulator images |
+| `local/emulators/` | Dex and OpenBao, on the local hub |
+| `local/storage/` | AWS Emulator and Garage, the local stand-ins for storage, next to the clusters |
+| `local/edge/` | The local geo edge (Envoy) |
+| `local/scripts/` | Cluster registration, registry, GitOps repo setup, image builds, end-to-end and geo tests |
+| `docs/` | [Tenant guide](tenant/README.md) and [platform docs](platform/README.md) |
+| `build/` | Generated locally, gitignored (`build/gitops/` is what the local hub deploys. What GitHub renders is in [`stonekey-deploy`](https://github.com/0xste/stonekey-deploy)) |
+
+## Targets
+
+| Target | Overlay | What it is |
+| --- | --- | --- |
+| `eks` | `platform/targets/eks.yaml` | Managed Kubernetes on AWS. Buckets on S3, external-dns with Route 53 geolocation records. |
+| `gke` | `platform/targets/gke.yaml` | Managed Kubernetes on Google Cloud. Buckets on GCS, regional DNS records only (`dns.geoProvider: none`). |
+| `rke2` | `platform/targets/rke2.yaml` | Self-hosted Kubernetes (RKE2 or similar). Buckets on the site's S3-compatible store, no managed DNS. |
+| `local` | `platform/targets/local.yaml` | The local KIND harness (provider `kind`), **not a deployment target**. |
+
+Each overlay holds only what differs from the chart defaults in `charts/workload/values.yaml`. Real clusters are rendered for review and diff; only `kind` clusters are synced locally. A kind cluster uses the `local` target and mimics EKS or RKE2 through its `storage` in the inventory: `s3` uses AWS Emulator, `s3-compatible` uses Garage. GKE is checked offline only (render and schema validation).

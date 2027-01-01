@@ -18,6 +18,8 @@ the reason on the commit. Nothing on the laptop can be reached from the internet
 
 Any other branch gets steps 2 and 5 only, and its check is called `stonekey`.
 
+**One repository can't hold up the others.** In each run it gets its default branch and up to 10 others checked, out of its first 100, for at most 7 minutes and 50 services. One that can't be read is skipped, and looked at again in the next run.
+
 **Which version runs?** Each service's `RENDER_INFO` in the deploy repository says it, as YAML: `yq .source.commit RENDER_INFO` is the service's commit, and `yq .platform RENDER_INFO` the platform's commit and the [CLI](../../cli/README.md) version that rendered it. Services need no
 version numbers of their own.
 

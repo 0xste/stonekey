@@ -1,10 +1,10 @@
 #!/usr/bin/env bats
-# stonekey-render.sh runs the released CLI that cli-version names, and never what is in cli/ now.
+# stonekey.sh runs the released CLI that cli-version names, and never what is in cli/ now.
 
 setup() {
   unset STONEKEY_CLI
   INFRA="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"; R="$BATS_TEST_TMPDIR/repo"; mkdir -p "$R/platform/render" "$R/cli/internal/cmd"
-  cp "$INFRA/platform/render/stonekey-render.sh" "$R/platform/render/"; echo v1.2.3 >"$R/platform/render/cli-version"
+  cp "$INFRA"/platform/render/{stonekey,stonekey-render,validate}.sh "$R/platform/render/"; echo v1.2.3 >"$R/platform/render/cli-version"
   printf 'module stonekey.xyz/cli\n\ngo 1.24\n' >"$R/cli/go.mod"
   printf 'package cmd\n\nvar Version = "unreleased"\n' >"$R/cli/internal/cmd/cmd.go"
   program released
@@ -17,6 +17,7 @@ call() { run "$R/platform/render/stonekey-render.sh" a/.stonekey/b; echo "$outpu
 
 @test "cli: the released version runs, with its arguments and exit code, and is built once" {
   call; [ "$status" -eq 3 ]; [ "$output" = "released v1.2.3 [render a/.stonekey/b]" ]
+  run "$R/platform/render/validate.sh" a/.stonekey/b; [ "$output" = "released v1.2.3 [check a/.stonekey/b]" ]
   git -C "$R" tag -d cli/v1.2.3 >/dev/null
   call; [ "$status" -eq 3 ]; [ "$output" = "released v1.2.3 [render a/.stonekey/b]" ]
   [ "$(ls "$R/build/cli")" = stonekey-v1.2.3 ]
@@ -31,6 +32,11 @@ call() { run "$R/platform/render/stonekey-render.sh" a/.stonekey/b; echo "$outpu
   echo v9.9.9 >"$R/platform/render/cli-version"; call; [ "$status" -eq 1 ]; [[ "$output" == *"no tag cli/v9.9.9"* ]] || false
   echo ../../x >"$R/platform/render/cli-version"; call; [ "$status" -eq 1 ]; [[ "$output" == *"must be like v0.1.0"* ]] || false
   [ -z "$(ls "$R/build/cli" 2>/dev/null)" ]
+}
+
+@test "cli: a version that can't be built says why" {
+  echo nonsense >"$R/cli/main.go"; commit; git -C "$R" -c tag.gpgsign=false tag cli/v1.2.4; echo v1.2.4 >"$R/platform/render/cli-version"
+  call; [ "$status" -eq 1 ]; [[ "$output" == *"expected 'package'"*"can't build the CLI v1.2.4"* ]] || false
 }
 
 @test "cli: another program can take its place" {

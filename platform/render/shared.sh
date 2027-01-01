@@ -1,6 +1,7 @@
 # shellcheck shell=bash
 # What more than one platform script needs. Sourced, never run:
-#   PLATFORM_REPO, DEPLOY_REPO, BUILD_ISSUER, BUILD_WORKFLOW, commit_as_bot <repo> <message>, lock_over <gitops dir> <path>, bucket_id <provider> <env> <region> <namespace> <claim>, claim_schemas <folder>
+#   PLATFORM_REPO, DEPLOY_REPO, BUILD_ISSUER, BUILD_WORKFLOW, commit_as_bot <repo> <message>, lock_over <gitops dir> <path>, bucket_id <provider> <env> <region> <namespace> <claim>, claim_schemas <folder>,
+#   origin_of <folder>
 BOT_NAME="stonekey-bot"
 BOT_EMAIL="stonekey-bot@stonekey.local"
 
@@ -24,6 +25,9 @@ commit_as_bot() {
   git -C "$repo" -c user.name="$BOT_NAME" -c user.email="$BOT_EMAIL" commit -q -m "$msg"
   echo "gitops: committed $(git -C "$repo" rev-parse --short HEAD) - $msg"
 }
+
+# <org>/<repo> of the checkout a folder is in, or nothing.
+origin_of() { git -C "$1" remote get-url origin 2>/dev/null | sed -nE 's#(\.git)?/?$##; s#^.*[:/]([^/:]+/[^/]+)$#\1#p' || true; }
 
 # The LOCK file that covers a path in the GitOps repo, if any (docs/platform/locks.md).
 lock_over() { # <gitops dir> <path inside it>

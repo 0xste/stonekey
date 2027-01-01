@@ -32,20 +32,13 @@ clusters:
   - { provider: kind, env: production,  region: us-east,    cluster: loc-us,   target: local, hub: loc-mgmt, storage: s3 }
   - { provider: kind, env: production,  region: eu-central, cluster: loc-eu,   target: local, hub: loc-mgmt, storage: s3-compatible }
 EOF
-  SVC="$T/svc"; mkdir -p "$SVC/deploy/base/claims"
-  cat >"$SVC/catalog-info.yaml" <<'EOF'
-apiVersion: backstage.io/v1alpha1
-kind: Component
-metadata:
-  name: api
-  annotations: { stonekey.xyz/repository: Team/a }
-EOF
-  printf 'logLevel: info\n' >"$SVC/deploy/base/values.yaml"
+  SVC="$T/stonekey/api"; mkdir -p "$SVC/claims"; export REPOSITORY=Team/a
+  printf 'logLevel: info\n' >"$SVC/values.yaml"
   printf 'apiVersion: platform.stonekey.xyz/v1alpha1\nkind: Bucket\nmetadata: { name: assets }\nspec: { lifecycle: { retentionDays: 30 } }\n' \
-    >"$SVC/deploy/base/claims/bucket.yaml"
+    >"$SVC/claims/bucket.yaml"
 }
 
 render() { run "$INFRA/platform/render/stonekey-render.sh" "$SVC"; }
 out() { echo "$GITOPS_DIR/clusters/$1/team/a/api"; }
 val() { yq ".data.$2" "$(out "$1")/workload.yaml"; }
-envdir() { mkdir -p "$SVC/deploy/env/$1"; printf '%s\n' "$2" >>"$SVC/deploy/env/$1/values.yaml"; }
+envdir() { mkdir -p "$SVC/$1"; printf '%s\n' "$2" >>"$SVC/$1/values.yaml"; }

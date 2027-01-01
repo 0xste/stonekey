@@ -10,7 +10,7 @@ setup() {
   # One production cluster for each provider, which is quicker.
   yq -i '.clusters |= map(select(.role == "mgmt" or (.cluster | test("^(eks-prod-use1|gke-prod-euc1|rke2-prod-euc1|local-prod-eu1)$"))))' "$R/platform/inventory/clusters.yaml"
   yq -i '.environments |= pick(["production"])' "$R/platform/inventory/regions.yaml"
-  rm -rf "$R"/tenant/example-service/deploy/env/{acceptance,development}
+  rm -rf "$R"/tenant/example-service/stonekey/example-api/{acceptance,development}
   bucket="$R/claims/bucket"; form="$bucket/form.yaml"
 }
 check() { run "$R/platform/claims/check.sh" bucket; }

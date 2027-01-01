@@ -50,11 +50,11 @@ wait_for 300 find_other || { bad "no other tenant to attack"; exit 1; }
 
 echo "== a new tenant, $repo, on $cluster"
 # The example service, with a secret as well. Its value is entered later, so it can't start yet.
-copy="$(mktemp -d)"; cp -R "$infra/tenant/example-service" "$copy/svc"
-printf 'apiVersion: platform.stonekey.xyz/v1alpha1\nkind: Secret\nmetadata: { name: db }\nspec: { keys: [DB_PASSWORD] }\n' >"$copy/svc/deploy/base/claims/secret.yaml"
+copy="$(mktemp -d)"; cp -R "$infra/tenant/example-service/stonekey" "$copy/"
+printf 'apiVersion: platform.stonekey.xyz/v1alpha1\nkind: Secret\nmetadata: { name: db }\nspec: { keys: [DB_PASSWORD] }\n' >"$copy/stonekey/example-api/claims/secret.yaml"
 # A team owns the repository, and one person only this service.
-printf '* @example-org/payments\n/svc/ @example-owner\n' >"$copy/CODEOWNERS"
-REPO_DIR="$copy" REPOSITORY="$repo" PROVIDERS=kind "$infra/platform/render/stonekey-render.sh" "$copy/svc" >/dev/null
+printf '* @example-org/payments\n/stonekey/example-api/ @example-owner\n' >"$copy/CODEOWNERS"
+REPOSITORY="$repo" PROVIDERS=kind "$infra/platform/render/stonekey-render.sh" "$copy/stonekey/example-api" >/dev/null
 rm -rf "$copy"
 env="$(h get environmentconfigs.apiextensions.crossplane.io "$cluster" -o jsonpath='{.data.env}')"
 at="$ns/example-api/$env/db"   # where its value goes in OpenBao
@@ -411,11 +411,11 @@ for path in "$other/example-api/$env" "$ns/example-api/elsewhere" "$ns/another/$
 echo "== what it can reach once listed"
 # The renderer's own output, for both tenants, from a copy of the example service.
 list() { # <org>/<repo> <network values> [no-claims]: that tenant's rules file, in $tmp
-  cp -R "$infra/tenant/example-service" "$tmp/svc"
-  N="$2" yq -i '.network = env(N)' "$tmp/svc/deploy/base/values.yaml"
-  [ -z "${3:-}" ] || rm -r "$tmp"/svc/deploy/{base,env/*}/claims
-  GITOPS_MODE=monorepo GITOPS_DIR="$tmp/out" REPOSITORY="$1" PROVIDERS=kind "$infra/platform/render/stonekey-render.sh" "$tmp/svc" >/dev/null
-  rm -rf "$tmp/svc"
+  cp -R "$infra/tenant/example-service/stonekey" "$tmp/"; local svc="$tmp/stonekey/example-api"
+  N="$2" yq -i '.network = env(N)' "$svc/values.yaml"
+  [ -z "${3:-}" ] || rm -r "$svc/claims" "$svc"/*/claims
+  GITOPS_MODE=monorepo GITOPS_DIR="$tmp/out" REPOSITORY="$1" PROVIDERS=kind "$infra/platform/render/stonekey-render.sh" "$svc" >/dev/null
+  rm -rf "$tmp/stonekey"
 }
 tmp="$(mktemp -d)"; tenants="$(echo "$GITOPS_DIR"/clusters/kind/*/*/"$cluster"/_cluster/tenants)"; path="${tenants#"$GITOPS_DIR/"}"
 [ ! -d "$(dirname "$GITOPS_DIR")/signing" ] || cp -R "$(dirname "$GITOPS_DIR")/signing" "$tmp/"   # or its images are only reported

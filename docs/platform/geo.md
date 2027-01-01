@@ -5,7 +5,7 @@ A service says which regions it runs in, never which clusters. The platform reso
 ## SK-5.1 Placement is global by default
 
 ```yaml
-# deploy/base/values.yaml (or deploy/env/<env>/values.yaml)
+# stonekey/<service>/values.yaml (or stonekey/<service>/<env>/values.yaml)
 placement:
   regions: [global]   # the default: every region the environment has in the registry
 ```
@@ -61,7 +61,7 @@ For an exposed service (`httpRoute.enabled: true`) each region renders:
 - **Regional:** `<service>.<namespace>.<region>.<domain>`, with the logical region (`example-api.example-org--example-service.eu-central.prod.stonekey.localhost`). Always individually addressable, for debugging, pinning, and clients bound to a region by data rules.
 - **Global:** `<service>.<namespace>.global.<domain>`. Routed by geography (SK-5.5).
 
-`fullnameOverride` is set to the catalog name by the renderer, so hostnames use the service name. The chart accepts no other hostname, and refuses a route without one. Every response carries `x-stonekey-region` with the logical region (an HTTPRoute response-header filter), so clients and on-call can see which region answered.
+`fullnameOverride` is set to the name of the service's folder by the renderer, so hostnames use the service name. The chart accepts no other hostname, and refuses a route without one. Every response carries `x-stonekey-region` with the logical region (an HTTPRoute response-header filter), so clients and on-call can see which region answered.
 
 ## SK-5.5 Strict routing by geography, failover only when unhealthy
 

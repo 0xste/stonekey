@@ -3,10 +3,9 @@
 
 setup() {
   INFRA="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
-  SVC="$BATS_TEST_TMPDIR/svc"
-  mkdir "$SVC"
-  cp -R "$INFRA/tenant/example-service/deploy" "$INFRA/tenant/example-service/catalog-info.yaml" "$SVC/"
-  base="$SVC/deploy/base/values.yaml"
+  SVC="$BATS_TEST_TMPDIR/stonekey/example-api"; export REPOSITORY=example-org/example-service
+  cp -R "$INFRA/tenant/example-service/stonekey" "$BATS_TEST_TMPDIR/"
+  base="$SVC/values.yaml"
   # Built at run time, so this file holds nothing that looks like a secret.
   secret="ghp_$(printf 'aB3dE5fG7hJ9kL1mN2pQ4rS6tU8vW0xY%s' 'z1C2')"
 }
@@ -15,8 +14,8 @@ validate() { run "$INFRA/platform/render/validate.sh" "$SVC"; }
 fails_with() { validate; [ "$status" -ne 0 ]; [[ "$output" == *"$1"* ]] || { echo "$output"; return 1; }; }
 
 @test "a service without claims is valid" {
-  rm -r "$SVC"/deploy/base/claims "$SVC"/deploy/env/*/claims
-  yq -i 'del(.envFrom)' "$SVC/deploy/base/values.yaml"
+  rm -r "$SVC"/claims "$SVC"/*/claims
+  yq -i 'del(.envFrom)' "$SVC/values.yaml"
   validate
   [ "$status" -eq 0 ]
   [[ "$output" == *"valid: nothing was deployed"* ]] || false
@@ -30,21 +29,25 @@ fails_with() { validate; [ "$status" -ne 0 ]; [[ "$output" == *"$1"* ]] || { ech
   [ "$(cd "$SVC" && find . | sort)" = "$before" ]
 }
 
-@test "input: symlinks, other file types, large files and an empty deploy/ are rejected" {
-  ln -s /etc/hosts "$SVC/deploy/env/production/link.yaml"; fails_with "link.yaml"
-  rm "$SVC/deploy/env/production/link.yaml"
-  touch "$SVC/deploy/.gitleaksignore"; fails_with ".gitleaksignore"
-  rm "$SVC/deploy/.gitleaksignore"
-  head -c 70000 /dev/zero | tr '\0' '#' >"$SVC/deploy/big.yaml"; fails_with "big.yaml"
-  rm -r "$SVC/deploy"; mkdir "$SVC/deploy"; fails_with "deploy/ is empty"
-  rmdir "$SVC/deploy"; ln -s "$INFRA/tenant/example-service/deploy" "$SVC/deploy"; fails_with "deploy"
+@test "input: symlinks, other file types, large files and an empty folder are rejected" {
+  ln -s /etc/hosts "$SVC/production/link.yaml"; fails_with "link.yaml"
+  rm "$SVC/production/link.yaml"
+  touch "$SVC/.gitleaksignore"; fails_with ".gitleaksignore"
+  rm "$SVC/.gitleaksignore"
+  head -c 70000 /dev/zero | tr '\0' '#' >"$SVC/big.yaml"; fails_with "big.yaml"
+  rm -r "$SVC"; mkdir "$SVC"; fails_with "example-api/ is empty"
+  rmdir "$SVC"; ln -s "$INFRA/tenant/example-service/stonekey/example-api" "$SVC"; fails_with "symlink"
+}
+
+@test "input: a folder that isn't in stonekey/ is rejected, and the message says where it belongs" {
+  mkdir "$BATS_TEST_TMPDIR/code"; SVC="$BATS_TEST_TMPDIR/code" fails_with "a service is a folder in stonekey/"
 }
 
 @test "secrets: rejected, not printed, and the tenant can't switch the scan off" {
-  printf '[allowlist]\npaths = [".*"]\n' >"$SVC/.gitleaks.toml"
+  printf '[allowlist]\npaths = [".*"]\n' >"$BATS_TEST_TMPDIR/.gitleaks.toml"
   TOKEN="$secret" yq -i '.env.TOKEN = strenv(TOKEN) | .env.TOKEN line_comment = "gitleaks:allow"' "$base"
   fails_with "secret"
-  [[ "$output" == *"deploy/base/values.yaml"* ]] || false
+  [[ "$output" == *"stonekey/example-api/values.yaml"* ]] || false
   [[ "$output" != *"$secret"* ]] || false
 }
 
@@ -62,7 +65,7 @@ fails_with() { validate; [ "$status" -ne 0 ]; [[ "$output" == *"$1"* ]] || { ech
 }
 
 @test "claims: a wrong value or an unknown field is rejected" {
-  claim="$SVC/deploy/base/claims/bucket.yaml"
+  claim="$SVC/claims/bucket.yaml"
   yq -i '.spec.lifecycle.retentionDays = 0' "$claim"; fails_with "retentionDays"
   yq -i '.spec.lifecycle = {"retentionDay": 30}' "$claim"; fails_with "retentionDay"
 }

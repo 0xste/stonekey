@@ -12,7 +12,7 @@ and commits the output to the GitOps tree that Argo CD syncs. See
 ## Quick start
 
 ```yaml
-# deploy/base/values.yaml in a service repo (see tenant/example-service)
+# stonekey/<service>/values.yaml in a service repo (see tenant/example-service)
 image:
   name: my-service
   tag: v1.2.3
@@ -25,7 +25,7 @@ Render it locally against a target:
 ```bash
 helm template my-service charts/workload \
   -f platform/targets/eks.yaml \
-  -f deploy/base/values.yaml
+  -f stonekey/<service>/values.yaml
 ```
 
 ## Deployment targets
@@ -126,7 +126,7 @@ namespace; the platform provisions it per target.
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| placement.providers | list | `[]` | Providers to run on. `["*"]` is all of them. Otherwise `kind` is always one. Set in base values only. The environments are the folders in `deploy/env/`. |
+| placement.providers | list | `[]` | Providers to run on. `["*"]` is all of them. Otherwise `kind` is always one. Set in base values only. The environments are the folders next to this file. |
 | placement.regions | list | `["global"]` | Regions to deploy to. `[global]` (the default) means every region of the environment. Anything else is a regional deployment and needs `regionalUnlock`. Don't mix `global` with regions. Set in base or env values only. |
 | placement.regionalUnlock | string | `""` | Reason for opting out of global placement (recorded for audit). Required when `regions` isn't `[global]`. |
 

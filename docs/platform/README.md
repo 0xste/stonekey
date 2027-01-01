@@ -7,9 +7,8 @@ Stonekey turns a small declaration in a service repo into running workloads and 
 ```mermaid
 flowchart LR
   subgraph svc["Service repo (team-owned)"]
-    cat[catalog-info.yaml]
-    vals["deploy/base, deploy/env/&lt;env&gt;, deploy/env/&lt;env&gt;/&lt;region&gt;"]
-    claims["deploy/**/claims/*.yaml"]
+    vals["stonekey/&lt;service&gt;/values.yaml<br/>and the same in &lt;env&gt;/ and &lt;env&gt;/&lt;region&gt;/"]
+    claims["claims/*.yaml in those folders"]
   end
   subgraph contract["tenant/ (the contract)"]
     chart["charts/workload"]
@@ -50,7 +49,7 @@ flowchart LR
   cm -->|envFrom| work
 ```
 
-1. **Declare.** The service repo holds `catalog-info.yaml` (service name and repository) and Helm values and claims under `deploy/`. `tenant/example-service` is a complete tenant; the [tenant guide](../tenant/README.md) describes the contract.
+1. **Declare.** The service repo holds a folder for each service, `stonekey/<service>/`, with Helm values and claims. `tenant/example-service` is a complete tenant; the [tenant guide](../tenant/README.md) describes the contract.
 2. **Place.** The renderer reads `placement.regions` from the base and env values, expands the default `[global]` to the environment's regions, and picks a cluster per provider and logical region from the inventory. Any error fails the whole render before anything is written ([geo.md](geo.md)).
 3. **Render.** Per cluster, `helm template` runs against `charts/workload` with layers target overlay from `platform/targets/` (`eks`, `gke`, `rke2`, or `local` for the KIND harness), base, env, env/region, then a platform identity layer that tenants can't override (SK-2.3). The identity carries the logical region, the provider's real region and the cluster's ingress address from the inventory.
 4. **Copy claims.** Claims go to `<org>/<repo>/<service>/claims/`, renamed `<cluster>--<logical>`, labelled with cluster, logical name, tenant, provider and storage. The bucket behind a claim is its own object, `<env>/<region>/_buckets/<bucket>.yaml`, outside any cluster, so it stays when the service moves ([why](moving-buckets.md)). Claims for the same bucket name from different clusters never collide on the hub.
@@ -87,7 +86,7 @@ Clusters join the hub gitops-bridge style: `local/scripts/register-cluster.sh` w
 
 | Part | Owner | Holds |
 | --- | --- | --- |
-| Service repo (e.g. `tenant/example-service`) | Team | `catalog-info.yaml`, `deploy/` values and claims, a thin `scripts/render.sh` |
+| Service repo (e.g. `tenant/example-service`) | Team | `stonekey/<service>/` values and claims, a thin `scripts/render.sh` |
 | `tenant/` and `charts/` in this repo | Platform, reviewed as a tenant-facing API | The `workload` chart, the claim APIs, draft claim schemas, the example service repo |
 | `platform/` in this repo | Platform | Inventory and region registry, target overlays, renderer, hub and workload platform layers, bootstrap Applications |
 | `local/` in this repo | Platform, used by both sides | KIND configs, local Helm values, emulators, the local edge, images and scripts for the laptop rig |

@@ -328,7 +328,7 @@ edge-down: ## Remove the global edge
 
 # --- Tests (fast to slow) ------------------------------------------------------
 
-SERVICE ?= tenant/example-service
+SERVICE ?= tenant/example-service/stonekey/example-api
 BASE    ?= origin/main
 review-change: ## What your change does to a service on every cluster, and its risk (SERVICE=, BASE=<git ref>). Deploys nothing
 	@$(MISE) platform/render/review-change.sh $(SERVICE) $(BASE)

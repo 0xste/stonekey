@@ -2,8 +2,9 @@
 # What a change does to a service, and its risk (platform/render/review-change.sh, docs/platform/change-review.md).
 
 setup_file() {
+  export REPOSITORY=example-org/example-service
   export INFRA="$BATS_TEST_DIRNAME/../../.."
-  GITOPS_MODE=monorepo GITOPS_DIR="$BATS_FILE_TMPDIR/old" "$INFRA/platform/render/stonekey-render.sh" "$INFRA/tenant/example-service" >/dev/null 2>&1
+  GITOPS_MODE=monorepo GITOPS_DIR="$BATS_FILE_TMPDIR/old" "$INFRA/platform/render/stonekey-render.sh" "$INFRA/tenant/example-service/stonekey/example-api" >/dev/null 2>&1
 }
 
 setup() {
@@ -81,27 +82,27 @@ low() { is Low "$1"; [[ "$output" == *"safe to merge"* ]] || false; }
   (cd "$INFRA" && git ls-files -z platform claims charts tenant local/scripts Makefile .gitleaks.toml | tar --null -T - -cf -) | tar -xf - -C "$repo"
   cp "$INFRA"/platform/render/review-change.* "$repo/platform/render/"
   # On an older chart, which is a tag.
-  yq -i '.chart.version = "0.1"' "$repo/tenant/example-service/deploy/base/values.yaml"
+  yq -i '.chart.version = "0.1"' "$repo/tenant/example-service/stonekey/example-api/values.yaml"
   git -C "$repo" init -q; git -C "$repo" add -A; git -C "$repo" -c user.name=t -c user.email=t@example.com commit -qm base; git -C "$repo" -c tag.gpgsign=false tag workload-v0.1.0
-  values="$repo/tenant/example-service/deploy/env/production/values.yaml"
+  values="$repo/tenant/example-service/stonekey/example-api/production/values.yaml"
   yq -i '.replicaCount = 5' "$values"
-  run "$repo/platform/render/review-change.sh" "$repo/tenant/example-service" HEAD
+  run "$repo/platform/render/review-change.sh" "$repo/tenant/example-service/stonekey/example-api" HEAD
   [ "$status" -eq 0 ]; [[ "$output" == *'copies: `3` → `5`'* ]] || { echo "$output"; false; }
   yq -i '.replicaCount = "many"' "$values"
-  run "$repo/platform/render/review-change.sh" "$repo/tenant/example-service" HEAD
+  run "$repo/platform/render/review-change.sh" "$repo/tenant/example-service/stonekey/example-api" HEAD
   [ "$status" -eq 1 ]; [[ "$output" == *"Stonekey: refused"*"replicaCount"* ]] || { echo "$output"; false; }
 
   # An API that both versions lack is refused, one that only the next lacks is a warning, though nothing of it changed.
   git -C "$repo" checkout -q .
-  yq -i 'del(.chart)' "$repo/tenant/example-service/deploy/base/values.yaml"
+  yq -i 'del(.chart)' "$repo/tenant/example-service/stonekey/example-api/values.yaml"
   chart="$repo/charts/workload/templates/old.yaml"
   printf 'apiVersion: flowcontrol.apiserver.k8s.io/v1beta3\nkind: FlowSchema\nmetadata: { name: old, namespace: {{ .Release.Namespace }} }\n' >"$chart"
   git -C "$repo" add -A; git -C "$repo" -c user.name=t -c user.email=t@example.com commit -qm old
-  run "$repo/platform/render/review-change.sh" "$repo/tenant/example-service" HEAD
+  run "$repo/platform/render/review-change.sh" "$repo/tenant/example-service/stonekey/example-api" HEAD
   [ "$status" -eq 1 ]; [[ "$output" == *"Not valid on Kubernetes 1.35.8, which runs now"*"FlowSchema"* ]] || { echo "$output"; false; }
   # It went in 1.32.
   sed -i.bak 's/:-1.35.8 1.36.8}/:-1.31.0 1.32.0}/' "$repo/platform/render/check-schemas.sh"
   yq -i 'del(.clusters[].kubernetes)' "$repo/platform/inventory/clusters.yaml"
-  run "$repo/platform/render/review-change.sh" "$repo/tenant/example-service" HEAD
+  run "$repo/platform/render/review-change.sh" "$repo/tenant/example-service/stonekey/example-api" HEAD
   [ "$status" -eq 0 ]; [[ "$output" == *"⚠️"*"Works now, but not on Kubernetes 1.32.0"*"FlowSchema"* ]] || { echo "$output"; false; }
 }

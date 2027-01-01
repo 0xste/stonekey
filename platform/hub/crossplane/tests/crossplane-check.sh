@@ -149,8 +149,8 @@ select_composition() { # <stored bucket> -> composition file
 
 # The real tenant's claims for every provider, rendered now into a scratch GitOps dir (never the live one).
 scratch="$out/gitops"
-if [ -f "$tenant_repo/catalog-info.yaml" ]; then
-  GITOPS_DIR="$scratch" NO_COMMIT=1 "$infra/platform/render/stonekey-render.sh" "$tenant_repo" >"$out/tenant-render.log" 2>&1 ||
+if [ -d "$tenant_repo/stonekey" ]; then
+  REPOSITORY=example-org/example-service GITOPS_DIR="$scratch" NO_COMMIT=1 "$infra/platform/render/stonekey-render.sh" "$tenant_repo/stonekey/example-api" >"$out/tenant-render.log" 2>&1 ||
     { echo "error: stonekey-render.sh failed for $tenant_repo (see ${out#"$infra/"}/tenant-render.log)" >&2; exit 1; }
 fi
 

@@ -36,8 +36,8 @@ refused() {
 }
 
 @test "delivers every environment but production, and records where it came from" {
-  yq -i '.network.allowFrom = ["acme/orders"]' "$R/tenant/example-service/deploy/base/values.yaml"
-  deliver render "$R/tenant/example-service" "$PATCH"; [ "$status" -eq 0 ]
+  yq -i '.network.allowFrom = ["acme/orders"]' "$R/tenant/example-service/stonekey/example-api/values.yaml"
+  deliver render "$R/tenant/example-service/stonekey/example-api" "$PATCH"; [ "$status" -eq 0 ]
   git -C "$R" reset -q --hard   # the copy job has its own checkout
   deliver copy "$PATCH"; [ "$status" -eq 0 ]
   files="$(on_main ls-tree -r --name-only main clusters)"; echo "$files"
@@ -62,7 +62,7 @@ refused() {
 @test "a service on a laptop's hub: with both commits, and a next one builds on it" {
   export PROVIDERS=kind; git -C "$R" rm -rq .; git -C "$R" commit -qm empty; git -C "$R" push -q origin main; git -C "$R" reset -q --hard HEAD~1
   machine() { rm -rf "$T/there"; git clone -q "$T/origin" "$T/there"; export DEPLOY_DIR="$T/there"; }   # each job has its own
-  machine; deliver render "$R/tenant/example-service" "$PATCH"; [ "$status" -eq 0 ]; [ -s "$PATCH" ]
+  machine; deliver render "$R/tenant/example-service/stonekey/example-api" "$PATCH"; [ "$status" -eq 0 ]; [ -s "$PATCH" ]
   ! grep -q '^warning: ' <<<"$output" || false
   machine; deliver copy "$PATCH"; [ "$status" -eq 0 ]
   files="$(on_main ls-tree -r --name-only main)"; ! grep -vE '^clusters/(kind|_hub/local-mgmt-1)/' <<<"$files" || false; ! grep '/production/' <<<"$files" || false
@@ -72,14 +72,14 @@ refused() {
   # The tenant's project takes it from there only.
   [ "$(on_main show main:clusters/_hub/local-mgmt-1/tenants/org--repo/_tenant.yaml | yq -N 'select(.kind == "AppProject") | .spec.sourceRepos[]' | sort -u)" = "https://github.com/$(yq .repository "$R/platform/inventory/platform.yaml")-deploy" ]
   count="$(on_main rev-list --count main)"; export SOURCE_SHA=def456
-  machine; deliver render "$R/tenant/example-service" "$PATCH"; [ "$status" -eq 0 ]
+  machine; deliver render "$R/tenant/example-service/stonekey/example-api" "$PATCH"; [ "$status" -eq 0 ]
   machine; deliver copy "$PATCH"; [ "$status" -eq 0 ]; [ "$(on_main rev-list --count main)" -eq $((count + 1)) ]
 }
 
 @test "a failed check, also in production, leaves nothing to copy" {
   # Only validate.sh catches this one, the renderer doesn't.
-  yq -i '.affinity.nodeAfinity = {}' "$R/tenant/example-service/deploy/env/production/values.yaml"
-  deliver render "$R/tenant/example-service" "$PATCH"
+  yq -i '.affinity.nodeAfinity = {}' "$R/tenant/example-service/stonekey/example-api/production/values.yaml"
+  deliver render "$R/tenant/example-service/stonekey/example-api" "$PATCH"
   [ "$status" -ne 0 ]
   grep -q nodeAfinity <<<"$output"
   [ ! -e "$PATCH" ]
@@ -102,12 +102,12 @@ refused() {
 
 # Argo CD applies these with full rights, so what the render step says is in them is checked again.
 @test "copy: refuses a tenant's setup that isn't exactly what the platform makes" {
-  owners='/example-service/ @amy\n* @lead @org/team\n'
-  mkdir "$T/tenant"; cp -R "$R/tenant/example-service" "$T/tenant/"; rm "$T/tenant/example-service/CODEOWNERS"
-  printf "$owners" >"$T/tenant/CODEOWNERS"; export REPO_DIR="$T/tenant" PROVIDERS=kind
+  owners='/stonekey/example-api/ @amy\n* @lead @org/team\n'
+  mkdir "$T/tenant"; cp -R "$R/tenant/example-service/stonekey" "$T/tenant/"
+  printf "$owners" >"$T/tenant/CODEOWNERS"; export PROVIDERS=kind
   yq -i '.network = {"allowFrom": ["acme/orders"], "allowTo": {"tenants": ["acme/pay"], "hosts": ["api.example.com"], "ranges": [{"cidr": "203.0.113.0/24", "port": 5432}]}}' \
-    "$T/tenant/example-service/deploy/base/values.yaml"
-  deliver render "$T/tenant/example-service" "$PATCH"; [ "$status" -eq 0 ]; cp "$PATCH" "$T/good"
+    "$T/tenant/stonekey/example-api/values.yaml"
+  deliver render "$T/tenant/stonekey/example-api" "$PATCH"; [ "$status" -eq 0 ]; cp "$PATCH" "$T/good"
   hub=clusters/_hub/local-mgmt-1/tenants/org--repo; c=clusters/kind/development/eu-west/local-dev-1/_cluster/tenants/org--repo
   forged() { # <file> <command that changes it on stdin>
     git -C "$R" reset -q --hard; git -C "$R" clean -fdq clusters; git -C "$R" apply --index "$T/good"
@@ -130,8 +130,8 @@ refused() {
 }
 @test "copy: refuses a private address in a service's network rules" {
   export PROVIDERS=kind
-  yq -i '.network.allowTo.ranges = [{"cidr": "203.0.113.0/24", "port": 443}]' "$R/tenant/example-service/deploy/base/values.yaml"
-  deliver render "$R/tenant/example-service" "$PATCH"; [ "$status" -eq 0 ]; git -C "$R" reset -q --hard; git -C "$R" clean -fdq clusters
+  yq -i '.network.allowTo.ranges = [{"cidr": "203.0.113.0/24", "port": 443}]' "$R/tenant/example-service/stonekey/example-api/values.yaml"
+  deliver render "$R/tenant/example-service/stonekey/example-api" "$PATCH"; [ "$status" -eq 0 ]; git -C "$R" reset -q --hard; git -C "$R" clean -fdq clusters
   sed -i.bak 's#203.0.113.0/24#169.254.169.254/32#' "$PATCH"
   refused; grep -q "includes private or reserved addresses" <<<"$output"
 }
@@ -161,7 +161,7 @@ EOF
 
 @test "a locked environment is held, the rest is delivered, and the run fails at the end" {
   add clusters/eks/beta/LOCK; git -C "$R" push -q origin main
-  deliver render "$R/tenant/example-service" "$PATCH"; [ "$status" -eq 0 ]
+  deliver render "$R/tenant/example-service/stonekey/example-api" "$PATCH"; [ "$status" -eq 0 ]
   git -C "$R" reset -q --hard
   deliver copy "$PATCH"; [ "$status" -eq 1 ]
   [[ "$output" == *"deployed org/repo@abc123"*"beta held: locked at clusters/eks/beta/LOCK (old)" ]] || false
@@ -199,9 +199,9 @@ EOF
 
 @test "images: reports one without our signature, made on GitHub's own machine" {
   fake_cosign; yq -i '.repository = "Made-Up/platform"' "$R/platform/inventory/platform.yaml"
-  values="$R/tenant/example-service/deploy/base/values.yaml"
+  values="$R/tenant/example-service/stonekey/example-api/values.yaml"
   warned() { # <text>, or nothing for no warning
-    git -C "$R" reset -q; deliver render "$R/tenant/example-service" "$PATCH"; [ "$status" -eq 0 ] && [ -s "$PATCH" ] || return 1
+    git -C "$R" reset -q; deliver render "$R/tenant/example-service/stonekey/example-api" "$PATCH"; [ "$status" -eq 0 ] && [ -s "$PATCH" ] || return 1
     if [ -n "$1" ]; then grep -q "^warning: .* $1" <<<"$output"; else ! grep -q '^warning: ' <<<"$output"; fi
   }
   D="$digest" yq -i '.image.digest = strenv(D)' "$values"
@@ -226,8 +226,8 @@ gke=clusters/gke/production/eu-central/gke-prod-euc1/org/repo/example-api
 # A signed version that is delivered everywhere but production, and an Argo CD that has the newest commit.
 ready() {
   fake_cosign; signature good github-hosted >"$T/signatures"
-  D="$digest" yq -i '.image.digest = strenv(D)' "$R/tenant/example-service/deploy/base/values.yaml"
-  deliver render "$R/tenant/example-service" "$PATCH"; [ "$status" -eq 0 ]
+  D="$digest" yq -i '.image.digest = strenv(D)' "$R/tenant/example-service/stonekey/example-api/values.yaml"
+  deliver render "$R/tenant/example-service/stonekey/example-api" "$PATCH"; [ "$status" -eq 0 ]
   git -C "$R" reset -q --hard; git -C "$R" clean -fdq clusters
   deliver copy "$PATCH"; [ "$status" -eq 0 ]
   # One line per application: component, cluster, service, sync, health. @ is the newest commit.
@@ -288,7 +288,7 @@ in_production() { on_main log --reverse --format=%s main | sed -n 's/.* to produ
 
 @test "production: refuses an image we didn't build, while the rest is delivered" {
   fake_cosign; signature bad github-hosted >"$T/signatures"
-  deliver render "$R/tenant/example-service" "$PATCH"; [ "$status" -eq 0 ]
+  deliver render "$R/tenant/example-service/stonekey/example-api" "$PATCH"; [ "$status" -eq 0 ]
   [ -s "$PATCH" ]; [ ! -e "$PATCH.us-east" ]; [ ! -e "$PATCH.eu-central" ]
   deliver rollout "$PATCH"; [ "$status" -ne 0 ]; grep -q "production refused: .* is not signed by" <<<"$output"
   [ "$(on_main rev-parse main)" = "$before" ]

@@ -30,6 +30,8 @@ IMAGE_BUILD_ARGS        ?=
 -include .local/local.mk
 -include .local/github.mk
 export IMAGE_BUILD_ARGS ARGOCD_EXTRA_VALUES CROSSPLANE_EXTRA_VALUES
+# Services this laptop doesn't run (make service-off).
+export SERVICES_OFF := $(shell cat .local/services-off 2>/dev/null)
 hook = $(if $(LOCAL_HOOK),$(LOCAL_HOOK) $(1),true)
 CLUSTER        ?= local-dev-1
 PODMAN_MACHINE ?= podman-machine-default
@@ -67,7 +69,7 @@ FROM_ROW := $(filter-out null,$(call inv,kubernetes))
 
 .PHONY: help traffic-map check-cluster up up-hub ensure-hub up-all up-prod up-preprod down down-hub down-all down-prod down-preprod \
         reset podman-up podman-resize gitops limits hub-cluster cluster register registry images emulator-image \
-        publish-platform bootstrap-hub hub-sign-in sync wait wait-hub status deploy-repo github-app github-sign-in ui telemetry-ui check-dashboards secrets-ui secrets-restore drill-hub kubeconfig \
+        publish-platform service-off service-on bootstrap-hub hub-sign-in sync wait wait-hub status deploy-repo github-app github-sign-in ui telemetry-ui check-dashboards secrets-ui secrets-restore drill-hub kubeconfig \
         edge-up edge-down test test-render test-cli test-crossplane test-chart test-manifests test-policies test-edge test-openbao test-geo test-all clean review-change test-claims claim check-claim open-network telemetry-agents
 
 help: ## Show targets
@@ -203,6 +205,12 @@ emulator-image: ## Build/push the AWS Emulator image pinned in local/images/aws-
 
 publish-platform: gitops ## Assemble the hub tree (platform/hub + claims + local/emulators + EnvironmentConfigs) and platform/workload into the GitOps repo
 	@GITOPS_DIR=$(GITOPS_DIR) platform/render/publish-platform.sh
+
+service-off: ## Stop a service on this laptop, until service-on: SERVICE=<org>/<repo>/<service>. Its claims and data stay
+	@local/scripts/service.sh off "$(SERVICE)"
+
+service-on: ## Run it again: SERVICE=<org>/<repo>/<service>
+	@local/scripts/service.sh on "$(SERVICE)"
 
 # --- Bootstrap (the only imperative step, hub only) ----------------------------
 

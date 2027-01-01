@@ -9,7 +9,7 @@ Stonekey runs in new accounts of an organisation that already uses AWS. It reuse
 - **Accounts:** one for the hub. For each environment, one for clusters and one for what tenants claim.
 - **Tenants share the claims account of an environment** by default. A tenant can be given its own.
 - **Ten promises,** the same as on Google Cloud, each with a mechanism and a test. What limits the hub is set by the organisation, from a template we generate.
-- **Clusters are EKS, the hub too,** with a private control plane from the create call, and our own Cilium. Which tool makes them is [open](#what-makes-them).
+- **Clusters are EKS, the hub too,** with a private control plane from the create call, and our own Cilium. [Crossplane makes them](#what-makes-them).
 - **The network is given to us.** We make none.
 - **Tenants' addresses are private.** A public one is a choice, and goes through a front outside our networks.
 - **Removing a claim** ends the access at once. A job cleans up later, and files can be restored for 30 more days in production.
@@ -89,8 +89,8 @@ EKS gives a new cluster a [public control plane unless told otherwise](https://d
 
 ### The first hub, from a laptop
 1. A person signs in as themselves, with rights for that day.
-2. A throwaway cluster makes the hub, from the same files the hub uses later. It runs where the hub's private address answers: on the laptop, with the organisation's private way in. Without one, on a small machine in the hub's network with no public address, in a shell opened with Session Manager, AWS's remote shell.
-3. Cilium and Argo CD are put on the hub from the same place.
+2. A throwaway cluster on the laptop, with Crossplane, makes the hub from the same files the hub uses later. That needs only AWS's own addresses.
+3. Cilium and Argo CD are put on the hub over the organisation's private way in. Without one, from a small machine in the hub's network with no public address, in a shell opened with Session Manager, AWS's remote shell.
 4. The hub applies its own files, and finds itself by name. The throwaway cluster has no right to delete, so taking it away removes nothing. The machine and the person's rights go.
 5. **Only when a hub is made again:** it reads the IDs of the [links between pods and roles](#identity-step-by-step) from AWS, and writes them into its objects.
 
@@ -101,16 +101,16 @@ EKS gives a new cluster a [public control plane unless told otherwise](https://d
 **EKS, the hub too.** Plain machines with kubeadm would be the same on every provider. But three small ones cost about $284 a month against EKS's [$73](https://aws.amazon.com/eks/pricing/), we would repair etcd and build images ourselves, and [Pod Identity](https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html) doesn't exist there. The price of EKS: versions expire on AWS's dates, and the audit log [goes to CloudWatch](https://docs.aws.amazon.com/eks/latest/userguide/control-plane-logs.html) on best effort, with no choice of what it records. This changes one part of [decision 21](../decisions/0021-a-real-hub-manages-itself.md): the hub no longer runs on plain machines.
 
 ### What makes them
-**Open, the owner decides: Cluster API or Crossplane,** and then the same on both clouds. The case for each is in [the third spec](https://github.com/0xste/stonekey/pull/45). Until then this spec keeps to Cluster API, as [decided](../decisions/0019-cluster-api-makes-clusters.md):
-- **Its AWS provider,** [v2.13.1](https://github.com/kubernetes-sigs/cluster-api-provider-aws/releases), takes on the role `clusters` in the clusters account. The VPC is given by ID, and [left alone](https://cluster-api-aws.sigs.k8s.io/topics/bring-your-own-aws-infrastructure). The role can make no roles, and can't delete a cluster: that right is given for a removal and taken back, as the provider has no setting for deletion protection.
-- **No ClusterClass here.** From 1.14 Cluster API [compares versions as plain text](https://github.com/kubernetes-sigs/cluster-api/issues/14086), and EKS adds an ending, as in `v1.36.3-eks-cb19647`. With a ClusterClass [the first upgrade would never start](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.1/exp/topology/desiredstate/desired_state.go#L653). Without one, and with pools, nothing breaks on our 1.15.1. Read in the code, not tried.
-- **Two things are behind:** the provider is [tested with 1.13.4](https://github.com/kubernetes-sigs/cluster-api-provider-aws/blob/v2.13.1/go.mod) and not with ours, and its tests make a pool but [never upgrade one](https://github.com/kubernetes-sigs/cluster-api-provider-aws/blob/v2.13.1/test/e2e/suites/managed/upgrade_test.go#L73).
-- **A date to watch:** Cluster API drops the old interface between its parts in [version 1.16, April 2027](https://github.com/kubernetes-sigs/cluster-api/blob/main/docs/book/src/reference/versions.md). The AWS provider [still uses it](https://github.com/kubernetes-sigs/cluster-api-provider-aws/issues/5448), and its move has no date. So the hub stays on 1.15 until then.
+**Crossplane,** as for every managed cluster. The reasons are in [the third spec](https://github.com/0xste/stonekey/pull/45). Cluster API keeps the clusters we run ourselves.
+- **Its AWS provider** [has what we need](https://github.com/crossplane-contrib/provider-upjet-aws/blob/v2.10.0/package/crds/eks.aws.m.upbound.io_clusters.yaml): a private control plane, deletion protection, no network plugin of Amazon's, and the exact version of the nodes. The plugin for EKS is installed already, as it links pods to roles.
+- **An identity of its own,** the role `clusters` in the clusters account. No claim can use it, and it can make no roles. But the same program also links pods to roles, so a break-in there reaches both.
+- **A known fault:** the sign-in through a second role [can end during a long operation](https://github.com/crossplane-contrib/provider-upjet-aws/issues/2292), seen while making EKS clusters. It then says "ready" too early, and is right again at its next check. So a cluster is ready only when our own check says so.
+- **Not tried:** we have made buckets with it, and no cluster.
 
 ### How they are set up
 - **Nodes** are node groups run by AWS, in three zones, with Amazon Linux 2023: `platform` and `tenant` on a workload cluster, one on the hub. AWS [replaces broken ones](https://docs.aws.amazon.com/eks/latest/userguide/node-repair.html).
 - **A pod can't read its node's role:** the metadata service [answers one hop away only](https://docs.aws.amazon.com/eks/latest/userguide/al2023.html), and Cilium blocks the address.
-- **Our own Cilium, on the hub too.** Pods get VPC addresses, because the control plane has to reach webhooks such as Kyverno's, and can't [with Cilium's own overlay](https://docs.cilium.io/en/v1.20/installation/k8s-install-helm/). Amazon's plugin is there at first, and Cluster API's provider [deletes it](https://cluster-api-aws.sigs.k8s.io/topics/eks/pod-networking). kube-proxy stays, as on the local clusters.
+- **Our own Cilium, on the hub too.** Pods get VPC addresses, because the control plane has to reach webhooks such as Kyverno's, and can't [with Cilium's own overlay](https://docs.cilium.io/en/v1.20/installation/k8s-install-helm/). Amazon's plugin is off in the call that makes the cluster. kube-proxy stays, as on the local clusters.
 - **Nodes carry Cilium's taint,** so no pod runs before it. A node group [fails when nodes don't connect within 15 minutes](https://docs.aws.amazon.com/eks/latest/userguide/troubleshooting.html), so Cilium has to arrive before that.
 - **Amazon [supports only its own plugin](https://docs.aws.amazon.com/eks/latest/userguide/alternate-cni-plugins.html).** A network fault is ours.
 
@@ -218,7 +218,7 @@ The same ten as on Google Cloud, where the first two are kept only in part. Each
 | --- | --- |
 | **A zone** | Everything runs in three, and goes on in two |
 | **A region** | Services in two regions go on in the other. A bucket is in one region, and waits with it. A hub elsewhere needs its **network handed over beforehand** |
-| **The hub** | Services run, changes wait. A new hub, from the same files, [finds clusters by name](https://github.com/kubernetes-sigs/cluster-api-provider-aws/blob/v2.13.1/pkg/cloud/services/eks/cluster.go#L50), and buckets too. So an account holds no clusters but ours. Links between pods and roles it has to look up. OpenBao comes back from its backup. Within one hour is **not confirmed** |
+| **The hub** | Services run, changes wait. A new hub, from the same files, finds clusters and buckets by name. So an account holds no clusters but ours. Links between pods and roles it has to look up. OpenBao comes back from its backup. Within one hour is **not confirmed** |
 | **A workload cluster** | Made again from its row. It holds no data, and the services' roles already trust it |
 | **The connection between the networks** | The hub loses its clusters. They go on running, without new secrets or changes |
 | **All of AWS** | A hub elsewhere, from git and the second backup. Tenants' buckets aren't copied |
@@ -320,7 +320,7 @@ The steps without an account are in [the third spec](https://github.com/0xste/st
 | | Question | Recommendation |
 | --- | --- | --- |
 | **1** | May tenants of one environment share an account for claims, with an own one where a contract asks for it? | Yes |
-| **2** | Cluster API or Crossplane for the clusters AWS and Google run? | In [the third spec](https://github.com/0xste/stonekey/pull/45), with both cases. Either way the hub runs on EKS, which changes decision 21 |
+| **2** | Does the hub run on EKS too, and not on plain machines? | Yes. It changes [decision 21](../decisions/0021-a-real-hub-manages-itself.md) |
 | **3** | Are tenants' web addresses private by default, and public on request, through a front outside our networks? | Yes |
 | **4** | Must an organisation attach our policies and apply our role template itself? | Yes, and production refuses to start without them. Otherwise the hub could widen its own limits |
 | **5** | Where there is no private way in: is a temporary machine reached with Session Manager fine for the first hub? | Yes, with a shell only, and deleted afterwards |

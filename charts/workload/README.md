@@ -126,6 +126,7 @@ namespace; the platform provisions it per target.
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
+| placement.providers | list | `[]` | Providers to run on. `["*"]` is all of them. Otherwise `kind` is always one. Set in base values only. The environments are the folders in `deploy/env/`. |
 | placement.regions | list | `["global"]` | Regions to deploy to. `[global]` (the default) means every region of the environment. Anything else is a regional deployment and needs `regionalUnlock`. Don't mix `global` with regions. Set in base or env values only. |
 | placement.regionalUnlock | string | `""` | Reason for opting out of global placement (recorded for audit). Required when `regions` isn't `[global]`. |
 
@@ -298,7 +299,7 @@ namespace; the platform provisions it per target.
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | global | object | `{"domain":"","env":"","geo":{"continents":[],"default":false,"failover":[]},"imageRegistry":"registry.example.com","placementMode":"","providerRegion":"","region":"","regionalUnlock":"","regions":[],"secrets":[]}` | ------------------------------------------------------------------------- |
-| placement | object | `{"regionalUnlock":"","regions":["global"]}` | ------------------------------------------------------------------------- The platform renderer resolves placement against its region registry (unknown regions fail the whole render) and renders the chart once per placed cluster. The chart enforces the unlock rule. |
+| placement | object | `{"providers":[],"regionalUnlock":"","regions":["global"]}` | ------------------------------------------------------------------------- The platform renderer resolves placement against its region registry (unknown regions fail the whole render) and renders the chart once per placed cluster. The chart enforces the unlock rule. |
 | image | object | `{"digest":"","name":"","pullPolicy":"IfNotPresent","repositoryBase":"apps","tag":""}` | ------------------------------------------------------------------------- |
 | probes | object | `{"liveness":{"enabled":true,"failureThreshold":3,"httpGet":{"path":"/livez","port":"http"},"initialDelaySeconds":0,"periodSeconds":10,"successThreshold":1,"timeoutSeconds":5},"readiness":{"enabled":true,"failureThreshold":3,"httpGet":{"path":"/readyz","port":"http"},"initialDelaySeconds":0,"periodSeconds":10,"successThreshold":1,"timeoutSeconds":5},"startup":{"enabled":true,"failureThreshold":30,"httpGet":null,"periodSeconds":5,"timeoutSeconds":5}}` | ------------------------------------------------------------------------- Each probe is rendered as-is apart from `enabled`. To switch handler type, null the default one, e.g. `probes.liveness.httpGet: null` plus `probes.liveness.tcpSocket: {port: http}`. |
 | service | object | `{"annotations":{},"enabled":true,"port":8080,"targetPort":"http","type":"ClusterIP"}` | ------------------------------------------------------------------------- |

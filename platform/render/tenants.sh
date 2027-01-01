@@ -85,8 +85,8 @@ check() { # <repo-dir> <out> [patch]
   { echo "$result"
     [ -z "$gone" ] || echo "still running, but no longer in this repository: $gone. Ask the platform to remove it"
     sed -nE 's#^rendered [^/]*/([^/]*)/.*/([^/ ]*) \(.*\) with (chart .*)#\2, \1: \3#p' "$log" | sort -u | { grep -vE "${not:-^$}" || true; }
-    [ -z "$not" ] || echo "production: checked, but not delivered from GitHub yet"
-    sed -E "s/$(printf '\033')\[[0-9;]*m//g; s#$repo/##g" "$log" | { grep -vE '^(note:|rendered |valid: |Summary:|$)| INF ' || true; } | tail -60 | cut -c1-500; } >"$2"; rm "$log"
+    [ -z "$not" ] || ! grep -E '^rendered [^/]*/production/' "$log" >/dev/null || echo "production: checked, but not delivered from GitHub yet"
+    sed -E "s/$(printf '\033')\[[0-9;]*m//g; s#$repo/##g" "$log" | { grep -vE '^(note:|rendered |valid: |Summary:|$)| INF ' || true; } | awk '!seen[$0]++' | tail -60 | cut -c1-500; } >"$2"; rm "$log"
 }
 
 answer() { # <out>
@@ -94,7 +94,7 @@ answer() { # <out>
   case "$result" in success) title="Ready to deploy" ;; failure) title="Stopped: this would not be deployed" ;; *) echo "error: no result in $1" >&2; exit 1 ;; esac
   if [ "$MAIN $result" = "true success" ]; then
     title="Delivered: running within a few minutes"
-    [[ "$(sed -n 2p "$1")" != "still running"* ]] || title="Delivered, but a service that is gone from here still runs"
+    ! grep -q '^still running' "$1" || title="Delivered, but something that is not asked for any more still runs"
   fi
   # Indented, so nothing a tenant wrote is read as markup.
   gh api "repos/$REPOSITORY/check-runs" -f name="$name" -f head_sha="$SHA" -f status=completed -f conclusion="$result" -f details_url="$RUN_URL" \

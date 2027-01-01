@@ -104,7 +104,7 @@ tenants() { run "$INFRA/platform/render/tenants.sh" "$@"; echo "$output"; }
   git -C "$T/deploy" reset -q --hard; rm -rf "$T/deploy/clusters"; old="$T/deploy/clusters/kind/acceptance/eu-central/local-acceptance-1/acme/shop/old"
   mkdir -p "$old"; echo old >"$old/RENDER_INFO"; git -C "$T/deploy" add -A; git -C "$T/deploy" -c user.name=t -c user.email=t@example.com commit -qm old
   tenants check "$T/repo" "$T/out" "$T/patch"; cat "$T/out"; [ "$(sed -n '1p;2p' "$T/out")" = $'success\nstill running, but no longer in this repository: old. Ask the platform to remove it' ]
-  MAIN=true tenants answer "$T/out"; grep -q '=Delivered, but a service that is gone from here still runs' "$T/sent"
+  MAIN=true tenants answer "$T/out"; grep -q '=Delivered, but something that is not asked for any more still runs' "$T/sent"
   git -C "$T/deploy" reset -q --hard
   yq -i '.podSecurityContext.runAsUser = 0' "$T/repo/second/deploy/base/values.yaml"
   tenants check "$T/repo" "$T/out" "$T/patch"; [ "$(head -1 "$T/out")" = failure ]; [ ! -e "$T/patch" ]

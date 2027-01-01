@@ -73,6 +73,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "providers": { "$ref": "#/definitions/strings" },
         "regions": { "$ref": "#/definitions/strings" },
         "regionalUnlock": { "type": "string" }
       }

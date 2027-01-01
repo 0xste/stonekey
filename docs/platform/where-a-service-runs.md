@@ -1,6 +1,6 @@
 # Spec: each service says where it runs
 
-Status: **draft,** nothing here is built.
+Status: **agreed,** nothing here is built.
 
 ## Goal
 A service's own manifest lists the providers and environments it runs in. The deploy repository holds exactly that, and nothing by default.
@@ -67,5 +67,7 @@ Each is a pull request of its own.
 - each rule above has a test that fails without it;
 - a service that is off stays off through a delivery, and comes back with its data.
 
-## To decide
-1. **Where the lists go.** Proposed: `deploy/base/values.yaml`, where the regions and the chart already are. The other place is `catalog-info.yaml`, which says what a service is, not where it runs.
+## Decided
+- **The lists go in `deploy/base/values.yaml`,** where the regions and the chart already are.
+- **`catalog-info.yaml` should go.** It is a Backstage file, and we use three things in it: that a folder is a service, its name, and its repository, which the delivery
+  already knows. That is a change of its own, after this one.

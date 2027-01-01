@@ -7,7 +7,7 @@ The platform team's scripts, one by one, as a Go program. **Nothing uses it yet.
 - [x] Read the inventory, work out whose service it is, and where it runs
 - [x] Values, charts and quotas
 - [x] Claims, network rules, and the tenant's setup on clusters and hubs
-- [ ] Write the files and hold locked ones, and the command itself
+- [x] Write the files and hold locked ones, and the command itself
 - [ ] Switch to it, and delete the shell version
 
 Before the switch it has to pass every test the shell version has.
@@ -15,6 +15,7 @@ Before the switch it has to pass every test the shell version has.
 ## Different on purpose
 - A values file that has the same key twice is refused. The shell version silently took the last one.
 - The copies of an autoscaled service count once towards the quota. The shell version counts them about twice.
+- Some generated files are laid out differently, such as `RENDER_INFO` and the claims. They mean the same.
 
 ## Its own versions
 It is versioned apart from the rest of this repository, as if it came from somebody else.

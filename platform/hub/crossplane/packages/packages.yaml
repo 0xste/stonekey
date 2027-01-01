@@ -39,6 +39,7 @@ spec:
     - objects.kubernetes.m.crossplane.io
     - policies.vault.vault.m.upbound.io
     - authbackendroles.jwt.vault.m.upbound.io
+    - authbackends.jwt.vault.m.upbound.io
 ---
 # What the AWS providers share. Without a version here, Crossplane adds the newest by itself. So keep it, and the name it would
 # give it, and install it first.

@@ -81,6 +81,8 @@ kind: Application
 metadata:
   name: clusters
   namespace: argocd
+  # After what the hub knows about each cluster (wave 1). A new one isn't healthy at first, and would hold that up, which its registration needs.
+  annotations: { argocd.argoproj.io/sync-wave: "2" }
   labels: { stonekey.xyz/cluster: "${HUB}" }
 spec:
   project: platform

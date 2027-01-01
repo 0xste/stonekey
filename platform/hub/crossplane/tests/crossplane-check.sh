@@ -98,7 +98,7 @@ packages | yq 'select(.kind == "Function")' >"$out/functions.yaml"
         | .spec.package |= sub("/provider-[a-z]+-[a-z0-9]+:", "/provider-family-" + strenv(F) + ":")' |
       yq 'select(di == 0)'
   done
-  for d in "$infra"/claims/*/definition.yaml "$stored_xrd"; do echo "---"; cat "$d"; done
+  for d in "$infra"/claims/*/definition.yaml "$stored_xrd" "$platform/registration/definition.yaml"; do echo "---"; cat "$d"; done
 } >"$out/extensions.yaml"
 
 # Per-cluster identity, written by publish-platform.sh itself (one per workload cluster, every
@@ -182,7 +182,7 @@ check_bucket_name() { # <name>
 echo "== platform manifests"
 manifests="$platform/packages/packages.yaml,$platform/config/provider-configs.yaml"
 for d in "$infra"/claims/*/definition.yaml; do manifests+=",$d"; done
-manifests+=",$stored_xrd"
+manifests+=",$stored_xrd,$platform/registration/definition.yaml,$platform/registration/composition.yaml"
 for f in "$bucket_dir"/{,stored-bucket/}composition*.yaml "$infra/claims/secret/composition.yaml"; do manifests+=",$f"; done
 for e in "$out"/envs-full/*.yaml; do manifests+=",$e"; done
 if ! "$XP" resource validate "${validate_flags[@]}" "$out/extensions.yaml" "$manifests" >"$out/platform.validate" 2>&1; then
@@ -380,6 +380,46 @@ for c in "${fixture_clusters[@]}"; do
   "$XP" resource validate "${validate_flags[@]}" "$out/extensions.yaml" "$r" >"$r.validate" 2>&1 || err "crossplane resource validate failed"
   finish_case "$c/secret -> $path" "$r.validate"
 done
+
+# A cluster the hub registers by itself, in the three states it goes through. The logins' tokens reach a composition in a way `crossplane render` can't
+# imitate, so the test writes them into the one line that reads them.
+reg="$platform/registration"; { cat "$tests/registration/hub.yaml"; echo "---"; cat "$all_envs"; } >"$out/registration-hub.yaml"
+register() { # <name> <what is there already, as JSON by composition name>
+  r="$out/renders/registration-$1.yaml"
+  sed "s|{{- \$made := .*|{{- \$made := \`$2\` \| fromJson }}|" "$reg/composition.yaml" >"$r.composition"
+  grep -qF '$made := `' "$r.composition" || err "no line with \$made in the composition"
+  "$XP" render "${engine_flags[@]}" --timeout=5m -x --required-resources="$out/registration-hub.yaml" --xrd="$reg/definition.yaml" \
+    "$tests/registration/cluster.yaml" "$r.composition" "$out/functions.yaml" >"$r" 2>"$r.err"
+}
+secret() { S="$1" yq -N 'select(.kind == "Secret" and .metadata.name == strenv(S)) | .data[] |= @base64d | .data[env(K)]' "$r"; } # K: which value
+login='"connectionDetails": { "token": "dG9r", "ca": "Y2E=" }' ready='"resource": { "status": { "conditions": [{ "type": "Ready", "status": "True" }] } }'
+logins="\"argocd-login\": { $login }, \"crossplane-login\": { $login }"
+
+register new '{}' || err "crossplane render failed: $(cat "$r.err")"
+eq "before its logins are there, on the hub" "$(yq -N 'select(.kind == "Secret" or .kind == "AuthBackend") | .kind' "$r")" ""
+eq "who may do what there" "$(yq -N 'select(.kind == "Object") | .spec.forProvider.manifest | select(.kind == "ClusterRoleBinding") | .roleRef.name + " " + .subjects[0].name' "$r" | sort)" \
+  "$(printf '%s\n' "cluster-admin argocd" "stonekey-crossplane crossplane" "system:service-account-issuer-discovery system:unauthenticated")"
+eq "what claims may make there" "$(yq -N 'select(.kind == "Object") | .spec.forProvider.manifest | select(.kind == "ClusterRole") | .rules[].resources[]' "$r" | paste -sd' ' -)" "configmaps secretproviderclasses"
+eq "the service's address" "$(yq -N 'select(.kind == "Object") | .spec.forProvider.manifest | select(.kind == "EndpointSlice") | .metadata.namespace + " " + .endpoints[0].addresses[0] + ":" + .ports[0].port' "$r")" "openbao 172.18.0.3:30820"
+eq "deleted with the registration" "$(yq -N 'select(.kind == "Object") | .spec.managementPolicies[]' "$r" | grep -cE '^(Delete|\*)$' || true)" 0
+"$XP" resource validate "${validate_flags[@]}" "$out/extensions.yaml" "$r" >"$r.validate" 2>&1 || err "crossplane resource validate failed"
+finish_case "registration, first its logins on the cluster" "$r.validate"
+
+register made "{ $logins, \"public-keys\": { $ready } }" || err "crossplane render failed: $(cat "$r.err")"
+eq "Argo CD's labels" "$(yq -N 'select(.kind == "Secret" and .metadata.namespace == "argocd") | .metadata.labels | with_entries(select(.key | test("^crossplane") | not)) | to_entries | .[] | .key + "=" + .value' "$r" | sort | paste -sd' ' -)" \
+  "argocd.argoproj.io/secret-type=cluster stonekey.xyz/cluster=local-acceptance-1 stonekey.xyz/env=acceptance stonekey.xyz/provider=kind stonekey.xyz/region=eu-central stonekey.xyz/role=workload stonekey.xyz/without-tetragon=true"
+eq "Argo CD's login" "$(K=server secret cluster-local-acceptance-1) $(K=config secret cluster-local-acceptance-1)" 'https://local-acceptance-1-lb:7443 {"tlsClientConfig":{"caData":"Y2E="},"bearerToken":"tok"}'
+eq "Crossplane's login" "$(K=kubeconfig secret kubeconfig-local-acceptance-1 | yq -p json '.clusters[0].cluster.server + " " + .users[0].user.token')" "https://local-acceptance-1-lb:7443 tok"
+eq "OpenBao's name for it" "$(yq -N 'select(.kind == "AuthBackend") | .metadata.annotations."crossplane.io/external-name"' "$r")" local-acceptance-1
+eq "OpenBao" "$(yq -N 'select(.kind == "AuthBackend") | .spec.forProvider | .path + " " + .jwksUrl + " " + .jwksCaPem' "$r")" "local-acceptance-1 https://local-acceptance-1-lb:7443/openid/v1/jwks ca"
+yq -N 'select(.metadata.namespace) | .apiVersion + "/" + .kind + "\t" + .metadata.namespace + "/" + .metadata.name + "\tregistration"' "$r" | grep -v '^v1/' >>"$out/hub-objects.tsv"
+"$XP" resource validate "${validate_flags[@]}" "$out/extensions.yaml" "$r" >"$r.validate" 2>&1 || err "crossplane resource validate failed"
+finish_case "registration, then the hub's side" "$r.validate"
+
+# What a composition leaves out is deleted, and with Argo CD's Secret all that runs on the cluster.
+register lost "{ \"argocd-cluster\": { $ready }, \"kubeconfig\": { $ready }, \"openbao\": { $ready } }" && err "a login that is gone for a moment removes the cluster"
+grep -q "everything stays as it is" "$r.err" || err "another error: $(cat "$r.err")"
+finish_case "registration, kept when a login is missing for a moment"
 
 # --- 3. cross-checks -----------------------------------------------------------------------------
 echo "== naming"

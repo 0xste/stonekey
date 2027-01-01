@@ -9,7 +9,7 @@ metadata:
 spec:
   validationActions: [Deny]
   failurePolicy: Fail # Kyverno down: refuse tenant pods. Other namespaces never ask it.
-  webhookConfiguration: { timeoutSeconds: 10 }
+  webhookConfiguration: { timeoutSeconds: 20 }
   matchConstraints:
     namespaceSelector:
       matchExpressions:

@@ -232,6 +232,8 @@ platform_identity() {
   # The registry comes from the target, or else the chart.
   registry="$(yq '.global.imageRegistry // ""' "$tf")"
   [ -n "$registry" ] || registry="$(yq '.global.imageRegistry // ""' "$chart/values.yaml")"
+  # Without this machine's own images, as on GitHub, a KIND cluster gets what our build put in GitHub's registry.
+  [ "$provider" != kind ] || [ -s "$SIGNING_DIR/cosign.pub" ] || registry="ghcr.io/$(tr '[:upper:]' '[:lower:]' <<<"${PLATFORM_REPO%%/*}")"
   # The regional ingress address belongs to the cluster, not the target: inventory dnsTarget.
   dt="$(C="$cluster" yq '.clusters[] | select(.cluster == strenv(C)) | .dnsTarget // ""' "$INVENTORY")"
   N="$name" P="$placed" E="$env" R="$region" PRR="$preg" M="$mode" U="$unlock" D="$domain" IR="$registry" DT="$dt" yq -n '
@@ -439,10 +441,10 @@ cluster_tenancy() {
   # AppProject lives on the hub, where Argo CD runs. Generated here because nobody else writes to the repo.
   tdir="$work/out/clusters/$provider/$env/$region/$cluster/_cluster/tenants"
   mkdir -p "$tdir/$ns"
-  # Unsigned images are refused in production, and on KIND clusters where this machine can sign.
-  # shortcut: only reported elsewhere, until builds are signed on GitHub. Then refuse everywhere, and drop the label.
+  # Unsigned images are refused in production and on KIND clusters.
+  # shortcut: only reported elsewhere, until a real cluster has run one. Then refuse everywhere, and drop the label.
   local unsigned=reported action=Audit failure=Ignore
-  if { [ "$provider" = kind ] && [ -s "$SIGNING_DIR/cosign.pub" ]; } || { [ "$provider" != kind ] && [ "$env" = production ]; }; then
+  if [ "$provider" = kind ] || [ "$env" = production ]; then
     unsigned=refused action=Deny failure=Fail
   fi
   # Copies on different machines, in production. A KIND cluster has one machine for tenants.
@@ -505,7 +507,7 @@ metadata:
 spec:
   validationActions: [$action]
   failurePolicy: $failure # when Kyverno doesn't answer
-  webhookConfiguration: { timeoutSeconds: 10 }
+  webhookConfiguration: { timeoutSeconds: 20 } # the first look at an image signed on GitHub took 7
   matchConstraints:
     resourceRules:
       - { apiGroups: [""], apiVersions: [v1], operations: [CREATE, UPDATE], resources: [pods] }

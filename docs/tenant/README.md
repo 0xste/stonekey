@@ -2,8 +2,7 @@
 
 This guide is for service teams deploying on Stonekey. You keep a service repo with a few values files and claims. The platform renders them for every cluster your service belongs on, commits the output to a GitOps repo, and reconciles the workload and its infrastructure. You never run `helm install`, pick a cluster, or write to the GitOps repo.
 
-**What works today:** the whole flow on the local clusters, for the example service. No real cluster runs yet, and no other repository can
-deploy by itself. What works where is in the [checklist](../platform/status.md).
+**What works today:** the whole flow on local clusters, also [from a repository of its own](../platform/github-delivery.md). No real cluster runs yet. What works where is in the [checklist](../platform/status.md).
 
 Everything you build against lives under `tenant/` in the Stonekey repo:
 
@@ -103,6 +102,8 @@ jobs:
   build:
     permissions: { contents: read, packages: write, id-token: write }
     uses: <platform owner>/stonekey/.github/workflows/build.yml@main
+    with:
+      platforms: linux/amd64,linux/arm64   # only if it also has to run on an ARM machine, such as a Mac
 ```
 
 - **It signs only what is built from your default branch.** Copy the digest from the run's summary into `image.digest`.
@@ -111,9 +112,9 @@ jobs:
   A deploy that would go over it fails, and says by how much. For more, open a pull request on [`quotas.yaml`](../../platform/inventory/quotas.yaml) with the reason.
 - **A service can't run as root, be privileged, or name a cloud role on its account.** Its cloud access comes from its claims.
 - **Third-party images are refused.** The platform has [its own versions](../platform/kyverno.md#step-2-refuse) of common ones.
-- **You can't run your own image on the local clusters yet.** They accept only images signed with a key made on that machine, and only the
-  platform's own images are.
-- **Not tried yet:** the workflow hasn't run on GitHub.
+- **In your values** it is `repositoryBase: <your repository>`, and the `name` you gave the build. The registry and your organisation are filled in.
+  [`greeter`](https://github.com/0xste/stonekey-example/tree/main/greeter) is a complete example.
+- **For two kinds of processor** your Dockerfile has to build for the other one by itself, as Go can. The build doesn't emulate it.
 
 ## Is it working?
 

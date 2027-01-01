@@ -22,3 +22,4 @@ jobs:
     with:
       context: platform/images/nginx
       name: nginx
+      platforms: linux/amd64,linux/arm64

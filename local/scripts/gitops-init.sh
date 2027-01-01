@@ -11,12 +11,13 @@ SIGNING_DIR="$(dirname "$GITOPS_DIR")/signing"   # this machine's own key (sign-
 # shellcheck source=../../platform/render/shared.sh
 . "$infra/platform/render/shared.sh"
 
-# On KIND clusters, trust this machine's signing key in place of our build on GitHub, if there is one.
+# On KIND clusters, trust this machine's signing key too, next to our build on GitHub, if there is one.
 trust_local_key() { # <file with image policies>
   [ -s "$SIGNING_DIR/cosign.pub" ] || return 0
   KEY="$(cat "$SIGNING_DIR/cosign.pub")" yq -i '(select(.kind == "ImageValidatingPolicy" or .kind == "NamespacedImageValidatingPolicy") | .spec) |=
     (.credentials.allowInsecureRegistry = true
-    | .attestors[].cosign = {"key": {"data": strenv(KEY)}, "ctlog": {"insecureIgnoreTlog": true, "insecureIgnoreSCT": true}})' "$1"
+    | .attestors = [{"name": "laptop", "cosign": {"key": {"data": strenv(KEY)}, "ctlog": {"insecureIgnoreTlog": true, "insecureIgnoreSCT": true}}}] + .attestors
+    | .validations[].expression |= sub("\[attestors", "[attestors.laptop, attestors"))' "$1"
 }
 
 init() {

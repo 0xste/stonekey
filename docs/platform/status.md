@@ -72,5 +72,5 @@ details are in the [spec](spec.md).
 [^tetragon]: Off by default, as it takes about 170 MB of memory on each node that runs tenants.
 [^rollout]: Tried on KIND with acceptance and two production regions. No workflow runs it yet: that needs a hub GitHub can ask.
 [^telemetry]: Real hubs need object storage, and a check of which cluster is sending.
-[^sign]: Not tested on GitHub: the signing identity only exists there. Locally the images are signed with a key made on the machine.
+[^sign]: Tried on a local cluster with an image signed on GitHub: accepted for its own tenant, refused for another. On a laptop, images made there are signed with a key made there.
 [^alerts]: Those for OpenBao's backup, certificates, the platform's own deploys, running out of memory, slow services and objectives haven't been tried on a hub. There is none yet for clusters that the hub makes.

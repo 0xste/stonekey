@@ -1,6 +1,6 @@
 # Spec: only run images we can vouch for
 
-Status: **agreed, partly built.** The tenants' build signs with Cosign (not run on GitHub yet), and clusters refuse unsigned tenant
+Status: **agreed, partly built.** The tenants' build signs with Cosign, on GitHub, and clusters refuse unsigned tenant
 images in production and on KIND ([Kyverno](kyverno.md)). Copies and scans of other people's images are not built.
 
 ## Goal

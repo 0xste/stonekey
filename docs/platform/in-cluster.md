@@ -33,7 +33,7 @@ The local parts are built and tested in this repo. Parts marked **not built** de
 | Envoy Gateway controller and proxy | `envoy-gateway-system` | platform | Ingress for tenant HTTPRoutes and the `/healthz` route the edge uses for region health. |
 | Gateway `stonekey` and objects | `stonekey-gateway` | | Listener `http` on 8080 for `*.stonekey.localhost`, NodePort 30080. Only namespaces labelled `stonekey.xyz/gateway-access: "true"` may attach routes. |
 | Secrets Store CSI driver v1.6.2 and OpenBao's provider v2.0.3 | `secrets-store` | tenant nodes | Put values from OpenBao on the hub into a pod's memory, as files ([secrets.md](secrets.md)). |
-| Forwarding Services `openbao`, `aws-emulator`, `s3-compatible`, `telemetry` and `dex` | the same names | | **Local only.** Services without a selector, to the hub's NodePorts (30820, 30318, 30556), and to AWS Emulator (4566) and Garage (3900), which run next to the clusters,, so both sides use the same URL. Written by `register-cluster.sh`, and for storage on the hub by `storage.sh`. |
+| Forwarding Services `openbao`, `aws-emulator`, `s3-compatible`, `telemetry` and `dex` | the same names | | **Local only.** Services without a selector, to the hub's NodePorts (30820, 30318, 30556), and to AWS Emulator (4566) and Garage (3900), which run next to the clusters, so both sides use the same URL. Written with the cluster's registration, and for storage on the hub by `storage.sh`. |
 | Traffic map | `kube-system`, `traffic-map` | platform | Cilium's page (Hubble), and the sign-in in front of it: platform admins only, as it can't show a tenant just its own traffic. `make traffic-map CLUSTER=<c>`. |
 | Kyverno | `kyverno` | platform | Refuses a tenant's change to a platform-owned object, and an image our build didn't sign, by the policies in `platform/workload/policies/` ([kyverno.md](kyverno.md)). |
 | Tenant workloads | tenant namespaces | tenant | Rendered services. |
@@ -46,7 +46,7 @@ Platform components select `stonekey.xyz/node-pool=platform` and tolerate `stone
 
 The imperative steps are small:
 1. `make up-hub`: create the hub, run the optional `LOCAL_HOOK` stages, apply git-server, install Argo CD, make OpenBao's key, apply the published copy of `platform/bootstrap/root-apps.yaml`, filled in from the hub's row in the inventory (repository Secret, Application `platform-mgmt`, ApplicationSets `platform-workload`, `hub-tenants`, `tenants`, `services`, `claims`), and turn on OpenBao's sign-in.
-2. `make up CLUSTER=<workload>`: create the workload cluster and run `register-cluster.sh`.
+2. `make up CLUSTER=<workload>`: create the workload cluster and register it: the hub does it for a cluster it makes ([how](clusters.md#registering-a-cluster)), `register-cluster.sh` for the others.
 
 From then on Argo CD on the hub drives everything, including its own upgrades and Crossplane ([why](../decisions/0001-gitops-bootstrap.md)). Sync waves inside `platform/` order dependencies:
 
@@ -84,7 +84,7 @@ The renderer picks the chart overlay from each cluster's `target` in the invento
 | Availability | Chart defaults; tenant pods on one tenant node | Chart defaults: 2+ replicas, PDB, zone spread | Same | Same; single-node sites opt out per service |
 | Observability | Chart default: OTel to the collector on the node | OTel collector per node (chart default) | Same | Same |
 | Storage | `s3` (AWS Emulator, any key works) or `s3-compatible` (Garage, one fixed key), next to the clusters | `s3` with Pod Identity, checked offline only | `gcs` with Workload Identity, checked offline only | `s3-compatible` against the site's store, **not built** |
-| Cluster registration | `register-cluster.sh` with KIND's admin certs (local only) | Scoped identity for Argo CD and provider-kubernetes, **not built** | **Not built** | **Not built** |
+| Cluster registration | The hub itself for a cluster it makes, with a token for each. `register-cluster.sh` with KIND's admin certs for the others | The same composition, with a login from the provider, **not built** | **Not built** | **Not built** |
 
 ## Delivery on GitHub
 

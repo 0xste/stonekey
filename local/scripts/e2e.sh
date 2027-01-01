@@ -179,6 +179,14 @@ refused "get a token of Argo CD's" "$(login cluster-e2e kubernetes.io/service-ac
 refused "change Argo CD's own Secret" "$(xp -n argocd annotate secret argocd-secret stonekey.xyz/e2e=1 --dry-run=server 2>&1 || true)"
 if [ -z "$open" ]; then ok "Crossplane can't act as others, or change what isn't its own"; else bad "Crossplane may: $open"; fi
 
+if [ -n "$(h get registeredcluster "$cluster" --ignore-not-found -o name)" ]; then
+  echo "== hub: the registration of $cluster"
+  if h wait registeredcluster "$cluster" --for=condition=Ready --timeout=60s >/dev/null; then ok "the hub registered it"; else bad "the registration isn't ready"; fi
+  there() { k auth can-i "$@" --as=system:serviceaccount:crossplane-system:crossplane 2>/dev/null; }
+  if [ "$(there create configmaps -A)" = yes ] && [ "$(there get secrets -A)$(there create pods -A)$(there create clusterrolebindings)" = nonono ]; then ok "on it, Crossplane may make what claims need, and nothing else"
+  else bad "on it, Crossplane may do something else than what claims need"; fi
+fi
+
 echo "== hub: who Argo CD's page may act as"
 page() { h auth can-i impersonate serviceaccounts "$@" --as=system:serviceaccount:argocd:argocd-server 2>/dev/null; }
 if [ "$(page -n tenant-deployers)" = yes ] && [ "$(page -A)$(page -n argocd)$(page -n crossplane-system)" = nonono ]; then ok "a tenant's deployer, and nobody else"

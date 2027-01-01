@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Register a local workload cluster with the hub, or remove it.
+# Register a local workload cluster that KIND made with the hub, or remove it. The hub registers those it makes by itself
+# (platform/hub/crossplane/registration).
 #
 #   register-cluster.sh <cluster>            register (repeatable; run it again after recreating a cluster)
 #   register-cluster.sh --remove <cluster>   deregister, leaving the hub's objects for it in place
@@ -27,6 +28,7 @@ env="$(C="$cluster" yq "$sel | .env" "$INVENTORY")"
 region="$(C="$cluster" yq "$sel | .region" "$INVENTORY")"
 without="$(C="$cluster" yq "$sel | .without // [] | join(\" \")" "$INVENTORY")"
 [ -n "$env" ] || { echo "error: $cluster is not a kind workload cluster in $INVENTORY" >&2; exit 1; }
+[ -z "$(C="$cluster" yq "$sel | .kubernetes // \"\"" "$INVENTORY")" ] || { echo "error: the hub makes $cluster, and registers it by itself" >&2; exit 1; }
 
 if [ -n "$remove" ]; then
   # Dropping the cluster Secret makes the ApplicationSets delete this cluster's Applications. Their
@@ -44,12 +46,9 @@ if [ -n "$remove" ]; then
   exit 0
 fi
 
-# By label, as the machines the hub makes have names of their own.
 node="$($RUNTIME ps --filter "label=io.x-k8s.kind.cluster=$cluster" --filter label=io.x-k8s.kind.role=control-plane --format '{{.Names}}' | head -1)"
 [ -n "$node" ] || { echo "error: $cluster has no control plane running" >&2; exit 1; }
 server="https://$node:6443"
-# In front of a cluster the hub made is a load balancer, with a port of its own (cli/internal/publish/templates/class.yaml.tmpl).
-! $RUNTIME container inspect "$cluster-lb" >/dev/null 2>&1 || server="https://$cluster-lb:7443"
 # KIND's kubeconfig, but signed in as <name>.
 as() { SERVER="$server" USER="$($RUNTIME exec "$node" kubeadm kubeconfig user --client-name "$1" --org kubeadm:cluster-admins 2>/dev/null | yq -o=json -I0 '.users[0].user')" \
   yq '.users[0].user = env(USER) | .clusters[0].cluster.server = strenv(SERVER)' <<<"$(kind get kubeconfig --internal --name "$cluster")"; }

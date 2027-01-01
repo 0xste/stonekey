@@ -1,7 +1,7 @@
 # Spec: the hub makes the clusters
 
-Status: **steps 1 and 2 are built.** A row that names a Kubernetes version (`kubernetes: 1.35.8`) is made by the hub. Locally that is `local-acceptance-1`. A script still registers it,
-and KIND makes the others.
+Status: **steps 1 to 3 are built.** A row that names a Kubernetes version (`kubernetes: 1.35.8`) is made and registered by the hub. Locally that is `local-acceptance-1`. KIND makes the others,
+and a script registers them. Registering was tried with a test cluster; `local-acceptance-1`, which the script registered before, hasn't been taken over yet.
 
 **This is about clusters that we run ourselves.** Managed ones are made by Crossplane, from the same row ([decision 25](../decisions/0025-the-provider-decides-how-clusters-are-made.md)).
 
@@ -14,8 +14,8 @@ local hub, with containers as machines. A real provider later changes what a mac
 1. **The row says more:** the exact Kubernetes version, and for each pool the smallest and largest number of machines, and their type. Local clusters keep today's
    three machines: control plane, platform and tenant.
 2. **Publishing turns the row into Cluster API's objects,** in the GitOps repo. Argo CD on the hub applies them, and Cluster API makes the cluster.
-3. **The hub registers the cluster by itself** once it answers: Argo CD's login, Crossplane's login, its key in OpenBao, and the addresses it needs. Today a
-   script on the laptop does that. Then Cilium and the rest arrive as they do now.
+3. **The hub registers the cluster by itself** once it answers: Argo CD's login, Crossplane's login, its key in OpenBao, and the addresses it needs. For the
+   clusters KIND makes, a script on the laptop does that. Then Cilium and the rest arrive as they do now.
 4. **What `make up` does to a node afterwards moves into the row's objects:** the audit log, the registry and the memory setting.
 5. **A changed version upgrades the cluster,** one machine at a time.
 
@@ -104,9 +104,20 @@ On a laptop, on 30 December 2026. With 6 processors for everything the hub was o
 **The first try at that upgrade went worse:** 16 minutes, with help, and 7 of 992 requests failed. Three things made the difference: two copies of the gateway, time and processor for Cluster
 API, and a hub that isn't overloaded.
 
+**Registering,** tried on 1 January 2027 with a small second cluster, on a hub that was overloaded the whole time:
+
+| Tried | Result |
+| --- | --- |
+| Registering it | 0:33 after Cluster API had its kubeconfig. Argo CD had its login after 0:05 |
+| A pod there signing in at OpenBao | Works, and still does after the cluster got a new signing key, without a command |
+| A claim for it | Its object arrived on the cluster with Crossplane's small login |
+| Removing its row | Everything of it went, but after half an hour: Cluster API's parts kept restarting on the overloaded hub, so for 24 minutes Argo CD couldn't sync, and two of its machines were stopped by hand to help. Once it could, 5 minutes. The other cluster and its services weren't touched |
+
 KIND's commands find such a cluster by its labels. Its address changes when the control plane is replaced: run `local/scripts/kubeconfig.sh <cluster>` again.
 
 ## To find out
+- Whether a cluster made again under the name of one just removed gets everything. Argo CD once remembered what ran there, so `make down` restarts a part of it. Removing only the row doesn't.
+- How long registering takes on a hub that isn't overloaded.
 - Whether the machines work with Podman too. Tried with Docker only.
 - Whether an upgrade still goes well with several clusters, and with more than one machine for tenants.
 - Whether the objects fit in one OpenBao value, or need several.

@@ -2,8 +2,8 @@
 #
 #   hub (local-mgmt-1, inventory role: mgmt)   git-server, Argo CD, Crossplane. No tenants.
 #   workload clusters (the other local entries) platform node pool (Envoy Gateway, ...) + tenant node pool.
-#                                               Nothing is bootstrapped on them: local/scripts/register-cluster.sh
-#                                               registers each with the hub, and Argo CD there syncs it.
+#                                               Nothing is bootstrapped on them: the hub registers
+#                                               those it makes, local/scripts/register-cluster.sh the others, and Argo CD there syncs them.
 #
 # Argo CD reconciles straight from the GitOps repo (build/gitops/, a git repo only scripts commit to), which is
 # mounted into the hub node and served there by git-server. `make help` lists the targets.
@@ -106,11 +106,13 @@ down-preprod: ## Deregister and delete the preprod clusters (the hub stays)
 	@for c in $(PREPROD_CLUSTERS); do $(MAKE) --no-print-directory down CLUSTER=$$c || exit 1; done
 
 down: check-cluster ## Deregister CLUSTER from the hub and delete it (hub, registry, images and the GitOps repo stay)
-	@if $(call running,$(HUB)); then local/scripts/register-cluster.sh --remove $(CLUSTER); fi
 ifneq ($(FROM_ROW),)
 	@STOP=$(CLUSTER) $(MAKE) --no-print-directory publish-platform
 	@! $(call running,$(HUB)) || $(HKUBECTL) -n clusters wait cluster.cluster.x-k8s.io/$(CLUSTER) --for=delete --timeout=5m
+	@# So that Argo CD forgets what ran there (register-cluster.sh).
+	@! $(call running,$(HUB)) || $(HKUBECTL) -n argocd delete pod -l app.kubernetes.io/name=argocd-application-controller --ignore-not-found >/dev/null
 else
+	@if $(call running,$(HUB)); then local/scripts/register-cluster.sh --remove $(CLUSTER); fi
 	kind delete cluster --name $(CLUSTER) || true
 endif
 	rm -rf build/$(CLUSTER)
@@ -188,8 +190,13 @@ endif
 	@$(call hook,cluster-created $(CLUSTER))
 	@$(MAKE) --no-print-directory registry CLUSTER=$(CLUSTER)
 
-register: check-cluster ## Register workload CLUSTER with the hub (Argo CD cluster Secret, provider-kubernetes kubeconfig)
+register: check-cluster ## Register workload CLUSTER with the hub, or wait until the hub did, if it made it
+ifneq ($(FROM_ROW),)
+	@for _ in $$(seq 100); do $(HKUBECTL) get registeredcluster/$(CLUSTER) >/dev/null 2>&1 && break; sleep 3; done
+	@$(HKUBECTL) wait registeredcluster/$(CLUSTER) --for=condition=Ready --timeout=10m
+else
 	@local/scripts/register-cluster.sh $(CLUSTER)
+endif
 
 registry: check-cluster ## Start the shared registry and wire it into every node of CLUSTER
 	@local/scripts/registry.sh up

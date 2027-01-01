@@ -7,10 +7,10 @@ A real cluster joins the platform the way a local one does: register it with lab
 everything it should run.
 
 ## Today
-Works locally: `register-cluster.sh` labels a cluster on the hub, and ApplicationSets install add-ons and
+Works locally: the hub registers and labels the clusters it makes ([how](clusters.md#registering-a-cluster)), `register-cluster.sh` does it for the others, and ApplicationSets install add-ons and
 services by label ([decision 0001](../decisions/0001-gitops-bootstrap.md)). The hub's name and git address come from its row in the inventory, and the
 file it starts from is in git like the rest. What is missing:
-- Only KIND clusters can be registered, with a cluster-admin certificate.
+- Only local clusters can be registered.
 - The platform's own files are only published to a local hub, and `publish-platform.sh` refuses any other: they still have the local
   test tokens, people and storage in them. Delivery commits the tenants' and nothing else.
 - The committed output is in the [deploy repository](github-delivery.md#the-deploy-repository), laid out as locally. A real hub hasn't tried to read it.

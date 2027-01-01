@@ -316,12 +316,10 @@ The steps without an account are in [the third spec](https://github.com/0xste/st
 8. A second region.
 
 ## Questions for the owner
+What is [decided for both clouds](https://github.com/0xste/stonekey/pull/45) is not repeated here: private web addresses, no shared database servers, and how long deleted files stay restorable.
 
 | | Question | Recommendation |
 | --- | --- | --- |
 | **1** | Does the hub run on EKS too, and not on plain machines? | Yes. It changes [decision 21](../decisions/0021-a-real-hub-manages-itself.md) |
-| **2** | Are tenants' web addresses private by default, and public on request, through a front outside our networks? | Yes |
-| **3** | Must an organisation attach our policies and apply our role template itself? | Yes, and production refuses to start without them. Otherwise the hub could widen its own limits |
-| **4** | Where there is no private way in: is a temporary machine reached with Session Manager fine for the first hub? | Yes, with a shell only, and deleted afterwards |
-| **5** | Are database servers shared within a tenant, and never between tenants? | Yes. It is less pooling than first planned, and costs about $14 a month for each tenant |
-| **6** | Files stay restorable, and billed, for 30 days in production and 7 elsewhere? | Yes. Data is then really gone that long after the cleanup |
+| **2** | Must an organisation attach our policies and apply our role template itself? | Yes, and production refuses to start without them. Otherwise the hub could widen its own limits |
+| **3** | Where there is no private way in: is a temporary machine reached with Session Manager fine for the first hub? | Yes, with a shell only, and deleted afterwards |

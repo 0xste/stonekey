@@ -77,7 +77,6 @@ func (r *renderer) place() (*placement, error) {
 }
 
 // asked returns the providers the service lists and the environments it has a folder for. A folder with an empty values.yaml is enough.
-// shortcut: without a list it runs everywhere, until every service has one. Then make it mandatory.
 func (r *renderer) asked() (providers, envs []string, err error) {
 	known, names := r.platform.providers(), r.platform.envNames()
 	for _, f := range r.valueFiles(names...) {
@@ -93,13 +92,9 @@ func (r *renderer) asked() (providers, envs []string, err error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	listed, ok := child(base, "placement")["providers"]
-	if !ok {
-		return known, names, nil
-	}
-	providers = list(listed)
+	providers = list(child(base, "placement")["providers"])
 	if len(providers) == 0 {
-		return nil, nil, fmt.Errorf(`placement.providers is empty. Use "*", or some of: %s`, strings.Join(known, " "))
+		return nil, nil, fmt.Errorf(`.stonekey/%s/values.yaml has to say where the service runs, in placement.providers. Use ["*"], or some of: %s`, r.service.name, strings.Join(known, " "))
 	}
 	folders, err := subfolders(r.ServiceDir)
 	if err != nil {

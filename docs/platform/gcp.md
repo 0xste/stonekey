@@ -134,7 +134,7 @@ Every claim has a recorded home, which never changes. On Google it is always the
 | **One tenant can use up** | Everybody's quota | Its own | Its own |
 | **1,000 tenants, 3 environments** | 3 projects | Up to 3,000 | Tens of thousands |
 
-**This is a choice, not a must.** Google can't compare a caller's tag with a bucket's tag, as AWS does. In a shared project each tenant would need a rule of its own, [at most 500](https://docs.cloud.google.com/iam/quotas), which only the organisation can write. And a bucket can get a tag [only after it was made](https://docs.cloud.google.com/storage/docs/tags-and-labels). Projects cost nothing by themselves, and ours use no addresses.
+**Decided, and a choice rather than a must.** Google can't compare a caller's tag with a bucket's tag, as AWS does. In a shared project each tenant would need a rule of its own, [at most 500](https://docs.cloud.google.com/iam/quotas), which only the organisation can write. And a bucket can get a tag [only after it was made](https://docs.cloud.google.com/storage/docs/tags-and-labels). Projects cost nothing by themselves, and ours use no addresses.
 
 **The strongest case against it:** thousands of projects, a quota that Google [raises only on request](https://support.google.com/cloud/answer/6330231), and a question to every organisation that guards who makes projects.
 
@@ -286,8 +286,7 @@ Steps without an account are in the [spec for any provider](https://github.com/0
 6. The cleanup job, first as a list. 7. Private web addresses, then public ones. 8. A second region.
 
 ## Questions for the owner
-1. **A project per tenant and environment, made by the hub in folders it is given,** while AWS shares an account? Recommended: yes. Where that is not allowed, the organisation makes them and fills in the list.
-2. **Does GKE's DNS-based endpoint stay off,** even though it would make the network between hub and clusters unnecessary? Recommended: yes, as it is on the internet.
-3. **Are database servers shared only within a tenant?** Recommended: yes, on both clouds.
-4. **Must an organisation use VPC Service Controls?** Recommended: no, and we say what isn't kept without them.
-5. **Deleted files stay restorable, and billed, for 30 days in production and 7 elsewhere?** Recommended: yes, on both clouds.
+1. **Does GKE's DNS-based endpoint stay off,** even though it would make the network between hub and clusters unnecessary? Recommended: yes, as it is on the internet.
+2. **Are database servers shared only within a tenant?** Recommended: yes, on both clouds.
+3. **Must an organisation use VPC Service Controls?** Recommended: no, and we say what isn't kept without them.
+4. **Deleted files stay restorable, and billed, for 30 days in production and 7 elsewhere?** Recommended: yes, on both clouds.

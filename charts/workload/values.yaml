@@ -202,7 +202,7 @@ extraVolumeMounts: []
 # -- Number of replicas. Must be >= 2 unless `availability.allowSingleReplica` is true.
 # Ignored when `autoscaling.enabled` is true.
 # @section -- Pod
-replicaCount: 3
+replicaCount: 1
 
 availability:
   # -- Allow fewer than 2 replicas (or `autoscaling.minReplicas` < 2). Only for targets that

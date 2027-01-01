@@ -117,6 +117,7 @@ Teams never write to the GitOps repo or name a cluster or provider. The platform
 - [roadmap.md](roadmap.md): what comes next, and how it gets built.
 - [spec.md](spec.md): the numbered requirements and their status.
 - [geo.md](geo.md): placement, hostnames, routing and failover.
+- [where-a-service-runs.md](where-a-service-runs.md): each service lists its providers and environments (draft).
 - [local.md](local.md): the local reference platform and its test layers.
 - [in-cluster.md](in-cluster.md): components, bootstrap order, tenancy, and how local maps to real targets.
 - [locks.md](locks.md): freezing part of the GitOps repo.

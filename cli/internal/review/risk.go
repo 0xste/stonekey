@@ -26,6 +26,8 @@ type rule struct {
 	name string
 }
 
+const header = `\.spec\.rules\[[0-9]+\]\.filters\[%sHeaderModifier\]\.[a-z]+HeaderModifier\.set\[([^]]+)\]\.value`
+
 const container = `\.spec\.template\.spec\.containers\[[^]]+\]`
 
 var rules = []rule{
@@ -35,6 +37,9 @@ var rules = []rule{
 	{"Deployment", whole(container + `\.resources\.requests\.(cpu|memory)`), always(low), "requested"},
 	{"Deployment", whole(container + `\.resources\.limits\.memory`), notLess, "memory limit"},
 	{"HorizontalPodAutoscaler", whole(`\.spec\.(min|max)Replicas`), copies, "autoscaling"},
+	{"HTTPRoute", whole(fmt.Sprintf(header, "Request")), added, "header of a request"},
+	{"HTTPRoute", whole(fmt.Sprintf(header, "Response")), added, "header of an answer"},
+	{"HTTPRoute", whole(`\.spec\.rules\[[0-9]+\]\.filters\[(?:Request|Response)HeaderModifier\]\.(?:type|[a-z]+HeaderModifier\.set\[[^]]+\]\.name)`), always(none), ""}, // goes with the value
 	// Only what nothing acts on. Others can matter: a namespace's security level is a label too.
 	{"", whole(`(?:\.spec\.template)?\.metadata\.labels\.(?:helm\.sh/chart|app\.kubernetes\.io/version)`), always(none), "version label"},
 }
@@ -48,6 +53,14 @@ func copies(old, new any) risk {
 	a, before := old.(int)
 	b, after := new.(int)
 	if before && after && (b >= a || b >= 2 && b*2 >= a) {
+		return low
+	}
+	return high
+}
+
+// added is for what wasn't there. Changed or gone, somebody may miss it.
+func added(old, new any) risk {
+	if old == nil && new != nil {
 		return low
 	}
 	return high

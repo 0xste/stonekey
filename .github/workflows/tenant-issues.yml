@@ -7,24 +7,20 @@ on:
   workflow_dispatch:
   push: # merged, or taken back
     branches: [main]
-  workflow_run: # delivered, or stopped
-    workflows: [tenants]
+  workflow_run: # delivered or stopped, or a pull request with the label changed
+    workflows: [tenants, announce]
     types: [completed]
-    branches: [main]
-  pull_request_target: # of this repository, and only with the label. This file is then the one on main
-    types: [labeled, unlabeled, synchronize, edited, reopened, closed]
-    branches: [main]
 permissions: {}
 concurrency:
   # A run that does nothing has a group of its own, or it would take the place of one that waits.
-  group: tenant-issues${{ github.event_name == 'pull_request_target' && !(github.event.pull_request.head.repo.full_name == github.repository && (contains(github.event.pull_request.labels.*.name, 'announce') || github.event.label.name == 'announce')) && format('-{0}', github.run_id) || '' }}
+  group: tenant-issues${{ !(github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository && (github.event.workflow_run.name == 'tenants' || github.event.workflow_run.conclusion == 'success')) && format('-{0}', github.run_id) || '' }}
 jobs:
   # Builds the CLI once, without any secret, as in tenants.yml.
   cli:
     if: >-
       github.ref == 'refs/heads/main' && vars.STONEKEY_APP_CLIENT_ID != '' &&
-      (github.event_name != 'pull_request_target' || github.event.pull_request.head.repo.full_name == github.repository &&
-      (contains(github.event.pull_request.labels.*.name, 'announce') || github.event.label.name == 'announce'))
+      (github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository &&
+      (github.event.workflow_run.name == 'tenants' || github.event.workflow_run.conclusion == 'success'))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

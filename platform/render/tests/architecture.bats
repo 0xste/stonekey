@@ -248,8 +248,11 @@ none() { [ -z "$1" ] || { printf 'FOUND\n%s\n' "$1"; return 1; }; }
   # Never the pull request's own files: every checkout of this repository is of main.
   checkouts="$(yq '.jobs[].steps[] | select((.uses // "") | test("^actions/checkout@")) | .with | (.ref // .repository)' "$f" | sort -u)"; some "$checkouts"
   none "$(grep -vxE 'main|\$\{\{ github.repository \}\}-deploy' <<<"$checkouts" || true)"
-  # Only with the label, and only from a branch of ours.
-  for part in "head.repo.full_name == github.repository" "labels.*.name, 'announce'"; do
+  # Only with the label, and only from a branch of ours. What says so is the pull request's own, so it has no rights.
+  for part in "head_repository.full_name == github.repository" "workflow_run.conclusion == 'success'"; do
     P="$part" yq -e '.jobs.cli.if | contains(strenv(P))' "$f"; P="$part" yq -e '.concurrency.group | contains(strenv(P))' "$f"
   done
+  f="$INFRA/.github/workflows/announce.yml"
+  for part in "head.repo.full_name == github.repository" "labels.*.name, 'announce'"; do P="$part" yq -e '.jobs.announce.if | contains(strenv(P))' "$f"; done
+  [ "$(yq -o json -I0 '[.permissions, .jobs.announce.permissions]' "$f")" = '[{},null]' ]; none "$(grep -n 'secrets\.\|uses:' "$f" || true)"
 }

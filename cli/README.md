@@ -11,7 +11,7 @@ The platform team's scripts, one by one, as a Go program. It is for the platform
 | `stonekey review` | Says what a change does to a service on every cluster, and how risky it is ([design](../docs/platform/change-review.md)). It deploys nothing |
 | `stonekey tenants` | Looks after services in repositories of their own: `find` lists new commits, `check` checks them, and `answer` puts the result on them. |
 
-## Different from the shell version, on purpose
+## Different from the scripts it replaced, on purpose
 - A values file that has the same key twice is refused. The shell version silently took the last one.
 - The copies of an autoscaled service count once towards the quota. The shell version counts them about twice.
 - Some generated files are laid out differently, such as `RENDER_INFO` and the claims. They mean the same.

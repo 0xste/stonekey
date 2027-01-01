@@ -55,7 +55,7 @@ So the order is: **first every part to a version that knows the next Kubernetes,
 | Exists | What it misses |
 | --- | --- |
 | `make test-manifests` checks the platform's files and the example service against the Kubernetes version we run **and the next one**. A removed API fails | Custom kinds, which have no published schema |
-| `platform/render/validate.sh` does the same for every tenant's delivery | The next version |
+| `stonekey check` does the same for every tenant's delivery, for the version in `platform/inventory/platform.yaml` | The next version |
 | `make test-crossplane`, `make test-policies` and `make test-chart` run the real compositions, policies and chart | They are pinned too. They do show a break once the version is raised in the pull request |
 | [Nine alerts](../alerts.md), four of them for the platform | Nothing looks at deprecated APIs, stored versions or blocked machines |
 | The audit log, for a day | Leaves out reads by Argo CD, Crossplane, Kyverno and Kubernetes itself. The cloud keeps its own instead of this one |

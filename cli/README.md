@@ -2,10 +2,10 @@
 
 The platform team's scripts, one by one, as a Go program. It is for the platform team, by hand and in CI, and runs on a checkout of this repository.
 
-| Command | Does | In place of |
-| --- | --- | --- |
-| `stonekey render` | Writes a service's files for every cluster it runs on. Scripts call it through [`stonekey-render.sh`](../platform/render/stonekey-render.sh) | The shell renderer |
-| `stonekey check` | Says whether a service may be deployed, and writes nothing | [`validate.sh`](../platform/render/validate.sh), from `v0.2.0` on |
+| Command | Does |
+| --- | --- |
+| `stonekey render` | Writes a service's files for every cluster it runs on. Scripts call it through [`stonekey-render.sh`](../platform/render/stonekey-render.sh) |
+| `stonekey check` | Says whether a service may be deployed, and writes nothing. Through [`validate.sh`](../platform/render/validate.sh) |
 
 ## Different from the shell version, on purpose
 - A values file that has the same key twice is refused. The shell version silently took the last one.

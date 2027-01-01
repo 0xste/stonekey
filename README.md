@@ -116,7 +116,7 @@ The repo is split by who it's for:
 | `platform/inventory/` | `clusters.yaml` (clusters with their provider, target, storage and DNS target) and `regions.yaml` (logical regions, provider mapping, domains, geo routing) |
 | `platform/targets/` | Target overlays `eks`, `gke`, `rke2` and `local`, with their tests |
 | `cli/` | The renderer, as the `stonekey` command: placement, values layers, claims, tenancy, bot commit. It has [its own versions](cli/README.md) |
-| `platform/render/` | `stonekey-render.sh`, which runs the CLI version in `cli-version`, `publish-platform.sh` and the renderer tests |
+| `platform/render/` | `stonekey.sh`, which runs the CLI version in `cli-version`, `publish-platform.sh` and the renderer tests |
 | `platform/bootstrap/` | The root Applications and ApplicationSets on the hub |
 | `platform/hub/` | What the hub runs: Crossplane packages, provider configs, compositions and their tests, add-on ApplicationSets |
 | `platform/workload/` | What every workload cluster runs on its platform nodes (gateway, Kyverno policies, the traffic map's sign-in) |

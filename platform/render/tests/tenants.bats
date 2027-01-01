@@ -80,7 +80,7 @@ tenants() { run "$INFRA/platform/render/tenants.sh" "$@"; echo "$output"; }
   # Which chart it got, for each environment, and nothing else.
   cat "$T/out"; [ "$(head -1 "$T/out")" = success ]; ! tail -n +2 "$T/out" | grep -vE '^example-api, [a-z]+: chart workload [0-9.]+, platform [0-9a-f]+([+]dirty)?$' || false
   grep -q '^example-api, production: chart' "$T/out"
-  yq -i '.podSecurityContext.runAsUser = 0' "$T/repo/stonekey/example-api/values.yaml"
+  yq -i '.podSecurityContext.runAsUser = 0' "$T/repo/.stonekey/example-api/values.yaml"
   tenants check "$T/repo" "$T/out"; [ "$status" -eq 0 ]
   cat "$T/out"; [ "$(head -1 "$T/out")" = failure ]
   grep -qi root "$T/out"
@@ -89,8 +89,8 @@ tenants() { run "$INFRA/platform/render/tenants.sh" "$@"; echo "$output"; }
 @test "check: the default branch also gets what to deliver, for all of its services or none" {
   git init -q --bare "$T/origin"; git init -q "$T/deploy"; git -C "$T/deploy" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m start
   export DEPLOY_DIR="$T/deploy" PROVIDERS=kind SOURCE_SHA=abc
-  cp -R "$T/repo/stonekey/example-api" "$T/repo/stonekey/second"; rm -rf "$T"/repo/stonekey/second/{claims,acceptance/claims}
-  yq -i 'del(.envFrom)' "$T/repo/stonekey/second/values.yaml"
+  cp -R "$T/repo/.stonekey/example-api" "$T/repo/.stonekey/second"; rm -rf "$T"/repo/.stonekey/second/{claims,acceptance/claims}
+  yq -i 'del(.envFrom)' "$T/repo/.stonekey/second/values.yaml"
   tenants check "$T/repo" "$T/out" "$T/patch"; cat "$T/out"; [ "$(head -1 "$T/out")" = success ]
   # Only what is delivered, so not production.
   grep -q '^second, acceptance: ' "$T/out"; ! grep -q ', production: ' "$T/out" || false; grep -q '^production: checked, but not delivered' "$T/out"; ! grep -q 'still running' "$T/out" || false
@@ -106,7 +106,7 @@ tenants() { run "$INFRA/platform/render/tenants.sh" "$@"; echo "$output"; }
   tenants check "$T/repo" "$T/out" "$T/patch"; cat "$T/out"; [ "$(sed -n '1p;2p' "$T/out")" = $'success\nstill running, but no longer in this repository: old. Ask the platform to remove it' ]
   MAIN=true tenants answer "$T/out"; grep -q '=Delivered, but something that is not asked for any more still runs' "$T/sent"
   git -C "$T/deploy" reset -q --hard
-  yq -i '.podSecurityContext.runAsUser = 0' "$T/repo/stonekey/second/values.yaml"
+  yq -i '.podSecurityContext.runAsUser = 0' "$T/repo/.stonekey/second/values.yaml"
   tenants check "$T/repo" "$T/out" "$T/patch"; [ "$(head -1 "$T/out")" = failure ]; [ ! -e "$T/patch" ]
 }
 
@@ -114,9 +114,9 @@ tenants() { run "$INFRA/platform/render/tenants.sh" "$@"; echo "$output"; }
   mv "$T/repo/CODEOWNERS" "$T/real"; ln -s "$T/real" "$T/repo/CODEOWNERS"
   tenants check "$T/repo" "$T/out"; cat "$T/out"
   [ "$(head -1 "$T/out")" = failure ]; grep -q symlinks "$T/out"
-  rm "$T/repo/CODEOWNERS"; ln -s "$T/real" "$T/repo/stonekey/example-api/production/more.yaml"; tenants check "$T/repo" "$T/out"; grep -q symlinks "$T/out"
-  rm -r "$T/repo/stonekey"; ln -s "$INFRA/tenant/example-service/stonekey" "$T/repo/stonekey"; tenants check "$T/repo" "$T/out"; grep -q symlinks "$T/out"
-  rm "$T/repo/stonekey"
+  rm "$T/repo/CODEOWNERS"; ln -s "$T/real" "$T/repo/.stonekey/example-api/production/more.yaml"; tenants check "$T/repo" "$T/out"; grep -q symlinks "$T/out"
+  rm -r "$T/repo/.stonekey"; ln -s "$INFRA/tenant/example-service/.stonekey" "$T/repo/.stonekey"; tenants check "$T/repo" "$T/out"; grep -q symlinks "$T/out"
+  rm "$T/repo/.stonekey"
   tenants check "$T/repo" "$T/out"
   [ "$(head -1 "$T/out")" = failure ]; grep -q "no service in this repository" "$T/out"
 }

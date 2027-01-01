@@ -57,8 +57,8 @@ finish
 
 # Each setting is the path of a field, such as lifecycle.retentionDays. A list is one setting. To see what one does, the
 # renderer also gets a claim without it. Their names are no ordinary words, as they are replaced below.
-svc="$work/stonekey/example-api" gitops="$work/gitops" settings=()
-cp -R "$infra/tenant/example-service/stonekey" "$work/"
+svc="$work/.stonekey/example-api" gitops="$work/gitops" settings=()
+cp -R "$infra/tenant/example-service/.stonekey" "$work/"
 find "$svc" -type d -name claims -prune -exec rm -rf {} +
 claims="$svc/claims"; mkdir "$claims"
 for e in smallest everything; do E="example-$e" yq '.metadata.name = strenv(E)' "$dir/examples/$e.yaml" >"$claims/example-$e.yaml"; done

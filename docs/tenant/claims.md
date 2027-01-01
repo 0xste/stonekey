@@ -1,11 +1,11 @@
 # Claims
 
-A claim declares infrastructure your service needs. You write the claim in your service repo under `stonekey/<service>/claims/`, or in an environment's folder there. The platform provisions it on the right provider for each cluster and delivers the connection details into your namespace. You never see the provider, the IAM or the cloud account.
+A claim declares infrastructure your service needs. You write the claim in your service repo under `.stonekey/<service>/claims/`, or in an environment's folder there. The platform provisions it on the right provider for each cluster and delivers the connection details into your namespace. You never see the provider, the IAM or the cloud account.
 
 ## Bucket
 
 ```yaml
-# stonekey/<service>/claims/bucket.yaml
+# .stonekey/<service>/claims/bucket.yaml
 apiVersion: platform.stonekey.xyz/v1alpha1
 kind: Bucket
 metadata:
@@ -39,7 +39,7 @@ For each bucket, the platform writes ConfigMap `<logical name>-bucket` into your
 Read it with `envFrom`:
 
 ```yaml
-# stonekey/<service>/values.yaml
+# .stonekey/<service>/values.yaml
 envFrom:
   - configMapRef:
       name: assets-bucket
@@ -70,7 +70,7 @@ The physical name is `<namespace>-<logical name>` plus a short hash of the provi
 For passwords and keys, which must never be in git. The claim only names them, and there is nothing else to set:
 
 ```yaml
-# stonekey/<service>/claims/secret.yaml
+# .stonekey/<service>/claims/secret.yaml
 apiVersion: platform.stonekey.xyz/v1alpha1
 kind: Secret
 metadata:

@@ -5,7 +5,7 @@ A service says which regions it runs in, never which clusters. The platform reso
 ## SK-5.1 Placement is global by default
 
 ```yaml
-# stonekey/<service>/values.yaml (or stonekey/<service>/<env>/values.yaml)
+# .stonekey/<service>/values.yaml (or .stonekey/<service>/<env>/values.yaml)
 placement:
   regions: [global]   # the default: every region the environment has in the registry
 ```

@@ -4,7 +4,7 @@
 #
 #   stonekey-render.sh <service-dir>
 #
-# <service-dir> is stonekey/<service>/ in the tenant's repository. The folder's name is the service's. Everything in it is optional:
+# <service-dir> is .stonekey/<service>/ in the tenant's repository. The folder's name is the service's. Everything in it is optional:
 #   values.yaml and claims/*.yaml        for every environment
 #   <env>/                               the same, for one environment
 #   <env>/<region>/                      the same, for one region the service is placed in
@@ -63,7 +63,7 @@ hub_of() { awk -v c="$1" '$1 == c { print $2 }' "$work/hubs"; } # <cluster>
 # Who this is: name, repository, namespace. Refuses a name that belongs to another repository.
 read_service() {
   name="$(basename "$svc")"
-  [ "$(basename "$(dirname "$svc")")" = stonekey ] || die "$svc: a service is a folder in stonekey/"
+  [ "$(basename "$(dirname "$svc")")" = .stonekey ] || die "$svc: a service is a folder in .stonekey/"
   repository="${REPOSITORY:-$(origin_of "$svc")}"
   [ -n "$repository" ] || die "set REPOSITORY to <org>/<repo>, as $svc has no origin"
   # A Kubernetes Service name. "--" separates the parts of Argo CD application names.
@@ -146,16 +146,16 @@ where_it_runs() {
   known="$(yq '.clusters[] | select((.role // "workload") == "workload") | .provider' "$INVENTORY" | sort -u)"
   for f in "$svc"/*/values.yaml "$svc"/*/*/values.yaml; do
     [ "$(basename "$(dirname "$f")")" != claims ] || continue
-    [ "$(yq '.placement | has("providers")' "$f" 2>/dev/null)" != true ] || die "$(rel "$f"): providers can only be listed in stonekey/$name/values.yaml"
+    [ "$(yq '.placement | has("providers")' "$f" 2>/dev/null)" != true ] || die "$(rel "$f"): providers can only be listed in .stonekey/$name/values.yaml"
   done
   may_providers="$known" may_envs="$envs"
   [ -f "$base" ] && [ "$(yq '.placement | has("providers")' "$base" 2>/dev/null)" = true ] || return 0
   may_providers="$(yq '(.placement.providers // [])[]' "$base")"
   [ -n "$may_providers" ] || die "placement.providers is empty. Use \"*\", or some of: $(echo $known)"
   may_envs="$(for e in $envs; do [ ! -d "$svc/$e" ] || echo "$e"; done)"
-  [ -n "$may_envs" ] || die "no environment to run in. Add stonekey/$name/<environment>/values.yaml, which may be empty, for some of: $(echo $envs)"
+  [ -n "$may_envs" ] || die "no environment to run in. Add .stonekey/$name/<environment>/values.yaml, which may be empty, for some of: $(echo $envs)"
   ! grep -qx production <<<"$may_envs" || grep -qx acceptance <<<"$may_envs" || ! grep -qx acceptance <<<"$envs" ||
-    die "stonekey/$name/production needs stonekey/$name/acceptance too, a version has to be healthy there first"
+    die ".stonekey/$name/production needs .stonekey/$name/acceptance too, a version has to be healthy there first"
   if grep -qxF '*' <<<"$may_providers"; then may_providers="$known"; return 0; fi
   while IFS= read -r p; do grep -qxF -- "$p" <<<"$known" || die "placement.providers: '$p' isn't one of: $(echo $known)"; done <<<"$may_providers"
   grep -qx kind <<<"$may_providers" || die "placement.providers: kind has to be one of them, so the service can be tried on a laptop"
@@ -175,7 +175,7 @@ make_plan() {
   for p in $providers; do ! grep -qxF -- "$p" <<<"$may_providers" || wanted="$wanted $p"; done; providers="$wanted"
   for dir in "$svc"/*/; do
     env="$(basename "$dir")"; [ "$env" != claims ] || continue
-    grep -qx "$env" <<<"$envs" || die "stonekey/$name/$env: unknown environment (registry: $(echo $envs))"
+    grep -qx "$env" <<<"$envs" || die ".stonekey/$name/$env: unknown environment (registry: $(echo $envs))"
   done
 
   : >"$work/plan"
@@ -200,7 +200,7 @@ make_plan() {
     fi
     for f in "$svc/$env"/*/; do
       r="$(basename "$f")"; [ "$r" != claims ] || continue
-      grep -qx "$r" <<<"$placed" || die "stonekey/$name/$env/$r: overrides for a region this service isn't placed in ($(echo $placed))"
+      grep -qx "$r" <<<"$placed" || die ".stonekey/$name/$env/$r: overrides for a region this service isn't placed in ($(echo $placed))"
     done
     for f in "$svc/$env"/*/values.yaml; do
       [ "$(basename "$(dirname "$f")")" = claims ] || [ "$(yq '.placement // "none"' "$f")" = none ] || die "$(rel "$f"): placement can only be set for the whole service or an environment"

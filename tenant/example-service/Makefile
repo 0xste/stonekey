@@ -16,7 +16,7 @@ help: ## Show targets
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-8s %s\n", $$1, $$2}'
 
 validate: ## Check values, claims and rendered manifests without deploying anything
-	@$(STONEKEY_ROOT)/platform/render/validate.sh stonekey/$(NAME)
+	@$(STONEKEY_ROOT)/platform/render/validate.sh .stonekey/$(NAME)
 
 render: ## Render every env/region/cluster and commit to the GitOps repo (running clusters reconcile it)
 	scripts/render.sh

@@ -4,7 +4,7 @@
 
 setup_file() { # the example service, on every real cluster, once for all tests
   export INFRA; INFRA="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
-  export A="$BATS_FILE_TMPDIR" EX="$INFRA/tenant/example-service/stonekey/example-api" REPOSITORY=example-org/example-service
+  export A="$BATS_FILE_TMPDIR" EX="$INFRA/tenant/example-service/.stonekey/example-api" REPOSITORY=example-org/example-service
   export REAL="$A/real/deploy"
   yq '.clusters |= map(select(.provider != "kind"))' "$INFRA/platform/inventory/clusters.yaml" >"$A/clusters.yaml"
   render "$A/clusters.yaml" "$INFRA/platform/inventory/regions.yaml" "$REAL" "$EX"
@@ -47,16 +47,16 @@ none() { [ -z "$1" ] || { printf 'FOUND\n%s\n' "$1"; return 1; }; }
 @test "architecture: a tenant can't override what the platform sets" {
   rule "Everything under global, and the service's names, come from the platform" \
     "Otherwise a service could claim another's address, identity or image registry" "Set the value in platform_identity (stonekey-render.sh)"
-  mkdir -p "$A/attack/stonekey"; cp -R "$EX" "$A/attack/stonekey/"; cp "$EX/../../CODEOWNERS" "$A/attack/"
+  mkdir -p "$A/attack/.stonekey"; cp -R "$EX" "$A/attack/.stonekey/"; cp "$EX/../../CODEOWNERS" "$A/attack/"
   yq '{"global": .global, "fullnameOverride": "", "serviceAccount": {"name": ""}, "dns": {"target": ""}}
     | (.. | select(tag == "!!str")) = "attacked" | (.. | select(tag == "!!seq")) = ["attacked"] | (.. | select(tag == "!!bool")) |= not' \
     "$INFRA/charts/workload/values.yaml" >"$A/attack.yaml"
   some "$(grep attacked "$A/attack.yaml")"
   for e in $(yq '.environments | keys | .[]' "$INFRA/platform/inventory/regions.yaml"); do
-    f="$A/attack/stonekey/example-api/$e/values.yaml"; mkdir -p "${f%/*}"; [ -f "$f" ] || echo '{}' >"$f"
+    f="$A/attack/.stonekey/example-api/$e/values.yaml"; mkdir -p "${f%/*}"; [ -f "$f" ] || echo '{}' >"$f"
     yq -i '. *= load(strenv(A) + "/attack.yaml")' "$f"
   done
-  render "$A/clusters.yaml" "$INFRA/platform/inventory/regions.yaml" "$A/attacked/deploy" "$A/attack/stonekey/example-api"
+  render "$A/clusters.yaml" "$INFRA/platform/inventory/regions.yaml" "$A/attacked/deploy" "$A/attack/.stonekey/example-api"
   some "$(find "$REAL" -name workload.yaml)"
   diff -r -x RENDER_INFO "$REAL" "$A/attacked/deploy" # that file names the values files used
 }

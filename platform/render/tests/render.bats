@@ -27,7 +27,7 @@ setup() { service; }
   [ "$(yq .placement.regionalUnlock "$i")" = $'law: "EU"\nservice: other' ]
   grep -qx '  commit: "12e4567"' "$i"
   # Paths as the service's repository has them, not as this machine does.
-  yq '.values[]' "$i" | grep -qx 'stonekey/api/production/values.yaml'
+  yq '.values[]' "$i" | grep -qx '.stonekey/api/production/values.yaml'
   [ "$(yq '.values[-1]' "$i")" = "platform identity" ]
 }
 
@@ -237,7 +237,7 @@ EOF
   render; [ "$status" -eq 0 ]
   render; [ "$status" -eq 0 ] # its own claims don't count
   before="$(git -C "$GITOPS_DIR" rev-parse HEAD)"
-  cp -R "$SVC" "$T/stonekey/worker"; SVC="$T/stonekey/worker"
+  cp -R "$SVC" "$T/.stonekey/worker"; SVC="$T/.stonekey/worker"
   render
   [ "$status" -ne 0 ]; [[ "$output" == *"Bucket assets already belongs to service api"* ]] || false
   [ "$(git -C "$GITOPS_DIR" rev-parse HEAD)" = "$before" ]
@@ -406,7 +406,7 @@ over() { [ "$status" -ne 0 ] && [[ "$output" == *"$1"* ]] || { echo "$output"; r
   sized_chart; rm -r "$SVC/claims"; printf '%s\n' '{ copies: 2, cpu: 500m }' >"$SVC/values.yaml"
   render; [ "$status" -eq 0 ]
   render; echo "$output"; [ "$status" -eq 0 ] # itself isn't counted twice
-  cp -R "$SVC" "$T/stonekey/web"; SVC="$T/stonekey/web"
+  cp -R "$SVC" "$T/.stonekey/web"; SVC="$T/.stonekey/web"
   render; over "2.5 CPUs, and may have 2"
   REPOSITORY=team/b render; echo "$output"; [ "$status" -eq 0 ]
 }
@@ -552,9 +552,9 @@ EOF
   git -C "$T" remote remove origin; REPOSITORY="" render; [ "$status" -ne 0 ]; grep -q "set REPOSITORY" <<<"$output"
 }
 
-@test "identity: a service is a folder in stonekey/, and nothing else" {
+@test "identity: a service is a folder in .stonekey/, and nothing else" {
   mkdir "$T/other"; cp -R "$SVC" "$T/other/api"; SVC="$T/other/api" render
-  [ "$status" -ne 0 ]; grep -q "a service is a folder in stonekey/" <<<"$output"
+  [ "$status" -ne 0 ]; grep -q "a service is a folder in .stonekey/" <<<"$output"
 }
 
 @test "identity: repositories that would share a namespace never do" {
@@ -575,7 +575,7 @@ EOF
 
 @test "identity: service names Kubernetes or Argo CD can't use are rejected" {
   for n in a.b 1a a- A "a b" x--claims; do
-    SVC="$T/stonekey/$n"; mkdir "$SVC"
+    SVC="$T/.stonekey/$n"; mkdir "$SVC"
     render
     [ "$status" -ne 0 ] || { echo "accepted $n"; return 1; }
     [[ "$output" == *"service name '$n'"* ]] || { echo "$output"; return 1; }
@@ -895,7 +895,7 @@ path "secret/metadata/team--a/*" { capabilities = ["read", "list"] }' ]
 }
 
 @test "owners: whoever owns a service's folder in CODEOWNERS may enter that service's secrets only" {
-  folder=stonekey/api; h="$GITOPS_DIR/clusters/_hub/loc-mgmt/tenants/team--a"
+  folder=.stonekey/api; h="$GITOPS_DIR/clusters/_hub/loc-mgmt/tenants/team--a"
   owners() { printf '%s\n' "$@" >"$T/CODEOWNERS"; render; echo "$output"; [ "$status" -eq 0 ]; }
   who() { yq -N 'select(.kind == "AuthBackendRole") | .spec.forProvider | .roleName + " " + (.boundClaims | to_entries | .[] | .key + "=" + .value) + " " + .tokenPolicies[0]' "$1" | grep .; }
   owners '* @lead' "/$folder/ @old" "/$folder/ @amy @team/pay"
@@ -991,14 +991,14 @@ runs_in() { (cd "$GITOPS_DIR/clusters" && ls -d */*/*/*/team/a/api | cut -d/ -f1
 @test "where: a mistake fails, says what is possible and writes nothing" {
   no() { local says="$1"; shift; runs "$@"; render; [ "$status" -ne 0 ] && [[ "$output" == *"$says"* ]] && [ ! -e "$GITOPS_DIR/clusters" ] || { echo "$output"; return 1; }; }
   no "providers is empty. Use \"*\", or some of: eks kind" '[]' development
-  no "no environment to run in. Add stonekey/api/<environment>/values.yaml, which may be empty, for some of: development production" '[kind]'
+  no "no environment to run in. Add .stonekey/api/<environment>/values.yaml, which may be empty, for some of: development production" '[kind]'
   no "'azure' isn't one of: eks kind" '[kind, azure]' development
   no "staging: unknown environment" '[kind]' development staging
   no "kind has to be one of them" '[eks]' development
   yq -i '.environments.acceptance = {"regions": ["eu-west"]}' "$REGIONS"
-  no "production needs stonekey/api/acceptance" '[kind]' production
+  no "production needs .stonekey/api/acceptance" '[kind]' production
   no "acceptance: no cluster of kind" '[kind]' acceptance
-  runs '[kind]' development; envdir development 'placement: { providers: [kind] }'; render; [ "$status" -ne 0 ]; grep -q "only be listed in stonekey/api/values.yaml" <<<"$output"
+  runs '[kind]' development; envdir development 'placement: { providers: [kind] }'; render; [ "$status" -ne 0 ]; grep -q "only be listed in .stonekey/api/values.yaml" <<<"$output"
 }
 
 @test "where: a provider without a cluster in an environment is skipped, and named" {

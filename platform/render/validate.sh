@@ -3,7 +3,7 @@
 # repo (docs/platform/tenant-delivery.md). Writes nothing. Tenants can run it too, but the platform never
 # trusts their result.
 #
-#   validate.sh <repo>/stonekey/<service>
+#   validate.sh <repo>/.stonekey/<service>
 #
 # Requires: helm, yq (v4), gitleaks, kubeconform (downloads the Kubernetes schemas once, into build/)
 set -euo pipefail
@@ -12,26 +12,26 @@ shopt -s nullglob
 infra="$(cd "$(dirname "$0")/../.." && pwd)"
 # shellcheck source=shared.sh
 . "$infra/platform/render/shared.sh" # claim_schemas
-svc="$(cd "${1:?usage: $0 <repo>/stonekey/<service>}" && pwd)"
+svc="$(cd "${1:?usage: $0 <repo>/.stonekey/<service>}" && pwd)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 die() { echo "error: $*" >&2; exit 1; }
 [ ! -L "${1%/}" ] || die "$1 can't be a symlink"
-[ "$(basename "$(dirname "$svc")")" = stonekey ] || die "$1: a service is a folder in stonekey/"
+[ "$(basename "$(dirname "$svc")")" = .stonekey ] || die "$1: a service is a folder in .stonekey/"
 
 # Input: small, regular .yaml files only. Everything after this works on a copy of exactly those.
 bad="$(cd "$svc" && find . ! -type d \( ! -type f -o ! -name '*.yaml' -o -size +64k \))"
 [ -z "$bad" ] || die "only regular .yaml files up to 64 KB are allowed: $(printf %q "$bad")"
 [ -n "$(find "$svc" -type f)" ] || die "$(basename "$svc")/ is empty; removing a service is a request to the platform"
 export REPOSITORY="${REPOSITORY:-$(origin_of "$svc")}"
-mkdir -p "$work/repo/stonekey" && cp -R "$svc" "$work/repo/stonekey/"
+mkdir -p "$work/repo/.stonekey" && cp -R "$svc" "$work/repo/.stonekey/"
 
 # Secrets: the platform's config, and no exceptions made by the tenant.
 (cd "$work" && gitleaks dir repo --config "$infra/.gitleaks.toml" --ignore-gitleaks-allow --redact --verbose --no-banner) \
   || die "secret found in the values or claims (above); remove it and replace the credential"
 
 # Render: placement, chart rules, values schema and allowed claim kinds.
-GITOPS_MODE=monorepo GITOPS_DIR="$work/out" "$infra/platform/render/stonekey-render.sh" "$work/repo/stonekey/$(basename "$svc")"
+GITOPS_MODE=monorepo GITOPS_DIR="$work/out" "$infra/platform/render/stonekey-render.sh" "$work/repo/.stonekey/$(basename "$svc")"
 
 # Claim schemas, from the APIs themselves. Unknown fields fail; the renderer adds spec.crossplane.
 claim_schemas "$work/schemas"

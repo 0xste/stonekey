@@ -22,7 +22,7 @@ More on specific topics:
 ## The service repo
 
 ```text
-stonekey/
+.stonekey/
   <service>/                     the folder's name is the service's name
     values.yaml                  chart values for every environment
     claims/*.yaml                claims for every environment
@@ -32,7 +32,7 @@ stonekey/
     <env>/<region>/claims/*.yaml claims for one region
 ```
 
-`stonekey/` is at the top of the repository. Each folder in it is a service, and its code can be anywhere. A service's name uses a-z, 0-9 and single dashes, and is in its object names and hostnames.
+`.stonekey/` is at the top of the repository. The dot hides it in Finder and from some search tools, as with `.github/`. Each folder in it is a service, and its code can be anywhere. A service's name uses a-z, 0-9 and single dashes, and is in its object names and hostnames.
 **Renaming the folder makes a new service.** The old one keeps running until the platform removes it.
 
 The repository decides your namespace, `<org>--<repo>`, on every cluster. Neither name may contain `--`, so no other repository can end up in it. Repository names may use letters, digits and single dashes only (`--` is rejected), and `<org>/<repo>` at most 62 characters. All services in one repository share its namespace. If you rename the repository, it keeps the namespace and hostnames it started with. The platform can reserve a cluster for some repositories.
@@ -52,7 +52,7 @@ The target overlay (`eks`, `gke`, `rke2`, or `local` on the laptop harness) come
 A minimal service:
 
 ```yaml
-# stonekey/<service>/values.yaml
+# .stonekey/<service>/values.yaml
 chart:
   name: workload                  # one of the approved charts, see below
   version: "0.2"                  # the newest 0.2.x
@@ -69,7 +69,7 @@ httpRoute:
   enabled: true
 ```
 
-`chart` names one of Stonekey's approved [charts](../../charts/). Fixes arrive with your next delivery. Moving to a newer version, such as `"0.3"`, is your change, and you can try it in `stonekey/<service>/development/values.yaml`
+`chart` names one of Stonekey's approved [charts](../../charts/). Fixes arrive with your next delivery. Moving to a newer version, such as `"0.3"`, is your change, and you can try it in `.stonekey/<service>/development/values.yaml`
 first. The version before the current one still works, an older one is refused.
 
 The target overlay supplies the image registry. The chart fills in hardened defaults and fails the render with a message naming the key to fix when something is unsafe:
@@ -158,7 +158,7 @@ The render validates placement and values for every environment before it writes
 To check one values file against one target without the renderer:
 
 ```sh
-helm template my-service charts/workload -f platform/targets/eks.yaml -f stonekey/my-service/values.yaml
+helm template my-service charts/workload -f platform/targets/eks.yaml -f .stonekey/my-service/values.yaml
 ```
 
 ## Running against the local harness

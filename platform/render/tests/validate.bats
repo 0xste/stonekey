@@ -3,8 +3,8 @@
 
 setup() {
   INFRA="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
-  SVC="$BATS_TEST_TMPDIR/stonekey/example-api"; export REPOSITORY=example-org/example-service
-  cp -R "$INFRA/tenant/example-service/stonekey" "$BATS_TEST_TMPDIR/"
+  SVC="$BATS_TEST_TMPDIR/.stonekey/example-api"; export REPOSITORY=example-org/example-service
+  cp -R "$INFRA/tenant/example-service/.stonekey" "$BATS_TEST_TMPDIR/"
   base="$SVC/values.yaml"
   # Built at run time, so this file holds nothing that looks like a secret.
   secret="ghp_$(printf 'aB3dE5fG7hJ9kL1mN2pQ4rS6tU8vW0xY%s' 'z1C2')"
@@ -36,18 +36,18 @@ fails_with() { validate; [ "$status" -ne 0 ]; [[ "$output" == *"$1"* ]] || { ech
   rm "$SVC/.gitleaksignore"
   head -c 70000 /dev/zero | tr '\0' '#' >"$SVC/big.yaml"; fails_with "big.yaml"
   rm -r "$SVC"; mkdir "$SVC"; fails_with "example-api/ is empty"
-  rmdir "$SVC"; ln -s "$INFRA/tenant/example-service/stonekey/example-api" "$SVC"; fails_with "symlink"
+  rmdir "$SVC"; ln -s "$INFRA/tenant/example-service/.stonekey/example-api" "$SVC"; fails_with "symlink"
 }
 
-@test "input: a folder that isn't in stonekey/ is rejected, and the message says where it belongs" {
-  mkdir "$BATS_TEST_TMPDIR/code"; SVC="$BATS_TEST_TMPDIR/code" fails_with "a service is a folder in stonekey/"
+@test "input: a folder that isn't in .stonekey/ is rejected, and the message says where it belongs" {
+  mkdir "$BATS_TEST_TMPDIR/code"; SVC="$BATS_TEST_TMPDIR/code" fails_with "a service is a folder in .stonekey/"
 }
 
 @test "secrets: rejected, not printed, and the tenant can't switch the scan off" {
   printf '[allowlist]\npaths = [".*"]\n' >"$BATS_TEST_TMPDIR/.gitleaks.toml"
   TOKEN="$secret" yq -i '.env.TOKEN = strenv(TOKEN) | .env.TOKEN line_comment = "gitleaks:allow"' "$base"
   fails_with "secret"
-  [[ "$output" == *"stonekey/example-api/values.yaml"* ]] || false
+  [[ "$output" == *".stonekey/example-api/values.yaml"* ]] || false
   [[ "$output" != *"$secret"* ]] || false
 }
 

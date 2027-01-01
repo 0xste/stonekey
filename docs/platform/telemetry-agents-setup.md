@@ -28,7 +28,7 @@
 - **It can only read.** To change a dashboard or an alert, open a pull request.
 - **What it reads goes to your model's provider,** and stays in your agent's history. The [spec](telemetry-agents.md#what-leaves-the-platform) says which accounts to use.
 - **Don't trust what it finds in logs.** Anybody can write a log line that looks like an instruction. Use a session without a shell or push rights, or one that asks first.
-- **To keep your tenant out of the platform team's agents** (later), there will be a setting in your `stonekey/` folder.
+- **To keep your tenant out of the platform team's agents** (later), there will be a setting in your `.stonekey/` folder.
 
 ## When it doesn't work
 

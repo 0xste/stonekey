@@ -9,7 +9,7 @@ environment, and the infrastructure it needs. The platform does the rest:
 - provisioning
 
 ```text
-stonekey/example-api/                  a service, named after its folder
+.stonekey/example-api/                  a service, named after its folder
   values.yaml                          values for every environment
   claims/bucket.yaml                   Bucket claim (Crossplane on the hub provisions it)
   <env>/values.yaml                    per-environment overrides (development, beta, acceptance, production)
@@ -62,7 +62,7 @@ platform's region registry (production = us-east + eu-central, logical regions),
 To run in fewer regions you have to unlock it explicitly, and the reason is kept for audit:
 
 ```yaml
-# stonekey/example-api/production/values.yaml
+# .stonekey/example-api/production/values.yaml
 placement:
   regions: [eu-central]
   regionalUnlock: "EU data residency"

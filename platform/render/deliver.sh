@@ -153,7 +153,7 @@ check_setup() ( # a shell of its own, for the trap
   names() { tr -d '" ' | tr , '\n' | sed -nE 's/:/\//; s/^./@&/p' | paste -sd' ' -; }   # as in CODEOWNERS
   staged_file() { git show ":$1"; }
   for svc in $(sed -nE "s#^clusters/_hub/[^/]+/tenants/$ns/([^/]+)/.*#\1#p; s#.*/_cluster/tenants/$ns/([^_][^/]*)\.yaml\$#\1#p" <<<"$files" | sort -u) _; do
-    service="stonekey/${svc/#_/setup}"; rm -rf "$mini" "$tmp/made"; mkdir -p "$mini/$service"
+    service=".stonekey/${svc/#_/setup}"; rm -rf "$mini" "$tmp/made"; mkdir -p "$mini/$service"
     while read -r f; do
       case "$f" in
         clusters/_hub/*/_tenant.yaml)

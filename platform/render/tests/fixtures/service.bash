@@ -32,7 +32,7 @@ clusters:
   - { provider: kind, env: production,  region: us-east,    cluster: loc-us,   target: local, hub: loc-mgmt, storage: s3 }
   - { provider: kind, env: production,  region: eu-central, cluster: loc-eu,   target: local, hub: loc-mgmt, storage: s3-compatible }
 EOF
-  SVC="$T/stonekey/api"; mkdir -p "$SVC/claims"; export REPOSITORY=Team/a
+  SVC="$T/.stonekey/api"; mkdir -p "$SVC/claims"; export REPOSITORY=Team/a
   printf 'logLevel: info\n' >"$SVC/values.yaml"
   printf 'apiVersion: platform.stonekey.xyz/v1alpha1\nkind: Bucket\nmetadata: { name: assets }\nspec: { lifecycle: { retentionDays: 30 } }\n' \
     >"$SVC/claims/bucket.yaml"

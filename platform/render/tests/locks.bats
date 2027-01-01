@@ -3,7 +3,7 @@
 
 setup() {
   INFRA="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
-  T="$BATS_TEST_TMPDIR"; SVC="$T/stonekey/api"; mkdir -p "$SVC"; export REPOSITORY=team/a
+  T="$BATS_TEST_TMPDIR"; SVC="$T/.stonekey/api"; mkdir -p "$SVC"; export REPOSITORY=team/a
   export GITOPS_DIR="$T/gitops" CHART_DIR="$BATS_TEST_DIRNAME/fixtures/chart" TARGETS_DIR="$BATS_TEST_DIRNAME/fixtures/targets"
   export INVENTORY="$T/clusters.yaml" REGIONS="$T/regions.yaml"
   cat >"$REGIONS" <<'EOF'

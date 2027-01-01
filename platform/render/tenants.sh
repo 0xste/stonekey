@@ -58,10 +58,10 @@ still_running() { # <the services in the repository, with spaces around each>: t
 check() { # <repo-dir> <out> [patch]
   local repo result=success found="" broken="" services=" " log; repo="$(cd "$1" && pwd)"; log="$(mktemp)"
   # A link could point at a file of ours, and its content end up in the answer.
-  if [ -n "$(find "$repo" -name .git -prune -o -type l \( -name CODEOWNERS -o -name .github -o -name docs -o -path "$repo/stonekey" -o -path "$repo/stonekey/*" \) -print)" ]; then
-    echo "error: CODEOWNERS, .github, docs, stonekey and what is in it can't be symlinks" >"$log"; result=failure
+  if [ -n "$(find "$repo" -name .git -prune -o -type l \( -name CODEOWNERS -o -name .github -o -name docs -o -path "$repo/.stonekey" -o -path "$repo/.stonekey/*" \) -print)" ]; then
+    echo "error: CODEOWNERS, .github, docs, .stonekey and what is in it can't be symlinks" >"$log"; result=failure
   else
-    for svc in "$repo"/stonekey/*/; do
+    for svc in "$repo"/.stonekey/*/; do
       [ -d "$svc" ] || continue
       svc="${svc%/}"; found=1
       # Each render builds on the one before, so the last patch has every service.
@@ -72,7 +72,7 @@ check() { # <repo-dir> <out> [patch]
         [ ! -s "$3.held" ] || result=failure # by a LOCK. The rest is delivered
       fi
     done
-    [ -n "$found" ] || { echo "error: no service in this repository. Add stonekey/<service>/values.yaml" >"$log"; result=failure; }
+    [ -n "$found" ] || { echo "error: no service in this repository. Add .stonekey/<service>/values.yaml" >"$log"; result=failure; }
   fi
   # All of its services or none.
   [ -z "$broken" ] || rm -f "$3"
@@ -101,7 +101,7 @@ answer() { # <out>
   gh api "repos/$REPOSITORY/check-runs" -f name="$name" -f head_sha="$SHA" -f status=completed -f conclusion="$result" -f details_url="$RUN_URL" \
     -f "output[title]=$title" -f "output[summary]=$(tail -n +2 "$1" | sed 's/^/    /')
 
-Run the same check yourself, with a checkout of Stonekey: \`platform/render/validate.sh stonekey/<service>\`" --jq .html_url
+Run the same check yourself, with a checkout of Stonekey: \`platform/render/validate.sh .stonekey/<service>\`" --jq .html_url
 }
 
 case "${1:-}" in

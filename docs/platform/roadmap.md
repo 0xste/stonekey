@@ -30,7 +30,7 @@ hold, so each phase is done locally as far as it goes.
 | | All data: the access goes with the claim, and a job cleans up later, on one schedule | [agreed](unclaimed.md) | |
 | | Hardening after a security review: least privilege for our own tools, two layers everywhere, and the public way in | [agreed](hardening.md) | |
 | | What Crossplane may do: many small identities in place of admin | [agreed](crossplane-rights.md) | |
-| | What changes once, before any real provider: where things go, who may do what, the life of a claim | [draft](new-provider.md) | Nine answers |
+| | What changes once, before any real provider: where things go, who may do what, the life of a claim | [draft](new-provider.md) | Eight answers |
 | | How AWS is laid out: an account and a network per tenant and environment, one for the hub, one central router as the only way between networks, IPv6 next to IPv4. Control planes [private from the start](hardening.md#public-networking), and how the laptop reaches the first one | to write, just before AWS | |
 | | Everything on a real cluster: network, claims, sign-in, signing, delivery | none, it's the test | An AWS account, GitHub's runners |
 | **A paved path** | Anyone can add a kind of claim with an AI agent, and checks nobody can bend keep tenants safe. The form and the quick checks now, next to everything else. The checks on a cluster once the hub makes clusters | [agreed](claims.md) | |

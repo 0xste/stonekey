@@ -1,6 +1,6 @@
 # 21. A real hub is made from a laptop, then manages itself
 
-Status: accepted.
+Status: accepted, for a hub on plain machines. A managed one is made by Crossplane, and nothing has to be moved ([decision 25](0025-the-provider-decides-how-clusters-are-made.md)).
 
 ## Context
 Cluster API on the hub makes every other cluster ([decision 19](0019-cluster-api-makes-clusters.md)). Something has to make the hub first.

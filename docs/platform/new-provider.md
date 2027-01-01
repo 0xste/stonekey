@@ -1,6 +1,6 @@
 # Spec: what changes before any real provider
 
-Status: **draft.** Nothing here is built. It follows from two designs, for [AWS](https://github.com/0xste/stonekey/pull/43) and [Google Cloud](https://github.com/0xste/stonekey/pull/44). They were made apart from each other, and then aligned. One decision is [open](#open-what-makes-the-clusters).
+Status: **draft.** Nothing here is built. It follows from two designs, for [AWS](https://github.com/0xste/stonekey/pull/43) and [Google Cloud](https://github.com/0xste/stonekey/pull/44). They were made apart from each other, and then aligned.
 
 ## Goal
 Adding a provider is data and a folder of its own files. Nothing in the renderer, the publisher or a tenant's files changes for it. This lists what has to be done once, before the first one.
@@ -10,6 +10,7 @@ Adding a provider is data and a folder of its own files. Nothing in the renderer
 - **Each tenant has a home in each environment:** the account or project its claims live in. It is recorded, so a provider may share one between tenants or give each its own.
 - **Every permission comes from `platform/access/`,** for one purpose and one home.
 - **Removing a claim marks it.** Nothing but the cleanup job can delete.
+- **A provider decides how its clusters are made.** What an engineer sees is the same.
 - **Most of it can be built and tested on a laptop.**
 
 ## The shared design
@@ -110,33 +111,22 @@ Google adds `folder` for each environment, and `billingAccount`.
 
 ### The first hub
 1. A person signs in as themselves, with rights for that day.
-2. A throwaway cluster makes the hub, from the same files the hub uses later. It runs on the laptop, or on a small machine in the hub's network where there is no private way in.
-3. Cilium and Argo CD are put on the hub from there.
+2. A throwaway cluster on the laptop, with Crossplane, makes the hub from the same files the hub uses later. That needs only the cloud's own addresses.
+3. Cilium and Argo CD are put on the hub over the organisation's private way in. Without one, from a small machine in the hub's network.
 4. The hub finds itself by name. The throwaway cluster has no right to delete, so removing it removes nothing.
 5. The machine and the person's rights go.
 
-## Open: what makes the clusters
-**Does Cluster API or Crossplane make the clusters that AWS and Google run?** The same on both clouds, whichever it is. Plain machines and local clusters stay with Cluster API in either case, as Crossplane can't turn machines into a cluster.
+## What makes the clusters
+One layer provides a Kubernetes cluster for each row in the inventory. How is up to the provider ([decision 25](../decisions/0025-the-provider-decides-how-clusters-are-made.md)):
 
-The same with either: the row, the upgrade and its order, the checks, and how a cluster joins. Both find an existing cluster by its name.
-
-| | Cluster API | Crossplane |
+| | Made by | Why |
 | --- | --- | --- |
-| **Uniform in** | The tool, for every cluster | What an engineer sees. Two tools behind it |
-| **What it does for EKS or GKE** | Passes our settings on. Its own repair and ordered upgrades work on machines it made | Passes our settings on |
-| **Tried by us** | Local clusters. Not pools, and not without a ClusterClass | Buckets. No cluster yet |
-| **Missing on AWS** | Deletion protection. Amazon's network plugin is always installed first | Nothing found |
-| **Missing on Google** | Own key for Secrets, maintenance windows, switching the DNS cache off. [Still experimental](https://github.com/kubernetes-sigs/cluster-api-provider-gcp/issues/1168) | Nothing found |
-| **Known faults** | [Compares versions as plain text](https://github.com/kubernetes-sigs/cluster-api/issues/14086), which breaks upgrades on both clouds with a ClusterClass. Pools without one aren't hit | The sign-in [can end during a long operation](https://github.com/crossplane-contrib/provider-upjet-aws/issues/2292). It says "ready" too early, until the next check |
-| **Dates** | Version 1.16, in April 2027, drops what both providers still use. We would wait on 1.15 | None |
-| **On a break-in** | Apart from tenants' data | On AWS, one plugin makes clusters and links pods to roles |
-| **Changes decisions** | [21](../decisions/0021-a-real-hub-manages-itself.md): the hub runs on EKS or GKE | 21, and [19](../decisions/0019-cluster-api-makes-clusters.md) |
+| **Managed:** EKS, GKE | Crossplane | The cluster is a cloud resource like a bucket. The cloud runs the control plane, repairs machines and patches them |
+| **Run by us:** local, plain machines | Cluster API | Somebody has to turn machines into a cluster, repair it and upgrade it |
 
-**Recommended: Crossplane for these, Cluster API for machines.** Both designs came to it separately. On clusters the cloud runs, Cluster API's strengths aren't used, and its gaps are.
+**The same for every provider:** the row, the order of an upgrade, the checks, and how a cluster joins. A cluster is ready when our check says so, not when the tool does.
 
-**The case against it:** one tool for everything is easier to learn and to test, and the laptop would try the same one that makes real clusters. Cluster API is also right if we expect to run our own machines on a cloud.
-
-**It can probably be changed later** without making clusters again. Not tried.
+**The identity that makes clusters** is used for nothing else. A rule on the hub refuses it to every claim. It can make no roles, and can't delete a cluster without a right given for it.
 
 ## What a provider has to bring
 A provider is ready when it has all of these. A check lists what is missing, and the render refuses a provider without them.
@@ -189,7 +179,7 @@ Checked in the code on 1 January 2027.
 
 | | Today | Becomes |
 | --- | --- | --- |
-| **14. Making clusters** | `cli/internal/publish/clusters.go` knows local ones only | It fills in the provider's templates from the row. The local one is a provider like the others. What they are written for is [open](#open-what-makes-the-clusters) |
+| **14. Making clusters** | `cli/internal/publish/clusters.go` knows local ones only | It fills in the provider's templates from the row. The local one is a provider like the others. They are for Crossplane or for Cluster API, as the provider needs |
 | **15. Publishing** | `publish.go` refuses a hub that isn't local, as the files have test people and tokens in them | [Real hub](real-hub.md): local values only from `local/`, and a test that finds none in a real hub's files |
 | **16. Cilium** | One setting for all in `platform/hub/addons/cilium.yaml`, and not on the hub | The provider's settings, on the hub too |
 | **17. The gateway** | HTTP on a port of each machine | HTTPS behind a private load balancer. `public` is a setting of a service, and needs approval |
@@ -225,18 +215,16 @@ The two specs have their own. These are for both:
 
 | | Question | Recommended |
 | --- | --- | --- |
-| **1** | Cluster API or Crossplane for the clusters AWS and Google run? | [Crossplane](#open-what-makes-the-clusters) |
-| **2** | May homes differ: shared on AWS, one for each tenant on Google Cloud? | Yes. Each uses the limit its cloud can enforce |
-| **3** | Are database servers never shared between tenants? | Yes. It is less pooling than asked for, and costs about $14 a month for each tenant that uses one. A restore always covers a whole server |
-| **4** | Keep our own Cilium, without the clouds' support and without IPv6 for pods? | Yes. Without it we lose encryption between nodes together with rules by name |
-| **5** | Are tenants' web addresses private by default, and public on request? | Yes |
-| **6** | Files stay restorable, and billed, for 30 days in production and 7 elsewhere? | Yes. Data is then really gone that long after the cleanup |
-| **7** | Are VPC Service Controls required on Google Cloud? | No, recommended. Promises 2 and 4 are weaker without them |
-| **8** | Who keeps the offline key for OpenBao's backup? | Two people of the organisation, apart from each other |
-| **9** | Which provider first? | AWS. It keeps more of the promises, and says what it thinks of our Cilium |
+| **1** | May homes differ: shared on AWS, one for each tenant on Google Cloud? | Yes. Each uses the limit its cloud can enforce |
+| **2** | Are database servers never shared between tenants? | Yes. It is less pooling than asked for, and costs about $14 a month for each tenant that uses one. A restore always covers a whole server |
+| **3** | Keep our own Cilium, without the clouds' support and without IPv6 for pods? | Yes. Without it we lose encryption between nodes together with rules by name |
+| **4** | Are tenants' web addresses private by default, and public on request? | Yes |
+| **5** | Files stay restorable, and billed, for 30 days in production and 7 elsewhere? | Yes. Data is then really gone that long after the cleanup |
+| **6** | Are VPC Service Controls required on Google Cloud? | No, recommended. Promises 2 and 4 are weaker without them |
+| **7** | Who keeps the offline key for OpenBao's backup? | Two people of the organisation, apart from each other |
+| **8** | Which provider first? | AWS. It keeps more of the promises, and says what it thinks of our Cilium |
 
 ## Not chosen
 - **The same home on both clouds.** `own` everywhere means 300 AWS accounts for 100 tenants, and a wait for each new one. `shared` everywhere gives up the one limit Google applies to every call.
-- **Different tools for clusters on AWS and on Google Cloud.** It was so in the first drafts, and nothing forces it.
 - **Our own words for permissions,** translated for each cloud. A right that is too wide would hide in the translation ([why](crossplane-rights.md#one-place-for-all-of-them)).
 - **A provider that is half there.** It would fail for a tenant, not for us.

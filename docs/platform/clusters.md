@@ -3,6 +3,8 @@
 Status: **steps 1 and 2 are built.** A row that names a Kubernetes version (`kubernetes: 1.35.8`) is made by the hub. Locally that is `local-acceptance-1`. A script still registers it,
 and KIND makes the others.
 
+**This is about clusters that we run ourselves.** Managed ones are made by Crossplane, from the same row ([decision 25](../decisions/0025-the-provider-decides-how-clusters-are-made.md)).
+
 ## Goal
 Your machine makes the hub. The hub makes every other cluster, repairs it and upgrades it, from its row in the
 [inventory](../../platform/inventory/clusters.yaml). [Decision 19](../decisions/0019-cluster-api-makes-clusters.md) chose Cluster API for it. This spec puts it on the

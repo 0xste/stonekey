@@ -29,6 +29,7 @@ are under "Decided" in each [design](../platform/README.md).
 | [22](0022-how-hubs-grow.md) | How hubs grow: by provider, then production, then telemetry |
 | [23](0023-no-claim-deletes-data.md) | No claim deletes data |
 | [24](0024-a-repository-for-what-runs.md) | What runs on the clusters has a repository of its own |
+| [25](0025-the-provider-decides-how-clusters-are-made.md) | The provider decides how its clusters are made |
 
 **To add one:** copy the headings of the newest, keep it to one screen, and add it here. A decision that is replaced stays, with
 "Status: replaced by" and a link.

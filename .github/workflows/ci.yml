@@ -16,6 +16,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       docs_only: ${{ steps.change.outputs.docs_only }}
+      cli_only: ${{ steps.change.outputs.cli_only }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -23,7 +24,9 @@ jobs:
           fetch-depth: 2 # the change and what it is based on
       # A failing diff counts as code, so the tests run.
       - id: change
-        run: if git diff --quiet HEAD^1 HEAD -- . ':!*.md'; then echo docs_only=true >> "$GITHUB_OUTPUT"; fi
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- . ':!*.md'; then echo docs_only=true >> "$GITHUB_OUTPUT"; fi
+          if git diff --quiet HEAD^1 HEAD -- . ':!*.md' ':!cli'; then echo cli_only=true >> "$GITHUB_OUTPUT"; fi
 
   lint:
     runs-on: ubuntu-24.04
@@ -45,9 +48,14 @@ jobs:
         run: pipx run --spec "$PRE_COMMIT" pre-commit run --all-files --show-diff-on-failure
 
   # Only pull requests: what reaches main has passed here, on a branch that was up to date.
-  test:
+  cli:
     needs: changes
     if: github.event_name == 'pull_request' && needs.changes.outputs.docs_only != 'true'
+    uses: ./.github/workflows/cli.yml
+
+  test:
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.cli_only != 'true' # which a change to documents only also is
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -62,7 +70,7 @@ jobs:
           - { name: containers 3, targets: "test-openbao CONTAINER_TESTS=local/tests/[!a-n]*.bats" }
           - { name: crossplane, targets: test-crossplane }
           - { name: claims, targets: test-claims }
-          - { name: static, targets: test-cli test-chart test-manifests test-policies test-edge }
+          - { name: static, targets: test-chart test-manifests test-policies test-edge }
     env:
       # The runner has both runtimes; this job uses Docker.
       KIND_EXPERIMENTAL_PROVIDER: docker
@@ -88,7 +96,7 @@ jobs:
 
   # One name to require, whatever runs above.
   check:
-    needs: [changes, lint, test]
+    needs: [changes, lint, cli, test]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5

@@ -97,18 +97,16 @@ No environment has a route to another. In Network Connectivity Center that is th
 ## Clusters
 
 ### What makes them
-**Open, the owner decides** ([Open 1](https://github.com/0xste/stonekey/pull/45)): one tool for both clouds, Cluster API or Crossplane. Until then this section stays as it was first written. The facts found since are in that spec.
+**Open, the owner decides: Cluster API or Crossplane,** and then the same on both clouds. The case for each is in [the third spec](https://github.com/0xste/stonekey/pull/45). What is special to GKE, read in the code and not tried:
 
-| | Cluster API, GKE | Cluster API, plain machines | Crossplane, GKE |
-| --- | --- | --- | --- |
-| State | [Experimental](https://github.com/kubernetes-sigs/cluster-api-provider-gcp/blob/main/docs/book/src/managed/index.md), off by default. The [list for a stable release](https://github.com/kubernetes-sigs/cluster-api-provider-gcp/issues/1168) is open | Not experimental | Released, `v1beta1` and later |
-| With what we run | [Loops without end](https://github.com/kubernetes-sigs/cluster-api/issues/14086) with Cluster API 1.14 or newer. We run 1.15.1 | No such problem known | One more package of a provider we have |
-| Missing in v1.14.0 | DNS endpoint switch, own key for Secrets, deletion protection, maintenance windows, exact GKE patch | | [Has all of these](https://github.com/crossplane-contrib/provider-upjet-gcp/blob/v3.1.0/package/crds/container.gcp.m.upbound.io_clusters.yaml) |
-| We run ourselves | Nothing | Control planes, etcd, machine images | Nothing |
+| | Cluster API | Crossplane |
+| --- | --- | --- |
+| **State** | [Experimental](https://github.com/kubernetes-sigs/cluster-api-provider-gcp/issues/1168). A stable one is planned for its version 1.16, with small breaking changes | Released, `v1beta1` and later. Its plugin for GKE isn't installed yet |
+| **Private from the first call** | Yes | Yes |
+| **Settings** | No own key for Secrets, no maintenance windows, no switch for the DNS cache. A job of ours would set them afterwards | [Has all of these](https://github.com/crossplane-contrib/provider-upjet-gcp/blob/v3.1.0/package/crds/container.gcp.m.upbound.io_clusters.yaml) |
+| **Known faults** | [Compares versions as plain text](https://github.com/kubernetes-sigs/cluster-api/issues/14086), and GKE adds an ending. Pools without a ClusterClass aren't hit on our 1.15.1. It undoes Google's patches of a control plane until git follows | A pool deleted by hand [isn't made again](https://github.com/crossplane-contrib/provider-upjet-gcp/issues/1046) |
 
-**Recommendation: Crossplane, with an identity of its own that no claim can use.** Same inventory row, other files. We go back to Cluster API when its GKE support is no longer experimental, works with the version we run, and has the missing settings.
-
-**Against this:** there are then two ways of making clusters, and decision 19 was made to have one. Plain machines would keep it, and could have IPv6. But they mean running etcd and building images on a cloud that does both for us.
+**Plain machines, through Cluster API,** would be better only if pods need IPv6, or if Google blocks our own Cilium. We would then run etcd and build machine images ourselves.
 
 ### How they are set up
 - **GKE Standard, regional, three zones.** Autopilot always uses Dataplane V2.

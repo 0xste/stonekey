@@ -7,6 +7,7 @@ The platform team's scripts, one by one, as a Go program. It is for the platform
 | `stonekey render` | Writes a service's files for every cluster it runs on. Scripts call it through [`stonekey-render.sh`](../platform/render/stonekey-render.sh) |
 | `stonekey check` | Says whether a service may be deployed, and writes nothing. Through [`validate.sh`](../platform/render/validate.sh) |
 | `stonekey deliver` | Brings a tenant's files to the deploy repository: `render` saves the changes, `copy` refuses anything but the tenant's own and pushes, and `rollout` does production. |
+| `stonekey review` | Says what a change does to a service on every cluster, and how risky it is ([design](../docs/platform/change-review.md)). It deploys nothing |
 | `stonekey tenants` | Looks after services in repositories of their own: `find` lists new commits, `check` checks them, and `answer` puts the result on them. |
 
 ## Different from the shell version, on purpose
@@ -16,6 +17,9 @@ The platform team's scripts, one by one, as a Go program. It is for the platform
 - A delivered bucket must have the name that its file has. The shell version only compared the file's name and the labels.
 - Every hub's Argo CD has to be happy with a tenant's setup before production goes on. The shell version looked at the first one it got.
 - What is delivered but not asked for any more is called "not removed". It was called "still running", also where no cluster runs it.
+- A review renders both sides with this program. The shell version used the renderer of each side, so it also showed a change of the renderer.
+- In a review, a value with a line break or a `|` stays in its cell. The shell version broke the table.
+- A value that isn't there is "nothing" in the details of a review too, and not `None`.
 
 ## Its own versions
 It is versioned apart from the rest of this repository, as if it came from somebody else.

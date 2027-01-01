@@ -331,14 +331,14 @@ edge-down: ## Remove the global edge
 SERVICE ?= tenant/example-service/.stonekey/example-api
 BASE    ?= origin/main
 review-change: ## What your change does to a service on every cluster, and its risk (SERVICE=, BASE=<git ref>). Deploys nothing
-	@$(MISE) platform/render/review-change.sh $(SERVICE) $(BASE)
+	@$(MISE) platform/render/stonekey.sh review $(SERVICE) $(BASE)
 
 RENDER_TESTS ?= platform/render/tests
 test-render: ## Renderer contract: placement, overlays, claims, tenancy, bot-only repo (no cluster)
 	@# Four at a time where GNU parallel is installed, as on GitHub.
 	@$(MISE) bats $(if $(shell command -v parallel),--jobs 4) $(RENDER_TESTS)
 
-test-cli: ## The Go program that will replace the shell scripts: gofmt, vet and unit tests (no cluster)
+test-cli: ## The CLI: gofmt, vet and unit tests (no cluster)
 	@# Go fetches the version in go.mod by itself, and its gofmt comes with it.
 	@cd cli && out="$$("$$(go env GOROOT)/bin/gofmt" -l .)" && { [ -z "$$out" ] || { echo "run gofmt on: $$out"; exit 1; }; } \
 	  && go mod tidy -diff && go vet ./... && go test -race ./...

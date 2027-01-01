@@ -1,5 +1,5 @@
 # Alerts every workspace gets, over that tenant's own data. The platform team's covers the platform's own.
-# What a rule can say, and how it reaches Grafana: ../../render/alerts.sh. Design: docs/platform/alerts.md
+# What a rule can say, and how it reaches Grafana: cli/internal/publish/grafana.go. Design: docs/platform/alerts.md
 - name: A service is down
   for: 5m
   query: kube_deployment_spec_replicas > 0 and kube_deployment_status_replicas_available == 0

@@ -10,8 +10,8 @@ placement:
   providers: [kind, eks]   # or ["*"] for all of them
 ```
 
-With that list, the service runs on those providers, in the environments that have a folder next to that file. To go to a new one, add `.stonekey/<service>/<env>/values.yaml`. It may be
-empty. The list will become mandatory, and until then a service without it runs everywhere.
+The list is mandatory. The service runs on those providers, in the environments that have a folder next to that file. To go to a new one, add `.stonekey/<service>/<env>/values.yaml`. It may be
+empty. A service without a list, or without an environment, fails the check.
 
 - `kind` is always one of the providers, so that every service can be tried on a laptop.
 - `production` needs `acceptance` too, because a version has to be healthy there first.

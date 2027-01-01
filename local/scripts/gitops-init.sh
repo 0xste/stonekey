@@ -3,22 +3,11 @@
 # post-commit hook that triggers Argo CD. Idempotent.
 #
 #   gitops-init.sh
-#   trust_local_key <file>, and everything in platform/render/shared.sh   (sourced by the other scripts)
 set -euo pipefail
 infra="$(cd "$(dirname "$0")/../.." && pwd)"
 GITOPS_DIR="${GITOPS_DIR:-$infra/build/gitops}"
-SIGNING_DIR="$(dirname "$GITOPS_DIR")/signing"   # this machine's own key (sign-images.sh)
 # shellcheck source=../../platform/render/shared.sh
 . "$infra/platform/render/shared.sh"
-
-# On KIND clusters, trust this machine's signing key too, next to our build on GitHub, if there is one.
-trust_local_key() { # <file with image policies>
-  [ -s "$SIGNING_DIR/cosign.pub" ] || return 0
-  KEY="$(cat "$SIGNING_DIR/cosign.pub")" yq -i '(select(.kind == "ImageValidatingPolicy" or .kind == "NamespacedImageValidatingPolicy") | .spec) |=
-    (.credentials.allowInsecureRegistry = true
-    | .attestors = [{"name": "laptop", "cosign": {"key": {"data": strenv(KEY)}, "ctlog": {"insecureIgnoreTlog": true, "insecureIgnoreSCT": true}}}] + .attestors
-    | .validations[].expression |= sub("\[attestors", "[attestors.laptop, attestors"))' "$1"
-}
 
 init() {
   mkdir -p "$GITOPS_DIR"

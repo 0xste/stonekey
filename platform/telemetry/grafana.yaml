@@ -77,7 +77,7 @@ data:
       data_source "$1" Logs loki loki http://loki:3100 "$2" "$log_links" && data_source "$1" Traces tempo tempo http://tempo:3200 "$2" "$trace_links" &&
         data_source "$1" Metrics prometheus mimir http://mimir:8080/prometheus "$2"
     }
-    dashboards() { # <workspace> <everyone or platform>. Saved over, so changes made on screen don't stay (platform/render/dashboards.sh).
+    dashboards() { # <workspace> <everyone or platform>. Saved over, so changes made on screen don't stay (cli/internal/publish/grafana.go).
       for f in /dashboards/"$2".*.json; do
         { printf '{"overwrite":true,"dashboard":'; cat "$f"; printf '}'; } | grafana -o /dev/null -H "X-Grafana-Org-Id: $1" -d @- "$G/api/dashboards/db" || return 1
       done

@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # The platform's own images (platform/images) in the local registry, signed with a key made on this machine. GitHub signs
-# the real ones without a key, which can't be done here. Only KIND clusters trust this key (trust_local_key, gitops-init.sh).
+# the real ones without a key, which can't be done here. Only KIND clusters trust this key (stonekey publish).
 # shortcut: a copy of the maker's image, because a build here has another digest every time. Copy ours once GitHub builds it.
 set -euo pipefail
 infra="$(cd "$(dirname "$0")/../.." && pwd)"
 # shellcheck source=gitops-init.sh
 . "$infra/local/scripts/gitops-init.sh"
+SIGNING_DIR="$(dirname "$GITOPS_DIR")/signing" # stonekey publish looks there too
 REGISTRY="${REGISTRY:-localhost:5050}"
 export COSIGN_PASSWORD=""   # not a secret worth guarding: it opens nothing outside this machine's KIND clusters
 

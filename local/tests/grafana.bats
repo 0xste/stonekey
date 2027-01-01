@@ -32,9 +32,11 @@ until_is() { for _ in $(seq 20); do got="$(workspaces_of "$1")"; [ "$got" != "$2
   yq 'select(.kind == "ConfigMap") | .data."workspaces.sh"' "$M" >"$T/workspaces.sh"
   yq 'select(.kind == "ConfigMap") | .data."config.yaml"' "$INFRA/local/emulators/dex/dex.yaml" >"$T/dex.yaml"; chmod 644 "$T"/*
   image="$(yq "$pod | .containers[] | select(.name == \"grafana\") | .image" "$M")"
-  mkdir "$T/dashboards"; "$INFRA/platform/render/dashboards.sh" >"$T/dash.yaml"
+  GITOPS_DIR="$T/gitops" NO_COMMIT=1 "$INFRA/platform/render/publish-platform.sh"
+  map() { N="$1" yq 'select(.kind == "ConfigMap" and .metadata.name == strenv(N))' "$T/gitops/platform/telemetry/grafana.yaml"; }
+  mkdir "$T/dashboards"; map grafana-dashboards >"$T/dash.yaml"
   for f in $(yq '.data | keys | .[]' "$T/dash.yaml"); do F="$f" yq '.data[strenv(F)]' "$T/dash.yaml" >"$T/dashboards/$f"; done; chmod -R a+rX "$T/dashboards"
-  mkdir "$T/alerts"; "$INFRA/platform/render/alerts.sh" >"$T/alerts.yaml"
+  mkdir "$T/alerts"; map grafana-alerts >"$T/alerts.yaml"
   for f in everyone platform; do F="$f.json" yq '.data[strenv(F)]' "$T/alerts.yaml" >"$T/alerts/$f.json"; done; chmod -R a+rX "$T/alerts"
   # Read-only but for the folders the manifest mounts, as on a cluster. No file can be copied in then, so the password is a value.
   folders="$(yq "$pod | .containers[] | select(.name == \"grafana\") | .volumeMounts[] | select(.readOnly != true) | \"--tmpfs \" + .mountPath + \":uid=472,exec\"" "$M" | xargs)"

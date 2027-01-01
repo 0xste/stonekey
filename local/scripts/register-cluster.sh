@@ -48,7 +48,7 @@ fi
 node="$($RUNTIME ps --filter "label=io.x-k8s.kind.cluster=$cluster" --filter label=io.x-k8s.kind.role=control-plane --format '{{.Names}}' | head -1)"
 [ -n "$node" ] || { echo "error: $cluster has no control plane running" >&2; exit 1; }
 server="https://$node:6443"
-# In front of a cluster the hub made is a load balancer, with a port of its own (platform/render/clusters.sh).
+# In front of a cluster the hub made is a load balancer, with a port of its own (cli/internal/publish/templates/class.yaml.tmpl).
 ! $RUNTIME container inspect "$cluster-lb" >/dev/null 2>&1 || server="https://$cluster-lb:7443"
 # KIND's kubeconfig, but signed in as <name>.
 as() { SERVER="$server" USER="$($RUNTIME exec "$node" kubeadm kubeconfig user --client-name "$1" --org kubeadm:cluster-admins 2>/dev/null | yq -o=json -I0 '.users[0].user')" \

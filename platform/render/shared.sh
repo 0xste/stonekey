@@ -1,18 +1,8 @@
 # shellcheck shell=bash
 # What more than one platform script needs. Sourced, never run:
-#   PLATFORM_REPO, DEPLOY_REPO, BUILD_ISSUER, BUILD_WORKFLOW, commit_as_bot <repo> <message>, bucket_id <provider> <env> <region> <namespace> <claim>, claim_schemas <folder>
+#   commit_as_bot <repo> <message>, bucket_id <provider> <env> <region> <namespace> <claim>, claim_schemas <folder>
 BOT_NAME="stonekey-bot"
 BOT_EMAIL="stonekey-bot@stonekey.local"
-
-# Whose images we trust: signed by this repository's own build workflow, on main. The policy image-build gets it from here, through
-# publish-platform.sh. The CLI has the same workflow in cli/internal/deliver/signature.go.
-PLATFORM_REPO="$(yq '.repository // ""' "$(dirname "${BASH_SOURCE[0]}")/../inventory/platform.yaml")"
-[[ "$PLATFORM_REPO" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$ ]] || { echo "error: platform/inventory/platform.yaml: repository '$PLATFORM_REPO' must be <owner>/<name>" >&2; exit 1; }
-# What runs on the clusters, written by the bot (docs/platform/github-delivery.md).
-# shellcheck disable=SC2034 # for the scripts that source this
-DEPLOY_REPO="$PLATFORM_REPO-deploy"
-# shellcheck disable=SC2034
-BUILD_ISSUER="https://token.actions.githubusercontent.com" BUILD_WORKFLOW="https://github.com/$PLATFORM_REPO/.github/workflows/build.yml@refs/heads/main"
 
 commit_as_bot() {
   local repo="$1" msg="$2"

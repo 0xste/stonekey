@@ -3,3 +3,5 @@
 repository: 0xste/stonekey
 # What a service's manifests have to be valid on: the Kubernetes we run.
 kubernetes: 1.35.8
+# And the next one, so that an API that goes away is found before the upgrade.
+nextKubernetes: 1.36.8

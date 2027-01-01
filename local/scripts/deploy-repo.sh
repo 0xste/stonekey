@@ -6,7 +6,7 @@
 # Requires: gh, signed in as someone who owns both, and ssh-keygen
 set -euo pipefail
 PLATFORM_REPO="$(gh repo view --json nameWithOwner --jq .nameWithOwner)" # of the folder this runs in
-DEPLOY_REPO="$PLATFORM_REPO-deploy" # as in platform/render/shared.sh
+DEPLOY_REPO="$PLATFORM_REPO-deploy" # as in cli/internal/publish
 KEY="stonekey bot"
 send() { gh api -X "$1" "$2" --input - >/dev/null; } # <method> <path>, with JSON on stdin
 

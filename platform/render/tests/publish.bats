@@ -97,7 +97,7 @@ refuses() {
   echo 'server: { replicas: 1, extra: a }' >"$BATS_TEST_TMPDIR/a.yaml"
   echo 'server: { replicas: 2 }' >"$BATS_TEST_TMPDIR/b.yaml"
   ARGOCD_EXTRA_VALUES="$BATS_TEST_TMPDIR/a.yaml $BATS_TEST_TMPDIR/b.yaml" NO_COMMIT=1 publish; [ "$status" -eq 0 ]
-  [ "$(yq -o=json -I=0 "$GITOPS_DIR/platform/values/argocd-site.yaml")" = '{"server":{"replicas":2,"extra":"a"}}' ]
+  [ "$(yq -o=json -I=0 'sort_keys(..)' "$GITOPS_DIR/platform/values/argocd-site.yaml")" = '{"server":{"extra":"a","replicas":2}}' ]
 }
 
 @test "publish: real GitHub sign-in is added only when set up, with its admins and without the secret" {
@@ -318,8 +318,8 @@ g, bob, role:admin" ]
 }
 
 @test "clusters: a row becomes a cluster of the class, at its version and image" {
-  run "$R/platform/render/clusters.sh" local-acceptance-1; echo "$output"; [ "$status" -eq 0 ]
-  top() { yq -N "select(.kind == \"Cluster\") | .spec.topology | $1" <<<"$output"; }
+  START=local-acceptance-1 NO_COMMIT=1 publish; echo "$output"; [ "$status" -eq 0 ]
+  top() { yq -N "select(.kind == \"Cluster\") | .spec.topology | $1" "$GITOPS_DIR/platform/clusters/local-acceptance-1.yaml"; }
   v="v$(yq '.clusters[] | select(.cluster == "local-acceptance-1") | .kubernetes' "$R/platform/inventory/clusters.yaml")"
   [ "$(top .version)" = "$v" ]
   [ "$(top '.variables[] | select(.name == "image") | .value')" = "$(V="$v" yq '.[strenv(V)]' "$R/local/machines/images.yaml")" ]
@@ -328,7 +328,7 @@ g, bob, role:admin" ]
 }
 
 @test "clusters: the class keeps tenants off the platform's machines, and another content gets another name" {
-  class() { "$R/platform/render/clusters.sh"; }
+  class() { NO_COMMIT=1 "$R/platform/render/publish-platform.sh" && cat "$GITOPS_DIR/platform/clusters/class.yaml"; }
   [ "$(class | yq -N 'select(.kind == "KubeadmConfigTemplate" and (.spec.template.spec.joinConfiguration.nodeRegistration.taints | length) > 0) | .metadata.name' | grep -c '^local-platform-')" = 1 ]
   [ "$(class | yq -N 'select(.kind == "KubeadmControlPlaneTemplate") | .spec.template.spec.kubeadmConfigSpec.files[] | select(.path == "/etc/kubernetes/audit/policy.yaml") | .content' | yq -o=json)" = "$(yq -o=json "$R/local/kind/audit-policy.yaml")" ]
   names() { class | yq -N 'select(.kind != "ClusterClass") | .metadata.name' | sort; }
@@ -340,13 +340,15 @@ g, bob, role:admin" ]
 }
 
 @test "clusters: nothing of a load balancer answers on the ports that are open to other networks" {
-  conf="$("$R/platform/render/clusters.sh" | yq -N 'select(.kind == "ConfigMap") | .data.value')"
-  port="$("$R/platform/render/clusters.sh" | yq -N 'select(.kind == "DevClusterTemplate") | .spec.template.spec.controlPlaneEndpoint.port')"
+  NO_COMMIT=1 publish; [ "$status" -eq 0 ]; f="$GITOPS_DIR/platform/clusters/class.yaml"
+  conf="$(yq -N 'select(.kind == "ConfigMap") | .data.value' "$f")"
+  port="$(yq -N 'select(.kind == "DevClusterTemplate") | .spec.template.spec.controlPlaneEndpoint.port' "$f")"
   [ "$(grep -c '^ *bind ' <<<"$conf")" = 1 ]; [ "$port" != 6443 ]; [ "$port" != 8404 ]; ! grep -q stats <<<"$conf" || false
 }
 
 @test "clusters: a cluster survives a restart that gives its containers other addresses" {
-  class() { "$R/platform/render/clusters.sh" | yq -N "$1"; }
+  NO_COMMIT=1 publish; [ "$status" -eq 0 ]
+  class() { yq -N "$1" "$GITOPS_DIR/platform/clusters/class.yaml"; }
   # Reached by name, and that name is in the certificate.
   host='.spec.patches[].definitions[].jsonPatches[] | select(.path == "/spec/template/spec/controlPlaneEndpoint/host") | .valueFrom.template'
   san='.spec.patches[].definitions[].jsonPatches[] | select(.path | test("certSANs")) | .valueFrom.template'
@@ -365,9 +367,7 @@ g, bob, role:admin" ]
 
 @test "clusters: refuses a version that isn't exact, has no image, or a cluster it doesn't make" {
   inv="$R/platform/inventory/clusters.yaml"
-  no() { run "$R/platform/render/clusters.sh" "$1"; [ "$status" -ne 0 ] && [[ "$output" == *"$2"* ]] || { echo "$output"; return 1; }; }
-  no local-dev-1 "must be an exact version"
-  no local-mgmt-1 "must be an exact version"
+  no() { START="$1" refuses "$2"; }
   set_version() { V="$1" yq -i '(.clusters[] | select(.cluster == "local-acceptance-1") | .kubernetes) = strenv(V)' "$inv"; }
   set_version 1.35; no local-acceptance-1 "must be an exact version"
   set_version 1.99.0; no local-acceptance-1 "no machine image for Kubernetes 1.99.0"

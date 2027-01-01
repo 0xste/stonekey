@@ -1,0 +1,9 @@
+clusters:
+  - { provider: eks, role: mgmt, cluster: hub, git: "https://git.example.com/gitops" }
+  - { provider: eks, env: beta, region: eu-west, cluster: eks-beta-eu, target: eks, hub: hub, storage: s3 }
+  - { provider: eks, env: beta, region: us-east, cluster: eks-beta-us, target: eks, hub: hub, storage: s3 }
+  - { provider: eks, env: production, region: us-east, cluster: eks-prod, target: eks, hub: hub, storage: s3 }
+  - { provider: kind, env: development, region: eu-west, cluster: kind-dev, target: local, hub: hub, storage: s3 }
+  - { provider: kind, env: acceptance, region: eu-central, cluster: kind-acc, target: local, hub: hub, storage: s3-compatible, tenants: [team/shop] }
+  - { provider: kind, env: production, region: us-east, cluster: kind-us, target: local, hub: hub, storage: s3 }
+  - { provider: kind, env: production, region: eu-central, cluster: kind-eu, target: local, hub: hub, storage: s3 }

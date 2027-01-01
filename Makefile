@@ -68,7 +68,7 @@ FROM_ROW := $(filter-out null,$(call inv,kubernetes))
 .PHONY: help traffic-map check-cluster up up-hub ensure-hub up-all up-prod up-preprod down down-hub down-all down-prod down-preprod \
         reset podman-up podman-resize gitops limits hub-cluster cluster register registry images emulator-image \
         publish-platform bootstrap-hub hub-sign-in sync wait wait-hub status deploy-repo github-app github-sign-in ui telemetry-ui check-dashboards secrets-ui secrets-restore drill-hub kubeconfig \
-        edge-up edge-down test test-render test-crossplane test-chart test-manifests test-policies test-edge test-openbao test-geo test-all clean review-change test-claims claim check-claim open-network telemetry-agents
+        edge-up edge-down test test-render test-cli test-crossplane test-chart test-manifests test-policies test-edge test-openbao test-geo test-all clean review-change test-claims claim check-claim open-network telemetry-agents
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
@@ -338,6 +338,11 @@ test-render: ## Renderer contract: placement, overlays, claims, tenancy, bot-onl
 	@# Four at a time where GNU parallel is installed, as on GitHub.
 	@$(MISE) bats $(if $(shell command -v parallel),--jobs 4) $(RENDER_TESTS)
 
+test-cli: ## The Go program that will replace the shell scripts: gofmt, vet and unit tests (no cluster)
+	@# Go fetches the version in go.mod by itself, and its gofmt comes with it.
+	@cd cli && out="$$("$$(go env GOROOT)/bin/gofmt" -l .)" && { [ -z "$$out" ] || { echo "run gofmt on: $$out"; exit 1; }; } \
+	  && go mod tidy -diff && go vet ./... && go test -race ./...
+
 test-crossplane: ## crossplane render + validate for every XRD/composition and real claim (no cluster)
 	@DOCKER_HOST=$${DOCKER_HOST:-unix:///var/run/docker.sock} $(MISE) platform/hub/crossplane/tests/crossplane-check.sh
 
@@ -386,7 +391,7 @@ test-openbao: ## OpenBao, the storage and the pages with their local settings, i
 test-geo: ## Geo e2e through the edge: regional, global by geography, failover + recovery (prod pair up)
 	@local/scripts/geo-e2e.sh
 
-test-all: test-render test-claims test-crossplane test-chart test-manifests test-policies test-edge test-openbao ## Every offline test
+test-all: test-render test-cli test-claims test-crossplane test-chart test-manifests test-policies test-edge test-openbao ## Every offline test
 	@echo "all offline tests passed"
 
 clean: ## Remove build output

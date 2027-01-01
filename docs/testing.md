@@ -14,6 +14,7 @@ Test at the lowest layer that can catch the failure.
 | --- | --- | --- | --- |
 | Static | `pre-commit run --all-files`, the same hooks CI runs | formatting, secrets, shell mistakes, broken links, stale chart README | every PR and `main` |
 | Unit: renderer | `make test-render` | placement, overlays, tenancy, pruning, and what `validate.sh` rejects | every PR |
+| Unit: [CLI](../cli/README.md) | `make test-cli` | the Go program that will replace the renderer: where a service runs, and whose it is | every PR |
 | Architecture | `make test-render` | a change that breaks a [decision](architecture.md), such as a script that depends on one cloud | every PR |
 | Unit: publish | `make test-render` | what `publish-platform.sh` copies, and the inputs it refuses | every PR |
 | Unit: chart | `make test-chart` | chart logic per target, snapshots | every PR |

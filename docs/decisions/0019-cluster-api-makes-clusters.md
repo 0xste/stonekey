@@ -1,6 +1,6 @@
 # 19. Cluster API makes clusters, Crossplane makes what tenants claim
 
-Status: accepted. Replaces the choice of tool in [decision 11](0011-crossplane-creates-clusters.md).
+Status: replaced for managed clusters by [decision 25](0025-the-provider-decides-how-clusters-are-made.md). The rest stands. Replaces the choice of tool in [decision 11](0011-crossplane-creates-clusters.md).
 
 ## Context
 The first real cluster is three plain machines at Hetzner, so something has to turn machines into a cluster, repair it and upgrade it. The hub should

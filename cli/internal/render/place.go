@@ -19,7 +19,7 @@ type placement struct {
 
 // target is one cluster to render the service for.
 type target struct {
-	cluster
+	Cluster
 	placed []string // the regions of the service in this environment
 	unlock string   // why it isn't global, if so
 }
@@ -80,7 +80,7 @@ func (r *renderer) place() (*placement, error) {
 func (r *renderer) asked() (providers, envs []string, err error) {
 	known, names := r.platform.providers(), r.platform.envNames()
 	for _, f := range r.valueFiles(names...) {
-		v, err := mergeFiles([]string{f})
+		v, err := MergeFiles([]string{f})
 		if err != nil {
 			return nil, nil, err
 		}
@@ -88,7 +88,7 @@ func (r *renderer) asked() (providers, envs []string, err error) {
 			return nil, nil, fmt.Errorf("%s: providers can only be listed in .stonekey/%s/values.yaml", r.rel(f), r.service.name)
 		}
 	}
-	base, err := mergeFiles(r.valueFiles("."))
+	base, err := MergeFiles(r.valueFiles("."))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -124,7 +124,7 @@ func (r *renderer) asked() (providers, envs []string, err error) {
 	}
 	for _, env := range envs {
 		without := slices.DeleteFunc(slices.Clone(providers), func(p string) bool {
-			return slices.ContainsFunc(r.hosts(), func(c cluster) bool { return c.Provider == p && c.Env == env })
+			return slices.ContainsFunc(r.hosts(), func(c Cluster) bool { return c.Provider == p && c.Env == env })
 		})
 		if len(without) == len(providers) {
 			return nil, nil, fmt.Errorf("%s: no cluster of %s hosts %s", env, strings.Join(providers, " "), r.service.repository)
@@ -137,14 +137,14 @@ func (r *renderer) asked() (providers, envs []string, err error) {
 }
 
 // hosts are the clusters that take this service's repository.
-func (r *renderer) hosts() []cluster {
-	return slices.DeleteFunc(r.platform.workloads(), func(c cluster) bool { return !c.hosts(r.service.repository) })
+func (r *renderer) hosts() []Cluster {
+	return slices.DeleteFunc(r.platform.workloads(), func(c Cluster) bool { return !c.hosts(r.service.repository) })
 }
 
 // placeIn finds the clusters for one environment. Every placement mistake fails here.
 func (r *renderer) placeIn(env environment, providers []string) ([]target, error) {
 	dir := filepath.Join(r.ServiceDir, env.name)
-	values, err := mergeFiles(r.valueFiles(".", env.name))
+	values, err := MergeFiles(r.valueFiles(".", env.name))
 	if err != nil {
 		return nil, err
 	}
@@ -175,7 +175,7 @@ func (r *renderer) placeIn(env environment, providers []string) ([]target, error
 		if !exists(file) {
 			continue
 		}
-		v, err := mergeFiles([]string{file})
+		v, err := MergeFiles([]string{file})
 		if err != nil {
 			return nil, err
 		}
@@ -187,17 +187,17 @@ func (r *renderer) placeIn(env environment, providers []string) ([]target, error
 	for _, name := range placed {
 		// Checked against every provider, not only those rendered now. So rendering only kind still fails on a region that
 		// nothing can host, but skips an environment that only real providers have.
-		here := slices.DeleteFunc(r.hosts(), func(c cluster) bool { return c.Env != env.name || c.Region != name })
+		here := slices.DeleteFunc(r.hosts(), func(c Cluster) bool { return c.Env != env.name || c.Region != name })
 		if len(here) == 0 {
 			return nil, fmt.Errorf("%s/%s: no cluster in any provider hosts %s (see tenants in the inventory)", env.name, name, r.service.repository)
 		}
 		for _, p := range providers {
-			i := slices.IndexFunc(here, func(c cluster) bool { return c.Provider == p })
+			i := slices.IndexFunc(here, func(c Cluster) bool { return c.Provider == p })
 			if i < 0 {
 				fmt.Fprintf(r.Stderr, "note: %s: no %[1]s cluster in %[2]s/%[3]s hosts %[4]s\n", p, env.name, name, r.service.repository)
 				continue
 			}
-			targets = append(targets, target{cluster: here[i], placed: placed, unlock: unlock})
+			targets = append(targets, target{Cluster: here[i], placed: placed, unlock: unlock})
 		}
 	}
 	return targets, nil

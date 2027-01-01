@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	"stonekey.xyz/cli/internal/check"
+	"stonekey.xyz/cli/internal/render"
 )
 
 // image is one that isn't ours to trust, and why.
@@ -90,8 +91,8 @@ func (d *Delivery) distrust(ctx context.Context, name string) (string, error) {
 		}
 		for _, repository := range []string{d.Repository, d.platform} {
 			verify := exec.CommandContext(ctx, "cosign", "verify-blob-attestation", "--bundle", file, "--type", "https://sigstore.dev/cosign/sign/v1",
-				"--digest", digest[1], "--digestAlg", "sha256", "--certificate-oidc-issuer", "https://token.actions.githubusercontent.com",
-				"--certificate-identity", "https://github.com/"+d.platform+"/.github/workflows/build.yml@refs/heads/main",
+				"--digest", digest[1], "--digestAlg", "sha256", "--certificate-oidc-issuer", render.BuildIssuer,
+				"--certificate-identity", render.BuildWorkflow(d.platform),
 				"--certificate-github-workflow-repository", repository)
 			if verify.Run() == nil && machine(bundle) == "github-hosted" {
 				return "", nil

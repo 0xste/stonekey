@@ -81,7 +81,7 @@ func (r *renderer) removeOld(next tree, where *placement) {
 // staysOnHub says whether a service's file on a hub belongs to clusters that aren't rendered now.
 func (r *renderer) staysOnHub(part []string, where *placement) bool {
 	hub, file := part[2], part[len(part)-1]
-	return slices.ContainsFunc(r.platform.workloads(), func(c cluster) bool {
+	return slices.ContainsFunc(r.platform.workloads(), func(c Cluster) bool {
 		if file == "_owners.yaml" {
 			return c.Hub == hub && !slices.Contains(where.providers, c.Provider)
 		}
@@ -181,12 +181,9 @@ func environmentOf(p string) string {
 
 // save writes what changed, and commits it unless the folder is part of a larger repository.
 func (r *renderer) save(ctx context.Context, next tree) error {
-	if !r.Monorepo && !exists(filepath.Join(r.GitOpsDir, ".git")) {
-		init := exec.CommandContext(ctx, filepath.Join(r.Root, "local", "scripts", "gitops-init.sh"))
-		init.Env = append(os.Environ(), "GITOPS_DIR="+r.GitOpsDir)
-		init.Stderr = r.Stderr
-		if err := init.Run(); err != nil {
-			return fmt.Errorf("make the GitOps repository: %w", err)
+	if !r.Monorepo {
+		if err := InitGitOps(ctx, r.Options); err != nil {
+			return err
 		}
 	}
 	for p, content := range next {
@@ -206,7 +203,7 @@ func (r *renderer) save(ctx context.Context, next tree) error {
 	if r.Monorepo || r.NoCommit {
 		return nil
 	}
-	return r.commitAll(ctx)
+	return CommitGitOps(ctx, r.Options, fmt.Sprintf("render %s/%s (platform %s)", r.service.repository, r.service.name, r.commit))
 }
 
 // remove deletes a file, and the folders it leaves empty.
@@ -231,27 +228,40 @@ const (
 	BotEmail = "stonekey-bot@stonekey.local"
 )
 
-// commitAll commits as the bot.
-func (r *renderer) commitAll(ctx context.Context) error {
-	if _, err := git(ctx, r.GitOpsDir, "add", "-A"); err != nil {
+// InitGitOps makes the local GitOps repository if there is none.
+func InitGitOps(ctx context.Context, o Options) error {
+	if exists(filepath.Join(o.GitOpsDir, ".git")) {
+		return nil
+	}
+	init := exec.CommandContext(ctx, filepath.Join(o.Root, "local", "scripts", "gitops-init.sh"))
+	init.Env = append(os.Environ(), "GITOPS_DIR="+o.GitOpsDir)
+	init.Stderr = o.Stderr
+	if err := init.Run(); err != nil {
+		return fmt.Errorf("make the GitOps repository: %w", err)
+	}
+	return nil
+}
+
+// CommitGitOps commits all that changed there, as the bot.
+func CommitGitOps(ctx context.Context, o Options, message string) error {
+	if _, err := git(ctx, o.GitOpsDir, "add", "-A"); err != nil {
 		return err
 	}
-	_, err := git(ctx, r.GitOpsDir, "diff", "--cached", "--quiet")
+	_, err := git(ctx, o.GitOpsDir, "diff", "--cached", "--quiet")
 	if err == nil {
-		fmt.Fprintln(r.Stdout, "gitops: no changes")
+		fmt.Fprintln(o.Stdout, "gitops: no changes")
 		return nil
 	}
 	if exit := new(exec.ExitError); !errors.As(err, &exit) || exit.ExitCode() != 1 {
 		return err
 	}
-	message := fmt.Sprintf("render %s/%s (platform %s)", r.service.repository, r.service.name, r.commit)
-	if _, err := git(ctx, r.GitOpsDir, "-c", "user.name="+BotName, "-c", "user.email="+BotEmail, "commit", "-q", "-m", message); err != nil {
+	if _, err := git(ctx, o.GitOpsDir, "-c", "user.name="+BotName, "-c", "user.email="+BotEmail, "commit", "-q", "-m", message); err != nil {
 		return err
 	}
-	commit, err := git(ctx, r.GitOpsDir, "rev-parse", "--short", "HEAD")
+	commit, err := git(ctx, o.GitOpsDir, "rev-parse", "--short", "HEAD")
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(r.Stdout, "gitops: committed %s - %s\n", strings.TrimSpace(commit), message)
+	fmt.Fprintf(o.Stdout, "gitops: committed %s - %s\n", strings.TrimSpace(commit), message)
 	return nil
 }

@@ -30,7 +30,7 @@ func (r *renderer) pickChart(ctx context.Context, t target) (chart, error) {
 		var v struct {
 			Chart *struct{ Name, Version string }
 		}
-		if err := readYAML(f, &v); err != nil {
+		if err := ReadYAML(f, &v); err != nil {
 			in, _ := filepath.Rel(r.ServiceDir, f)
 			return c, fmt.Errorf(`%s: chart must be { name: workload, version: "0.2" }: %w`, in, err)
 		}
@@ -196,7 +196,7 @@ func (r *renderer) registry(t target, c chart) (string, error) {
 		return "ghcr.io/" + strings.ToLower(owner), nil
 	}
 	for _, f := range []string{filepath.Join(r.TargetsDir, t.Target+".yaml"), filepath.Join(c.dir, "values.yaml")} {
-		v, err := mergeFiles([]string{f})
+		v, err := MergeFiles([]string{f})
 		if err != nil {
 			return "", err
 		}
@@ -242,7 +242,7 @@ func (r *renderer) platformCommit(ctx context.Context) string {
 
 func chartVersion(dir string) (string, error) {
 	var c struct{ Version string }
-	err := readYAML(filepath.Join(dir, "Chart.yaml"), &c)
+	err := ReadYAML(filepath.Join(dir, "Chart.yaml"), &c)
 	return c.Version, err
 }
 

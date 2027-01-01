@@ -45,7 +45,7 @@ type storage struct {
 // networkRules writes the service's own rules, from its network values. They open only this side: the other tenant has to list this one too
 // (docs/platform/network-isolation.md).
 func (r *renderer) networkRules(t target, layers []string, claims []claimFile) error {
-	values, err := mergeFiles(layers)
+	values, err := MergeFiles(layers)
 	if err != nil {
 		return err
 	}

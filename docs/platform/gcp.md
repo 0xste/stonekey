@@ -1,55 +1,54 @@
 # Spec: Stonekey on Google Cloud
 
-Status: **draft.** Nothing here is built or tried on a real account. Facts were looked up on 1 January 2027. What could not be confirmed says so.
+Status: **draft.** Nothing here is built or tried on a real account. Facts were looked up on 1 January 2027. What could not be confirmed says so. It has the same headings as the [spec for AWS](https://github.com/0xste/stonekey/pull/43). What both need first is in [another one](https://github.com/0xste/stonekey/pull/45).
 
 ## Goal
 Stonekey runs inside an existing Google Cloud organisation, in new projects of its own. Many tenants share its clusters. What one tenant claims is out of reach of the others, and nothing but a tenant's own web address can be public.
 
 ## In short
-1. The organisation hands over one folder, private networks, DNS and a billing account. Stonekey makes everything inside the folder.
-2. One project for the hub, one per environment for clusters, and **one per tenant and environment for what that tenant claims**.
+1. The organisation hands over projects for the hub and the clusters, private networks, DNS, and a folder for each environment. The hub makes tenants' projects in those folders.
+2. **One project per tenant and environment for what that tenant claims.** Clusters, networks and the hub are shared.
 3. GKE Standard with private control planes and our own Cilium. No Autopilot, no Dataplane V2.
-4. **Crossplane makes these clusters, not Cluster API,** until Cluster API's GKE support is ready. This is an exception to [decision 19](../decisions/0019-cluster-api-makes-clusters.md).
+4. What makes the clusters, Cluster API or Crossplane, is **open**.
 5. No stored keys: a pod's own Kubernetes identity is its Google identity.
-6. Removing a claim ends the access at once. A batch job cleans up later, and Google keeps deleted files for 30 more days in production.
-7. IPv4 only inside. Our own Cilium and IPv6 exclude each other on GKE today.
+6. Limits that hold the hub are set by the organisation, and the hub can't change them.
+7. Removing a claim ends the access at once. A batch job cleans up later. Deleted files can be restored for 30 days in production and 7 elsewhere.
+8. IPv4 only inside. Our own Cilium and IPv6 exclude each other on GKE today.
 
 ## What it expects, and what it makes
 
 | The organisation hands over | How |
 | --- | --- |
-| A folder, with its own organisation policies already on it | Folder number |
-| A billing account that new projects may use, and enough project quota | Account number, and the right to link projects to it |
-| Three private networks: for the hub, for production, for everything else. Each in a [Shared VPC](https://docs.cloud.google.com/vpc/docs/shared-vpc) host project, with subnets and address ranges for nodes, pods and services in each region | Network and subnet names. GKE gets [its roles in the host project](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/cluster-shared-vpc) |
-| A connection between them that reaches private control planes ([below](#private-control-planes)) | Already in place |
-| A way out to the internet with an address list: a central firewall, or Cloud NAT | Already in place |
-| Private DNS zones, and one public zone if tenants may be public | Zone names |
-| A collector for audit logs, set on the folder | Already in place |
-| Three rules only it can set: how long deleted files are kept, who may shut down a project, and [where pods may reach](#isolation-of-what-tenants-claim) | Made by the organisation, from our files |
+| A project for the hub, and one per environment for clusters | Project IDs |
+| A folder for each environment's tenants, and a billing account that new projects may use. Enough project quota | Folder and account number |
+| A private network for each environment, and one for the hub, with address ranges for nodes, pods and services in each region. It may be a [Shared VPC](https://docs.cloud.google.com/vpc/docs/shared-vpc). Only the hub and production must have their own | Names of networks, subnets and ranges |
+| A connection between the hub's network and the others that reaches private control planes ([below](#private-control-planes)), and a way out to the internet with an address list | Already in place |
+| A private DNS zone, a public one if tenants may be public, and who signs certificates for private names | Names |
+| A bucket for OpenBao's backup in a project that isn't the hub's, in another region | Name and region |
+| A collector for audit logs, set on the folders | Already in place |
+| The rules that hold the hub, [listed here](#the-promises), and our roles | Applied by the organisation, from our files |
+
+The handover is one file, `platform/providers/gke/handover.yaml` filled in, with the same fields as on AWS and two more: `folder` and `billingAccount`. Terraform can write it from its outputs. A check says what is missing, and whether a rule of the organisation stands in the way, such as [only DNS endpoints for GKE](https://docs.cloud.google.com/organization-policy/reference/org-policy-constraints).
 
 | Stonekey makes | With |
 | --- | --- |
-| The hub's project and the first hub | The laptop, once |
-| Cluster projects, clusters and nodes | The hub's `clusters` identity |
-| Tenants' projects | The hub's `projects` identity, which can make and set up projects in the folder, and can't reach a cluster |
-| Buckets, keys, roles and DNS records in them | One identity per kind of claim |
+| Clusters and their pools | The hub's `clusters` identity, which can make no roles and delete no cluster |
+| Tenants' projects | The hub's `projects` identity, which works only in the `data-` folders |
+| Buckets, later databases, and DNS records | One identity per kind of claim |
 
-The handover is one file in the inventory. An organisation that uses Terraform writes it from its outputs; Stonekey doesn't read Terraform's state. If only the organisation may make projects, it makes the tenants' too and lists them there.
-
-## Projects
+## Where things live
 
 ```text
-folder (handed over)
-  hub                       the hub cluster, its unlock key, OpenBao's backups, telemetry storage
-  clusters-<environment>    the workload clusters of that environment, in all regions
-  data-<environment>/       folder
-    <one per tenant>        buckets, later databases. No network, no machines
+hub                                  the hub cluster, its unlock key, telemetry storage
+clusters-<environment>               the workload clusters of that environment, in all regions
+data-<environment>/                  folder
+  data-<environment>-<hash>          one per tenant: buckets, later databases. No network, no machines
 ```
 
 - **The hub is alone in its project.** In one project, the same namespace and ServiceAccount name is [the same identity on every cluster](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/workload-identity). Google's rule is to trust every cluster that shares a pool, and a pool can't be split.
 - **One environment per cluster project,** for the same reason. The renderer already refuses anything else. Two regions of one environment share the identity, which is what a service in two regions needs.
-- **A tenant's project is made with its first claim** in that environment, not with the tenant. Its ID is a prefix and a short hash, as IDs are [unique worldwide and never free again](https://docs.cloud.google.com/resource-manager/docs/delete-restore-projects).
-- **A deny rule on the folder** [refuses to shut down a project](https://docs.cloud.google.com/iam/docs/deny-permissions-support) to everybody but the cleanup job, also to whoever made it.
+- **A tenant's project is made with its first claim** in that environment. Its ID is the organisation's prefix and a hash of tenant and environment, so git has it before the project exists. IDs are [unique worldwide and never free again](https://docs.cloud.google.com/resource-manager/docs/delete-restore-projects).
+- **If only the organisation may make projects,** it makes the tenants' too, and lists them under `homes` in the handover.
 
 ## Network
 
@@ -59,7 +58,7 @@ flowchart LR
   front --> prod
   subgraph org[The organisation's private networks]
     hub[Hub network] --- prod[Production network]
-    hub --- other[Other environments' network]
+    hub --- other[A network for each other environment]
   end
   prod --> api[Google's APIs, private address]
   other --> api
@@ -68,35 +67,37 @@ flowchart LR
   org --> out[The organisation's way out]
 ```
 
-Production and the other environments have no route to each other. In Network Connectivity Center that is the [star layout](https://docs.cloud.google.com/network-connectivity/docs/network-connectivity-center/concepts/connectivity-topologies) with the hub network in the centre.
+No environment has a route to another. In Network Connectivity Center that is the [star layout](https://docs.cloud.google.com/network-connectivity/docs/network-connectivity-center/concepts/connectivity-topologies) with the hub's network in the centre. A network covers all regions.
 
 ### Private control planes
 - **Internal address only,** from the first call that makes the cluster, with a list of ranges that may connect. Nodes have no public address.
-- **The DNS-based endpoint stays off.** It [answers on Google's public front](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/network-isolation), and only identity decides who gets in. A stranger gets a refusal, not silence, so it fails check A8 in [hardening](hardening.md). From GKE 1.38 it is on by default when no setting is given, so the render has to turn it off by name.
-- **Against this:** with the DNS endpoint, the hub could reach every cluster without any network between them. It is the simplest way, Google recommends it, and it will be the default. It would need a change to the rule, so it is a [question](#questions-for-the-owner).
+- **Three layers:** the render refuses anything else. An organisation policy refuses it too, with a [custom constraint](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/custom-org-policies) on the public and on the DNS endpoint. A check from outside gets no answer.
+- **The DNS-based endpoint stays off.** It [answers on Google's public front](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/network-isolation), and only identity decides who gets in. A stranger gets a refusal, not silence, so it fails check A8 in [hardening](hardening.md). From GKE 1.38 it is on by default, unless the call has settings for the address, as ours does. Google writes that about its command line.
+- **Against this:** with the DNS endpoint, the hub could reach every cluster without any network between them. It is the simplest way, and Google recommends it. It would need a change to the rule, so it is a [question](#questions-for-the-owner).
 - **VPC peering doesn't work between the hub and a cluster.** The control plane's address is a Private Service Connect endpoint, and those [can't be reached over peering](https://docs.cloud.google.com/vpc/docs/about-accessing-vpc-hosted-services-endpoints). Somebody [measured it on GKE 1.36.4](https://github.com/GoogleCloudPlatform/k8s-config-connector/issues/16570).
 - **What does work:** the same network, Cloud VPN or Interconnect, or Network Connectivity Center with [propagated connections](https://docs.cloud.google.com/vpc/docs/about-propagated-connections) on. The last is documented for such endpoints in general. **Not confirmed for GKE's own,** so it is the first thing to try.
 
-### Google's APIs, and the way out
-Nodes reach them through Private Google Access, with a private DNS zone that points `*.googleapis.com` at [`private.googleapis.com`, or `restricted.googleapis.com`](https://docs.cloud.google.com/vpc/docs/configure-private-google-access-hybrid) where VPC Service Controls are used. These are Google's addresses, reachable only from inside. An organisation that uses a Private Service Connect endpoint for this has a normal private address there, which our network rules refuse today.
+### The way out
+- **Google's APIs:** through Private Google Access, with a private DNS zone that points `*.googleapis.com` at [`private.googleapis.com`, or `restricted.googleapis.com`](https://docs.cloud.google.com/vpc/docs/configure-private-google-access-hybrid) where VPC Service Controls are used. These are reachable only from inside. An organisation with private endpoints for them lists their addresses in the handover.
+- **The internet:** only the hub (GitHub, chart sources) and services with a listed address need it. Two layers check it: Cilium by name, and the organisation's firewall. Images come through [Artifact Registry](#hub-services).
 
-**The way out.** Only the hub (GitHub, chart sources) and services with a listed address need the internet. Images come through [Artifact Registry](#hub-services). Two layers check it: Cilium by name, and the organisation's firewall. Without a central way out, each network gets a Cloud NAT.
-
-### Tenants' web addresses
-**Private unless the service asks for public, and the platform team approves it.** "Private networking only" then holds for everything that is ours.
+### Tenants' web addresses and DNS
+**Private unless the service's file says `public: true` and the platform team approves it.** No gateway and no machine has a public address.
 - **Private:** an internal load balancer and a name in the private zone.
-- **Public:** a [regional external Application Load Balancer](https://docs.cloud.google.com/load-balancing/docs/https) with Cloud Armor, in front of Envoy Gateway. Only the load balancer has a public address. It [can have IPv6 too](https://docs.cloud.google.com/load-balancing/docs/ipv6), from a subnet with public IPv6 ranges. An organisation with a front of its own uses that.
-- **Two regions:** Cloud DNS [by location, with health checks and a fence](https://docs.cloud.google.com/dns/docs/routing-policies-overview), so European users stay in Europe ([geo](geo.md)). external-dns [can't write such records](https://github.com/kubernetes-sigs/external-dns/pull/6821) yet, so Crossplane does.
+- **Public,** by `edge` in the handover: `organisation` is a front of its own, `cloud` is a [regional external Application Load Balancer](https://docs.cloud.google.com/load-balancing/docs/https) with Cloud Armor in front of Envoy Gateway, which [can have IPv6](https://docs.cloud.google.com/load-balancing/docs/ipv6), `none` refuses it.
+- **Names:** those of one region are written by external-dns on the cluster, which Google can limit to them with a [condition on the record set](https://docs.cloud.google.com/iam/docs/conditions-resource-attributes) (not tried). Names for two regions are written by Crossplane on the hub: [by location, with health checks and a fence](https://docs.cloud.google.com/dns/docs/routing-policies-overview), so European users stay in Europe ([geo](geo.md)).
 
 ### The first hub, from a laptop
-1. A person signs in as themselves, with rights on the folder for that day.
-2. A local KIND cluster with Crossplane makes the hub's project and the hub, from the same files the hub uses later.
-3. The laptop reaches the hub through the organisation's own VPN. Without one: a small machine in the hub's network without a public address, reached through [Identity-Aware Proxy](https://docs.cloud.google.com/iap/docs/using-tcp-forwarding). The control plane stays closed. The machine goes afterwards.
-4. Argo CD starts and reads git. The hub takes over its own resources by name, so nothing has to be moved. The person's rights and the KIND cluster go.
+1. A person signs in as themselves, with rights for that day.
+2. A throwaway cluster makes the hub, from the same files the hub uses later. It runs where the hub's private address answers: on the laptop, over the organisation's private way in. Without one, on a small machine in the hub's network with no public address, in a shell through [Identity-Aware Proxy](https://docs.cloud.google.com/iap/docs/using-tcp-forwarding).
+3. Cilium and Argo CD are put on the hub from the same place.
+4. The hub applies its own files, and finds itself by name. The throwaway cluster has no right to delete, so taking it away removes nothing.
+5. The machine and the person's rights go. Such a machine is also the emergency way in, needs the organisation's emergency role, and raises an alert.
 
 ## Clusters
 
 ### What makes them
+**Open, the owner decides** ([Open 1](https://github.com/0xste/stonekey/pull/45)): one tool for both clouds, Cluster API or Crossplane. Until then this section stays as it was first written. The facts found since are in that spec.
 
 | | Cluster API, GKE | Cluster API, plain machines | Crossplane, GKE |
 | --- | --- | --- | --- |
@@ -118,9 +119,9 @@ Nodes reach them through Private Google Access, with a private DNS zone that poi
 - **No IPv6 inside.** GKE gives it to pods [only with Dataplane V2](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/alias-ips), and Cloud NAT and Private Google Access don't carry it for such clusters. It ends at the public load balancer. Cilium [tracks it](https://github.com/cilium/cilium/issues/37143).
 
 ### Upgrades
-- **A release channel becomes a must:** the choice to have none [is removed on 14 June 2027](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/release-channels). We use Regular.
-- **Google patches the control plane by itself.** An [exclusion](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/maintenance-windows-and-exclusions) stops new minor versions and all node upgrades until the version's support ends. Stopping patches too is possible for 90 days at most.
-- **So git holds the minor version and the exact node version.** The control plane's patch is Google's. Maintenance windows put production later in the week than the rest.
+- **One row in the inventory** has the Kubernetes version and the exact version of the nodes. The order is control plane, platform pool, tenants' pool. Both clouds start on 1.36.
+- **Google patches the control plane by itself.** An [exclusion](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/maintenance-windows-and-exclusions) stops its own upgrades of nodes and of the minor version until the version's support ends. Maintenance windows put production later in the week than the rest.
+- **Late costs money, and nothing is forced before the paid support ends.** A release channel [becomes a must](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/release-channels) on 14 June 2027. We use Extended: 24 months for a version, the last 10 or so for [$0.50 an hour](https://cloud.google.com/kubernetes-engine/pricing) more. An alert comes 60 days before the normal support ends.
 
 ### What can't be changed later
 - **For a cluster:** [region, regional or zonal, network, subnet, private-address ranges](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/configuration-overview), and the project with its identity pool.
@@ -129,43 +130,52 @@ Nodes reach them through Private Google Access, with a private DNS zone that poi
 
 ## Isolation of what tenants claim
 
-| | One project per environment | A pool, several tenants each | **One per tenant and environment** | One per claim |
-| --- | --- | --- | --- | --- |
-| **A wrong name or a leaked token reaches** | Every tenant | The tenants in it | One tenant | One claim |
-| **Limited by** | Conditions on names and tags | The same | The project itself | The project itself |
-| **Does that hold when something is made?** | Not proven, see below | Not proven | Yes | Yes |
-| **One tenant can use up** | Everybody's quota | Its neighbours' | Its own | Its own |
-| **Cost and audit per tenant** | By label | By label | By project | By project |
-| **1,000 tenants, 3 environments** | 3 projects | Tens | Up to 3,000 | Tens of thousands |
+### Homes
+Every claim has a recorded home, which never changes. On Google it is always the tenant's own project in that environment.
 
-Why limits inside one shared project are weak on Google:
-- **By name:** Google documents conditions on the names of [objects and existing buckets](https://docs.cloud.google.com/storage/docs/access-control/iam). Whether they limit **making** a bucket is not confirmed. Listing can't be limited by name.
-- **By tag:** a bucket can get a tag [only after it was made](https://docs.cloud.google.com/storage/docs/tags-and-labels). So there is always a moment without one.
-- **By organisation policy:** it [can check a new bucket's name](https://docs.cloud.google.com/storage/docs/custom-constraints), but for the whole project, not per caller.
-- **By key:** a key per tenant protects reading, not making or deleting. Losing the key loses the data.
-- **By number:** one role for one identity can have [at most 20 different conditions](https://docs.cloud.google.com/iam/quotas).
+| | One project per environment | **One per tenant and environment** | One per claim |
+| --- | --- | --- | --- |
+| **A wrong project name or a leaked token reaches** | Every tenant | One tenant | One claim |
+| **Limited by** | Conditions on names and tags | The project itself, on every call | The project itself |
+| **One tenant can use up** | Everybody's quota | Its own | Its own |
+| **1,000 tenants, 3 environments** | 3 projects | Up to 3,000 | Tens of thousands |
 
-**Recommendation: one project per tenant and environment.** It is the one limit Google applies to every call, also for kinds of claim we haven't thought of. Tenants still share clusters, networks, gateways and the hub. Their projects cost nothing by themselves, and have no network, so they use no addresses.
+**This is a choice, not a must.** Google can't compare a caller's tag with a bucket's tag, as AWS does. In a shared project each tenant would need a rule of its own, [at most 500](https://docs.cloud.google.com/iam/quotas), which only the organisation can write. And a bucket can get a tag [only after it was made](https://docs.cloud.google.com/storage/docs/tags-and-labels). Projects cost nothing by themselves, and ours use no addresses.
 
-**The strongest case against it:** it doesn't stop whoever takes over Crossplane on the hub, as Crossplane can act in all of these projects. It stops mistakes, leaked tokens and noisy neighbours. The price is thousands of projects, a quota that Google [raises only on request](https://support.google.com/cloud/answer/6330231), and a question to every organisation that guards who makes projects. A pool would be cheaper to run, but [a bucket can't change projects](https://docs.cloud.google.com/storage/docs/moving-buckets), so a tenant could never leave it.
+**The strongest case against it:** thousands of projects, a quota that Google [raises only on request](https://support.google.com/cloud/answer/6330231), and a question to every organisation that guards who makes projects.
 
-Three more fences, all around the same projects:
-- **Where pods may reach.** Cilium opens `storage.googleapis.com`, which is every bucket in the world. A [principal access boundary](https://docs.cloud.google.com/iam/docs/principal-access-boundary-policies) limits the identities of a cluster project to that project, our images and the `data-<environment>` folder, so a pod can't copy data to a stranger's bucket with its own identity.
-- **VPC Service Controls,** if the organisation uses them: one perimeter per environment. It also stops a pod that brings a stranger's credentials. The limit is [40,000 projects](https://docs.cloud.google.com/vpc-service-controls/quotas), and rules for GKE identities are in preview. Recommended, not required.
-- **Organisation policies on the folder:** no public buckets, no service account keys, allowed regions, and how long deleted files are kept.
+**Another home for a tenant,** in both clouds: a bucket [can't change projects](https://docs.cloud.google.com/storage/docs/moving-buckets). So claim a second bucket, copy, stop writing for the last copy, point the service at the new one, drop the old claim. Deleted files stay behind until their days are over.
+
+### The promises
+The same ten as on AWS. The organisation applies the rules. Changing them takes [roles](https://docs.cloud.google.com/iam/docs/roles-permissions/orgpolicy) for the whole organisation, which the hub never gets. **None of it is tried.**
+
+| | Promise | On Google |
+| --- | --- | --- |
+| 1 | **A service can't reach another tenant's data, even when its own permission is too wide** | **In part.** One tenant's identities have no rights in another's project. But if the owner's own list names another tenant's service by mistake, Google lets it in. The render and a rule on the hub check that |
+| 2 | **It can't copy data to a stranger's storage** | An [access boundary](https://docs.cloud.google.com/iam/docs/principal-access-boundary-policies) limits pods to their environment's folder and our images. **Not kept when a pod brings a stranger's key,** unless the organisation uses [VPC Service Controls](https://docs.cloud.google.com/vpc-service-controls/quotas). Recommended, not required |
+| 3 | **A stranger can't be let in,** not by mistake either | Organisation policies: only [identities of the organisation](https://docs.cloud.google.com/organization-policy/restrict-domains), no public buckets |
+| 4 | **A credential taken out of a pod is useless elsewhere** | Each bucket has a [list of networks](https://docs.cloud.google.com/storage/docs/ip-filtering-overview), which an organisation policy demands. Databases have only private addresses. Other services need VPC Service Controls |
+| 5 | **The hub can't widen its own limits** | Google makes `projects` the owner of each project it makes. A deny rule beats that: it can make no roles and no keys. A [custom constraint](https://docs.cloud.google.com/iam/docs/org-policy-custom-constraints) allows only our roles to be given |
+| 6 | **`apply` can't read, delete or expire stored data** | A deny rule refuses files to everyone but the environment's pods and people in an emergency. An expiry rule can't be refused, but [every file can be restored](#life-of-a-resource) |
+| 7 | **One plugin can't do another's work** | A service account for each purpose |
+| 8 | **No control plane is ever public** | [Three layers](#private-control-planes) |
+| 9 | **There are no stored keys** | An organisation policy refuses service account keys |
+| 10 | **Nobody in the platform can close a project that holds data** | A [deny rule](https://docs.cloud.google.com/iam/docs/deny-permissions-support) for every identity of the hub. The same for deleting a cluster |
+
+**What no promise covers, on both clouds:** whoever takes over Crossplane on the hub reaches every home of that hub's environments.
 
 ### Pooling
 - **Buckets: no pool.** Making one takes seconds. Google's limit is [about one every two seconds for a project](https://docs.cloud.google.com/storage/quotas), and each tenant has its own.
-- **Database servers: shared within a tenant's project, never between tenants.** Two claims of one tenant can be two databases on one server. A restore or an administrator always covers the whole server.
+- **Database servers: shared within a tenant, never between tenants.** Two claims of one tenant can be two databases on one server. A restore or an administrator always covers the whole server.
 
 ## Identity, step by step
 
-**The hub:** each Crossplane plugin has its own ServiceAccount, which Google accepts as an identity. No key exists. That identity can do one thing: act as the service accounts for its kind of claim, an hour at a time.
+**The hub:** each Crossplane plugin has its own ServiceAccount, which Google accepts as an identity. No key exists. It can do one thing: act as the service accounts for its kind of claim, an hour at a time.
 
 **A claim**
-1. The tenant's file is merged and rendered. The platform, not the tenant, adds the project.
-2. The first claim makes the project, with three service accounts per kind of claim: `plan`, `apply` and `cleanup`. They come from `platform/access/<kind>/gcp.yaml` ([rights](crossplane-rights.md)).
-3. The plugin uses a `ProviderConfig` for that tenant and environment, which names the project and [the account to act as](https://github.com/crossplane-contrib/provider-upjet-gcp/blob/v3.1.0/apis/namespaced/v1beta1/types.go). If a wrong project gets into a file, Google refuses the call: that account has no rights there.
+1. The tenant's file is merged and rendered. The platform, not the tenant, adds the home.
+2. The first claim makes the project, with three service accounts per kind of claim: `plan`, `apply` and `cleanup`. Their roles come from `platform/access/<kind>/gcp.yaml` ([rights](crossplane-rights.md)).
+3. The plugin uses the provider config for that purpose and home, such as `bucket-apply--data-production-1f3a`, which names [the account to act as](https://github.com/crossplane-contrib/provider-upjet-gcp/blob/v3.1.0/apis/namespaced/v1beta1/types.go). If a wrong project gets into a file, Google refuses the call: that account has no rights there.
 4. `apply` makes the bucket and gives the tenant's service its `use` right on that bucket.
 
 **A tenant's pod**
@@ -173,7 +183,7 @@ Three more fences, all around the same projects:
 2. Google knows it as `<tenant>/<service>` in the cluster project's pool. There is no service account and no key.
 3. The bucket accepts that one identity. Tenants' namespaces already refuse pods in the node's network, which would get the node's identity.
 
-**The hub to a cluster:** Argo CD and Crossplane act as one service account each, as GKE [needs that for calls to another cluster](https://docs.cloud.google.com/iam/docs/federated-identity-supported-services). Google lets them in, and Kubernetes' own roles say what they may do. This replaces the stored administrator certificates.
+**The hub to a cluster:** Argo CD and Crossplane act as one service account each, as GKE [needs that for calls to another cluster](https://docs.cloud.google.com/iam/docs/federated-identity-supported-services). Kubernetes' own roles say what they may do. This replaces the stored administrator certificates.
 
 ## Life of a resource
 
@@ -182,26 +192,26 @@ Three more fences, all around the same projects:
 | **Claim** | Made in the tenant's project | A path in OpenBao | A database on the tenant's server | `apply` |
 | **Use** | Read or write objects | Read through the secrets driver | Sign in with the pod's identity (**not confirmed** for Cloud SQL) | The service, `use` |
 | **Detach** | The right goes at once. The bucket stays | The right and the copy go. The value stays | The user and the network access go | `apply`, which has no right to delete |
-| **Mark** | In git: unclaimed, since when, whose | The same, only if the owner asked | The same | The render |
+| **Mark** | In git: unclaimed, since when, whose. And a tag on the bucket | In git, only if the owner asked | In git, and a tag | The render, `apply` |
 | **Come back** | The same bucket, the right again | The same value | The same database | A new claim, merged |
-| **Clean up** | A rule expires the files. A later run deletes the empty bucket | All versions | [A last backup, kept up to 365 days](https://docs.cloud.google.com/sql/docs/postgres/delete-instance), then the database | `cleanup`, only past its date |
+| **Clean up** | A rule expires the files. A later run deletes the empty bucket | All versions | [A last backup, kept up to 365 days](https://docs.cloud.google.com/sql/docs/postgres/delete-instance), then the database | `cleanup`, only past its date, and only [where the tag is](https://docs.cloud.google.com/iam/docs/tags-access-control) |
 | **Regret** | 30 days in production, 7 elsewhere | None | From the last backup | The platform team |
 
 The waiting times are those in [unclaimed](unclaimed.md): 14 days and an approval in production, 24 hours elsewhere.
-- **Regret comes from Google's [soft delete](https://docs.cloud.google.com/storage/docs/soft-delete):** deleted and overwritten files, and deleted buckets, can be restored for 3 to 90 days. They are billed until then. It can do what versioning does for us in production today, so versioning goes.
+- **Regret comes from Google's [soft delete](https://docs.cloud.google.com/storage/docs/soft-delete):** deleted and overwritten files, and deleted buckets, can be restored. They are billed until then. It can do what versioning does for us in production today, so versioning goes.
 - **It also closes a hole.** Changing a bucket's expiry rule and changing its labels is one and the same right on Google, so `apply` can't be kept from it. With soft delete fixed by [organisation policy](https://docs.cloud.google.com/storage/docs/org-policy-constraints), a wrong rule still leaves every file restorable. An alert reports each change to an expiry rule.
-- **A tenant that leaves:** once its last resource is cleaned up, its project is shut down. Google keeps it for [30 days](https://docs.cloud.google.com/resource-manager/docs/delete-restore-projects), and it counts towards the quota until then.
+- **A tenant that leaves:** its empty project is listed, and the organisation closes it.
 
 ## Hub services
 
 | | On Google Cloud |
 | --- | --- |
 | **OpenBao unlock** | [A Cloud KMS key](https://openbao.org/docs/configuration/seal/gcpckms/) in the hub's project, used with the pod's identity. A destroyed key can be [brought back for 30 days](https://docs.cloud.google.com/kms/docs/destroy-restore) |
-| **OpenBao backup** | Hourly to a bucket, where the backup job can add files and not delete. A second copy in another cloud, and a way to unlock without Google ([recovery](disaster-recovery.md)) |
+| **OpenBao backup** | Hourly to the bucket in the handover, where the hub can add and not read or delete. A second copy in another cloud, encrypted again for a key that is kept offline ([recovery](disaster-recovery.md)) |
 | **Which cluster is asking** | OpenBao checks a cluster's tokens with the cluster's own issuer address, not a copied public key. That this address answers without a sign-in is **not confirmed** |
 | **Telemetry** | Logs, traces and metrics in buckets in the hub's project, with the pod's identity |
-| **Images** | A [remote repository](https://docs.cloud.google.com/artifact-registry/docs/repositories/remote-overview) in Artifact Registry fetches from GitHub's registry, so nodes need no internet. Whether signatures come through is **not confirmed** |
-| **Certificates** | cert-manager proves ownership through Cloud DNS. Names inside get certificates from a private authority |
+| **Images** | A cache: a [remote repository](https://docs.cloud.google.com/artifact-registry/docs/repositories/remote-overview) in Artifact Registry that fetches from GitHub's registry, so nodes need no internet. Private images need a stored login for that, public ones don't. Whether signatures come through is **not confirmed** |
+| **Certificates** | cert-manager. Public names are proven through Cloud DNS. Private names come from the authority in the handover |
 
 ## Failure and recovery
 
@@ -215,27 +225,28 @@ The waiting times are those in [unclaimed](unclaimed.md): 14 days and an approva
 | **All of Google Cloud** | A hub elsewhere, from git and the second backup. Tenants' buckets aren't copied |
 | **The connection between the networks** | The hub loses its clusters. They go on running, without new secrets or changes |
 
-## What changes in the platform
+## What changes only for this cloud
+What any provider needs is in [its own spec](https://github.com/0xste/stonekey/pull/45).
 
-| What | Today | Becomes | Where |
+| What | Today | Becomes |
+| --- | --- | --- |
+| **Packages** | `platform/hub/crossplane/packages/packages.yaml`: storage only | Also projects, service accounts, keys, DNS |
+| **The bucket** | `composition-gcs.yaml`: versioning in production, no soft delete | Soft delete, a list of networks, no versioning |
+| **Cilium** | `platform/hub/addons/cilium.yaml`: local settings | GKE's own values, next to them |
+| **Clusters in the inventory** | Two hubs, and one cluster, in production | One hub, and a cluster outside production first |
+
+## Where it differs from AWS, and why
+
+| | Google Cloud | AWS | Why |
 | --- | --- | --- | --- |
-| **What is handed over** | Nothing. Only a project per cluster in `platform/inventory/clusters.yaml` | A file with folder, networks, zones and tenants' projects | Any provider |
-| **Whose cloud login a claim uses** | One per kind of storage, for all tenants: `cli/internal/publish/clusters.go`, `platform/hub/crossplane/config/provider-configs.yaml`, fixed by name in `claims/bucket/stored-bucket/composition-*.yaml` | One per tenant and environment, chosen by the platform | Any provider |
-| **Roles** | `platform/access/` doesn't exist | `plan`, `apply`, `use` and `cleanup`, and identities for making projects and clusters | Any provider |
-| **Removal** | `cli/internal/render/claims.go`: taking the file out deletes an empty bucket | The file gets a mark and stays. Crossplane has no right to delete data | Any provider |
-| **How a cluster joins** | `local/scripts/register-cluster.sh`: stored administrator certificates, copied public key | Short-lived cloud identity, limited rights, the cluster's issuer address | Any provider |
-| **Who makes clusters** | `cli/internal/publish/clusters.go` makes local ones only | One set of files per provider, from the same row | Any provider |
-| **Private control plane** | Nothing checks it | The render refuses anything else, and a check from outside gets no answer | Any provider |
-| **Kubernetes version** | One exact version in `platform/inventory/platform.yaml` | Minor version, and an exact one for nodes, where the cloud patches control planes | Any managed cloud |
-| **Cloud limits per tenant** | `platform/inventory/quotas.yaml`: processor, memory, pods | Also number of buckets and databases | Any provider |
-| **Pod gets a token** | `cli/internal/render/network.go` doesn't open the address, so a claim can't work | Opened with the claim, one address per provider | Any provider |
-| **Private address for the cloud's APIs** | `network.go` refuses private ranges | The address from the handover file is allowed | Any provider |
-| **OpenBao, telemetry, sign-in between clusters** | Plain HTTP, and a fixed test token | TLS, and the pod's identity | Any provider |
-| **Packages** | `platform/hub/crossplane/packages/packages.yaml`: storage only | Also projects, service accounts, clusters, keys, DNS | Only Google |
-| **The bucket** | `composition-gcs.yaml`: versioning in production, no soft delete | Soft delete, no versioning | Only Google |
-| **Cilium** | `platform/hub/addons/cilium.yaml`: local settings | GKE's own values, next to them | Only Google |
-| **Clusters in the inventory** | Two hubs, and one cluster, in production | One hub, and a cluster outside production first | Only Google |
-| **Decision 19** | Cluster API makes every cluster | An exception for GKE, with the way back | Only Google |
+| **A tenant's home** | Its own | Shared, or its own on request | AWS compares tags on each call, Google can't. An AWS account can be made [only by the organisation](https://docs.aws.amazon.com/organizations/latest/APIReference/API_CreateAccount.html), a project also by the hub |
+| **Deleted files** | Soft delete | Old versions, and a tag that seals the expiry rule | S3 has no soft delete |
+| **A pod with a stranger's key** | Only stopped by VPC Service Controls | Stopped by the storage endpoint's policy | Google's private address for its APIs has no such policy |
+| **Networks** | One covers all regions | One for each region | How each cloud builds them |
+| **Hub to clusters** | VPN, a shared network, or Network Connectivity Center | Transit gateway | Peering doesn't reach a private GKE control plane |
+| **The public front** | A load balancer with Cloud Armor | CloudFront, outside the cluster's network | A public load balancer on AWS would need public subnets |
+| **The image cache** | No login for public images | Needs a stored GitHub login that can only read | AWS asks for one |
+| **A service's right** | The bucket's list names the pod | A role for each service | On Google a pod needs no role of its own |
 
 ## Limits and cost
 
@@ -245,56 +256,45 @@ The waiting times are those in [unclaimed](unclaimed.md): 14 days and an approva
 | **100** | Up to 300 projects, so the quota has to be raised. Cluster size is set by the pod address range |
 | **1,000** | Up to 3,000 projects. Google makes [about one a second](https://docs.cloud.google.com/resource-manager/docs/limits). How much memory and how many calls Crossplane needs to keep checking them is **not measured**, and is likely the first real limit. Then a second hub ([how hubs grow](../decisions/0022-how-hubs-grow.md)) |
 
-Smallest real setup: a hub and one workload cluster, three zones, no traffic. Prices for Iowa in US dollars for 730 hours. Frankfurt's are **not looked up**.
+Smallest real setup, the same as in the AWS spec: a hub and one workload cluster, three zones, no traffic. Frankfurt, US dollars, 730 hours.
 
 | | Price | A month |
 | --- | --- | --- |
 | 2 control planes | [$0.10 an hour](https://cloud.google.com/kubernetes-engine/pricing). The free tier doesn't cover regional ones | $146 |
-| 9 machines, `e2-standard-4` (3 hub, 3 platform, 3 services) | [$0.134 an hour](https://cloud.google.com/products/compute/pricing/general-purpose) | $881 |
-| 9 disks, 100 GiB | [$0.000137 per GiB an hour](https://cloud.google.com/compute/disks-image-pricing) | $90 |
-| 2 load balancers: one internal, one public | [$0.025 an hour, and $0.008 per GiB](https://cloud.google.com/load-balancing/pricing) | $37 |
-| 2 Cloud NATs, if there is no central way out | [$0.0014 an hour per machine, $0.005 per address, $0.045 per GiB](https://cloud.google.com/nat/pricing) | $16 |
-| Keys | [$0.06 a month each](https://cloud.google.com/kms/pricing) | Under $1 |
-| **Together** | | **About $1,170** |
+| 9 machines, `e2-standard-4` (3 hub, 3 platform, 3 services) | [$0.1727 an hour](https://cloud.google.com/products/compute/pricing/general-purpose) | $1,134 |
+| 9 disks, 100 GiB | [$0.12 per GiB](https://cloud.google.com/compute/disks-image-pricing) | $108 |
+| 2 private load balancers | [$0.025 an hour](https://cloud.google.com/load-balancing/pricing), the price in Iowa | $37 |
+| 2 connections between networks | [$0.10 an hour](https://cloud.google.com/network-connectivity/pricing). Nothing with a shared network | $146 |
+| **Together** | AWS: about $1,870 | **About $1,570** |
 
-Not included: storage, traffic, Cloud Armor, logs, the organisation's network. Whether three such machines are enough for a real hub is **not measured**. A database server of 2 processors and 8 GiB with a standby would add [about $202](https://cloud.google.com/sql/pricing), which is why servers are shared within a tenant.
+Not included: storage, traffic, a public front, a way out, logs. Whether three such machines are enough for a real hub is **not measured**.
 
 ## Not chosen
 - **GKE Autopilot, Dataplane V2:** no encryption together with rules by name.
 - **A network per tenant:** tenants' pods share clusters, so it would separate nothing.
+- **A shared project for tenants, or a pool of them:** see [homes](#homes). A tenant could never leave it without a copy.
 - **A key per tenant for buckets:** Google encrypts already. A key is one more thing whose loss destroys data. If the organisation demands own keys, each project gets one.
 - **The fleet feature for identity:** it stretches one pool over several projects, the opposite of what we need.
 
 ## Tests
+One for each [promise](#the-promises), in that order, as the attacker. Then, as on AWS: detach while a pod runs, come back, delete the hub, no pod before Cilium. Only for Google:
 - From the internet, a control plane's address and its `gke.goog` name give no answer, from the first minute.
-- As tenant A's `apply`, making a bucket in tenant B's project is refused. So is reading or deleting a file in its own.
-- As tenant A's pod: B's bucket is refused, a stranger's bucket is refused even when it lets that pod in, and without a claim there is no token at all. The same name on a cluster of another environment gets nothing.
-- No pod runs on a new node before Cilium does.
-- Removing a claim: access is gone within minutes, every file is still there. Claimed again, the same bucket.
-- An expiry rule of one day, set by `apply`: every file can be restored. Setting soft delete to zero is refused.
-- The hub is deleted: services run, and a new hub takes everything over without making or deleting anything.
+- As `projects`, giving itself or anyone a role that isn't ours is refused, in a project it has just made.
+- As `apply`, letting itself into a bucket works, and reading a file is still refused. After an expiry rule of one day, every file can be restored. Setting soft delete to zero is refused.
+- The same name on a cluster of another environment gets nothing.
 - An identity binding can be changed and removed. A plugin bug [left some stuck](https://github.com/crossplane-contrib/provider-upjet-gcp/issues/936) when the member had changed, and the issue was closed as stale.
 
 ## In steps
-**Without an account:**
-1. The handover file and tenants' projects in the inventory, with checks in the render.
-2. `platform/access/` for the bucket, with Google's file.
-3. One `ProviderConfig` per tenant and environment, and compositions that use it.
-4. The mark for unclaimed buckets, soft delete, and no right to delete.
-5. Network rules for the token address and the APIs' private address.
-6. GKE clusters as files from the inventory row, with Cilium's values, the checks for private control planes, and decision 19's exception.
-
-**With an account:**
-7. A throwaway cluster, to settle what is not confirmed: reaching it across networks, our Cilium with encryption and name rules, the token address under Cilium, the issuer address, what the `gke.goog` name answers when it is off, conditions on making a bucket, deleting a bucket that has only soft-deleted files.
-8. The first hub from a laptop, and its removal and return.
-9. A cluster outside production, joined without stored keys.
-10. A tenant's project and bucket, with the tests above. Then the access boundary and, where used, the perimeter.
-11. The cleanup job. Then the private web address, and the public one.
+Steps without an account are in the [spec for any provider](https://github.com/0xste/stonekey/pull/45). With one, in the same order as on AWS:
+1. A throwaway cluster, to settle what is not confirmed: reaching it across networks, a pool upgraded, a cluster found again by another hub, our Cilium with encryption and name rules, the token address under Cilium, the issuer address, what the `gke.goog` name answers when it is off, whether Google's services still start in a project where only our roles may be given, deleting a bucket that has only soft-deleted files.
+2. The check of the handover. 3. The first hub, its removal and its return, timed. 4. A cluster outside production.
+5. A tenant's project and bucket, with every attacker's test. **No tenant before these pass.**
+6. The cleanup job, first as a list. 7. Private web addresses, then public ones. 8. A second region.
 
 ## Questions for the owner
-1. **May Crossplane make GKE clusters until Cluster API can?** Recommended: yes, with the conditions for going back written into decision 19.
-2. **A project per tenant and environment, made by Stonekey in a folder it is given?** Recommended: yes. Where that is not allowed, the organisation makes them and fills in the list.
+1. **What makes the clusters,** on both clouds: Cluster API or Crossplane? See [above](#what-makes-them).
+2. **A project per tenant and environment, made by the hub in folders it is given,** while AWS shares an account? Recommended: yes. Where that is not allowed, the organisation makes them and fills in the list.
 3. **Does GKE's DNS-based endpoint stay off,** even though it would make the network between hub and clusters unnecessary? Recommended: yes, as it is on the internet.
-4. **May a tenant's web address be public at all?** Recommended: private by default, public on request with the platform team's approval.
-5. **Is IPv4 only inside acceptable on Google,** with IPv6 at the public front? Recommended: yes. The other way is to give up our own Cilium.
-6. **Deleted files stay restorable, and billed, for 30 days in production and 7 elsewhere?** Recommended: yes, in place of versioning. Data is then really gone 30 days after the cleanup.
+4. **Are database servers shared only within a tenant?** Recommended: yes, on both clouds.
+5. **Must an organisation use VPC Service Controls?** Recommended: no, and we say what isn't kept without them.
+6. **Deleted files stay restorable, and billed, for 30 days in production and 7 elsewhere?** Recommended: yes, on both clouds.

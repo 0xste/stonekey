@@ -113,7 +113,7 @@ A hidden first line in it says which change and repository it is for, and counts
 | Somebody closed, edited or deleted an issue that isn't finished | Put right |
 
 - **A new comment** comes only with **Needs you**, **Stopped** and **Done**. Needs you comes a second time when the change is merged and they haven't fixed it.
-- **It runs** when something reaches `main`, after every run of [`tenants.yml`](github-delivery.md), when an announced pull request changes, and by hand. A merge in the tenant's repository doesn't start it: GitHub can't tell us.
+- **It runs** when something reaches `main`, after every run of [`tenants.yml`](github-delivery.md), when an announced pull request changes, and by hand. A merge in the tenant's repository is seen with the next delivery.
 - **A change is compared as a delivery would make it:** the tenant's default branch, with the platform before and after, each with the CLI version it names. So a change of the CLI shows too, once it is released and the pull request names it.
 - **Done means delivered, not healthy.** GitHub can't reach the hub, and the issue says so.
 - **Taken back** is a commit on `main` that says `reverts commit <its commit>` or `reverts #<its number>`, as git and GitHub write it.

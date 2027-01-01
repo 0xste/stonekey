@@ -1,0 +1,4 @@
+# shortcut: actionlint 1.x doesn't know "queue" yet (https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency). Remove this when it does.
+paths:
+  .github/workflows/tenants.yml:
+    ignore: ['unexpected key "queue" for "concurrency" section']

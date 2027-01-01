@@ -1,9 +1,14 @@
 # Checks services in repositories of their own, delivers their default branch to the repository <this one>-deploy, and puts the answer on
-# the commit (docs/platform/github-delivery.md). GitHub can't tell us about a push there, so someone starts this, and it looks for commits we haven't answered.
+# the commit (docs/platform/github-delivery.md). GitHub can't tell us about a push there, so a timer starts this, and it looks for commits we haven't answered.
 # The job that reads the tenant's files can't write anywhere, and has no key. The one that writes gets only its result, and runs nothing from the tenant.
 name: tenants
 on:
-  workflow_dispatch: # by hand. GitHub never started a timer here
+  push: # what a tenant's render is made from changed, so everything is delivered again
+    branches: [main]
+    paths: [charts/**, platform/targets/**, platform/inventory/**, platform/render/cli-version]
+  schedule: # a team merged something. GitHub may start it late, or leave one out
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch: # when that takes too long, or a lock is gone
     inputs:
       again:
         description: Deliver every default branch again, for example after a lock or a change to the platform
@@ -11,6 +16,7 @@ on:
 permissions: {}
 concurrency:
   group: tenants
+  queue: max # or a run that waits is dropped for the next, and a change to the platform with it
 jobs:
   find:
     if: github.ref == 'refs/heads/main' && vars.STONEKEY_APP_CLIENT_ID != '' # a copy without an App yet does nothing
@@ -37,7 +43,7 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           APP: ${{ steps.app.outputs.app-slug }}
           TOKEN: ${{ github.token }}
-          AGAIN: ${{ inputs.again }}
+          AGAIN: ${{ inputs.again || github.event_name == 'push' }}
         run: |
           PLATFORM_PRIVATE="$(GH_TOKEN="$TOKEN" gh api "repos/$GITHUB_REPOSITORY" --jq .private)"; export PLATFORM_PRIVATE
           commits="$(platform/render/stonekey.sh tenants find)"

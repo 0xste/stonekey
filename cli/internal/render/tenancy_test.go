@@ -195,7 +195,7 @@ func TestClusterTenancy(t *testing.T) {
 			r.laptop = tt.laptop
 			fails(t, r.clusterTenancy(c, quota{"8", "16Gi", "50"}), "")
 			text := r.out[c.dir()+"/_cluster/tenants/team--shop/_tenant.yaml"]
-			for _, want := range append(tt.want, `requests.cpu: "8", requests.memory: 16Gi, pods: "50"`, "enforce: restricted") {
+			for _, want := range append(tt.want, `requests.cpu: "8", requests.memory: 16Gi, pods: "50"`, "enforce: restricted", "backendtrafficpolicies") {
 				if !strings.Contains(text, want) {
 					t.Errorf("no %q in:\n%s", want, text)
 				}
@@ -225,7 +225,7 @@ func TestHubTenancy(t *testing.T) {
 		t.Fatalf("hubTenancy() wrote %v, want %v", r.out.paths(), want)
 	}
 	tenant, own := r.out[dir+"_tenant.yaml"], r.out[dir+"api/_owners.yaml"]
-	for _, want := range []string{`viewers: "amy,bo,eve,org:team"`, `groups: ["amy","org:team"]`, "sourceRepos: [https://git.example.com/gitops]", "name: kind-acc,", `repository-id: "7"`, "kind: Bucket"} {
+	for _, want := range []string{`viewers: "amy,bo,eve,org:team"`, `groups: ["amy","org:team"]`, "sourceRepos: [https://git.example.com/gitops]", "name: kind-acc,", `repository-id: "7"`, "kind: Bucket", "kind: HTTPRoute", "kind: BackendTrafficPolicy"} {
 		if !strings.Contains(tenant, want) {
 			t.Errorf("no %s in:\n%s", want, tenant)
 		}

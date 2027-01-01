@@ -71,7 +71,7 @@ func Run(ctx context.Context, o render.Options) error {
 		return err
 	}
 	if err := conform(ctx, o, out.workloads, "the rendered manifests failed the Kubernetes schema check (above)",
-		"-strict", "-skip", "HTTPRoute,DNSEndpoint", "-cache", cache, "-kubernetes-version", version); err != nil {
+		"-strict", "-skip", "HTTPRoute,DNSEndpoint,BackendTrafficPolicy", "-cache", cache, "-kubernetes-version", version); err != nil {
 		return err
 	}
 	if len(out.claims) > 0 {

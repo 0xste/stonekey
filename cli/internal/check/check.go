@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"iter"
 	"maps"
 	"os"
 	"os/exec"
@@ -234,8 +235,18 @@ func documents(file string) ([]*yaml.Node, error) {
 	}
 }
 
+// Images lists the images in a file of manifests.
+func Images(file string) ([]string, error) {
+	docs, err := documents(file)
+	var all []string
+	for _, d := range docs {
+		all = slices.AppendSeq(all, images(d))
+	}
+	return all, err
+}
+
 // images yields the text under every key "image", however deep.
-func images(n *yaml.Node) func(yield func(string) bool) {
+func images(n *yaml.Node) iter.Seq[string] {
 	return func(yield func(string) bool) { walk(n, yield) }
 }
 

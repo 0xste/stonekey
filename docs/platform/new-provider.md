@@ -1,6 +1,6 @@
 # Spec: what changes before any real provider
 
-Status: **draft.** Nothing here is built. It follows from two designs, for [AWS](https://github.com/0xste/stonekey/pull/43) and [Google Cloud](https://github.com/0xste/stonekey/pull/44). They were made apart from each other, and then aligned.
+Status: **agreed.** Nothing here is built. It follows from two designs, for [AWS](https://github.com/0xste/stonekey/pull/43) and [Google Cloud](https://github.com/0xste/stonekey/pull/44). They were made apart from each other, and then aligned.
 
 ## Goal
 Adding a provider is data and a folder of its own files. Nothing in the renderer, the publisher or a tenant's files changes for it. This lists what has to be done once, before the first one.
@@ -213,19 +213,13 @@ Each is one or two pull requests. **1 to 10 need no account.** The local cluster
 ## Decided
 - **Homes differ:** shared on AWS, with an own one where a contract or regulator asks for it, and always an own one on Google Cloud. Each cloud uses the strongest limit that is practical there. If most tenants were strangers to each other, such as customers, AWS would get own ones too.
 - **The provider decides how its clusters are made** ([decision 25](../decisions/0025-the-provider-decides-how-clusters-are-made.md)).
-
-## Questions
-The two specs have their own. These are for both:
-
-| | Question | Recommended |
-| --- | --- | --- |
-| **1** | Are database servers never shared between tenants? | Yes. It is less pooling than asked for, and costs about $14 a month for each tenant that uses one. A restore always covers a whole server |
-| **2** | Keep our own Cilium, without the clouds' support and without IPv6 for pods? | Yes. Without it we lose encryption between nodes together with rules by name |
-| **3** | Are tenants' web addresses private by default, and public on request? | Yes |
-| **4** | Files stay restorable, and billed, for 30 days in production and 7 elsewhere? | Yes. Data is then really gone that long after the cleanup |
-| **5** | Are VPC Service Controls required on Google Cloud? | No, recommended. Promises 2 and 4 are weaker without them |
-| **6** | Who keeps the offline key for OpenBao's backup? | Two people of the organisation, apart from each other |
-| **7** | Which provider first? | AWS. It keeps more of the promises, and says what it thinks of our Cilium |
+- **Database servers are never shared between tenants.** A restore always covers a whole server. It costs about $14 a month on AWS for each tenant that uses one.
+- **We keep our own Cilium,** without the clouds' support and without IPv6 for pods. Without it we lose encryption between nodes together with rules by name. It is the biggest risk, so it is the first thing to try on a real account.
+- **Tenants' web addresses are private,** and public on request.
+- **Deleted files stay restorable, and billed,** for 30 days in production and 7 elsewhere. Data is really gone that long after the cleanup.
+- **VPC Service Controls are recommended on Google Cloud, not required.** Promises 2 and 4 are weaker without them.
+- **Two people of the organisation keep the offline key** for OpenBao's backup, apart from each other.
+- **AWS comes first.** It keeps more of the promises.
 
 ## Not chosen
 - **The same home on both clouds.** `own` everywhere means 300 AWS accounts for 100 tenants, and a wait for each new one. `shared` everywhere gives up the one limit Google applies to every call.

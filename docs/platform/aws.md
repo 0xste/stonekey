@@ -133,7 +133,7 @@ A tenant's **home** is the account its claims live in, in one environment. It is
 | **A new tenant needs** | A pull request | A pull request | An account for each environment from the organisation |
 | **Accounts for 100 tenants, 3 environments** | 1 | 3 | 300. AWS starts with [10, and makes 5 at once](https://docs.aws.amazon.com/organizations/latest/userguide/orgs_reference_limits.html) |
 
-**Recommended: `shared` is the default. `own` is for a tenant whose contract or regulator asks for it.**
+**Decided: `shared` is the default. `own` is for a tenant whose contract or regulator asks for it.**
 
 **The case against it.** An account is the one limit in AWS that needs no policy to be right. In a shared one, tenants are kept apart by policies we write, and the tag and the name both come from our own render. One bug there can get both wrong, and a break-in at the role plugin can set both. Either opens every tenant of that environment.
 
@@ -319,10 +319,9 @@ The steps without an account are in [the third spec](https://github.com/0xste/st
 
 | | Question | Recommendation |
 | --- | --- | --- |
-| **1** | May tenants of one environment share an account for claims, with an own one where a contract asks for it? | Yes |
-| **2** | Does the hub run on EKS too, and not on plain machines? | Yes. It changes [decision 21](../decisions/0021-a-real-hub-manages-itself.md) |
-| **3** | Are tenants' web addresses private by default, and public on request, through a front outside our networks? | Yes |
-| **4** | Must an organisation attach our policies and apply our role template itself? | Yes, and production refuses to start without them. Otherwise the hub could widen its own limits |
-| **5** | Where there is no private way in: is a temporary machine reached with Session Manager fine for the first hub? | Yes, with a shell only, and deleted afterwards |
-| **6** | Are database servers shared within a tenant, and never between tenants? | Yes. It is less pooling than first planned, and costs about $14 a month for each tenant |
-| **7** | Files stay restorable, and billed, for 30 days in production and 7 elsewhere? | Yes. Data is then really gone that long after the cleanup |
+| **1** | Does the hub run on EKS too, and not on plain machines? | Yes. It changes [decision 21](../decisions/0021-a-real-hub-manages-itself.md) |
+| **2** | Are tenants' web addresses private by default, and public on request, through a front outside our networks? | Yes |
+| **3** | Must an organisation attach our policies and apply our role template itself? | Yes, and production refuses to start without them. Otherwise the hub could widen its own limits |
+| **4** | Where there is no private way in: is a temporary machine reached with Session Manager fine for the first hub? | Yes, with a shell only, and deleted afterwards |
+| **5** | Are database servers shared within a tenant, and never between tenants? | Yes. It is less pooling than first planned, and costs about $14 a month for each tenant |
+| **6** | Files stay restorable, and billed, for 30 days in production and 7 elsewhere? | Yes. Data is then really gone that long after the cleanup |

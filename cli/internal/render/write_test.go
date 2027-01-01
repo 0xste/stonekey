@@ -85,7 +85,7 @@ func TestRunTakenAway(t *testing.T) {
 	}
 	said, err := run(t, r, dir)
 	fails(t, err, "")
-	if !strings.Contains(said, "still running, but not asked for any more: api, acceptance on kind") {
+	if !strings.Contains(said, "not removed: api, acceptance on kind") {
 		t.Errorf("Run() said %q", said)
 	}
 	after := files(t, dir)

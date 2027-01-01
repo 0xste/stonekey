@@ -7,6 +7,7 @@ The platform team's scripts, one by one, as a Go program. It is for the platform
 | `stonekey render` | Writes a service's files for every cluster it runs on. Scripts call it through [`stonekey-render.sh`](../platform/render/stonekey-render.sh) |
 | `stonekey check` | Says whether a service may be deployed, and writes nothing. Through [`validate.sh`](../platform/render/validate.sh) |
 | `stonekey deliver` | Brings a tenant's files to the deploy repository: `render` saves the changes, `copy` refuses anything but the tenant's own and pushes, and `rollout` does production. Nothing uses it yet: [`deliver.sh`](../platform/render/deliver.sh) still does this |
+| `stonekey tenants` | Looks after services in repositories of their own: `find` lists new commits, `check` checks them, and `answer` puts the result on them. Nothing uses it yet: [`tenants.sh`](../platform/render/tenants.sh) still does this |
 
 ## Different from the shell version, on purpose
 - A values file that has the same key twice is refused. The shell version silently took the last one.
@@ -14,6 +15,7 @@ The platform team's scripts, one by one, as a Go program. It is for the platform
 - Some generated files are laid out differently, such as `RENDER_INFO` and the claims. They mean the same.
 - A delivered bucket must have the name that its file has. The shell version only compared the file's name and the labels.
 - Every hub's Argo CD has to be happy with a tenant's setup before production goes on. The shell version looked at the first one it got.
+- What is delivered but not asked for any more is called "not removed". It was called "still running", also where no cluster runs it.
 
 ## Its own versions
 It is versioned apart from the rest of this repository, as if it came from somebody else.

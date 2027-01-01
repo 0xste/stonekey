@@ -146,6 +146,8 @@ spec:
 # --no-enable-secret-cache: read a Secret when it is needed, by name. Otherwise a plugin watches every Secret on the hub, and
 # without the right to do so it can't read its own either.
 #
+# --sanitize-secrets: the Object of a Secret, such as a cluster's login, doesn't repeat what is in it.
+#
 # --poll=1m: local hub only (platform/ is published to local clusters only). AWS Emulator keeps state in
 # memory, so a pod restart wipes every bucket while the MRs still report Ready, and a rebuilt
 # workload cluster loses its delivered ConfigMaps. The default 10m poll leaves them missing for
@@ -204,7 +206,7 @@ kind: DeploymentRuntimeConfig
 metadata: { name: provider-kubernetes, annotations: { argocd.argoproj.io/sync-wave: "-1" } }
 spec:
   serviceAccountTemplate: { metadata: { name: provider-kubernetes } }
-  deploymentTemplate: { spec: { selector: {}, template: { spec: { containers: [{ name: package-runtime, args: ["--poll=1m", "--no-enable-secret-cache"], securityContext: { runAsNonRoot: true, runAsUser: 2000, runAsGroup: 2000, allowPrivilegeEscalation: false, capabilities: { drop: [ALL] }, seccompProfile: { type: RuntimeDefault } } }] } } } }
+  deploymentTemplate: { spec: { selector: {}, template: { spec: { containers: [{ name: package-runtime, args: ["--poll=1m", "--no-enable-secret-cache", "--sanitize-secrets"], securityContext: { runAsNonRoot: true, runAsUser: 2000, runAsGroup: 2000, allowPrivilegeEscalation: false, capabilities: { drop: [ALL] }, seccompProfile: { type: RuntimeDefault } } }] } } } }
 ---
 apiVersion: pkg.crossplane.io/v1beta1
 kind: DeploymentRuntimeConfig

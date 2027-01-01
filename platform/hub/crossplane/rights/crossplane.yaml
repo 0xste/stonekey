@@ -11,7 +11,10 @@ rules:
   - { apiGroups: [storage.gcp.m.upbound.io], resources: [buckets, bucketiammembers, buckets/status, bucketiammembers/status], verbs: ["*"] }
   - { apiGroups: [kubernetes.m.crossplane.io], resources: [objects, objects/status], verbs: ["*"] }
   - { apiGroups: [vault.vault.m.upbound.io], resources: [policies, policies/status], verbs: ["*"] }
-  - { apiGroups: [jwt.vault.m.upbound.io], resources: [authbackendroles, authbackendroles/status], verbs: ["*"] }
+  - { apiGroups: [jwt.vault.m.upbound.io], resources: [authbackendroles, authbackends, authbackendroles/status, authbackends/status], verbs: ["*"] }
+  # What the registration of a cluster looks up (../registration/composition.yaml).
+  - { apiGroups: [kubernetes.m.crossplane.io], resources: [clusterproviderconfigs], verbs: [list, watch] }
+  - { apiGroups: [discovery.k8s.io], resources: [endpointslices], verbs: [list, watch] }
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding

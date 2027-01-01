@@ -46,8 +46,14 @@ find_new() {
   local list=(${rows[@]+"${rows[@]:0:50}"}) IFS=,; echo "[${list[*]-}]"
 }
 
+still_running() { # <the services in the repository, with spaces around each>: the others in the deploy repository
+  local d; for d in "${DEPLOY_DIR:-$infra/build/deploy}"/clusters/*/*/*/*/"$(tr '[:upper:]' '[:lower:]' <<<"$REPOSITORY")"/*/; do
+    d="$(basename "$d")"; case "$1" in *" $d "*) ;; *) [ "$d" = '*' ] || echo "$d" ;; esac
+  done | sort -u | paste -sd, - | sed 's/,/, /g'
+}
+
 check() { # <repo-dir> <out> [patch]
-  local repo result=success found="" broken="" log; repo="$(cd "$1" && pwd)"; log="$(mktemp)"
+  local repo result=success found="" broken="" services=" " log; repo="$(cd "$1" && pwd)"; log="$(mktemp)"
   # A link could point at a file of ours, and its content end up in the answer.
   if [ -n "$(find "$repo" -name .git -prune -o -type l \( -name CODEOWNERS -o -name .github -o -name docs -o -name catalog-info.yaml -o -name deploy \) -print)" ]; then
     echo "error: CODEOWNERS, .github, docs, catalog-info.yaml and deploy can't be symlinks" >"$log"; result=failure
@@ -58,6 +64,7 @@ check() { # <repo-dir> <out> [patch]
       if [ -z "${3:-}" ]; then REPO_DIR="$repo" "$infra/platform/render/validate.sh" "$(dirname "$f")" >>"$log" 2>&1 || result=failure
       else
         REPO_DIR="$repo" "$infra/platform/render/deliver.sh" render "$(dirname "$f")" "$3" >>"$log" 2>&1 || result=failure broken=1
+        services="$services$(yq 'select(.kind == "Component") | .metadata.name' "$f") "
         [ ! -s "$3.held" ] || result=failure # by a LOCK. The rest is delivered
       fi
     done < <(find "$repo" -name .git -prune -o -type f -name catalog-info.yaml -print | sort)
@@ -65,16 +72,27 @@ check() { # <repo-dir> <out> [patch]
   fi
   # All of its services or none.
   [ -z "$broken" ] || rm -f "$3"
+  # Production isn't in the patch. And no longer being in the repository removes nothing (docs/platform/tenant-delivery.md).
+  local not="" gone=""
+  if [ -n "${3:-}" ]; then
+    not="^[^ ]*, production:"
+    [ -n "$broken" ] || gone="$(still_running "$services")"
+  fi
   # What it rendered where is noise here. GitHub takes 65535 characters.
   { echo "$result"
-    sed -nE 's#^rendered [^/]*/([^/]*)/.*/([^/ ]*) \(.*\) with (chart .*)#\2, \1: \3#p' "$log" | sort -u
+    [ -z "$gone" ] || echo "still running, but no longer in this repository: $gone. Ask the platform to remove it"
+    sed -nE 's#^rendered [^/]*/([^/]*)/.*/([^/ ]*) \(.*\) with (chart .*)#\2, \1: \3#p' "$log" | sort -u | { grep -vE "${not:-^$}" || true; }
+    [ -z "$not" ] || echo "production: checked, but not delivered from GitHub yet"
     sed -E "s/$(printf '\033')\[[0-9;]*m//g; s#$repo/##g" "$log" | { grep -vE '^(note:|rendered |valid: |Summary:|$)| INF ' || true; } | tail -60 | cut -c1-500; } >"$2"; rm "$log"
 }
 
 answer() { # <out>
   local result title name; name="$(check_name "$MAIN")"; result="$(head -1 "$1")"
   case "$result" in success) title="Ready to deploy" ;; failure) title="Stopped: this would not be deployed" ;; *) echo "error: no result in $1" >&2; exit 1 ;; esac
-  [ "$MAIN $result" != "true success" ] || title="Delivered: running within a few minutes"
+  if [ "$MAIN $result" = "true success" ]; then
+    title="Delivered: running within a few minutes"
+    [[ "$(sed -n 2p "$1")" != "still running"* ]] || title="Delivered, but a service that is gone from here still runs"
+  fi
   # Indented, so nothing a tenant wrote is read as markup.
   gh api "repos/$REPOSITORY/check-runs" -f name="$name" -f head_sha="$SHA" -f status=completed -f conclusion="$result" -f details_url="$RUN_URL" \
     -f "output[title]=$title" -f "output[summary]=$(tail -n +2 "$1" | sed 's/^/    /')

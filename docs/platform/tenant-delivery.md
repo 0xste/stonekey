@@ -81,8 +81,9 @@ A secret found in the input is rejected. Tenants supply one with a
 Issues, each with a form, on the platform-owned repository:
 
 - **Quota:** everyone gets a default. A pull request to [`quotas.yaml`](../../platform/inventory/quotas.yaml) gives one tenant another, with the reason.
-- **Removing a service:** a missing or empty `deploy/` is an error, never a removal. An issue asks for it,
-  and it deletes the service's data ([data deletion](data-deletion.md)).
+- **Removing a service:** a missing or empty `deploy/` is an error, never a removal. A service that is gone from its repository
+  keeps running, and the answer on the commit says so. An issue asks to remove it. The platform then opens a pull request in the deploy repository that
+  deletes the service's folder on every cluster, its `.yaml` next to each `_tenant.yaml`, its folder on the hub, and the files of its buckets in `_buckets/`. A bucket with files in it stays ([data deletion](data-deletion.md)).
 
 These name tenants and their limits. If this repository is public, they belong in a private one.
 
@@ -149,7 +150,7 @@ them: non-production first, then production.
 ## Decided
 - **The first tenant is [`stonekey-example`](https://github.com/0xste/stonekey-example).** `tenant/example-service` here is for tests, and isn't delivered.
 - **Two repositories for the platform:** the workflow and the renderer live here, the output in the deploy repository ([why](../decisions/0024-a-repository-for-what-runs.md)).
-- **Until images are signed,** a digest from the tenant's own registry is accepted outside production. Production waits.
+- **Until images are signed,** a digest from the tenant's own registry is accepted outside production, except on local clusters. Production waits.
 - **No approval by the platform team,** in any environment.
 - **A failed deploy** shows as a status on the tenant's commit, with the reason.
 - **Rolling back** is reverting the commit in the tenant's repository.
@@ -158,7 +159,7 @@ them: non-production first, then production.
 ## Building it
 Each step is its own PR and is useful by itself:
 1. **Non-production.** A change to a service is checked and committed to the deploy repository. **Built:**
-   `platform/render/deliver.sh`. Outside production a missing digest or signature is only reported.
+   `platform/render/deliver.sh`. Outside production a missing signature is only reported. An image without a digest fails the check.
 2. **Check the signature** of every image before production. Outside production a missing one is only reported. **Built.**
 3. **Production,** one region at a time, with the check in Argo CD: `deliver.sh rollout`. **Built, not connected:** the workflow
    runs it once there is a production hub that GitHub may ask.

@@ -42,6 +42,9 @@ claims=("$work"/out/clusters/*/*/*/*/*/*/*/claims/*.yaml)
 other="$(NS="$ns" yq -N 'select(. != null and .metadata.namespace != strenv(NS)) | .kind + " in namespace " + (.metadata.namespace // "(none)")' \
   "${workloads[@]}" ${claims[@]+"${claims[@]}"} | sort -u)"   # macOS has bash 3.2: there an empty list is an unset one
 [ -z "$other" ] || die "objects outside namespace $ns: $other"
+# The clusters refuse an image by tag only, and then nothing starts.
+bad="$(yq -N '.. | select(tag == "!!map" and has("image")) | .image | select(tag == "!!str")' "${workloads[@]}" | grep -vE '@sha256:[a-f0-9]{64}$' | sort -u | paste -sd' ' - || true)"
+[ -z "$bad" ] || die "needs a digest (image.digest, from the summary of your build): $bad"
 # Skipped kinds have no published schema. The cache keeps a failed download from failing the check.
 cache="$infra/build/.kubeconform-cache"; mkdir -p "$cache"
 kubeconform -strict -summary -skip HTTPRoute,DNSEndpoint -cache "$cache" -kubernetes-version 1.35.8 "${workloads[@]}" \

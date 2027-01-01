@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# platform/render/deliver.sh with the real chart, inventory and example service, against a scratch
+# stonekey deliver with the real chart, inventory and example service, against a scratch
 # copy of this repo and its own "origin".
 
 setup() {
@@ -25,7 +25,7 @@ setup() {
 
 on_main() { git -C "$T/origin" "$@"; }
 add() { mkdir -p "$R/$(dirname "$1")"; echo old >"$R/$1"; git -C "$R" add -A; git -C "$R" commit -q -m "add $1"; }
-deliver() { run "$R/platform/render/deliver.sh" "$@"; echo "$output"; }
+deliver() { run "$R/platform/render/stonekey.sh" deliver "$@"; echo "$output"; }
 # A patch that adds one file, then back to a clean branch.
 patch_adding() {
   add "$1"; git -C "$R" diff --binary HEAD~1 >"$PATCH"; git -C "$R" reset -q --hard HEAD~1
@@ -318,6 +318,7 @@ bucket() { # <file name> <tenant> [claim]
   rm "$R/$buckets/$theirs.yaml"; no "another tenant"                          # delete it
   bucket finance-reports org--repo; no "not its bucket"                       # claim one that exists in the cloud
   bucket "$theirs-2" org--repo; no "not its bucket"
+  bucket "$mine" org--repo; sed -i.bak "s/name: $mine,/name: $theirs,/" "$R/$buckets/$mine.yaml"; rm "$R/$buckets/$mine.yaml.bak"; no "not its bucket"   # its file, another's name in it
   bucket "$mine" org--repo; { echo ---; cat "$R/$buckets/$theirs.yaml"; } >>"$R/$buckets/$mine.yaml"; no "not its bucket"   # hide one in ours
   bucket "$mine" org--repo; forge; deliver copy "$PATCH"; [ "$status" -eq 0 ]
   on_main cat-file -e "main:$buckets/$mine.yaml"

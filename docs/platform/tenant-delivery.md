@@ -29,7 +29,7 @@ but the validated output. Each commit records the tenant repository, the SHA and
 | Values match a schema | typos and unknown keys | done, `charts/workload/values.schema.json` |
 | Chart rules, placement, platform identity | unsafe or spoofed settings | done, in the chart and renderer |
 | Claims are an allowed kind | arbitrary objects on the hub | done, in the renderer and the AppProject |
-| **Images are pinned by digest, built from the tenant's repository by the platform's build workflow** | images built elsewhere, or by altered build steps | done, `deliver.sh`; refused in production, only reported elsewhere |
+| **Images are pinned by digest, built from the tenant's repository by the platform's build workflow** | images built elsewhere, or by altered build steps | done, `stonekey deliver`; refused in production, only reported elsewhere |
 | No secrets in values or claims | credentials kept in git for good | done, `validate.sh` |
 | Within the tenant's quota | one tenant using up a cluster or the budget | done, in the renderer and as a `ResourceQuota` on the cluster |
 | Rendered objects match Kubernetes schemas | manifests the API server rejects | done, `validate.sh`; custom resources without a schema are skipped |
@@ -160,9 +160,9 @@ them: non-production first, then production.
 ## Building it
 Each step is its own PR and is useful by itself:
 1. **Non-production.** A change to a service is checked and committed to the deploy repository. **Built:**
-   `platform/render/deliver.sh`. Outside production a missing signature is only reported. An image without a digest fails the check.
+   `stonekey deliver`. Outside production a missing signature is only reported. An image without a digest fails the check.
 2. **Check the signature** of every image before production. Outside production a missing one is only reported. **Built.**
-3. **Production,** one region at a time, with the check in Argo CD: `deliver.sh rollout`. **Built, not connected:** the workflow
+3. **Production,** one region at a time, with the check in Argo CD: `stonekey deliver rollout`. **Built, not connected:** the workflow
    runs it once there is a production hub that GitHub may ask.
 4. **Tenants in other repositories,** through a GitHub App, which the owner creates. **Built** for public ones and local clusters: [delivery on GitHub](github-delivery.md).
 

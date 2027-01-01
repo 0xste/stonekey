@@ -14,7 +14,7 @@ the reason on the commit. Nothing on the laptop can be reached from the internet
 3. **Copy.** Another job, which runs nothing from the tenant, commits the result to the deploy repository,
    which is named after this one: [`stonekey-deploy`](https://github.com/0xste/stonekey-deploy). The CLI it uses was built by a job without any secret, and its SHA-256 is checked first.
 4. **Deploy.** Argo CD on the hub pulls that repository. GitHub never calls the hub. The platform's own parts still come from the laptop.
-5. **Answer.** The commit gets a check: `stonekey deploy` says it was delivered, or what stopped it. It lists what was delivered, and names a service that still runs but is gone from the repository. It doesn't say yet whether the service then started: Argo CD does.
+5. **Answer.** The commit gets a check: `stonekey deploy` says it was delivered, or what stopped it. It lists what was delivered, and names what wasn't removed though nobody asks for it any more. It doesn't say yet whether the service then started: Argo CD does.
 
 Any other branch gets steps 2 and 5 only, and its check is called `stonekey`.
 

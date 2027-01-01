@@ -19,7 +19,7 @@ Stonekey is a platform pattern for declarative services, in one monorepo split b
 | `platform/inventory/` | `clusters.yaml` (clusters, and any reserved for some tenants; `role: mgmt` marks the hub), `regions.yaml` (regions, domains, geo routing). |
 | `platform/targets/` | Chart overlays per target: `eks`, `gke`, `rke2`, and `local` for the KIND harness (provider `kind`). Tests in `platform/targets/tests/`. |
 | `cli/` | The `stonekey` command, in Go, with its own versions (`cli/README.md`). `stonekey render` turns a tenant repo into rendered manifests + claims in the GitOps repo. |
-| `platform/render/` | `stonekey.sh` (runs the CLI version in `cli-version`; `stonekey-render.sh` and `validate.sh` call it), `deliver.sh` (checked output to the deploy repository, in CI), `publish-platform.sh`, and the renderer bats tests in `tests/`. |
+| `platform/render/` | `stonekey.sh` (runs the CLI version in `cli-version`; `stonekey-render.sh` and `validate.sh` call it), `publish-platform.sh`, and the renderer bats tests in `tests/`. |
 | `platform/bootstrap/` | Root Applications and ApplicationSets applied to the hub. |
 | `platform/policy-tests/` | Good and bad objects for the Kyverno policies (`make test-policies`). |
 | `docs/decisions/` | Decision records: why the platform works the way it does. |

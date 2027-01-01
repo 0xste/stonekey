@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# platform/render/tenants.sh: services in repositories of their own. gh is a stand-in here.
+# stonekey tenants: services in repositories of their own. gh is a stand-in here.
 
 setup() {
   INFRA="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"; T="$BATS_TEST_TMPDIR"
@@ -18,7 +18,7 @@ EOF
   chmod +x "$T/bin/gh"
   cp -R "$INFRA/tenant/example-service/." "$T/repo/"
 }
-tenants() { run "$INFRA/platform/render/tenants.sh" "$@"; echo "$output"; }
+tenants() { run "$INFRA/platform/render/stonekey.sh" tenants "$@"; echo "$output"; }
 
 @test "find: the newest commit of every branch, once, unless we answered it" {
   echo '{"repositories":[{"full_name":"acme/shop","id":7,"default_branch":"main","archived":false,"private":false},{"full_name":"acme/old","id":8,"default_branch":"main","archived":true,"private":false}]}' >"$T/installation_repositories.json"
@@ -93,18 +93,18 @@ tenants() { run "$INFRA/platform/render/tenants.sh" "$@"; echo "$output"; }
   yq -i 'del(.envFrom)' "$T/repo/.stonekey/second/values.yaml"
   tenants check "$T/repo" "$T/out" "$T/patch"; cat "$T/out"; [ "$(head -1 "$T/out")" = success ]
   # Only what is delivered, so not production.
-  grep -q '^second, acceptance: ' "$T/out"; ! grep -q ', production: ' "$T/out" || false; grep -q '^production: checked, but not delivered' "$T/out"; ! grep -q 'still running' "$T/out" || false
+  grep -q '^second, acceptance: ' "$T/out"; ! grep -q ', production: ' "$T/out" || false; grep -q '^production: checked, but not delivered' "$T/out"; ! grep -q '^not removed' "$T/out" || false
   for s in example-api second; do grep -q "^+++ b/.*/local-acceptance-1/acme/shop/$s/workload.yaml" "$T/patch"; done
   # Held by a lock: the answer says so, and the rest still goes.
   git -C "$T/deploy" reset -q --hard; mkdir -p "$T/deploy/clusters/kind/development/eu-west/local-dev-1/acme/shop/second"
   (cd "$T/deploy/clusters/kind/development"; echo old >eu-west/local-dev-1/acme/shop/second/workload.yaml; echo "ask Dana" >LOCK)
   tenants check "$T/repo" "$T/out" "$T/patch"; cat "$T/out"; [ "$(head -1 "$T/out")" = failure ]; grep -q "ask Dana" "$T/out"
   grep -q "^+++ b/.*/local-acceptance-1/" "$T/patch"
-  # Gone from the repository, but it still runs: the answer names it.
+  # Gone from the repository, but not removed: the answer names it.
   git -C "$T/deploy" reset -q --hard; rm -rf "$T/deploy/clusters"; old="$T/deploy/clusters/kind/acceptance/eu-central/local-acceptance-1/acme/shop/old"
   mkdir -p "$old"; echo old >"$old/RENDER_INFO"; git -C "$T/deploy" add -A; git -C "$T/deploy" -c user.name=t -c user.email=t@example.com commit -qm old
-  tenants check "$T/repo" "$T/out" "$T/patch"; cat "$T/out"; [ "$(sed -n '1p;2p' "$T/out")" = $'success\nstill running, but no longer in this repository: old. Ask the platform to remove it' ]
-  MAIN=true tenants answer "$T/out"; grep -q '=Delivered, but something that is not asked for any more still runs' "$T/sent"
+  tenants check "$T/repo" "$T/out" "$T/patch"; cat "$T/out"; [ "$(sed -n '1p;2p' "$T/out")" = $'success\nnot removed: old. No longer in this repository: ask the platform to remove it' ]
+  MAIN=true tenants answer "$T/out"; grep -q '=Delivered, but something that isn.t asked for any more wasn.t removed' "$T/sent"
   git -C "$T/deploy" reset -q --hard
   yq -i '.podSecurityContext.runAsUser = 0' "$T/repo/.stonekey/second/values.yaml"
   tenants check "$T/repo" "$T/out" "$T/patch"; [ "$(head -1 "$T/out")" = failure ]; [ ! -e "$T/patch" ]

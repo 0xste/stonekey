@@ -40,7 +40,7 @@ jobs:
           AGAIN: ${{ inputs.again }}
         run: |
           PLATFORM_PRIVATE="$(GH_TOKEN="$TOKEN" gh api "repos/$GITHUB_REPOSITORY" --jq .private)"; export PLATFORM_PRIVATE
-          commits="$(platform/render/tenants.sh find)"
+          commits="$(platform/render/stonekey.sh tenants find)"
           echo "commits=$commits" | tee -a "$GITHUB_OUTPUT"
   # Builds the CLI once, without any secret, so that nothing is downloaded or compiled next to a key. The others check that they got this one:
   # files are shared by all jobs of a run, a job's outputs can't be changed by another.
@@ -151,7 +151,7 @@ jobs:
           SOURCE_SHA: ${{ matrix.commit.sha }}
           PROVIDERS: kind # the only hub that reads it is on a laptop
           PATCH: ${{ matrix.commit.main && format('{0}/deploy.patch', runner.temp) || '' }}
-        run: platform/render/tenants.sh check ../tenant "$RUNNER_TEMP/answer" "$PATCH"
+        run: platform/render/stonekey.sh tenants check ../tenant "$RUNNER_TEMP/answer" "$PATCH"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: answer-${{ matrix.commit.id }}-${{ matrix.commit.sha }}
@@ -205,7 +205,7 @@ jobs:
           REPOSITORY_ID: ${{ matrix.commit.id }}
           SOURCE_SHA: ${{ matrix.commit.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: "[ ! -e \"$RUNNER_TEMP/answer/deploy.patch\" ] || platform/render/deliver.sh copy \"$RUNNER_TEMP/answer/deploy.patch\"" # none if a check stopped it
+        run: "[ ! -e \"$RUNNER_TEMP/answer/deploy.patch\" ] || platform/render/stonekey.sh deliver copy \"$RUNNER_TEMP/answer/deploy.patch\"" # none if a check stopped it
       - id: name
         env:
           REPOSITORY: ${{ matrix.commit.repository }}
@@ -224,4 +224,4 @@ jobs:
           SHA: ${{ matrix.commit.sha }}
           MAIN: ${{ matrix.commit.main }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: platform/render/tenants.sh answer "$RUNNER_TEMP/answer/answer"
+        run: platform/render/stonekey.sh tenants answer "$RUNNER_TEMP/answer/answer"

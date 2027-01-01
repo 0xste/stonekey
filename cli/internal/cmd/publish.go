@@ -27,6 +27,7 @@ Environment:
   TELEMETRY_AGENTS  on: the way in for agents
   TETRAGON          on: Tetragon, unless telemetry is off
   FROM_GITHUB       on: also run what is delivered on GitHub, next to what this machine renders
+  SERVICES_OFF      services that the hub doesn't run, as <org>/<repo>/<service>, separated by spaces. Their claims stay
   START, STOP       a local cluster that the hub makes, or deletes
   GITHUB_CLIENT_ID, PLATFORM_ADMINS             real GitHub sign-in, and its admins: alice,bob
   ARGOCD_EXTRA_VALUES, CROSSPLANE_EXTRA_VALUES  more values files for these charts, separated by spaces
@@ -40,6 +41,7 @@ Environment:
 			o := publish.Options{
 				Options:          general,
 				Hub:              os.Getenv("HUB"),
+				Off:              strings.Fields(os.Getenv("SERVICES_OFF")),
 				Start:            os.Getenv("START"),
 				Stop:             os.Getenv("STOP"),
 				Telemetry:        os.Getenv("TELEMETRY") != "off",

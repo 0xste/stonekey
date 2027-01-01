@@ -12,7 +12,7 @@ the reason on the commit. Nothing on the laptop can be reached from the internet
 2. **Check.** Someone starts [`tenants.yml`](../../.github/workflows/tenants.yml), with the button on GitHub or `gh workflow run tenants.yml`. It looks at each repository the App is installed on, checks a new commit with
    the same `validate.sh` as on a laptop, and renders it.
 3. **Copy.** Another job, which runs nothing from the tenant, commits the result to the deploy repository,
-   which is named after this one: [`stonekey-deploy`](https://github.com/0xste/stonekey-deploy).
+   which is named after this one: [`stonekey-deploy`](https://github.com/0xste/stonekey-deploy). The CLI it uses was built by a job without any secret, and its SHA-256 is checked first.
 4. **Deploy.** Argo CD on the hub pulls that repository. GitHub never calls the hub. The platform's own parts still come from the laptop.
 5. **Answer.** The commit gets a check: `stonekey deploy` says it was delivered, or what stopped it. It lists what was delivered, and names a service that still runs but is gone from the repository. It doesn't say yet whether the service then started: Argo CD does.
 

@@ -220,3 +220,17 @@ none() { [ -z "$1" ] || { printf 'FOUND\n%s\n' "$1"; return 1; }; }
   # Reading the node's logs, and on a laptop its container runtime and a folder of it.
   none "$(printf '%s\n' "$written" "$made" | grep -v ' restricted$' | grep -vxE '(audit|capd-system|stonekey-system) privileged' || true)"
 }
+
+@test "architecture: no delivery job with a key builds our CLI, or runs one it didn't check" {
+  rule "Only the job 'cli' builds it, without secrets" "What is downloaded and compiled next to the deploy key could use it"
+  f="$INFRA/.github/workflows/tenants.yml"
+  keys="$(yq '.jobs[] | select((.. | select(tag == "!!str")) | test("secrets\\.")) | key' "$f" | sort -u)"; some "$keys"
+  [ "$(paste -sd' ' - <<<"$keys")" = "answer fetch find" ]
+  [ "$(yq '.jobs[] | select(.steps[] | (.with.install_args // "") | test("(^| )go( |$)")) | key' "$f")" = cli ]
+  for job in check answer; do
+    # It is checked after everything else is downloaded, and every step that can render uses it.
+    J=$job yq -e '.jobs[strenv(J)].steps | [.[] | (.uses // "") | test("download-artifact")] | to_entries | map(select(.value)) | .[-1].key' "$f" >"$BATS_TEST_TMPDIR/last"
+    J=$job N="$(($(cat "$BATS_TEST_TMPDIR/last") + 1))" yq -e '.jobs[strenv(J)].steps[env(N)] | select(.env.SHA256 == "${{ needs.cli.outputs.sha256 }}" and (.run | test("sha256sum -c")))' "$f"
+    [ "$(J=$job yq '.jobs[strenv(J)].steps[] | select((.run // "") | test("deliver.sh|tenants.sh check")) | .env.STONEKEY_CLI' "$f")" = '${{ runner.temp }}/cli/stonekey' ]
+  done
+}

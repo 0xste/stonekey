@@ -9,7 +9,7 @@ Stonekey runs inside an existing Google Cloud organisation, in new projects of i
 1. The organisation hands over projects for the hub and the clusters, private networks, DNS, and a folder for each environment. The hub makes tenants' projects in those folders.
 2. **One project per tenant and environment for what that tenant claims.** Clusters, networks and the hub are shared.
 3. GKE Standard with private control planes and our own Cilium. No Autopilot, no Dataplane V2.
-4. What makes the clusters, Cluster API or Crossplane, is **open**.
+4. Crossplane makes the clusters, as on AWS.
 5. No stored keys: a pod's own Kubernetes identity is its Google identity.
 6. Limits that hold the hub are set by the organisation, and the hub can't change them.
 7. Removing a claim ends the access at once. A batch job cleans up later. Deleted files can be restored for 30 days in production and 7 elsewhere.
@@ -89,24 +89,20 @@ No environment has a route to another. In Network Connectivity Center that is th
 
 ### The first hub, from a laptop
 1. A person signs in as themselves, with rights for that day.
-2. A throwaway cluster makes the hub, from the same files the hub uses later. It runs where the hub's private address answers: on the laptop, over the organisation's private way in. Without one, on a small machine in the hub's network with no public address, in a shell through [Identity-Aware Proxy](https://docs.cloud.google.com/iap/docs/using-tcp-forwarding).
-3. Cilium and Argo CD are put on the hub from the same place.
+2. A throwaway cluster on the laptop, with Crossplane, makes the hub from the same files the hub uses later. That needs only Google's own addresses.
+3. Cilium and Argo CD are put on the hub over the organisation's private way in. Without one, from a small machine in the hub's network with no public address, in a shell through [Identity-Aware Proxy](https://docs.cloud.google.com/iap/docs/using-tcp-forwarding).
 4. The hub applies its own files, and finds itself by name. The throwaway cluster has no right to delete, so taking it away removes nothing.
 5. The machine and the person's rights go. Such a machine is also the emergency way in, needs the organisation's emergency role, and raises an alert.
 
 ## Clusters
 
 ### What makes them
-**Open, the owner decides: Cluster API or Crossplane,** and then the same on both clouds. The case for each is in [the third spec](https://github.com/0xste/stonekey/pull/45). What is special to GKE, read in the code and not tried:
-
-| | Cluster API | Crossplane |
-| --- | --- | --- |
-| **State** | [Experimental](https://github.com/kubernetes-sigs/cluster-api-provider-gcp/issues/1168). A stable one is planned for its version 1.16, with small breaking changes | Released, `v1beta1` and later. Its plugin for GKE isn't installed yet |
-| **Private from the first call** | Yes | Yes |
-| **Settings** | No own key for Secrets, no maintenance windows, no switch for the DNS cache. A job of ours would set them afterwards | [Has all of these](https://github.com/crossplane-contrib/provider-upjet-gcp/blob/v3.1.0/package/crds/container.gcp.m.upbound.io_clusters.yaml) |
-| **Known faults** | [Compares versions as plain text](https://github.com/kubernetes-sigs/cluster-api/issues/14086), and GKE adds an ending. Pools without a ClusterClass aren't hit on our 1.15.1. It undoes Google's patches of a control plane until git follows | A pool deleted by hand [isn't made again](https://github.com/crossplane-contrib/provider-upjet-gcp/issues/1046) |
-
-**Plain machines, through Cluster API,** would be better only if pods need IPv6, or if Google blocks our own Cilium. We would then run etcd and build machine images ourselves.
+**Crossplane,** as for every managed cluster. The reasons are in [the third spec](https://github.com/0xste/stonekey/pull/45). Cluster API keeps the clusters we run ourselves.
+- **Its Google provider** [has what we need](https://github.com/crossplane-contrib/provider-upjet-gcp/blob/v3.1.0/package/crds/container.gcp.m.upbound.io_clusters.yaml), in a released version: a private control plane, the DNS endpoint off, our own key for Secrets, maintenance windows, no DNS cache on the nodes, and the exact version. The plugin for GKE isn't installed yet.
+- **An identity of its own,** `clusters`, which no claim can use. The plugin for GKE isn't the one that makes buckets.
+- **Google has no deletion protection of its own.** Crossplane's setting for it is a switch inside Crossplane. So a deny rule refuses deleting a cluster.
+- **A known fault:** a pool deleted by hand [isn't made again](https://github.com/crossplane-contrib/provider-upjet-gcp/issues/1046).
+- **Plain machines, through Cluster API,** would be better only if pods need IPv6, or if Google blocks our own Cilium. We would then run etcd and build machine images ourselves.
 
 ### How they are set up
 - **GKE Standard, regional, three zones.** Autopilot always uses Dataplane V2.
@@ -290,9 +286,8 @@ Steps without an account are in the [spec for any provider](https://github.com/0
 6. The cleanup job, first as a list. 7. Private web addresses, then public ones. 8. A second region.
 
 ## Questions for the owner
-1. **What makes the clusters,** on both clouds: Cluster API or Crossplane? See [above](#what-makes-them).
-2. **A project per tenant and environment, made by the hub in folders it is given,** while AWS shares an account? Recommended: yes. Where that is not allowed, the organisation makes them and fills in the list.
-3. **Does GKE's DNS-based endpoint stay off,** even though it would make the network between hub and clusters unnecessary? Recommended: yes, as it is on the internet.
-4. **Are database servers shared only within a tenant?** Recommended: yes, on both clouds.
-5. **Must an organisation use VPC Service Controls?** Recommended: no, and we say what isn't kept without them.
-6. **Deleted files stay restorable, and billed, for 30 days in production and 7 elsewhere?** Recommended: yes, on both clouds.
+1. **A project per tenant and environment, made by the hub in folders it is given,** while AWS shares an account? Recommended: yes. Where that is not allowed, the organisation makes them and fills in the list.
+2. **Does GKE's DNS-based endpoint stay off,** even though it would make the network between hub and clusters unnecessary? Recommended: yes, as it is on the internet.
+3. **Are database servers shared only within a tenant?** Recommended: yes, on both clouds.
+4. **Must an organisation use VPC Service Controls?** Recommended: no, and we say what isn't kept without them.
+5. **Deleted files stay restorable, and billed, for 30 days in production and 7 elsewhere?** Recommended: yes, on both clouds.

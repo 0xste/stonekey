@@ -1009,7 +1009,7 @@ runs_in() { (cd "$GITOPS_DIR/clusters" && ls -d */*/*/*/team/a/api | cut -d/ -f1
 @test "where: what isn't asked for any more keeps running exactly as it is, and is named" {
   render; [ "$status" -eq 0 ]; cp -R "$GITOPS_DIR/clusters" "$T/before"
   runs '[kind]' development; yq -i '.logLevel = "warn"' "$SVC/values.yaml"; render; [ "$status" -eq 0 ]
-  [ "$(grep '^still running' <<<"$output")" = "$(printf 'still running, but not asked for any more: api, %s. Ask the platform to remove it\n' "development on eks" "production on eks" "production on kind")" ]
+  [ "$(grep '^not removed' <<<"$output")" = "$(printf "not removed: api, %s. The service doesn't ask for it any more: ask the platform to remove it\n" "development on eks" "production on eks" "production on kind")" ]
   [ "$(val kind/development/eu-west/loc-dev logLevel)" = warn ]
   # Its workload, claims, buckets, rules, and its cloud role on the hub.
   changed="$(diff -rq "$T/before" "$GITOPS_DIR/clusters" | grep -v /development/ || true)"; echo "$changed"; [ -z "$changed" ]

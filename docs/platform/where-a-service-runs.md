@@ -68,7 +68,7 @@ Each is a pull request of its own.
 5. The cleanup job takes services too, when that job is built.
 
 ## Done when
-- `greeter` has a folder for `acceptance` only, and the next delivery writes nothing new for development and says that it still runs there;
+- `greeter` has a folder for `acceptance` only, and the next delivery writes nothing new for development and says that it wasn't removed there;
 - each rule above has a test that fails without it;
 - a service that is off stays off through a delivery, and comes back with its data.
 

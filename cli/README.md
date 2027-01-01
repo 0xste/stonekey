@@ -6,8 +6,8 @@ The platform team's scripts, one by one, as a Go program. It is for the platform
 | --- | --- |
 | `stonekey render` | Writes a service's files for every cluster it runs on. Scripts call it through [`stonekey-render.sh`](../platform/render/stonekey-render.sh) |
 | `stonekey check` | Says whether a service may be deployed, and writes nothing. Through [`validate.sh`](../platform/render/validate.sh) |
-| `stonekey deliver` | Brings a tenant's files to the deploy repository: `render` saves the changes, `copy` refuses anything but the tenant's own and pushes, and `rollout` does production. Nothing uses it yet: [`deliver.sh`](../platform/render/deliver.sh) still does this |
-| `stonekey tenants` | Looks after services in repositories of their own: `find` lists new commits, `check` checks them, and `answer` puts the result on them. Nothing uses it yet: [`tenants.sh`](../platform/render/tenants.sh) still does this |
+| `stonekey deliver` | Brings a tenant's files to the deploy repository: `render` saves the changes, `copy` refuses anything but the tenant's own and pushes, and `rollout` does production. |
+| `stonekey tenants` | Looks after services in repositories of their own: `find` lists new commits, `check` checks them, and `answer` puts the result on them. |
 
 ## Different from the shell version, on purpose
 - A values file that has the same key twice is refused. The shell version silently took the last one.

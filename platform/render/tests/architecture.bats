@@ -231,6 +231,6 @@ none() { [ -z "$1" ] || { printf 'FOUND\n%s\n' "$1"; return 1; }; }
     # It is checked after everything else is downloaded, and every step that can render uses it.
     J=$job yq -e '.jobs[strenv(J)].steps | [.[] | (.uses // "") | test("download-artifact")] | to_entries | map(select(.value)) | .[-1].key' "$f" >"$BATS_TEST_TMPDIR/last"
     J=$job N="$(($(cat "$BATS_TEST_TMPDIR/last") + 1))" yq -e '.jobs[strenv(J)].steps[env(N)] | select(.env.SHA256 == "${{ needs.cli.outputs.sha256 }}" and (.run | test("sha256sum -c")))' "$f"
-    [ "$(J=$job yq '.jobs[strenv(J)].steps[] | select((.run // "") | test("deliver.sh|tenants.sh check")) | .env.STONEKEY_CLI' "$f")" = '${{ runner.temp }}/cli/stonekey' ]
+    [ "$(J=$job yq '.jobs[strenv(J)].steps[] | select((.run // "") | test("deliver copy|tenants check")) | .env.STONEKEY_CLI' "$f")" = '${{ runner.temp }}/cli/stonekey' ]
   done
 }

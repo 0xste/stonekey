@@ -65,7 +65,6 @@ type Follower struct {
 	Root      string // a checkout of the platform's main branch, with its history
 	DeployDir string // and one of the deploy repository
 	Token     string // to read the platform's repository. GH_TOKEN is the App's
-	Warn      io.Writer
 }
 
 // Changes writes, as a JSON list, every change that may need an issue in a tenant's repository, or has one that isn't finished.
@@ -92,13 +91,13 @@ func (f Follower) Changes(ctx context.Context, out io.Writer) error {
 	for _, r := range repositories {
 		// One repository never stops another. Its issues stay as they are until the next run.
 		if err := f.follow(ctx, r, announced, known, &first, &rest); err != nil {
-			fmt.Fprintf(f.Warn, "::warning::%s: %s\n", r.name, inert(err.Error(), 500))
+			f.warn("%s: %s", r.name, err)
 		}
 	}
 	// What nobody announced comes last, as there can be many.
 	all := append(first, rest...)
 	if len(all) > most {
-		fmt.Fprintf(f.Warn, "::warning::%d changes wait for the next run\n", len(all)-most)
+		f.warn("%d changes wait for the next run", len(all)-most)
 	}
 	return json.NewEncoder(out).Encode(all[:min(most, len(all))])
 }
@@ -145,7 +144,7 @@ func (f Follower) follow(ctx context.Context, r repository, announced []int, kno
 		if !ok {
 			// Somebody could have written another number in an issue, so this is no reason to stop.
 			if c, err = f.change(ctx, n); err != nil {
-				fmt.Fprintf(f.Warn, "::warning::change %d: %s\n", n, inert(err.Error(), 500))
+				f.warn("change %d: %s", n, err)
 				continue
 			}
 			known[n] = c

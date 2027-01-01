@@ -142,6 +142,18 @@ func TestCopyOthers(t *testing.T) {
 		}
 		fails(t, d.Copy(t.Context(), d.patch(t)), "is another tenant's")
 	})
+	t.Run("delete its own setup", func(t *testing.T) {
+		d := scratch(t)
+		file := "clusters/eks/development/eu-west/dev/_cluster/tenants/org--repo/_tenant.yaml"
+		d.put(t, file, "x")
+		d.run(t, "add", "-A")
+		d.run(t, "-c", "user.name=x", "-c", "user.email=x", "commit", "-qm", "x")
+		d.run(t, "push", "-q", "origin", "HEAD:refs/heads/main")
+		if err := os.Remove(filepath.Join(d.GitOpsDir, file)); err != nil {
+			t.Fatal(err)
+		}
+		fails(t, d.Copy(t.Context(), d.patch(t)), file+" can't be deleted")
+	})
 	t.Run("a link", func(t *testing.T) {
 		d := scratch(t)
 		d.put(t, filepath.Dir(workload)+"/RENDER_INFO", "x")

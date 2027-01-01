@@ -75,6 +75,9 @@ func (d *Delivery) allowed(ctx context.Context, region string) error {
 		if !regular || !own.MatchString(c.path) || matches(production, c.path) != (region != "") {
 			bad = append(bad, c.path)
 		}
+		if c.deleted && path.Base(c.path) == "_tenant.yaml" { // no render does, and every service of the tenant would go with it
+			return d.refuse("%s can't be deleted", c.path)
+		}
 	}
 	if len(bad) > 0 {
 		return d.refuse("%s", strings.Join(bad, "\n"))

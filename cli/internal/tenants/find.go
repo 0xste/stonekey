@@ -28,10 +28,17 @@ type Finder struct {
 	Ours    string // the platform's repository
 	Private bool   // whether that is private
 	Again   bool   // list every default branch, also if we answered: after a lock, or a change to the platform
+	Warn    io.Writer
 }
 
 // shortcut: 50 a run, the rest waits for the next one. More before there are 50 repositories: with Again the same 50 come first every time.
 const most = 50
+
+// What one repository gets in a run, so that it can't take the time or the places of the others.
+const (
+	mostBranches   = 100 // looked at
+	mostUnanswered = 10  // listed, next to its default branch
+)
 
 // Find writes, as a JSON list, the newest commit of every branch that has no answer from us, in every repository the App is installed on.
 func (f Finder) Find(ctx context.Context, out io.Writer) error {
@@ -39,45 +46,81 @@ func (f Finder) Find(ctx context.Context, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	mains, others := []Commit{}, []Commit{}
+	mains, others, failed := []Commit{}, []Commit{}, 0
 	for _, r := range repositories {
-		name, id, main := r.name, r.id, r.main
-		branches, err := ask(ctx, "repos/"+name+"/branches?per_page=100", ".[] | [.commit.sha, .name] | @tsv", 2)
+		// One repository never stops another. It is looked at again in the next run.
+		commits, err := f.unanswered(ctx, r)
 		if err != nil {
-			return err
+			failed++
+			f.warn("%s: %s", r.name, err)
+			continue
 		}
-		// The default branch first: a commit on two branches counts as that one.
-		slices.SortStableFunc(branches, func(a, b []string) int {
-			switch {
-			case a[1] == main && b[1] != main:
-				return -1
-			case b[1] == main && a[1] != main:
-				return 1
-			}
-			return 0
-		})
-		seen := map[string]bool{}
-		for _, b := range branches {
-			c := Commit{Repository: name, ID: id, SHA: b[0], Main: b[1] == main}
-			if seen[c.SHA] {
-				continue
-			}
-			seen[c.SHA] = true
-			answered, err := f.answered(ctx, c)
-			if err != nil {
-				return err
-			}
-			switch {
-			case c.Main && (f.Again || !answered):
+		for _, c := range commits {
+			if c.Main {
 				mains = append(mains, c)
-			case !c.Main && !answered:
+			} else {
 				others = append(others, c)
 			}
 		}
 	}
+	if failed > 0 && failed == len(repositories) { // then it is us, or GitHub
+		return fmt.Errorf("none of %d repositories could be read", failed)
+	}
 	// Deliveries first, so one repository with many branches can't hold up another's.
 	all := append(mains, others...)
 	return json.NewEncoder(out).Encode(all[:min(most, len(all))])
+}
+
+// warn says something in the log of the workflow. It is no reason to stop.
+func (f Finder) warn(format string, args ...any) {
+	if f.Warn != nil {
+		fmt.Fprintf(f.Warn, "::warning::%s\n", inert(fmt.Sprintf(format, args...), 500))
+	}
+}
+
+// unanswered are the newest commits of one repository's branches that have no answer from us, its default branch first.
+func (f Finder) unanswered(ctx context.Context, r repository) ([]Commit, error) {
+	branches, err := ask(ctx, "repos/"+r.name+"/branches?per_page=100", ".[] | [.commit.sha, .name] | @tsv", 2)
+	if err != nil {
+		return nil, err
+	}
+	// The default branch first: a commit on two branches counts as that one.
+	slices.SortStableFunc(branches, func(a, b []string) int {
+		switch {
+		case a[1] == r.main && b[1] != r.main:
+			return -1
+		case b[1] == r.main && a[1] != r.main:
+			return 1
+		}
+		return 0
+	})
+	if len(branches) > mostBranches {
+		f.warn("%s: %d of its %d branches aren't checked", r.name, len(branches)-mostBranches, len(branches))
+		branches = branches[:mostBranches]
+	}
+	var commits []Commit
+	seen, others := map[string]bool{}, 0
+	for _, b := range branches {
+		c := Commit{Repository: r.name, ID: r.id, SHA: b[0], Main: b[1] == r.main}
+		if seen[c.SHA] {
+			continue
+		}
+		seen[c.SHA] = true
+		answered, err := f.answered(ctx, c)
+		if err != nil {
+			return nil, err
+		}
+		if answered && (!c.Main || !f.Again) {
+			continue
+		}
+		commits = append(commits, c)
+		if !c.Main {
+			if others++; others == mostUnanswered {
+				break // the rest in the next run
+			}
+		}
+	}
+	return commits, nil
 }
 
 // repository is a tenant's. main is its default branch.

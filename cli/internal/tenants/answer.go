@@ -17,10 +17,12 @@ func Answer(ctx context.Context, out io.Writer, c Commit, file, url string) erro
 		return err
 	}
 	result, rest, _ := strings.Cut(strings.TrimRight(string(text), "\n"), "\n")
-	title := ""
+	title, conclusion := "", result
 	switch {
 	case result == failure:
 		title = "Stopped: this would not be deployed"
+	case result == held:
+		title, conclusion = "Delivered, except what the platform holds back", failure
 	case result != success:
 		return fmt.Errorf("no result in %s", file)
 	case !c.Main:
@@ -30,12 +32,16 @@ func Answer(ctx context.Context, out io.Writer, c Commit, file, url string) erro
 	default:
 		title = "Delivered: running within a few minutes"
 	}
-	// Indented, so nothing a tenant wrote is read as markup.
-	summary := "    " + strings.ReplaceAll(rest, "\n", "\n    ") + `
+	// Indented, so nothing a tenant wrote is read as markup. Also nothing that GitHub, but not we, would take for a new line.
+	lines := strings.Split(rest, "\n")
+	for i, line := range lines {
+		lines[i] = "    " + inert(line, mostBytes*10)
+	}
+	summary := strings.Join(lines, "\n") + `
 
 Run the same check yourself, with a checkout of Stonekey: ` + "`platform/render/validate.sh .stonekey/<service>`"
 	page, err := gh(ctx, "repos/"+c.Repository+"/check-runs", "-f", "name="+checkName(c.Main), "-f", "head_sha="+c.SHA, "-f", "status=completed",
-		"-f", "conclusion="+result, "-f", "details_url="+url, "-f", "output[title]="+title, "-f", "output[summary]="+summary, "--jq", ".html_url")
+		"-f", "conclusion="+conclusion, "-f", "details_url="+url, "-f", "output[title]="+title, "-f", "output[summary]="+summary, "--jq", ".html_url")
 	if err != nil {
 		return err
 	}

@@ -2,11 +2,15 @@ package tenants
 
 import (
 	"bytes"
+	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+
+	"stonekey.xyz/cli/internal/render"
 )
 
 // The suite in platform/render/tests/tenants.bats runs all of it on a real service. These cover our own parts.
@@ -68,10 +72,68 @@ func TestFind(t *testing.T) {
 			}
 		})
 	}
-	// A missing answer is never an empty list. Here, for the private one.
+	// A missing answer is never an empty list: it is said, and the others are still found. Here, for the private one.
 	fakeGh(t, answers)
-	if err := (Finder{App: "our-app", Ours: "us/platform", Private: true}).Find(t.Context(), &bytes.Buffer{}); err == nil {
-		t.Error("no error without an answer")
+	var b, warn bytes.Buffer
+	if err := (Finder{App: "our-app", Ours: "us/platform", Private: true, Warn: &warn}).Find(t.Context(), &b); err != nil || b.String() != "["+shop+","+fix+"]\n" {
+		t.Errorf("found %s, %v", b.String(), err)
+	}
+	if !strings.HasPrefix(warn.String(), "::warning::a/secret: ") || strings.Count(warn.String(), "\n") != 1 {
+		t.Errorf("warned %q", warn.String())
+	}
+	// When none can be read, it isn't the repository.
+	fakeGh(t, map[string]string{"installation_repositories": "a/shop\t4\ttrunk\tfalse\tfalse\n"})
+	if err := (Finder{App: "our-app", Ours: "us/platform"}).Find(t.Context(), &bytes.Buffer{}); err == nil {
+		t.Error("no error without any answer")
+	}
+}
+
+func TestFindManyBranches(t *testing.T) {
+	answers := map[string]string{
+		"installation_repositories":                                      "a/many\t1\tmain\tfalse\tfalse\na/web\t2\tmain\tfalse\tfalse\n",
+		"repos_a_web_branches_per_page_100":                              "w1\tfix\n",
+		"repos_a_web_commits_w1_check-runs_check_name_stonekey":          "",
+		"repos_a_many_commits_m_check-runs_check_name_stonekey_20deploy": "",
+	}
+	var branches strings.Builder
+	for i := range 150 {
+		fmt.Fprintf(&branches, "s%d\tb%d\n", i, i)
+		answers[fmt.Sprintf("repos_a_many_commits_s%d_check-runs_check_name_stonekey", i)] = ""
+	}
+	answers["repos_a_many_branches_per_page_100"] = branches.String() + "m\tmain\n"
+	dir := fakeGh(t, answers)
+	var b, warn bytes.Buffer
+	if err := (Finder{App: "our-app", Ours: "us/platform", Warn: &warn}).Find(t.Context(), &b); err != nil {
+		t.Fatal(err)
+	}
+	var got []Commit
+	if err := json.Unmarshal(b.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != mostUnanswered+2 || got[0].SHA != "m" || got[len(got)-1].SHA != "w1" {
+		t.Errorf("found %v", got)
+	}
+	if want := "::warning::a/many: 51 of its 151 branches aren't checked\n"; warn.String() != want {
+		t.Errorf("warned %q, want %q", warn.String(), want)
+	}
+	asked, err := os.ReadFile(filepath.Join(dir, "asked"))
+	if n := strings.Count(string(asked), "/check-runs?"); err != nil || n != mostUnanswered+2 {
+		t.Errorf("asked GitHub about %d commits, %v", n, err)
+	}
+}
+
+// A repository that takes too long still gets an answer.
+func TestCheckTakesTooLong(t *testing.T) {
+	was := patience
+	patience = 0
+	defer func() { patience = was }()
+	repo, answer := t.TempDir(), filepath.Join(t.TempDir(), "answer")
+	write(t, repo+"/.stonekey/api/values.yaml", "")
+	if err := Check(t.Context(), render.Options{}, repo, answer, ""); err != nil {
+		t.Fatal(err)
+	}
+	if text, err := os.ReadFile(answer); err != nil || !strings.HasPrefix(string(text), "failure\nerror: checking this repository takes longer than") {
+		t.Errorf("says %q, %v", text, err)
 	}
 }
 
@@ -98,6 +160,11 @@ func TestServices(t *testing.T) {
 		"a values file":       {link(".stonekey/api/production/values.yaml"), nil, "can't be symlinks"},
 		"the owners":          {link("docs/CODEOWNERS"), nil, "can't be symlinks"},
 		"their folder":        {link(".github"), nil, "can't be symlinks"},
+		"too many": {func(t *testing.T, repo string) {
+			for i := range mostServices {
+				write(t, fmt.Sprintf("%s/.stonekey/s%d/values.yaml", repo, i), "")
+			}
+		}, nil, "51 services in this repository, and it can have 50"},
 		"none": {func(t *testing.T, repo string) {
 			if err := os.RemoveAll(repo + "/.stonekey"); err != nil {
 				t.Fatal(err)
@@ -130,7 +197,7 @@ func TestWhatItSays(t *testing.T) {
 	}{
 		"a check":    {checker{}, nil, "success\n" + version + "api, production: chart workload 0.2.2, platform abc\n" + rest},
 		"a delivery": {checker{patch: "x"}, []string{"old", "web"}, "success\nnot removed: old, web. No longer in this repository: ask the platform to remove it\n" + version + "production: checked, but not delivered from GitHub yet\n" + rest},
-		"held":       {checker{held: true}, nil, "failure\n" + version + "api, production: chart workload 0.2.2, platform abc\n" + rest},
+		"held":       {checker{held: true}, nil, "held\n" + version + "api, production: chart workload 0.2.2, platform abc\n" + rest},
 	} {
 		t.Run(name, func(t *testing.T) {
 			tt.c.repo = "/repo"
@@ -150,6 +217,7 @@ func TestAnswer(t *testing.T) {
 		"delivered":   {true, "success\napi, acceptance: x\n", "Delivered: running within a few minutes", "stonekey deploy"},
 		"not removed": {true, "success\nnot removed: old. x\n", "Delivered, but something that isn't asked for any more wasn't removed", "stonekey deploy"},
 		"stopped":     {true, "failure\n# no heading\n", "Stopped: this would not be deployed", "stonekey deploy"},
+		"held":        {true, "held\nheld: ask Dana\n", "Delivered, except what the platform holds back", "stonekey deploy"},
 		"nonsense":    {true, "yes\n", "", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -171,9 +239,25 @@ func TestAnswer(t *testing.T) {
 					t.Errorf("sent %s without %q", asked, want)
 				}
 			}
+			if conclusion := "conclusion=success\n"; strings.Contains(string(asked), conclusion) != strings.HasPrefix(tt.text, "success") {
+				t.Errorf("sent %s", asked)
+			}
 			if err != nil || b.String() != "https://example.com/1\n" {
 				t.Errorf("said %q, %v", b.String(), err)
 			}
 		})
+	}
+}
+
+// What GitHub reads as a new line, and we don't, would end the block that keeps a tenant's text from being read as markup.
+func TestAnswerStaysInItsBlock(t *testing.T) {
+	dir := fakeGh(t, map[string]string{"repos_a_shop_check-runs": "x\n"})
+	file := filepath.Join(dir, "answer")
+	write(t, file, "failure\na\r# b\u2028# c\v# d\n")
+	if err := Answer(t.Context(), &bytes.Buffer{}, Commit{Repository: "a/shop", SHA: "s1"}, file, "u"); err != nil {
+		t.Fatal(err)
+	}
+	if asked, err := os.ReadFile(filepath.Join(dir, "asked")); err != nil || !strings.Contains(string(asked), "output[summary]=    a # b # c # d\n") {
+		t.Errorf("sent %q, %v", asked, err)
 	}
 }

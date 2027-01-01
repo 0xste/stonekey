@@ -1,6 +1,6 @@
 # Spec: each service says where it runs
 
-Status: **steps 1 to 3 are built:** every service has to say it.
+Status: **built,** except for the cleanup job.
 
 ## Goal
 A service lists its providers, and has a folder for each environment it runs in. The deploy repository holds exactly that, and nothing by default.
@@ -57,7 +57,7 @@ Every service may run on `kind`, but not all have to run at the same time. `make
 - Its pods go. Its claims and their data stay.
 - It stays off after a new delivery or a restart.
 
-How: the hub leaves that service's folder out when it looks for services to run. To be tried first.
+How: the hub leaves that service's folder out when it looks for services to run. It looks for claims separately, so those stay. Each switch publishes the platform again, which takes about two minutes.
 
 ## Steps
 Each is a pull request of its own.

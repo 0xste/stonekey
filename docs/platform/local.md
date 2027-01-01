@@ -76,6 +76,8 @@ can sign in, but sees nothing until an admin or a tenant's `CODEOWNERS` lists th
 - **Where:** `build/gitops/` is a plain git repo on branch `main`, created by `make gitops` and gitignored by this repo.
 - **How Argo CD reads it:** it's mounted read-only into the hub at `/gitops`, and a small `git-server` (nginx with `git-http-backend`, no push) serves it at `http://git-server.stonekey-system.svc.cluster.local/gitops`. A commit is visible at once, with no push.
 - **From GitHub:** `FROM_GITHUB=on make publish-platform` also deploys services from [their own repositories](github-delivery.md).
+- **To keep such a setting,** put `export FROM_GITHUB := on` in `.local/local.mk`. Otherwise the next publish without it turns it off again.
+- **To stop one service here:** `make service-off SERVICE=<org>/<repo>/<service>`, and `service-on` to run it again. Its claims and their data stay.
 - **Who commits:** only `stonekey-bot`, enforced by a pre-commit hook. Commits come from a tenant repo's own `scripts/render.sh` (`tenant/example-service/scripts/render.sh` here, which runs `platform/render/stonekey-render.sh`) and from `make publish-platform` (`platform/render/publish-platform.sh`), which assembles the platform layer into `platform/` there and writes each workload cluster's EnvironmentConfig and ClusterProviderConfig under `platform/hub/environments/`. The hub part combines `platform/hub/` (without its tests), the XRDs and compositions from `claims/`, and the local emulators from `local/emulators/`; `platform/workload/` is copied as is. Only `*.yaml` manifests are published.
 - **Refresh on commit:** a post-commit hook annotates Applications and ApplicationSets on the hub, so reconciliation starts at once.
 

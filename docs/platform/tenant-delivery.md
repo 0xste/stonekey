@@ -53,7 +53,8 @@ jobs:
 
 It builds, pushes and signs the image. The tenant controls the source and the Dockerfile, not the build
 steps. Because the signature belongs to the called workflow, a tenant's own workflow cannot produce one
-that passes. Signing uses Cosign without a key, which works for private
+that passes. A second workflow, `image-pr.yml`, can then open a pull request with the new image. It is separate so that a
+Dockerfile never runs next to the right to write to the repository. Signing uses Cosign without a key, which works for private
 repositories too. For each image digest the platform checks that:
 
 - the source is the repository being deployed or the platform's own ([common images](kyverno.md#step-2-refuse)), on its default branch

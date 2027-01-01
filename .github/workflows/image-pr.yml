@@ -1,0 +1,76 @@
+# Opens a pull request with a new image in the service's own repository. Merging it is the deploy. Called after build.yml:
+#
+#   deploy:
+#     needs: build
+#     if: needs.build.outputs.digest != ''
+#     permissions: { contents: write, pull-requests: write }
+#     uses: <owner of this repository>/stonekey/.github/workflows/image-pr.yml@main
+#     with: { service: <service>, digest: "${{ needs.build.outputs.digest }}" }
+#
+# Apart from the build, so a Dockerfile never runs next to the right to write. The repository has to allow it: Settings, Actions,
+# General, "Allow GitHub Actions to create and approve pull requests". It never approves or merges one.
+name: image-pr
+on:
+  workflow_call:
+    inputs:
+      service:
+        description: Its folder in .stonekey/
+        type: string
+        required: true
+      digest:
+        description: The new image (sha256:...), from build.yml
+        type: string
+        required: true
+permissions: {}
+jobs:
+  open:
+    # Never for a pull request, so nothing from a fork gets here. Also not by pull_request_target or workflow_run, which would have our rights.
+    if: contains(fromJSON('["push", "workflow_dispatch", "schedule"]'), github.event_name) && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write # a branch of its own
+      pull-requests: write
+    concurrency: image-pr-${{ inputs.service }}
+    steps:
+      - env:
+          SERVICE: ${{ inputs.service }}
+          DIGEST: ${{ inputs.digest }}
+          MAIN: ${{ github.event.repository.default_branch }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$SERVICE" =~ ^[a-z][a-z0-9-]*$ && "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]] || { echo "::error::needs the service's name and a digest"; exit 1; }
+          repo="repos/$GITHUB_REPOSITORY" branch="stonekey/image-$SERVICE" file=".stonekey/$SERVICE/values.yaml"
+          # Or a repository that builds on every push would get a new pull request for each one it merges.
+          changed="$(gh api "$repo/commits/$GITHUB_SHA" --jq '[.files[].filename | select(startswith(".stonekey/") | not)] | length')"
+          [ "$changed" != 0 ] || { echo "only settings changed in this commit: nothing to deploy"; exit 0; }
+          on() { gh api "$repo/contents/$file?ref=$1" -H "Accept: application/vnd.github.raw"; }
+          on "$MAIN" > values.yaml || { echo "::error::no $file on $MAIN"; exit 1; }
+          old="$(gh api "$repo/git/matching-refs/heads/$branch" --jq ".[] | select(.ref == \"refs/heads/$branch\") | .object.sha")"
+          [ -z "$old" ] || on "$branch" > proposed.yaml
+          # A slow build must not replace the image of a later commit.
+          for f in values.yaml proposed.yaml; do
+            [ -f "$f" ] || continue
+            tag="$(yq '.image.tag // ""' "$f")"; [[ "$tag" =~ ^[a-f0-9]{40}$ ]] || continue
+            [ "$(gh api "$repo/compare/$GITHUB_SHA...$tag" --jq .status 2> /dev/null)" != ahead ] || { echo "$tag is newer, and already there"; exit 0; }
+            [ "$f $tag" != "values.yaml $GITHUB_SHA" ] || { echo "already on $MAIN"; exit 0; }
+          done
+          # Only these two lines, as yq would lay out the whole file again.
+          t="$(yq '.image.tag | line' values.yaml)" d="$(yq '.image.digest | line' values.yaml)"
+          [[ "$t" != 0 && "$d" != 0 ]] || { echo "::error::$file needs image.tag and image.digest, with any value"; exit 1; }
+          sed -i.bak -E "${t}s/(tag: *)[^ ,}]+/\\1$GITHUB_SHA/; ${d}s/(digest: *)[^ ,}]+/\\1$DIGEST/" values.yaml
+          [ "$(yq '.image.tag + " " + .image.digest' values.yaml)" = "$GITHUB_SHA $DIGEST" ] || { echo "::error::can't change the image in $file"; exit 1; }
+          # Through the API, because GitHub signs those commits.
+          title="chore($SERVICE): deploy ${GITHUB_SHA:0:7}"
+          base="$(gh api "$repo/git/ref/heads/$MAIN" --jq .object.sha)"
+          tree="$(gh api "$repo/git/trees" -f base_tree="$base" -f "tree[][path]=$file" -f "tree[][mode]=100644" -f "tree[][type]=blob" -F "tree[][content]=@values.yaml" --jq .sha)"
+          commit="$(gh api "$repo/git/commits" -f message="$title" -f tree="$tree" -f "parents[]=$base" --jq .sha)"
+          if [ -n "$old" ]; then gh api -X PATCH "$repo/git/refs/heads/$branch" -f sha="$commit" -F force=true > /dev/null
+          else gh api "$repo/git/refs" -f ref="refs/heads/$branch" -f sha="$commit" > /dev/null; fi
+          body="The image built from $GITHUB_SHA in [this run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID). Merging this deploys it. A later build updates this pull request."
+          number="$(gh pr list -R "$GITHUB_REPOSITORY" --head "$branch" --json number,isCrossRepository --jq '[.[] | select(.isCrossRepository | not)][0].number // ""')" # not a fork's
+          if [ -n "$number" ]; then gh pr edit "$number" -R "$GITHUB_REPOSITORY" --title "$title" --body "$body"
+          else
+            gh pr create -R "$GITHUB_REPOSITORY" --base "$MAIN" --head "$branch" --title "$title" --body "$body" ||
+              { echo "::error::couldn't open it. Turn on \"Allow GitHub Actions to create and approve pull requests\" in Settings, Actions, General"; exit 1; }
+          fi | tee -a "$GITHUB_STEP_SUMMARY"

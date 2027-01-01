@@ -98,7 +98,7 @@ jobs:
       platforms: linux/amd64,linux/arm64   # only if it also has to run on an ARM machine, such as a Mac
 ```
 
-- **It signs only what is built from your default branch.** Copy the digest from the run's summary into `image.digest`.
+- **It signs only what is built from your default branch.** The next step puts it in your values, or you copy the digest from the run's summary into `image.digest`.
 - **The names of your repository and workflow go into a public log, for good.** Your code and image don't.
 - **Your services share a quota** on each cluster: 8 CPUs, 16 GB and 50 pods, and in production 32 CPUs, 64 GB and 200 pods. It counts what they request, for as many copies as they can grow to.
   A deploy that would go over it fails, and says by how much. For more, open a pull request on [`quotas.yaml`](../../platform/inventory/quotas.yaml) with the reason.
@@ -107,6 +107,25 @@ jobs:
 - **In your values** it is `repositoryBase: <your repository>`, and the `name` you gave the build. The registry and your organisation are filled in.
   [`greeter`](https://github.com/0xste/stonekey-example/tree/main/greeter) is a complete example.
 - **For two kinds of processor** your Dockerfile has to build for the other one by itself, as Go can. The build doesn't emulate it.
+
+### Deploying each new image
+
+Add this job, and each build on your default branch opens a pull request with the new image. **Merging it is the deploy.**
+
+```yaml
+  deploy:
+    needs: build
+    if: needs.build.outputs.digest != ''
+    permissions: { contents: write, pull-requests: write }
+    uses: <platform owner>/stonekey/.github/workflows/image-pr.yml@main
+    with: { service: <service>, digest: "${{ needs.build.outputs.digest }}" }
+```
+
+- **Once for the repository:** turn on "Allow GitHub Actions to create and approve pull requests", in Settings, Actions, General. It only opens them, and never approves or merges one.
+- **With more than one person,** require an approval on your default branch. Otherwise any workflow there with write access could open a pull request and merge it itself.
+- **The first time,** your values need an `image.tag` and an `image.digest`, with any value.
+- **Each service has one pull request,** and a later build updates it.
+- **GitHub doesn't start your own workflows on it,** as with every pull request that a workflow opens. Stonekey's check does run.
 
 ## Is it working?
 

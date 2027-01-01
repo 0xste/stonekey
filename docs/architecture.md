@@ -51,7 +51,7 @@ That is the [next step](platform/gitops-bridge.md).
 | **A region** | `regions.yaml`, then a cluster there. Do both at once: a global service can't render for a region without a cluster | Anything else |
 | **A cluster** | A row in `clusters.yaml`, then `make up CLUSTER=<name>` and render each service again | The renderer |
 | **A cloud** | Its clusters, regions and domains in the inventory, and a file in `platform/targets/` with tests. Joining a real one to the hub [isn't built](platform/gitops-bridge.md) | The chart, claims, tenants' files |
-| **A kind of storage** | A composition in `claims/bucket/stored-bucket/`, its provider in `packages.yaml`, how a service gets access (`claims/bucket/composition.yaml`), its address and name in `stonekey-render.sh` and `publish-platform.sh`, and its safety rules in `crossplane-check.sh` | The claim |
+| **A kind of storage** | A composition in `claims/bucket/stored-bucket/`, its provider in `packages.yaml`, how a service gets access (`claims/bucket/composition.yaml`), its address and name in `cli/internal/render/` and `publish-platform.sh`, and its safety rules in `crossplane-check.sh` | The claim |
 | **A kind of claim** | `claims/<name>/` ([the form](platform/claims.md)), its providers and kinds in `packages.yaml`, a health check in `argocd-values.yaml`, tests | The allowlist, projects and validation: they read `claims/` |
 | **An add-on** | One file in `platform/hub/addons/`. It goes to every cluster, unless it asks for a `without-<name>` label | Scripts |
 | **A policy** | One file in `platform/workload/policies/`, and a good and a bad case in `platform/policy-tests/` | |

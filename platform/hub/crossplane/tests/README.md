@@ -78,7 +78,7 @@ ClusterProviderConfig is a placeholder.
 
 The cluster is not part of the input, so moving a service between clusters keeps its bucket. Once a bucket
 has a file in the GitOps repo, its name stays fixed: the renderer reuses it (`bucket_id` in
-`platform/render/shared.sh`, `stored_buckets` in `platform/render/stonekey-render.sh`).
+`platform/render/shared.sh`, `storedBuckets` in `cli/internal/render/claims.go`).
 
 ## Render engine on Podman
 

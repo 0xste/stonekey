@@ -46,7 +46,7 @@ none() { [ -z "$1" ] || { printf 'FOUND\n%s\n' "$1"; return 1; }; }
 
 @test "architecture: a tenant can't override what the platform sets" {
   rule "Everything under global, and the service's names, come from the platform" \
-    "Otherwise a service could claim another's address, identity or image registry" "Set the value in platform_identity (stonekey-render.sh)"
+    "Otherwise a service could claim another's address, identity or image registry" "Set the value in identity (cli/internal/render/chart.go)"
   mkdir -p "$A/attack/.stonekey"; cp -R "$EX" "$A/attack/.stonekey/"; cp "$EX/../../CODEOWNERS" "$A/attack/"
   yq '{"global": .global, "fullnameOverride": "", "serviceAccount": {"name": ""}, "dns": {"target": ""}}
     | (.. | select(tag == "!!str")) = "attacked" | (.. | select(tag == "!!seq")) = ["attacked"] | (.. | select(tag == "!!bool")) |= not' \

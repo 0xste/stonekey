@@ -1,0 +1,72 @@
+suite: "httproute > limits"
+templates:
+  - templates/backendtrafficpolicy.yaml
+values:
+  - ../../../values.yaml
+set:
+  deploymentTarget: eks
+  image.name: my-app
+  image.tag: v1.0.0
+  global.domain: dev.stonekey.internal
+  httpRoute.enabled: true
+tests:
+  - it: leaves the platform's limits alone by default
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: lowers one, and repeats the other, which this replaces
+    set:
+      httpRoute.limits.perCaller: 5
+    asserts:
+      - equal:
+          path: spec.targetRefs
+          value: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: RELEASE-NAME-workload}]
+      - equal:
+          path: spec.rateLimit.local.rules
+          value:
+            - limit: {requests: 500, unit: Second}
+            - clientSelectors: [{sourceCIDR: {type: Distinct, value: 0.0.0.0/0}}]
+              limit: {requests: 5, unit: Second}
+            - clientSelectors: [{sourceCIDR: {type: Distinct, value: "::/0"}}]
+              limit: {requests: 5, unit: Second}
+
+  - it: lowers the service's
+    set:
+      httpRoute.limits.perService: 20
+    asserts:
+      - equal:
+          path: spec.rateLimit.local.rules[0]
+          value: {limit: {requests: 20, unit: Second}}
+      - equal:
+          path: spec.rateLimit.local.rules[1].limit.requests
+          value: 50
+
+  - it: makes none for a service without a route
+    set:
+      httpRoute.enabled: false
+      httpRoute.limits.perCaller: 5
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: refuses more than the platform's, per caller
+    set:
+      httpRoute.limits.perCaller: 51
+    asserts:
+      - failedTemplate:
+          errorPattern: "perCaller"
+
+  - it: refuses more than the platform's, per service
+    set:
+      httpRoute.limits.perService: 501
+    asserts:
+      - failedTemplate:
+          errorPattern: "perService"
+
+  - it: refuses zero, which would read as no limit of its own
+    set:
+      httpRoute.limits.perCaller: 0
+    asserts:
+      - failedTemplate:
+          errorPattern: "perCaller"

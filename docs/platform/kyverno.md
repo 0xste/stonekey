@@ -6,7 +6,7 @@ Status: **steps 1 and 2 built.** Changes to platform-owned objects are refused, 
 | --- | --- |
 | Kyverno and the first policies, report-only | built |
 | The renderer checks the same policies | not built |
-| Blocking | built: `platform-owned`, `tenant-names` and `tenant-roles` everywhere, unsigned images in production and on KIND |
+| Blocking | built: `platform-owned`, `tenant-limits`, `tenant-names` and `tenant-roles` everywhere, unsigned images in production and on KIND |
 | Exceptions with an end date | not built |
 | Signature checks | built |
 
@@ -40,6 +40,7 @@ First policies: images pinned by digest; no change to platform-owned objects in 
 | `spread`, refuses | in production, a service whose copies may run on one machine. Not jobs, and not on KIND |
 | `image-build`, refuses | an image our build didn't sign, from any repository, except where they are only reported |
 | `image-signature`, one per tenant, refuses in production | an image our build didn't make from the tenant's repository or the platform's |
+| `tenant-limits`, refuses | limits on a service's requests that are above the platform's, or any other setting of the gateway |
 | `tenant-names`, refuses | a hostname or DNS record that isn't of the tenant's own namespace, or a route without one, which would get everyone's traffic |
 | `tenant-roles`, refuses | a cloud role named on a service's account. Its access comes from its claims |
 | `platform-owned`, refuses | a tenant's deploy that creates or changes a quota, limit range, network policy, role, role binding, or a ConfigMap labelled `stonekey.xyz/managed-by` |

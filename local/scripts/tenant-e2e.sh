@@ -223,6 +223,8 @@ refused() { # <Kyverno's reason> <what> <object>: a dry run asks Kyverno too, an
 }
 route() { echo "{ apiVersion: gateway.networking.k8s.io/v1, kind: HTTPRoute, metadata: { name: $bad-route, namespace: $ns }, spec: { hostnames: [$1] } }"; }
 refused "Every hostname must be" "another tenant's hostname" "$(route "example-api.$other.global.example.com")"
+refused "Limits are at most" "limits above the platform's" \
+  "{ apiVersion: gateway.envoyproxy.io/v1alpha1, kind: BackendTrafficPolicy, metadata: { name: $bad-limits, namespace: $ns }, spec: { targetRefs: [{ group: gateway.networking.k8s.io, kind: HTTPRoute, name: example-api }], rateLimit: { local: { rules: [{ limit: { requests: 100000, unit: Second } }] } } } }"
 refused "A cloud role can't be named" "a cloud role on a service's account" \
   "{ apiVersion: v1, kind: ServiceAccount, metadata: { name: $bad-role, namespace: $ns, annotations: { eks.amazonaws.com/role-arn: 'arn:aws:iam::123456789012:role/admin' } } }"
 # A dry run doesn't count against a quota, so ask for more than all of it in one pod.

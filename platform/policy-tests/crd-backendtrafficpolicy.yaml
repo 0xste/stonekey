@@ -1,0 +1,9 @@
+# Only for `make test-policies`: tells it that this kind exists.
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata: { name: backendtrafficpolicies.gateway.envoyproxy.io }
+spec:
+  group: gateway.envoyproxy.io
+  scope: Namespaced
+  names: { kind: BackendTrafficPolicy, plural: backendtrafficpolicies, singular: backendtrafficpolicy }
+  versions: [{ name: v1alpha1, served: true, storage: true, schema: { openAPIV3Schema: { type: object, x-kubernetes-preserve-unknown-fields: true } } }]

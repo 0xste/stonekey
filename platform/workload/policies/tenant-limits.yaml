@@ -1,0 +1,31 @@
+# A tenant's own limits at the gateway are never above the platform's (platform/workload/gateway/gateway.yaml), and it can set nothing else
+# there: its policy counts instead of the platform's. The chart refuses it first.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: tenant-limits
+spec:
+  validationActions: [Deny]
+  failurePolicy: Fail
+  # Only refuses, as in tenant-names.yaml.
+  evaluation: { background: { enabled: false } }
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions: [{ key: stonekey.xyz/tenant, operator: Exists }]
+    resourceRules:
+      - apiGroups: [gateway.envoyproxy.io]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: [backendtrafficpolicies]
+  variables:
+    - name: rules
+      expression: object.spec.?rateLimit.?local.?rules.orValue([]).filter(r, r.limit.unit == "Second")
+  validations:
+    - expression: object.spec.all(k, k in ["targetRefs", "mergeType", "rateLimit"])
+      message: A service can only set its own limits on requests.
+    # More rules don't matter: the strictest counts.
+    - expression: >-
+        variables.rules.exists(r, !has(r.clientSelectors) && r.limit.requests <= 500)
+        && ["0.0.0.0/0", "::/0"].all(from, variables.rules.exists(r, r.limit.requests <= 50 && r.?clientSelectors.orValue([]).size() == 1
+        && r.clientSelectors[0].all(k, k == "sourceCIDR") && r.clientSelectors[0].sourceCIDR.value == from && r.clientSelectors[0].sourceCIDR.?type.orValue("") == "Distinct"))
+      message: Limits are at most 50 requests a second for each caller, IPv4 and IPv6, and 500 for the service.

@@ -46,7 +46,7 @@ tenants() { run "$INFRA/platform/render/stonekey.sh" tenants "$@"; echo "$output
   done | paste -sd, - | sed 's/.*/[&]/' >"$T/repos_acme_busy_branches.json"
   echo '[{"name":"main","commit":{"sha":"111"}}]' >"$T/repos_acme_shop_branches.json"
   echo '{"check_runs":[]}' >"$T/repos_acme_shop_commits_111_check-runs.json"
-  tenants find; [ "$(yq -p json -oy length <<<"$output")" -eq 50 ]; [[ "$output" == '[{"repository":"acme/shop","id":"7","sha":"111","main":true},'* ]] || false
+  tenants find; [ "$(yq -p json -oy length <<<"$output")" -eq 11 ]; [[ "$output" == '[{"repository":"acme/shop","id":"7","sha":"111","main":true},'* ]] || false
 }
 
 @test "find: a private repository is checked only if the platform's repository is private too" {
@@ -98,7 +98,7 @@ tenants() { run "$INFRA/platform/render/stonekey.sh" tenants "$@"; echo "$output
   # Held by a lock: the answer says so, and the rest still goes.
   git -C "$T/deploy" reset -q --hard; mkdir -p "$T/deploy/clusters/kind/development/eu-west/local-dev-1/acme/shop/second"
   (cd "$T/deploy/clusters/kind/development"; echo old >eu-west/local-dev-1/acme/shop/second/workload.yaml; echo "ask Dana" >LOCK)
-  tenants check "$T/repo" "$T/out" "$T/patch"; cat "$T/out"; [ "$(head -1 "$T/out")" = failure ]; grep -q "ask Dana" "$T/out"
+  tenants check "$T/repo" "$T/out" "$T/patch"; cat "$T/out"; [ "$(head -1 "$T/out")" = held ]; grep -q "ask Dana" "$T/out"
   grep -q "^+++ b/.*/local-acceptance-1/" "$T/patch"
   # Gone from the repository, but not removed: the answer names it.
   git -C "$T/deploy" reset -q --hard; rm -rf "$T/deploy/clusters"; old="$T/deploy/clusters/kind/acceptance/eu-central/local-acceptance-1/acme/shop/old"

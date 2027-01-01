@@ -105,8 +105,16 @@ func (s *setup) same(ctx context.Context, name string) error {
 	o := s.Options
 	o.ServiceDir, o.GitOpsDir = filepath.Join(work, "repo", ".stonekey", folder), filepath.Join(work, "out")
 	o.ChartDir, o.Monorepo, o.Providers = filepath.Join(s.tmp, "chart"), true, s.providers()
-	if err := os.MkdirAll(o.ServiceDir, 0o755); err != nil {
+	// It runs everywhere. Which of those clusters count is up to the providers above.
+	if err := write(filepath.Join(o.ServiceDir, "values.yaml"), "placement: { providers: ['*'] }\n"); err != nil {
 		return err
+	}
+	for _, c := range s.clusters {
+		if c.Env != "" {
+			if err := write(filepath.Join(o.ServiceDir, c.Env, "values.yaml"), ""); err != nil {
+				return err
+			}
+		}
 	}
 	owners := ""
 	for _, p := range s.paths {

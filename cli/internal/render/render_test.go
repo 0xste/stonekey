@@ -2,6 +2,7 @@ package render
 
 import (
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -9,7 +10,8 @@ import (
 	"testing"
 )
 
-// testRenderer reads the platform's real files, apart from the inventory, and a service with these files.
+// testRenderer reads the platform's real files, apart from the inventory, and a service with these files. One that says nothing of its
+// placement runs everywhere.
 func testRenderer(t *testing.T, files map[string]string) *renderer {
 	t.Helper()
 	root, err := filepath.Abs("../../..")
@@ -21,6 +23,15 @@ func testRenderer(t *testing.T, files map[string]string) *renderer {
 		Root: root, ServiceDir: filepath.Join(t.TempDir(), ".stonekey", "api"), Repository: "Team/Shop", RepositoryID: "7",
 		Inventory: filepath.Join("testdata", "clusters.yaml"), Regions: filepath.Join(in, "regions.yaml"), Quotas: filepath.Join(in, "quotas.yaml"),
 		Stderr: io.Discard,
+	}
+	if general := files["values.yaml"]; !strings.Contains(general, "placement:") {
+		all := map[string]string{}
+		for _, env := range []string{"development", "beta", "acceptance", "production"} {
+			all[env+"/values.yaml"] = ""
+		}
+		maps.Copy(all, files)
+		all["values.yaml"] = "placement: { providers: ['*'] }\n" + general
+		files = all
 	}
 	for name, text := range files {
 		f := filepath.Join(o.ServiceDir, name)
@@ -54,13 +65,13 @@ func TestPlace(t *testing.T) {
 		want      string   // clusters
 		err       string
 	}{
-		"without a list, everywhere":      {files: map[string]string{"values.yaml": ""}, want: "kind-dev eks-beta-eu eks-beta-us kind-acc eks-prod kind-us kind-eu"},
+		"everywhere":                      {files: map[string]string{"values.yaml": ""}, want: "kind-dev eks-beta-eu eks-beta-us kind-acc eks-prod kind-us kind-eu"},
 		"only where it asks":              {files: map[string]string{"values.yaml": kind, "acceptance/values.yaml": ""}, want: "kind-acc"},
 		"every provider":                  {files: map[string]string{"values.yaml": `placement: { providers: ["*"] }`, "development/values.yaml": ""}, want: "kind-dev"},
 		"only one provider now":           {files: map[string]string{"values.yaml": ""}, providers: []string{"eks"}, want: "eks-beta-eu eks-beta-us eks-prod"},
 		"one region, with a reason":       {files: map[string]string{"values.yaml": kind, "acceptance/values.yaml": "", "production/values.yaml": regional}, want: "kind-acc kind-us"},
 		"one region, without":             {files: map[string]string{"values.yaml": "", "production/values.yaml": "placement: { regions: [us-east] }"}, err: "needs placement.regionalUnlock"},
-		"global and a region":             {files: map[string]string{"values.yaml": "placement: { regions: [global, us-east] }"}, err: "mixes 'global'"},
+		"global and a region":             {files: map[string]string{"values.yaml": "placement: { providers: [kind], regions: [global, us-east] }", "acceptance/values.yaml": ""}, err: "mixes 'global'"},
 		"a region it isn't in":            {files: map[string]string{"values.yaml": "", "production/values.yaml": regional, "production/eu-central/values.yaml": ""}, err: "isn't placed in"},
 		"an unknown region":               {files: map[string]string{"values.yaml": "", "production/values.yaml": "placement: { regions: [moon], regionalUnlock: x }"}, err: "'moon' is not in the registry"},
 		"an unknown environment":          {files: map[string]string{"values.yaml": "", "prod/values.yaml": ""}, err: "unknown environment"},
@@ -68,7 +79,8 @@ func TestPlace(t *testing.T) {
 		"production without acceptance":   {files: map[string]string{"values.yaml": kind, "production/values.yaml": ""}, err: "healthy there first"},
 		"without kind":                    {files: map[string]string{"values.yaml": "placement: { providers: [eks] }", "acceptance/values.yaml": ""}, err: "kind has to be one"},
 		"an unknown provider":             {files: map[string]string{"values.yaml": "placement: { providers: [kind, azure] }", "acceptance/values.yaml": ""}, err: "'azure' isn't one of"},
-		"an empty list":                   {files: map[string]string{"values.yaml": "placement: { providers: [] }"}, err: "is empty"},
+		"an empty list":                   {files: map[string]string{"values.yaml": "placement: { providers: [] }", "acceptance/values.yaml": ""}, err: "has to say where the service runs"},
+		"no list":                         {files: map[string]string{"values.yaml": "placement: { regions: [global] }", "acceptance/values.yaml": ""}, err: "has to say where the service runs"},
 		"providers in an environment":     {files: map[string]string{"values.yaml": kind, "acceptance/values.yaml": kind}, err: "can only be listed in"},
 		"placement in a region":           {files: map[string]string{"values.yaml": "", "acceptance/eu-central/values.yaml": regional}, err: "can only be set for the whole service"},
 		"the same key twice":              {files: map[string]string{"values.yaml": "a: 1\na: 2"}, err: "already defined"},

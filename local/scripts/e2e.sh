@@ -262,8 +262,8 @@ if [ -z "$d" ]; then bad "no example service, so nothing was sent between nodes"
   kubectl --context "$ctx" -n envoy-gateway-system port-forward service/stonekey-gateway-nodeport 18081:8080 >/dev/null 2>&1 & forward=$!
   for _ in $(seq 15); do curl -sf -o /dev/null --max-time 2 -H "Host: $host" http://127.0.0.1:18081/ && break; sleep 1; done
   before="$(encrypted "$a")"
-  # 200 requests of 4 KB. In a header, because nginx drops the connection on an upload.
-  curl -s -o /dev/null --max-time 30 -H "Host: $host" -H "X-Fill: $(printf '%04000d' 0)" "http://127.0.0.1:18081/?[1-200]" || true
+  # 200 requests of 4 KB. In a header, because nginx drops the connection on an upload. Slower than the gateway's limit for one caller.
+  curl -s -o /dev/null --max-time 30 --rate 40/s -H "Host: $host" -H "X-Fill: $(printf '%04000d' 0)" "http://127.0.0.1:18081/?[1-200]" || true
   sent=$(( $(encrypted "$a") - before ))
   kill "$forward"; wait "$forward" 2>/dev/null || true
   [ "$sent" -gt 800000 ] && ok "traffic between nodes is encrypted ($sent bytes)" || bad "traffic between nodes is not encrypted (only $sent of 800000 bytes)"

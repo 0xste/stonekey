@@ -334,3 +334,14 @@ bucket() { # <file name> <tenant> [claim]
     deliver rollout "$PATCH"; [ "$status" -ne 0 ]; grep -q "not allowed" <<<"$output"; [ "$(on_main rev-parse main)" = "$now" ]
   done
 }
+
+@test "deliver: a workflow with a key or a signature restores no cache, as another job could have filled it" {
+  cd "$BATS_TEST_DIRNAME/../../.."; found=0
+  for w in .github/workflows/*.yml; do
+    grep -qE 'id-token: write|secrets\.[A-Z]' "$w" || continue
+    found=$((found + 1))
+    bad="$(yq '[.jobs[].steps[] | select((.uses // "" | test("^jdx/mise-action@")) and .with.cache != false or (.uses // "" | test("^actions/cache")))] | length' "$w")"
+    [ "$bad" = 0 ] || { echo "$w: $bad steps use a cache. Say cache: false"; false; }
+  done
+  [ "$found" -ge 2 ]
+}

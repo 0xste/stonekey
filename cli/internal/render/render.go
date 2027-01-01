@@ -24,6 +24,7 @@ import (
 
 // Options says what to render and where to. The command documents each.
 type Options struct {
+	Version                             string // of this program
 	Root, ServiceDir                    string
 	Repository, RepositoryID, SourceSHA string
 	GitOpsDir, GitOpsURL                string

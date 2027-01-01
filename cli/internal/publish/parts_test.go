@@ -66,6 +66,37 @@ func TestLocalCluster(t *testing.T) {
 	}
 }
 
+// What the hub registers it with.
+func TestRegistration(t *testing.T) {
+	text, err := localCluster(root, render.Cluster{Name: "a", Kubernetes: "1.35.8", Without: []string{"telemetry", "tetragon"}})
+	fails(t, err, "")
+	docs, err := parse(text)
+	fails(t, err, "")
+	registered := false
+	for _, d := range docs {
+		if value(d, "kind") == "Role" {
+			for _, rule := range get(d, "rules").Content {
+				if get(rule, "resourceNames") == nil && (len(get(rule, "verbs").Content) != 1 || get(rule, "verbs").Content[0].Value != "create") {
+					t.Errorf("%s may do more than create with any Secret", value(d, "metadata", "name"))
+				}
+			}
+		}
+		if value(d, "kind") != "RegisteredCluster" {
+			continue
+		}
+		registered = true
+		if got := value(d, "metadata", "name") + " " + value(d, "spec", "server"); got != "a https://a-lb:7443" {
+			t.Errorf("registered as %s", got)
+		}
+		if got := get(d, "spec", "without"); got == nil || len(got.Content) != 2 {
+			t.Errorf("leaves out %v, want two", got)
+		}
+	}
+	if !registered {
+		t.Errorf("nothing registers it:\n%s", text)
+	}
+}
+
 // The names of the templates are from their text. Another name replaces every machine, and the same one for another text changes none.
 func TestClass(t *testing.T) {
 	name := func(policy string) string {

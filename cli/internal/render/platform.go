@@ -14,8 +14,8 @@ import (
 // platform is what the platform offers: its clusters, regions, quotas and claims.
 type platform struct {
 	repository string // whose builds we trust
-	clusters   []cluster
-	regions    map[string]region
+	clusters   []Cluster
+	regions    map[string]Region
 	fallback   string // the region for clients of no other
 	envs       []environment
 	quotas     quotas
@@ -23,31 +23,33 @@ type platform struct {
 	claimAPIs  []string // "<apiVersion> <kind>" that a tenant may submit
 }
 
-// cluster is a row of the inventory.
-type cluster struct {
-	Name      string   `yaml:"cluster"`
-	Provider  string   `yaml:"provider"`
-	Role      string   `yaml:"role"`
-	Git       string   `yaml:"git"`
-	Env       string   `yaml:"env"`
-	Region    string   `yaml:"region"`
-	Target    string   `yaml:"target"`
-	Hub       string   `yaml:"hub"`
-	Storage   string   `yaml:"storage"`
-	DNSTarget string   `yaml:"dnsTarget"`
-	Tenants   []string `yaml:"tenants"`
-	Project   *struct {
+// Cluster is a row of the inventory.
+type Cluster struct {
+	Name       string   `yaml:"cluster"`
+	Provider   string   `yaml:"provider"`
+	Role       string   `yaml:"role"`
+	Git        string   `yaml:"git"`
+	Env        string   `yaml:"env"`
+	Region     string   `yaml:"region"`
+	Target     string   `yaml:"target"`
+	Hub        string   `yaml:"hub"`
+	Kubernetes string   `yaml:"kubernetes"` // its own version, on a local cluster that the hub makes
+	Without    []string `yaml:"without"`    // add-ons it doesn't get
+	Storage    string   `yaml:"storage"`
+	DNSTarget  string   `yaml:"dnsTarget"`
+	Tenants    []string `yaml:"tenants"`
+	Project    *struct {
 		ID     string `yaml:"id"`
 		Number string `yaml:"number"`
 	} `yaml:"project"`
 }
 
 // hosts says whether the cluster takes this repository. Without a list it takes every one.
-func (c cluster) hosts(repository string) bool {
+func (c Cluster) hosts(repository string) bool {
 	return c.Tenants == nil || slices.Contains(c.Tenants, repository)
 }
 
-type region struct {
+type Region struct {
 	Continents []string          `yaml:"continents"`
 	Failover   []string          `yaml:"failover"`
 	Providers  map[string]string `yaml:"providers"` // the provider's own name for it
@@ -70,13 +72,21 @@ type kind struct{ Group, Kind, Plural string }
 // PlatformRepository is the <owner>/<name> of the platform's own repository, whose builds we trust.
 func PlatformRepository(root string) (string, error) {
 	var about struct{ Repository string }
-	if err := readYAML(filepath.Join(root, "platform", "inventory", "platform.yaml"), &about); err != nil {
+	if err := ReadYAML(filepath.Join(root, "platform", "inventory", "platform.yaml"), &about); err != nil {
 		return "", err
 	}
 	if !regexp.MustCompile(`^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$`).MatchString(about.Repository) {
 		return "", fmt.Errorf("platform/inventory/platform.yaml: repository '%s' must be <owner>/<name>", about.Repository)
 	}
 	return about.Repository, nil
+}
+
+// BuildIssuer and BuildWorkflow are who signs an image we trust: the platform repository's own build workflow, on main.
+const BuildIssuer = "https://token.actions.githubusercontent.com"
+
+// BuildWorkflow is that workflow's name in a signature.
+func BuildWorkflow(platform string) string {
+	return "https://github.com/" + platform + "/.github/workflows/build.yml@refs/heads/main"
 }
 
 func loadPlatform(o Options) (*platform, error) {
@@ -91,11 +101,11 @@ func loadPlatform(o Options) (*platform, error) {
 	if err := p.loadRegions(o.Regions); err != nil {
 		return nil, err
 	}
-	if err := readYAML(o.Quotas, &p.quotas); err != nil {
+	if err := ReadYAML(o.Quotas, &p.quotas); err != nil {
 		return nil, err
 	}
-	var inventory struct{ Clusters []cluster }
-	if err := readYAML(o.Inventory, &inventory); err != nil {
+	var inventory struct{ Clusters []Cluster }
+	if err := ReadYAML(o.Inventory, &inventory); err != nil {
 		return nil, err
 	}
 	p.clusters = inventory.Clusters
@@ -119,7 +129,7 @@ func (p *platform) loadClaims(root string) error {
 				}
 			}
 		}
-		if err := readYAML(f, &d); err != nil {
+		if err := ReadYAML(f, &d); err != nil {
 			return err
 		}
 		k := kind{d.Spec.Group, d.Spec.Names.Kind, d.Spec.Names.Plural}
@@ -141,11 +151,11 @@ func (p *platform) loadClaims(root string) error {
 
 func (p *platform) loadRegions(file string) error {
 	var r struct {
-		Regions      map[string]region
+		Regions      map[string]Region
 		Default      string
 		Environments yaml.Node // in their own order, which is the order of delivery
 	}
-	if err := readYAML(file, &r); err != nil {
+	if err := ReadYAML(file, &r); err != nil {
 		return err
 	}
 	p.regions, p.fallback = r.Regions, r.Default
@@ -165,8 +175,8 @@ func (p *platform) loadRegions(file string) error {
 }
 
 // workloads are the clusters that run services. The others are hubs.
-func (p *platform) workloads() []cluster {
-	return slices.DeleteFunc(slices.Clone(p.clusters), func(c cluster) bool { return c.Role != "" && c.Role != "workload" })
+func (p *platform) workloads() []Cluster {
+	return slices.DeleteFunc(slices.Clone(p.clusters), func(c Cluster) bool { return c.Role != "" && c.Role != "workload" })
 }
 
 // providers of the clusters that run services, sorted.
@@ -188,10 +198,10 @@ func (p *platform) envNames() []string {
 }
 
 // hub returns the hub with this name.
-func (p *platform) hub(name string) (cluster, bool) {
-	i := slices.IndexFunc(p.clusters, func(c cluster) bool { return c.Name == name && c.Role == "mgmt" && c.Git != "" })
+func (p *platform) hub(name string) (Cluster, bool) {
+	i := slices.IndexFunc(p.clusters, func(c Cluster) bool { return c.Name == name && c.Role == "mgmt" && c.Git != "" })
 	if i < 0 {
-		return cluster{}, false
+		return Cluster{}, false
 	}
 	return p.clusters[i], true
 }

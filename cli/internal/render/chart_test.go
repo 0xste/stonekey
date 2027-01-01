@@ -117,7 +117,7 @@ func TestRegistry(t *testing.T) {
 			fails(t, err, "")
 			want := tt.want
 			if want == "" {
-				v, err := mergeFiles([]string{filepath.Join(chart.dir, "values.yaml"), filepath.Join(r.TargetsDir, c.Target+".yaml")})
+				v, err := MergeFiles([]string{filepath.Join(chart.dir, "values.yaml"), filepath.Join(r.TargetsDir, c.Target+".yaml")})
 				fails(t, err, "")
 				want = text(child(v, "global")["imageRegistry"])
 			}

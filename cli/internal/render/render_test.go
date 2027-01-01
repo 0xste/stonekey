@@ -157,15 +157,15 @@ func TestOriginURL(t *testing.T) {
 func TestCheckPlatform(t *testing.T) {
 	good := testRenderer(t, nil).platform
 	tests := map[string]struct {
-		change func(c *cluster)
+		change func(c *Cluster)
 		err    string
 	}{
-		"as it is":               {func(*cluster) {}, ""},
-		"no storage":             {func(c *cluster) { c.Storage = "" }, "needs storage"},
-		"an unknown region":      {func(c *cluster) { c.Region = "moon" }, "unknown region"},
-		"a region without it":    {func(c *cluster) { c.Provider = "azure" }, "has no mapping"},
-		"no hub":                 {func(c *cluster) { c.Hub = "nobody" }, "needs hub"},
-		"Google without project": {func(c *cluster) { c.Storage = "gcs" }, "needs project"},
+		"as it is":               {func(*Cluster) {}, ""},
+		"no storage":             {func(c *Cluster) { c.Storage = "" }, "needs storage"},
+		"an unknown region":      {func(c *Cluster) { c.Region = "moon" }, "unknown region"},
+		"a region without it":    {func(c *Cluster) { c.Provider = "azure" }, "has no mapping"},
+		"no hub":                 {func(c *Cluster) { c.Hub = "nobody" }, "needs hub"},
+		"Google without project": {func(c *Cluster) { c.Storage = "gcs" }, "needs project"},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {

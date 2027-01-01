@@ -226,7 +226,7 @@ func (r *renderer) cloudRole(t target, claims []claimFile) error {
 	hash := sha1.Sum(fmt.Appendf(nil, "blob %d\x00%s", len(of), of)) //nolint:gosec // as above
 	id := s.namespace + "-" + s.name
 	text, err := fill("cloud-role.yaml.tmpl", map[string]any{
-		"Repository": s.repository, "Service": s.name, "Namespace": s.namespace, "Cluster": t.cluster,
+		"Repository": s.repository, "Service": s.name, "Namespace": s.namespace, "Cluster": t.Cluster,
 		"Region": r.platform.regions[t.Region].Providers[t.Provider],
 		// At most 64 characters, and different for every cluster, as the whole account shares them.
 		"ID": fmt.Sprintf("%s-%x", id[:min(55, len(id))], hash[:4]),

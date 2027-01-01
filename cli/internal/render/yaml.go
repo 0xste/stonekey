@@ -14,8 +14,8 @@ import (
 
 type object = map[string]any
 
-// readYAML decodes the first document of a file. An empty file leaves into as it is.
-func readYAML(file string, into any) error {
+// ReadYAML decodes the first document of a file. An empty file leaves into as it is.
+func ReadYAML(file string, into any) error {
 	text, err := os.ReadFile(file)
 	if err != nil {
 		return err
@@ -43,12 +43,12 @@ func merge(base, over object) object {
 	return out
 }
 
-// mergeFiles merges values files, later ones on top.
-func mergeFiles(files []string) (object, error) {
+// MergeFiles merges values files, later ones on top.
+func MergeFiles(files []string) (object, error) {
 	values := object{}
 	for _, f := range files {
 		var v object
-		if err := readYAML(f, &v); err != nil {
+		if err := ReadYAML(f, &v); err != nil {
 			return nil, err
 		}
 		values = merge(values, v)

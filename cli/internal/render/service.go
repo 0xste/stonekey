@@ -104,3 +104,17 @@ func (r *renderer) valueFiles(folders ...string) []string {
 	}
 	return files
 }
+
+// overlays are the folders of a service that count for a cluster, later ones on top.
+func (t target) overlays() []string {
+	return []string{".", t.Env, filepath.Join(t.Env, t.Region)}
+}
+
+// layers are the values files for a cluster, except the platform's own last one: what the platform sets for the target, then the service's.
+func (r *renderer) layers(t target) ([]string, error) {
+	f := filepath.Join(r.TargetsDir, t.Target+".yaml")
+	if _, err := os.Stat(f); err != nil {
+		return nil, fmt.Errorf("target '%s' (cluster %s): %s not found", t.Target, t.Name, f)
+	}
+	return append([]string{f}, r.valueFiles(t.overlays()...)...), nil
+}

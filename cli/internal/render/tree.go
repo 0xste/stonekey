@@ -67,3 +67,18 @@ func hubTenant(p string) (namespace string, ok bool) {
 	}
 	return "", false
 }
+
+// match returns the paths of this form, sorted. As in a shell, * is within one folder.
+func (t tree) match(pattern string) []string {
+	return slices.DeleteFunc(t.paths(), func(p string) bool {
+		ok, err := path.Match(pattern, p)
+		return err != nil || !ok
+	})
+}
+
+func writeFile(file, content string) error {
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(file, []byte(content), 0o644)
+}

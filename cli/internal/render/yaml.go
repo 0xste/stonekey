@@ -1,9 +1,13 @@
 package render
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"os"
+	"strings"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -73,4 +77,42 @@ func text(v any) string {
 func child(o object, key string) object {
 	c, _ := o[key].(object)
 	return c
+}
+
+// decodeAll decodes every document that isn't empty.
+func decodeAll[T any](text string) ([]T, error) {
+	var docs []T
+	d := yaml.NewDecoder(strings.NewReader(text))
+	for {
+		var n yaml.Node
+		switch err := d.Decode(&n); {
+		case errors.Is(err, io.EOF):
+			return docs, nil
+		case err != nil:
+			return nil, err
+		}
+		if n.Kind == yaml.DocumentNode && n.Content[0].Tag == "!!null" {
+			continue
+		}
+		var doc T
+		if err := n.Content[0].Decode(&doc); err != nil {
+			return nil, err
+		}
+		docs = append(docs, doc)
+	}
+}
+
+func encode[T any](docs ...T) (string, error) {
+	var b bytes.Buffer
+	e := yaml.NewEncoder(&b)
+	e.SetIndent(2)
+	for _, d := range docs {
+		if err := e.Encode(d); err != nil {
+			return "", err
+		}
+	}
+	if err := e.Close(); err != nil {
+		return "", err
+	}
+	return b.String(), nil
 }

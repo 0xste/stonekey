@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -22,6 +23,16 @@ type target struct {
 	placed []string // the regions of the service in this environment
 	unlock string   // why it isn't global, if so
 }
+
+func (t target) mode() string {
+	if t.unlock != "" {
+		return "regional"
+	}
+	return "global"
+}
+
+// dir is the cluster's folder.
+func (t target) dir() string { return path.Join("clusters", t.Provider, t.Env, t.Region, t.Name) }
 
 func (r *renderer) place() (*placement, error) {
 	providers, envs, err := r.asked()

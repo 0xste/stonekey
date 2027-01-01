@@ -16,5 +16,12 @@ Before the switch it has to pass every test the shell version has.
 - A values file that has the same key twice is refused. The shell version silently took the last one.
 - The copies of an autoscaled service count once towards the quota. The shell version counts them about twice.
 
+## Its own versions
+It is versioned apart from the rest of this repository, as if it came from somebody else.
+
+- **A version is a tag,** `cli/v0.1.0`. Merging a change doesn't release it. The first one comes with the switch.
+- **From then on, one file names the version the platform uses.** It is built from that tag, here and on GitHub. Changing that file is a pull request with all tests, on a cluster too.
+- **A change that needs both sides takes turns:** release a version that understands it, move to that version, then use it.
+
 ## Tests
-`make test-cli`
+`make test-cli`. A pull request that only touches this folder runs these, and none on a cluster.

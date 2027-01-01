@@ -39,6 +39,16 @@ tenants() { run "$INFRA/platform/render/tenants.sh" "$@"; echo "$output"; }
   AGAIN=true tenants find; [[ "$output" == *'"sha":"111","main":true'* ]] || false
 }
 
+@test "find: a repository with many branches doesn't hold up another's delivery" {
+  echo '{"repositories":[{"full_name":"acme/busy","id":6,"default_branch":"main","archived":false,"private":false},{"full_name":"acme/shop","id":7,"default_branch":"main","archived":false,"private":false}]}' >"$T/installation_repositories.json"
+  for i in $(seq 60); do
+    echo '{"check_runs":[]}' >"$T/repos_acme_busy_commits_b${i}_check-runs.json"; echo '{"name":"branch-'"$i"'","commit":{"sha":"b'"$i"'"}}'
+  done | paste -sd, - | sed 's/.*/[&]/' >"$T/repos_acme_busy_branches.json"
+  echo '[{"name":"main","commit":{"sha":"111"}}]' >"$T/repos_acme_shop_branches.json"
+  echo '{"check_runs":[]}' >"$T/repos_acme_shop_commits_111_check-runs.json"
+  tenants find; [ "$(yq -p json -oy length <<<"$output")" -eq 50 ]; [[ "$output" == '[{"repository":"acme/shop","id":"7","sha":"111","main":true},'* ]] || false
+}
+
 @test "find: a private repository is checked only if the platform's repository is private too" {
   echo '{"repositories":[{"full_name":"acme/shop","id":7,"default_branch":"main","archived":false,"private":true}]}' >"$T/installation_repositories.json"
   echo '[{"name":"main","commit":{"sha":"111"}}]' >"$T/repos_acme_shop_branches.json"

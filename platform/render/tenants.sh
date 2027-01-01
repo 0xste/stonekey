@@ -19,7 +19,7 @@ infra="$(cd "$(dirname "$0")/../.." && pwd)"
 check_name() { if [ "$1" = true ]; then echo "stonekey deploy"; else echo stonekey; fi; } # <default branch?>
 
 find_new() {
-  local repository id main archived private sha branch on_main name repositories branches answers seen rows=()
+  local repository id main archived private sha branch on_main name repositories branches answers seen row mains=() rows=()
   # Into variables first, so no answer from GitHub is an error and not an empty list.
   repositories="$(gh api --paginate installation/repositories --jq '.repositories[] | [.full_name, .id, .default_branch, .archived, .private] | @tsv')"
   while IFS=$'\t' read -r repository id main archived private; do
@@ -39,10 +39,13 @@ find_new() {
       name="$(check_name $on_main)"
       answers="$(gh api "repos/$repository/commits/$sha/check-runs?check_name=${name/ /%20}" --jq '.check_runs[] | [.name, .app.slug] | @tsv')"
       [ "$on_main ${AGAIN:-}" = "true true" ] || ! grep -qxF "$name"$'\t'"$APP" <<<"$answers" || continue
-      rows+=("{\"repository\":\"$repository\",\"id\":\"$id\",\"sha\":\"$sha\",\"main\":$on_main}")
+      row="{\"repository\":\"$repository\",\"id\":\"$id\",\"sha\":\"$sha\",\"main\":$on_main}"
+      if [ "$on_main" = true ]; then mains+=("$row"); else rows+=("$row"); fi
     done < <(M="$main" awk -F'\t' '$2 == ENVIRON["M"] { print; next } { rest = rest $0 "\n" } END { printf "%s", rest }' <<<"$branches")
   done <<<"$repositories"
-  # shortcut: 50 a run, the rest waits for the next one. More when tenants have to wait for it.
+  # Deliveries first, so one repository with many branches can't hold up another's.
+  rows=(${mains[@]+"${mains[@]}"} ${rows[@]+"${rows[@]}"})
+  # shortcut: 50 a run, the rest waits for the next one. More before there are 50 repositories: with AGAIN the same 50 come first every time.
   local list=(${rows[@]+"${rows[@]:0:50}"}) IFS=,; echo "[${list[*]-}]"
 }
 

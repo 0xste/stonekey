@@ -4,7 +4,7 @@
 
 setup_file() { # the example service, on every real cluster, once for all tests
   export INFRA; INFRA="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
-  export A="$BATS_FILE_TMPDIR" EX="$INFRA/tenant/example-service"
+  export A="$BATS_FILE_TMPDIR" EX="$INFRA/tenant/example-service/.stonekey/example-api" REPOSITORY=example-org/example-service
   export REAL="$A/real/deploy"
   yq '.clusters |= map(select(.provider != "kind"))' "$INFRA/platform/inventory/clusters.yaml" >"$A/clusters.yaml"
   render "$A/clusters.yaml" "$INFRA/platform/inventory/regions.yaml" "$REAL" "$EX"
@@ -38,7 +38,7 @@ none() { [ -z "$1" ] || { printf 'FOUND\n%s\n' "$1"; return 1; }; }
     "Work it out in the renderer or a composition, from the cluster's row in the inventory"
   words="$({ yq '.clusters[] | select(.provider != "kind") | (.provider, .target, .storage) | select(.)' "$A/clusters.yaml"
     yq '.regions[].providers[]' "$INFRA/platform/inventory/regions.yaml"; } | sort -u | paste -sd'|' -)"; some "$words"
-  tenant="$(find "$EX/deploy" -name '*.yaml' -exec yq -N '.. | (key, select(tag == "!!str"))' {} +)"; some "$tenant"
+  tenant="$(find "$EX" -name '*.yaml' -exec yq -N '.. | (key, select(tag == "!!str"))' {} +)"; some "$tenant"
   claims="$(yq -N '.spec.versions[].schema | .. | select(has("properties")) | .properties | to_entries[] | (.key, .value.enum[], .value.default)' \
     "$INFRA"/claims/*/definition.yaml)"; some "$claims"
   none "$(printf '%s\n%s\n' "$tenant" "$claims" | grep -wiE "$words|aws|google|azure" | sort -u)"
@@ -47,16 +47,16 @@ none() { [ -z "$1" ] || { printf 'FOUND\n%s\n' "$1"; return 1; }; }
 @test "architecture: a tenant can't override what the platform sets" {
   rule "Everything under global, and the service's names, come from the platform" \
     "Otherwise a service could claim another's address, identity or image registry" "Set the value in platform_identity (stonekey-render.sh)"
-  cp -R "$EX" "$A/attack"
+  mkdir -p "$A/attack/.stonekey"; cp -R "$EX" "$A/attack/.stonekey/"; cp "$EX/../../CODEOWNERS" "$A/attack/"
   yq '{"global": .global, "fullnameOverride": "", "serviceAccount": {"name": ""}, "dns": {"target": ""}}
     | (.. | select(tag == "!!str")) = "attacked" | (.. | select(tag == "!!seq")) = ["attacked"] | (.. | select(tag == "!!bool")) |= not' \
     "$INFRA/charts/workload/values.yaml" >"$A/attack.yaml"
   some "$(grep attacked "$A/attack.yaml")"
   for e in $(yq '.environments | keys | .[]' "$INFRA/platform/inventory/regions.yaml"); do
-    f="$A/attack/deploy/env/$e/values.yaml"; mkdir -p "${f%/*}"; [ -f "$f" ] || echo '{}' >"$f"
+    f="$A/attack/.stonekey/example-api/$e/values.yaml"; mkdir -p "${f%/*}"; [ -f "$f" ] || echo '{}' >"$f"
     yq -i '. *= load(strenv(A) + "/attack.yaml")' "$f"
   done
-  render "$A/clusters.yaml" "$INFRA/platform/inventory/regions.yaml" "$A/attacked/deploy" "$A/attack"
+  render "$A/clusters.yaml" "$INFRA/platform/inventory/regions.yaml" "$A/attacked/deploy" "$A/attack/.stonekey/example-api"
   some "$(find "$REAL" -name workload.yaml)"
   diff -r -x RENDER_INFO "$REAL" "$A/attacked/deploy" # that file names the values files used
 }

@@ -12,7 +12,7 @@ security defaults. Network rules between tenants have their [own design](network
 ## Proposal, in this order
 1. **Several workloads in one service:** for example a web part and a worker with the same image, settings and
    claims.
-2. **Config files:** mount a file from the service's `deploy/` folder.
+2. **Config files:** mount a file from the service's folder.
 3. **Jobs:** in their [own spec](jobs.md).
 4. **Scaling on requests:** in its [own spec](keda.md).
 

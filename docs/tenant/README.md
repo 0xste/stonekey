@@ -22,45 +22,37 @@ More on specific topics:
 ## The service repo
 
 ```text
-catalog-info.yaml                        name + repository
-deploy/base/values.yaml                  chart values for every environment
-deploy/base/claims/*.yaml                claims for every environment
-deploy/env/<env>/values.yaml             overrides for one environment
-deploy/env/<env>/claims/*.yaml           a claim with the same filename replaces the base one
-deploy/env/<env>/<region>/values.yaml    overrides for one region of that environment
-deploy/env/<env>/<region>/claims/*.yaml  claims for one region
-scripts/render.sh                        thin wrapper around the platform renderer
+.stonekey/
+  <service>/                     the folder's name is the service's name
+    values.yaml                  chart values for every environment
+    claims/*.yaml                claims for every environment
+    <env>/values.yaml            overrides for one environment
+    <env>/claims/*.yaml          a claim with the same filename replaces the one above
+    <env>/<region>/values.yaml   overrides for one region of that environment
+    <env>/<region>/claims/*.yaml claims for one region
 ```
 
-Every file under `deploy/` is optional. `catalog-info.yaml` is required:
-
-```yaml
-apiVersion: backstage.io/v1alpha1
-kind: Component
-metadata:
-  name: example-api                          # service name, used for object names and hostnames: a-z, 0-9 and single dashes
-  annotations:
-    stonekey.xyz/repository: example-org/example-service   # your repository, <org>/<repo>
-```
+`.stonekey/` is at the top of the repository. The dot hides it in Finder and from some search tools, as with `.github/`. Each folder in it is a service, and its code can be anywhere. A service's name uses a-z, 0-9 and single dashes, and is in its object names and hostnames.
+**Renaming the folder makes a new service.** The old one keeps running until the platform removes it.
 
 The repository decides your namespace, `<org>--<repo>`, on every cluster. Neither name may contain `--`, so no other repository can end up in it. Repository names may use letters, digits and single dashes only (`--` is rejected), and `<org>/<repo>` at most 62 characters. All services in one repository share its namespace. If you rename the repository, it keeps the namespace and hostnames it started with. The platform can reserve a cluster for some repositories.
 
-Environments are `development`, `beta`, `acceptance` and `production`. Region folders (`deploy/env/<env>/<region>/`) only override; they never add a region. A region folder for a region the service isn't placed in fails the render. Placement itself goes in base or env values, never in a region folder. See [Regions and hostnames](placement.md).
+Environments are `development`, `beta`, `acceptance` and `production`. Region folders (`<env>/<region>/`) only override; they never add a region. A region folder for a region the service isn't placed in fails the render. Placement itself goes in the values of the service or an environment, never in a region folder. See [Regions and hostnames](placement.md).
 
 ## Values
 
 Values layer in this order, later wins:
 
 ```text
-chart defaults < target overlay < base < env < env/region < platform identity
+chart defaults < target overlay < service < env < env/region < platform identity
 ```
 
-The target overlay (`eks`, `gke`, `rke2`, or `local` on the laptop harness) comes from the cluster, never from your repo. The platform identity layer comes last, so you can't override where the service runs or what its objects are called: `global.env`, `global.region`, `global.regions`, `global.providerRegion`, `global.placementMode`, `global.regionalUnlock`, `global.domain`, `global.geo`, `fullnameOverride` (set to the catalog name) and `dns.target`.
+The target overlay (`eks`, `gke`, `rke2`, or `local` on the laptop harness) comes from the cluster, never from your repo. The platform identity layer comes last, so you can't override where the service runs or what its objects are called: `global.env`, `global.region`, `global.regions`, `global.providerRegion`, `global.placementMode`, `global.regionalUnlock`, `global.domain`, `global.geo`, `fullnameOverride` (set to the service's name) and `dns.target`.
 
 A minimal service:
 
 ```yaml
-# deploy/base/values.yaml
+# .stonekey/<service>/values.yaml
 chart:
   name: workload                  # one of the approved charts, see below
   version: "0.2"                  # the newest 0.2.x
@@ -77,7 +69,7 @@ httpRoute:
   enabled: true
 ```
 
-`chart` names one of Stonekey's approved [charts](../../charts/). Fixes arrive with your next delivery. Moving to a newer version, such as `"0.3"`, is your change, and you can try it in `deploy/env/development/values.yaml`
+`chart` names one of Stonekey's approved [charts](../../charts/). Fixes arrive with your next delivery. Moving to a newer version, such as `"0.3"`, is your change, and you can try it in `.stonekey/<service>/development/values.yaml`
 first. The version before the current one still works, an older one is refused.
 
 The target overlay supplies the image registry. The chart fills in hardened defaults and fails the render with a message naming the key to fix when something is unsafe:
@@ -166,7 +158,7 @@ The render validates placement and values for every environment before it writes
 To check one values file against one target without the renderer:
 
 ```sh
-helm template my-service charts/workload -f platform/targets/eks.yaml -f deploy/base/values.yaml
+helm template my-service charts/workload -f platform/targets/eks.yaml -f .stonekey/my-service/values.yaml
 ```
 
 ## Running against the local harness

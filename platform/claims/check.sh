@@ -57,10 +57,10 @@ finish
 
 # Each setting is the path of a field, such as lifecycle.retentionDays. A list is one setting. To see what one does, the
 # renderer also gets a claim without it. Their names are no ordinary words, as they are replaced below.
-svc="$work/svc" gitops="$work/gitops" settings=()
-mkdir "$svc"; cp -R "$infra/tenant/example-service/catalog-info.yaml" "$infra/tenant/example-service/deploy" "$svc/"
-find "$svc/deploy" -type d -name claims -prune -exec rm -rf {} +
-claims="$svc/deploy/base/claims"; mkdir "$claims"
+svc="$work/.stonekey/example-api" gitops="$work/gitops" settings=()
+cp -R "$infra/tenant/example-service/.stonekey" "$work/"
+find "$svc" -type d -name claims -prune -exec rm -rf {} +
+claims="$svc/claims"; mkdir "$claims"
 for e in smallest everything; do E="example-$e" yq '.metadata.name = strenv(E)' "$dir/examples/$e.yaml" >"$claims/example-$e.yaml"; done
 while IFS= read -r s; do
   settings+=("$s"); at=".spec.\"${s//./\".\"}\""; f="$claims/example-everything-without-${#settings[@]}.yaml"
@@ -71,7 +71,7 @@ while IFS= read -r s; do
 done < <(yq '.spec.versions[] | select(.referenceable) | .schema.openAPIV3Schema.properties.spec | .. | select(tag == "!!map" and has("type") and (has("properties") | not)) | path | join(".")' "$definition" |
   sed -n 's/.*\.openAPIV3Schema\.properties\.spec\.properties\.//p' | grep -E '^[^.]+(\.properties\.[^.]+)*$' | sed 's/\.properties\./\./g')
 finish
-GITOPS_MODE=monorepo GITOPS_DIR="$gitops" "$infra/platform/render/stonekey-render.sh" "$svc" >"$work/log" 2>&1 || { bad "examples/: the renderer refuses them: $(grep '^error' "$work/log" || cat "$work/log")"; finish; }
+REPOSITORY=example-org/example-service GITOPS_MODE=monorepo GITOPS_DIR="$gitops" "$infra/platform/render/stonekey-render.sh" "$svc" >"$work/log" 2>&1 || { bad "examples/: the renderer refuses them: $(grep '^error' "$work/log" || cat "$work/log")"; finish; }
 
 # What the renderer wrote for the hub, one folder for each claim: the claim, and what is behind it. One cluster of each sort.
 logical() { yq -N 'filename + "	" + .metadata.labels."stonekey.xyz/logical-name"' "$@"; }

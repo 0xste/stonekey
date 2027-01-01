@@ -58,20 +58,21 @@ still_running() { # <the services in the repository, with spaces around each>: t
 check() { # <repo-dir> <out> [patch]
   local repo result=success found="" broken="" services=" " log; repo="$(cd "$1" && pwd)"; log="$(mktemp)"
   # A link could point at a file of ours, and its content end up in the answer.
-  if [ -n "$(find "$repo" -name .git -prune -o -type l \( -name CODEOWNERS -o -name .github -o -name docs -o -name catalog-info.yaml -o -name deploy \) -print)" ]; then
-    echo "error: CODEOWNERS, .github, docs, catalog-info.yaml and deploy can't be symlinks" >"$log"; result=failure
+  if [ -n "$(find "$repo" -name .git -prune -o -type l \( -name CODEOWNERS -o -name .github -o -name docs -o -path "$repo/.stonekey" -o -path "$repo/.stonekey/*" \) -print)" ]; then
+    echo "error: CODEOWNERS, .github, docs, .stonekey and what is in it can't be symlinks" >"$log"; result=failure
   else
-    while IFS= read -r f; do
-      found=1
+    for svc in "$repo"/.stonekey/*/; do
+      [ -d "$svc" ] || continue
+      svc="${svc%/}"; found=1
       # Each render builds on the one before, so the last patch has every service.
-      if [ -z "${3:-}" ]; then REPO_DIR="$repo" "$infra/platform/render/validate.sh" "$(dirname "$f")" >>"$log" 2>&1 || result=failure
+      if [ -z "${3:-}" ]; then "$infra/platform/render/validate.sh" "$svc" >>"$log" 2>&1 || result=failure
       else
-        REPO_DIR="$repo" "$infra/platform/render/deliver.sh" render "$(dirname "$f")" "$3" >>"$log" 2>&1 || result=failure broken=1
-        services="$services$(yq 'select(.kind == "Component") | .metadata.name' "$f") "
+        "$infra/platform/render/deliver.sh" render "$svc" "$3" >>"$log" 2>&1 || result=failure broken=1
+        services="$services$(basename "$svc") "
         [ ! -s "$3.held" ] || result=failure # by a LOCK. The rest is delivered
       fi
-    done < <(find "$repo" -name .git -prune -o -type f -name catalog-info.yaml -print | sort)
-    [ -n "$found" ] || { echo "error: no catalog-info.yaml in this repository" >"$log"; result=failure; }
+    done
+    [ -n "$found" ] || { echo "error: no service in this repository. Add .stonekey/<service>/values.yaml" >"$log"; result=failure; }
   fi
   # All of its services or none.
   [ -z "$broken" ] || rm -f "$3"
@@ -100,7 +101,7 @@ answer() { # <out>
   gh api "repos/$REPOSITORY/check-runs" -f name="$name" -f head_sha="$SHA" -f status=completed -f conclusion="$result" -f details_url="$RUN_URL" \
     -f "output[title]=$title" -f "output[summary]=$(tail -n +2 "$1" | sed 's/^/    /')
 
-Run the same check yourself, with a checkout of Stonekey: \`platform/render/validate.sh <service-folder>\`" --jq .html_url
+Run the same check yourself, with a checkout of Stonekey: \`platform/render/validate.sh .stonekey/<service>\`" --jq .html_url
 }
 
 case "${1:-}" in

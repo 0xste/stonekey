@@ -42,7 +42,7 @@ its facts are.
 - **An agent can read the same file,** with the same sign-in.
 
 ## Not chosen
-- **[Backstage](https://backstage.io):** a toolkit to build a page like this with. Its plugins and upkeep are more than we need. Our services already have its `catalog-info.yaml`, so it stays possible.
+- **[Backstage](https://backstage.io):** a toolkit to build a page like this with. Its plugins and upkeep are more than we need.
 - **A page that asks every tool as it is opened:** always up to date, but it needs a key to each, or each has to accept the person's sign-in from it. That makes it worth breaking into, and slow or broken with whatever is.
 - **A home page in Grafana:** nothing new to run, but no good place for notices, claims and costs, and it goes away with the hub.
 

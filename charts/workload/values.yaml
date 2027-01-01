@@ -76,7 +76,7 @@ global:
 
 placement:
   # -- Providers to run on. `["*"]` is all of them. Otherwise `kind` is always one. Set in base values only.
-  # The environments are the folders in `deploy/env/`.
+  # The environments are the folders next to this file.
   # @section -- Placement
   providers: []
   # -- Regions to deploy to. `[global]` (the default) means every region of the environment.

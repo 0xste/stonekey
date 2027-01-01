@@ -5,12 +5,12 @@ You say which regions a service runs in, never which clusters. The platform maps
 ## Providers and environments
 
 ```yaml
-# deploy/base/values.yaml
+# .stonekey/<service>/values.yaml
 placement:
   providers: [kind, eks]   # or ["*"] for all of them
 ```
 
-With that list, the service runs on those providers, in the environments that have a folder in `deploy/env/`. To go to a new one, add `deploy/env/<env>/values.yaml`. It may be
+With that list, the service runs on those providers, in the environments that have a folder next to that file. To go to a new one, add `.stonekey/<service>/<env>/values.yaml`. It may be
 empty. The list will become mandatory, and until then a service without it runs everywhere.
 
 - `kind` is always one of the providers, so that every service can be tried on a laptop.
@@ -22,7 +22,7 @@ The names you can use are in the [inventory](../../platform/inventory/clusters.y
 ## Global by default
 
 ```yaml
-# deploy/base/values.yaml or deploy/env/<env>/values.yaml
+# .stonekey/<service>/values.yaml or .stonekey/<service>/<env>/values.yaml
 placement:
   regions: [global]   # the default
 ```
@@ -43,7 +43,7 @@ Regions are logical: `us-east`, `eu-central` and `eu-west` mean the same thing o
 Anything other than `[global]` needs a reason, which is recorded for audit in each service's `RENDER_INFO`:
 
 ```yaml
-# deploy/env/production/values.yaml
+# .stonekey/<service>/production/values.yaml
 placement:
   regions: [eu-central]
   regionalUnlock: "Customer data for EU tenants stays in the EU"
@@ -60,10 +60,10 @@ The render fails before anything is written when:
 
 ## Per-region overrides
 
-A folder `deploy/env/<env>/<region>/` overrides values for that region only. It never adds the region; placement does that.
+A folder `.stonekey/<service>/<env>/<region>/` overrides values for that region only. It never adds the region; placement does that.
 
 ```yaml
-# deploy/env/production/us-east/values.yaml
+# .stonekey/<service>/production/us-east/values.yaml
 env:
   REGION_ROLE: secondary
 ```
@@ -75,7 +75,7 @@ With `httpRoute.enabled: true`, each region gets:
 - **Regional:** `<service>.<namespace>.<region>.<domain>`, served by that region only. It never fails over.
 - **Global:** `<service>.<namespace>.global.<domain>`, served by the region that owns the client's geography.
 
-The domain is per environment and comes from the registry (for example `prod.stonekey.localhost` on the local harness). `<service>` is the catalog name. You can't choose a hostname: names are derived, so one service can never take another's. Vanity hostnames may come later as a platform feature. Every response carries an `x-stonekey-region` header naming the region that answered.
+The domain is per environment and comes from the registry (for example `prod.stonekey.localhost` on the local harness). `<service>` is the name of its folder. You can't choose a hostname: names are derived, so one service can never take another's. Vanity hostnames may come later as a platform feature. Every response carries an `x-stonekey-region` header naming the region that answered.
 
 Global traffic moves to another region only when the owning region is unhealthy, never for load or latency:
 

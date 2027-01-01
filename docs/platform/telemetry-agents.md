@@ -91,7 +91,7 @@ build, no key to keep and no memory to find.
 - **On the hub, behind sign-in with Dex,** and a [guide](telemetry-agents-setup.md) for people, if the first step below works.
 - **Short-lived sign-in,** a day, as with our other tools. Dex asks GitHub for the person's teams again when it is renewed. Someone listed by name loses access at the tenant's next deploy, as in Grafana.
 - **The platform team's agents get an address of their own,** `platform-agents`: a workspace with all tenants' data, for platform admins.
-- **A tenant's data is in it by default, and a tenant can opt out:** `stonekey.xyz/platform-agents: "off"` in its `catalog-info.yaml`, so whoever may approve that file decides. The platform team still sees the
+- **A tenant's data is in it by default, and a tenant can opt out:** with a setting in its `.stonekey/` folder, so whoever may approve changes there decides. The platform team still sees the
   data in Grafana. The tenant's own agents aren't affected.
 - **The audit trail is off limits to agents** unless whoever runs the platform switches it on: one line in `platform/inventory/telemetry.yaml`, only for `platform-agents`. It holds names,
   email addresses and commands.

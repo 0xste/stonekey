@@ -9,12 +9,12 @@ environment, and the infrastructure it needs. The platform does the rest:
 - provisioning
 
 ```text
-catalog-info.yaml                      identity: name + repository
-deploy/base/values.yaml                values for every environment
-deploy/base/claims/bucket.yaml         Bucket claim (Crossplane on the hub provisions it)
-deploy/env/<env>/values.yaml           per-environment overrides (development, beta, acceptance, production)
-deploy/env/<env>/claims/*.yaml         per-environment claim (same filename replaces the base one)
-deploy/env/<env>/<region>/values.yaml  per-region overrides (only for regions the service is placed in)
+.stonekey/example-api/                  a service, named after its folder
+  values.yaml                          values for every environment
+  claims/bucket.yaml                   Bucket claim (Crossplane on the hub provisions it)
+  <env>/values.yaml                    per-environment overrides (development, beta, acceptance, production)
+  <env>/claims/*.yaml                  per-environment claim (same filename replaces the one above)
+  <env>/<region>/values.yaml           per-region overrides (only for regions the service is placed in)
 scripts/render.sh                      thin wrapper around the platform renderer
 ```
 
@@ -41,7 +41,7 @@ Stonekey checkout.
 ## Values precedence
 
 ```text
-chart defaults < platform target overlay < base < env < env/region < platform identity (global.*)
+chart defaults < platform target overlay < service < env < env/region < platform identity (global.*)
 ```
 
 You never choose a target overlay or a cluster. Each cluster's target (eks, gke, rke2,
@@ -62,7 +62,7 @@ platform's region registry (production = us-east + eu-central, logical regions),
 To run in fewer regions you have to unlock it explicitly, and the reason is kept for audit:
 
 ```yaml
-# deploy/env/production/values.yaml
+# .stonekey/example-api/production/values.yaml
 placement:
   regions: [eu-central]
   regionalUnlock: "EU data residency"

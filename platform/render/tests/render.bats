@@ -23,11 +23,11 @@ setup() { service; }
   envdir production $'placement:\n  regions: [eu-central]\n  regionalUnlock: "law: \\"EU\\"\\nservice: other"'
   SOURCE_SHA=12e4567 render; [ "$status" -eq 0 ]
   i="$(out kind/production/eu-central/loc-eu)/RENDER_INFO"
-  [ "$(yq '[.service, .source.commit, .cluster.name, .cluster.environment, .placement.regions[0], .chart.name] | join(" ")' "$i")" = "$(yq .metadata.name "$T"/svc/catalog-info.yaml) 12e4567 loc-eu production eu-central workload" ]
+  [ "$(yq '[.service, .source.commit, .cluster.name, .cluster.environment, .placement.regions[0], .chart.name] | join(" ")' "$i")" = "api 12e4567 loc-eu production eu-central workload" ]
   [ "$(yq .placement.regionalUnlock "$i")" = $'law: "EU"\nservice: other' ]
   grep -qx '  commit: "12e4567"' "$i"
   # Paths as the service's repository has them, not as this machine does.
-  yq '.values[]' "$i" | grep -qx 'deploy/env/production/values.yaml'
+  yq '.values[]' "$i" | grep -qx '.stonekey/api/production/values.yaml'
   [ "$(yq '.values[-1]' "$i")" = "platform identity" ]
 }
 
@@ -84,21 +84,21 @@ setup() { service; }
 
 @test "region folder for an unplaced region fails" {
   envdir production $'placement:\n  regions: [eu-central]\n  regionalUnlock: "x"'
-  mkdir -p "$SVC/deploy/env/production/us-east"; printf 'logLevel: debug\n' >"$SVC/deploy/env/production/us-east/values.yaml"
+  mkdir -p "$SVC/production/us-east"; printf 'logLevel: debug\n' >"$SVC/production/us-east/values.yaml"
   render
   [ "$status" -ne 0 ]; [[ "$output" == *"isn't placed in"* ]] || false
 }
 
 @test "placement can't be set in region values" {
-  mkdir -p "$SVC/deploy/env/production/us-east"
-  printf 'placement: { regions: [us-east] }\n' >"$SVC/deploy/env/production/us-east/values.yaml"
+  mkdir -p "$SVC/production/us-east"
+  printf 'placement: { regions: [us-east] }\n' >"$SVC/production/us-east/values.yaml"
   render
-  [ "$status" -ne 0 ]; [[ "$output" == *"placement can only be set in base or env"* ]] || false
+  [ "$status" -ne 0 ]; [[ "$output" == *"placement can only be set for the whole service or an environment"* ]] || false
 }
 
-@test "values precedence: base < env < env/region" {
+@test "values precedence: service < env < env/region" {
   envdir production 'logLevel: warn'
-  mkdir -p "$SVC/deploy/env/production/us-east"; printf 'logLevel: error\n' >"$SVC/deploy/env/production/us-east/values.yaml"
+  mkdir -p "$SVC/production/us-east"; printf 'logLevel: error\n' >"$SVC/production/us-east/values.yaml"
   render
   [ "$(val kind/development/eu-west/loc-dev logLevel)" = info ]
   [ "$(val kind/production/eu-central/loc-eu logLevel)" = warn ]
@@ -106,18 +106,18 @@ setup() { service; }
 }
 
 @test "tenants can't spoof platform identity" {
-  printf 'global: { env: production, region: evil-1, regions: [evil-1] }\nfullnameOverride: other-svc\n' >>"$SVC/deploy/base/values.yaml"
+  printf 'global: { env: production, region: evil-1, regions: [evil-1] }\nfullnameOverride: other-svc\n' >>"$SVC/values.yaml"
   render
   [ "$(val kind/development/eu-west/loc-dev env)" = development ]
   [ "$(val kind/development/eu-west/loc-dev region)" = eu-west ]
-  # Object names (and so hostnames) are pinned to the catalog name.
-  [ "$(val kind/development/eu-west/loc-dev fullname)" = "$(yq .metadata.name "$SVC/catalog-info.yaml")" ]
+  # Object names (and so hostnames) are pinned to the service's folder.
+  [ "$(val kind/development/eu-west/loc-dev fullname)" = api ]
 }
 
 @test "claims: env replaces base by filename; hub name, namespace, labels and wave are injected" {
-  mkdir -p "$SVC/deploy/env/production/claims"
+  mkdir -p "$SVC/production/claims"
   printf 'apiVersion: platform.stonekey.xyz/v1alpha1\nkind: Bucket\nmetadata: { name: assets, namespace: wrong }\nspec: { lifecycle: { retentionDays: 7 } }\n' \
-    >"$SVC/deploy/env/production/claims/bucket.yaml"
+    >"$SVC/production/claims/bucket.yaml"
   render
   [ "$status" -eq 0 ]
   b="$(out kind/production/us-east/loc-us)/claims/bucket.yaml"
@@ -158,12 +158,12 @@ PodIdentityAssociation team--a/eks-us--api" ]
   [ "$(wc -l <<<"$names")" -eq 5 ]; [ -z "$(sort <<<"$names" | uniq -d)" ]; ! grep -qE '^.{65,}$' <<<"$names" || false
   [ "$(yq -N '.kind' "$(role loc-mgmt loc-us)")" = Role ]   # no EKS to tie it to
   [ ! -e "$(role loc-mgmt loc-eu)" ]                        # not S3
-  rm -r "$SVC/deploy/base/claims"; render; [ "$status" -eq 0 ]
+  rm -r "$SVC/claims"; render; [ "$status" -eq 0 ]
   [ -z "$(find "$GITOPS_DIR"/clusters/_hub/*/tenants/team--a -type f ! -name _tenant.yaml)" ]
 }
 
 @test "identity: a service runs as its own ServiceAccount, whatever its values say" {
-  printf 'image: { name: api, tag: v1 }\nserviceAccount: { create: false, name: other-svc }\n' >"$SVC/deploy/base/values.yaml"
+  printf 'image: { name: api, tag: v1 }\nserviceAccount: { create: false, name: other-svc }\n' >"$SVC/values.yaml"
   CHART_DIR="$INFRA/charts/workload" TARGETS_DIR="$INFRA/platform/targets" PROVIDERS=kind render
   [ "$status" -eq 0 ]
   w="$(out kind/development/eu-west/loc-dev)/workload.yaml"
@@ -173,7 +173,7 @@ PodIdentityAssociation team--a/eks-us--api" ]
 
 @test "claims: tenants can't spoof the cluster, logical-name, tenant or service labels" {
   printf 'apiVersion: platform.stonekey.xyz/v1alpha1\nkind: Bucket\nmetadata:\n  name: assets\n  labels:\n    stonekey.xyz/cluster: loc-eu\n    stonekey.xyz/logical-name: someone-elses\n    stonekey.xyz/tenant: team--b\n    stonekey.xyz/service: other-svc\n    app: mine\nspec: {}\n' \
-    >"$SVC/deploy/base/claims/bucket.yaml"
+    >"$SVC/claims/bucket.yaml"
   render
   [ "$status" -eq 0 ]
   b="$(out kind/production/us-east/loc-us)/claims/bucket.yaml"
@@ -186,7 +186,7 @@ PodIdentityAssociation team--a/eks-us--api" ]
 
 @test "claims: only the name and spec reach the hub" {
   # Any of these would let a tenant steer Argo CD or Crossplane, or block a deletion.
-  cat >"$SVC/deploy/base/claims/bucket.yaml" <<'EOF'
+  cat >"$SVC/claims/bucket.yaml" <<'EOF'
 apiVersion: platform.stonekey.xyz/v1alpha1
 kind: Bucket
 metadata:
@@ -210,7 +210,7 @@ EOF
 
 @test "claims: a hub name over 63 characters fails before anything is written" {
   printf 'apiVersion: platform.stonekey.xyz/v1alpha1\nkind: Bucket\nmetadata: { name: %s }\nspec: {}\n' "$(printf 'x%.0s' $(seq 1 60))" \
-    >"$SVC/deploy/base/claims/long.yaml"
+    >"$SVC/claims/long.yaml"
   render
   [ "$status" -ne 0 ]; [[ "$output" == *"max 63"* ]] || false
   [ ! -d "$GITOPS_DIR/clusters" ]
@@ -218,7 +218,7 @@ EOF
 
 @test "claims: a missing or invalid name fails before anything is written" {
   for n in '""' -x x- Assets a_b a/b a..b; do
-    printf 'apiVersion: platform.stonekey.xyz/v1alpha1\nkind: Bucket\nmetadata: { name: %s }\nspec: {}\n' "$n" >"$SVC/deploy/base/claims/x.yaml"
+    printf 'apiVersion: platform.stonekey.xyz/v1alpha1\nkind: Bucket\nmetadata: { name: %s }\nspec: {}\n' "$n" >"$SVC/claims/x.yaml"
     render
     [ "$status" -ne 0 ] || { echo "accepted $n"; return 1; }
     [[ "$output" == *"x.yaml: claim name"* ]] || { echo "$output"; return 1; }
@@ -227,7 +227,7 @@ EOF
 }
 
 @test "claims: two claims with one name fail before anything is written" {
-  cp "$SVC/deploy/base/claims/bucket.yaml" "$SVC/deploy/base/claims/copy.yaml"
+  cp "$SVC/claims/bucket.yaml" "$SVC/claims/copy.yaml"
   render
   [ "$status" -ne 0 ]; [[ "$output" == *"more than one claim is named: Bucket assets"* ]] || false
   [ ! -d "$GITOPS_DIR/clusters" ]
@@ -237,17 +237,17 @@ EOF
   render; [ "$status" -eq 0 ]
   render; [ "$status" -eq 0 ] # its own claims don't count
   before="$(git -C "$GITOPS_DIR" rev-parse HEAD)"
-  yq -i '.metadata.name = "worker"' "$SVC/catalog-info.yaml"
+  cp -R "$SVC" "$T/.stonekey/worker"; SVC="$T/.stonekey/worker"
   render
   [ "$status" -ne 0 ]; [[ "$output" == *"Bucket assets already belongs to service api"* ]] || false
   [ "$(git -C "$GITOPS_DIR" rev-parse HEAD)" = "$before" ]
-  yq -i '.metadata.name = "jobs"' "$SVC/deploy/base/claims/bucket.yaml"
+  yq -i '.metadata.name = "jobs"' "$SVC/claims/bucket.yaml"
   render; [ "$status" -eq 0 ]
 }
 
 @test "claims: only the platform's claim APIs are accepted" {
   while IFS='|' read -r api kind; do
-    printf 'apiVersion: %s\nkind: %s\nmetadata: { name: x }\nspec: {}\n' "$api" "$kind" >"$SVC/deploy/base/claims/x.yaml"
+    printf 'apiVersion: %s\nkind: %s\nmetadata: { name: x }\nspec: {}\n' "$api" "$kind" >"$SVC/claims/x.yaml"
     render
     [ "$status" -ne 0 ]; [[ "$output" == *"x.yaml: '$api $kind' is not a claim"* ]] || false
     [ ! -d "$GITOPS_DIR/clusters" ]
@@ -260,20 +260,20 @@ EOF
 }
 
 @test "claims: a second document in a claim file is checked too" {
-  printf -- '---\napiVersion: v1\nkind: Pod\nmetadata: { name: x }\n' >>"$SVC/deploy/base/claims/bucket.yaml"
+  printf -- '---\napiVersion: v1\nkind: Pod\nmetadata: { name: x }\n' >>"$SVC/claims/bucket.yaml"
   render
   [ "$status" -ne 0 ]; [[ "$output" == *"'v1 Pod' is not a claim"* ]] || false
 }
 
 @test "claims: a symlink is rejected" {
-  ln -s "$SVC/deploy/base/claims/bucket.yaml" "$SVC/deploy/base/claims/link.yaml"
+  ln -s "$SVC/claims/bucket.yaml" "$SVC/claims/link.yaml"
   render
   [ "$status" -ne 0 ]; [[ "$output" == *"link.yaml: must be a regular file"* ]] || false
 }
 
 @test "claims: tenants can't choose the composition or adopt resources" {
   printf 'apiVersion: platform.stonekey.xyz/v1alpha1\nkind: Bucket\nmetadata: { name: assets }\nspec: { crossplane: { compositionRef: { name: bucket-gcs }, resourceRefs: [{ name: theirs }] } }\n' \
-    >"$SVC/deploy/base/claims/bucket.yaml"
+    >"$SVC/claims/bucket.yaml"
   render
   [ "$status" -eq 0 ]
   [ "$(yq .spec.crossplane "$(out kind/production/us-east/loc-us)/claims/bucket.yaml")" = null ]
@@ -282,7 +282,7 @@ EOF
 
 @test "claims: a secret goes to the hub like a bucket, but the same way for every storage" {
   printf 'apiVersion: platform.stonekey.xyz/v1alpha1\nkind: Secret\nmetadata: { name: assets }\nspec: { keys: [DB_PASSWORD], crossplane: { compositionRef: { name: theirs } } }\n' \
-    >"$SVC/deploy/base/claims/secret.yaml"
+    >"$SVC/claims/secret.yaml"
   render
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   s="$(out kind/production/us-east/loc-us)/claims/secret.yaml"
@@ -292,15 +292,15 @@ EOF
 }
 
 @test "claims: a service gets its own secrets as files, and can't ask for another's" {
-  printf 'apiVersion: platform.stonekey.xyz/v1alpha1\nkind: Secret\nmetadata: { name: db }\nspec: { keys: [DB_PASSWORD] }\n' >"$SVC/deploy/base/claims/secret.yaml"
-  printf 'image: { name: api, tag: v1 }\nglobal: { secrets: [theirs] }\n' >"$SVC/deploy/base/values.yaml"
+  printf 'apiVersion: platform.stonekey.xyz/v1alpha1\nkind: Secret\nmetadata: { name: db }\nspec: { keys: [DB_PASSWORD] }\n' >"$SVC/claims/secret.yaml"
+  printf 'image: { name: api, tag: v1 }\nglobal: { secrets: [theirs] }\n' >"$SVC/values.yaml"
   CHART_DIR="$INFRA/charts/workload" TARGETS_DIR="$INFRA/platform/targets" PROVIDERS=kind render
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   w="$(out kind/development/eu-west/loc-dev)/workload.yaml"
   [ "$(yq -N 'select(.kind == "Deployment") | .spec.template.spec.volumes[] | select(.csi) | .csi.volumeAttributes.secretProviderClass' "$w" | grep .)" = db-secret ]
   [ "$(yq -N 'select(.kind == "Deployment") | .spec.template.spec.containers[0].volumeMounts[] | select(.name == "platform-secret-*") | .mountPath' "$w" | grep .)" = /secrets/db ]
   # Without a claim, nothing, whatever its values say.
-  rm "$SVC/deploy/base/claims/secret.yaml"
+  rm "$SVC/claims/secret.yaml"
   CHART_DIR="$INFRA/charts/workload" TARGETS_DIR="$INFRA/platform/targets" PROVIDERS=kind render
   ! grep -q 'csi:' "$w" || false
 }
@@ -391,25 +391,24 @@ over() { [ "$status" -ne 0 ] && [[ "$output" == *"$1"* ]] || { echo "$output"; r
 @test "quota: a service that asks for too much fails before anything is written" {
   sized_chart; render; echo "$output"; [ "$status" -eq 0 ]
   before="$(git -C "$GITOPS_DIR" rev-parse HEAD)"
-  no() { printf '%s\n' "$1" >"$SVC/deploy/base/values.yaml"; render; over "$2"; }
+  no() { printf '%s\n' "$1" >"$SVC/values.yaml"; render; over "$2"; }
   no '{ copies: 5000, cpu: 1m, memory: 1Mi }' "pods"
   no '{ copies: 3, cpu: 1 }' "4 CPUs, and may have 2" # the fourth is there while it is updated
   no '{ copies: 2, memory: 1Gi, cpu: 1m }' "of memory"
   no '{ copies: 2, most: 4, cpu: 500m }' "2.5 CPUs, and may have 2" # as many as it can grow to
   no '{ copies: 2, cpu: lots }' "can't read"
   [ "$(git -C "$GITOPS_DIR" rev-parse HEAD)" = "$before" ]
-  printf '%s\n' '{ copies: 3, cpu: 500m, memory: 256Mi }' >"$SVC/deploy/base/values.yaml"
+  printf '%s\n' '{ copies: 3, cpu: 500m, memory: 256Mi }' >"$SVC/values.yaml"
   render; echo "$output"; [ "$status" -eq 0 ] # exactly the limit
 }
 
 @test "quota: a tenant's services count together, and other tenants' don't" {
-  sized_chart; rm -r "$SVC/deploy/base/claims"; printf '%s\n' '{ copies: 2, cpu: 500m }' >"$SVC/deploy/base/values.yaml"
+  sized_chart; rm -r "$SVC/claims"; printf '%s\n' '{ copies: 2, cpu: 500m }' >"$SVC/values.yaml"
   render; [ "$status" -eq 0 ]
   render; echo "$output"; [ "$status" -eq 0 ] # itself isn't counted twice
-  sed -i.bak 's/name: api/name: web/' "$SVC/catalog-info.yaml"
+  cp -R "$SVC" "$T/.stonekey/web"; SVC="$T/.stonekey/web"
   render; over "2.5 CPUs, and may have 2"
-  sed -i.bak 's#Team/a#team/b#' "$SVC/catalog-info.yaml"
-  render; echo "$output"; [ "$status" -eq 0 ]
+  REPOSITORY=team/b render; echo "$output"; [ "$status" -eq 0 ]
 }
 
 @test "quota: the real file gives every environment one, and every exception says why" {
@@ -543,11 +542,19 @@ EOF
   [ "$status" -ne 0 ]; [[ "$output" == *"hosts team/a"* ]] || false
 }
 
-@test "identity: REPOSITORY from the delivery workflow beats the tenant's own file" {
-  REPOSITORY=real/owner render
-  [ "$status" -eq 0 ]
-  [ -d "$GITOPS_DIR/clusters/kind/production/us-east/loc-us/real/owner/api" ]
-  [ ! -e "$GITOPS_DIR/clusters/kind/production/us-east/loc-us/team" ]
+@test "identity: the repository is what was fetched, or else the checkout's origin" {
+  at="$GITOPS_DIR/clusters/kind/production/us-east/loc-us"; git init -q "$T"
+  for url in git@example.com:Real/owner.git https://example.com/real/owner ssh://git@example.com:22/real/owner/; do
+    git -C "$T" config remote.origin.url "$url"; rm -rf "$GITOPS_DIR"
+    REPOSITORY="" render; echo "$output"; [ "$status" -eq 0 ]; [ -d "$at/real/owner/api" ]
+  done
+  render; [ "$status" -eq 0 ]; [ -d "$at/team/a/api" ]
+  git -C "$T" remote remove origin; REPOSITORY="" render; [ "$status" -ne 0 ]; grep -q "set REPOSITORY" <<<"$output"
+}
+
+@test "identity: a service is a folder in .stonekey/, and nothing else" {
+  mkdir "$T/other"; cp -R "$SVC" "$T/other/api"; SVC="$T/other/api" render
+  [ "$status" -ne 0 ]; grep -q "a service is a folder in .stonekey/" <<<"$output"
 }
 
 @test "identity: repositories that would share a namespace never do" {
@@ -567,8 +574,8 @@ EOF
 }
 
 @test "identity: service names Kubernetes or Argo CD can't use are rejected" {
-  for n in a.b 1a a- A ../x a/b x--claims; do
-    N="$n" yq -i '.metadata.name = strenv(N)' "$SVC/catalog-info.yaml"
+  for n in a.b 1a a- A "a b" x--claims; do
+    SVC="$T/.stonekey/$n"; mkdir "$SVC"
     render
     [ "$status" -ne 0 ] || { echo "accepted $n"; return 1; }
     [[ "$output" == *"service name '$n'"* ]] || { echo "$output"; return 1; }
@@ -633,7 +640,7 @@ EOF
 
 @test "a chart that changes a Deployment's selector fails before anything is written" {
   export CHART_DIR="$T/chart"; cp -R "$INFRA/charts/workload" "$CHART_DIR"; export TARGETS_DIR="$INFRA/platform/targets"
-  printf 'image: { name: api, tag: "1" }\n' >"$SVC/deploy/base/values.yaml"
+  printf 'image: { name: api, tag: "1" }\n' >"$SVC/values.yaml"
   render; echo "$output"; [ "$status" -eq 0 ]
   # Another label on the pods is fine.
   sed -i.bak 's/^{{- define "workload.podLabels" -}}/&\nextra: "1"/' "$CHART_DIR/templates/_helpers.tpl"
@@ -683,7 +690,7 @@ EOF
 
 @test "claims: storage label and compositionSelector come from the inventory and can't be spoofed" {
   printf 'apiVersion: platform.stonekey.xyz/v1alpha1\nkind: Bucket\nmetadata:\n  name: assets\n  labels:\n    stonekey.xyz/storage: gcs\n    stonekey.xyz/provider: gke\nspec:\n  crossplane:\n    compositionSelector:\n      matchLabels: { stonekey.xyz/storage: gcs, other: x }\n' \
-    >"$SVC/deploy/base/claims/bucket.yaml"
+    >"$SVC/claims/bucket.yaml"
   render
   [ "$status" -eq 0 ]
   sel='.spec.crossplane.compositionSelector.matchLabels | to_entries | map(.key + "=" + .value) | join(",")'
@@ -703,11 +710,11 @@ eks/production/us-east eks-us s3"
   [ "$(val eks/production/us-east/eks-us dnsTarget)" = lb.example.com ]
 }
 
-network() { rm -rf "$SVC/deploy/base/claims"; yq -i "$1" "$SVC/deploy/base/values.yaml"; } # change the base values
+network() { rm -rf "$SVC/claims"; yq -i "$1" "$SVC/values.yaml"; } # change the base values
 rules="clusters/kind/production/us-east/loc-us/_cluster/tenants/team--a"
 
 @test "network: a service without a list or a claim gets no extra rules" {
-  rm -r "$SVC/deploy/base/claims"
+  rm -r "$SVC/claims"
   render; [ "$status" -eq 0 ]
   [ ! -e "$GITOPS_DIR/$rules/api.yaml" ]
 }
@@ -748,12 +755,12 @@ EOF
 
 @test "network: an environment replaces the base list, and an emptied list closes again" {
   network '.network.allowFrom = ["acme/orders"]'
-  mkdir -p "$SVC/deploy/env/production"
-  echo 'network: { allowFrom: [acme/other] }' >"$SVC/deploy/env/production/values.yaml"
+  mkdir -p "$SVC/production"
+  echo 'network: { allowFrom: [acme/other] }' >"$SVC/production/values.yaml"
   render; [ "$status" -eq 0 ]
   [ "$(grep -c acme--other "$GITOPS_DIR/$rules/api.yaml")" -eq 1 ]
   [ "$(grep -c acme--orders "$GITOPS_DIR/$rules/api.yaml")" -eq 0 ]
-  echo 'network: { allowFrom: [] }' >"$SVC/deploy/env/production/values.yaml"
+  echo 'network: { allowFrom: [] }' >"$SVC/production/values.yaml"
   render; [ "$status" -eq 0 ]
   [ ! -e "$GITOPS_DIR/$rules/api.yaml" ]
 }
@@ -842,7 +849,7 @@ EOF
   [ "$(opened eks/development/eu-west/eks-dev)" = "{\"endpointSelector\":{\"matchLabels\":{\"app.kubernetes.io/instance\":\"api\"}},\"egress\":[{\"toFQDNs\":[{\"matchName\":\"storage.googleapis.com\"},{\"matchPattern\":\"*.storage.googleapis.com\"}],$(port 443)}]}" ]
   [ "$(opened kind/production/us-east/loc-us)" = "{\"endpointSelector\":{\"matchLabels\":{\"app.kubernetes.io/instance\":\"api\"}},\"egress\":[{\"toServices\":[{\"k8sService\":{\"serviceName\":\"aws-emulator\",\"namespace\":\"aws-emulator\"}}],$(port 4566)}]}" ]
   [ "$(opened kind/production/eu-central/loc-eu)" = "{\"endpointSelector\":{\"matchLabels\":{\"app.kubernetes.io/instance\":\"api\"}},\"egress\":[{\"toServices\":[{\"k8sService\":{\"serviceName\":\"s3-compatible\",\"namespace\":\"s3-compatible\"}}],$(port 3900)}]}" ]
-  rm -r "$SVC/deploy/base/claims"
+  rm -r "$SVC/claims"
   render; [ "$status" -eq 0 ]
   [ ! -e "$GITOPS_DIR/$rules/api.yaml" ]
 }
@@ -858,22 +865,22 @@ EOF
   h="$GITOPS_DIR/clusters/_hub/loc-mgmt/tenants/team--a/_tenant.yaml"
   who() { yq -N 'select(.kind == "AuthBackendRole") | .spec.forProvider | .roleName + " " + (.boundClaims | to_entries | .[] | .key + "=" + .value)' "$h" | grep . || true; }
   render; [ "$status" -eq 0 ]; [ -z "$(who)" ]; ! grep -q 'kind: Policy' "$h" || false   # no file: nobody
-  printf '%s\n' '* @old' '# * @comment' '*  @Bo @team/core amy@example.com @amy # note' '*.js @js' '/docs/ @docs' >"$SVC/CODEOWNERS"
+  printf '%s\n' '* @old' '# * @comment' '*  @Bo @team/core amy@example.com @amy # note' '*.js @js' '/docs/ @docs' >"$T/CODEOWNERS"
   render; [ "$status" -eq 0 ]
   [ "$(who)" = "$(printf 'team--a preferred_username=Bo,amy\nteam--a.team groups=team:core')" ]
   # Only this tenant, and never to read a value back.
   [ "$(yq -N 'select(.kind == "Policy") | .spec.forProvider.policy' "$h" | grep .)" = 'path "secret/data/team--a/*" { capabilities = ["create", "update", "patch"] }
 path "secret/metadata/team--a/*" { capabilities = ["read", "list"] }' ]
-  printf '%s\n' '*.js @js' '* bad"name @x/y/z @' >"$SVC/CODEOWNERS"; render; [ "$status" -eq 0 ]; [ -z "$(who)" ]
+  printf '%s\n' '*.js @js' '* bad"name @x/y/z @' >"$T/CODEOWNERS"; render; [ "$status" -eq 0 ]; [ -z "$(who)" ]
   # GitHub looks in .github first, and then at no other file.
-  mkdir "$SVC/.github"; echo '/x @x' >"$SVC/.github/CODEOWNERS"; echo '* @amy' >"$SVC/CODEOWNERS"; render; [ -z "$(who)" ]
+  mkdir "$T/.github"; echo '/x @x' >"$T/.github/CODEOWNERS"; echo '* @amy' >"$T/CODEOWNERS"; render; [ -z "$(who)" ]
 }
 
 @test "owners: in Argo CD, whoever owns * sees, re-syncs and restarts their own applications, and nothing more" {
   h="$GITOPS_DIR/clusters/_hub/loc-mgmt/tenants/team--a/_tenant.yaml"
   roles() { yq -N 'select(.kind == "AppProject") | .metadata.name + ": " + ((.spec.roles // []) | map((.groups | join(",")) + " | " + (.policies | join("; "))) | join(" / "))' "$h"; }
   render; [ "$status" -eq 0 ]; [ "$(roles)" = "$(printf 'team--a: \nteam--a.claims: ')" ]   # no file: nobody
-  printf '%s\n' '* @Bo @team/core amy@example.com' '/docs/ @docs' >"$SVC/CODEOWNERS"
+  printf '%s\n' '* @Bo @team/core amy@example.com' '/docs/ @docs' >"$T/CODEOWNERS"
   render; [ "$status" -eq 0 ]
   want() { local p; echo "$1: Bo,team:core | $(for p in "applications, get" "applications, sync" "applications, action/apps/Deployment/restart" "logs, get"; do printf 'p, proj:%s:owners, %s, %s/*, allow; ' "$1" "$p" "$1"; done | sed 's/; $//')"; }
   [ "$(roles)" = "$(want team--a; want team--a.claims)" ]
@@ -883,13 +890,13 @@ path "secret/metadata/team--a/*" { capabilities = ["read", "list"] }' ]
   h="$GITOPS_DIR/clusters/_hub/loc-mgmt/tenants/team--a/_tenant.yaml"
   seen() { yq -N 'select(.kind == "Namespace") | .metadata.annotations."stonekey.xyz/viewers"' "$h"; }
   render; [ "$status" -eq 0 ]; [ -z "$(seen)" ]
-  printf '%s\n' '# @comment' '* @old' '/docs/ @docs @team/core amy@example.com' '* @Bo' '/none/' >"$SVC/CODEOWNERS"
+  printf '%s\n' '# @comment' '* @old' '/docs/ @docs @team/core amy@example.com' '* @Bo' '/none/' >"$T/CODEOWNERS"
   render; [ "$status" -eq 0 ]; [ "$(seen)" = "Bo,docs,team:core" ]
 }
 
 @test "owners: whoever owns a service's folder in CODEOWNERS may enter that service's secrets only" {
-  repo="$(dirname "$SVC")"; folder="$(basename "$SVC")"; h="$GITOPS_DIR/clusters/_hub/loc-mgmt/tenants/team--a"
-  owners() { printf '%s\n' "$@" >"$repo/CODEOWNERS"; REPO_DIR="$repo" render; echo "$output"; [ "$status" -eq 0 ]; }
+  folder=.stonekey/api; h="$GITOPS_DIR/clusters/_hub/loc-mgmt/tenants/team--a"
+  owners() { printf '%s\n' "$@" >"$T/CODEOWNERS"; render; echo "$output"; [ "$status" -eq 0 ]; }
   who() { yq -N 'select(.kind == "AuthBackendRole") | .spec.forProvider | .roleName + " " + (.boundClaims | to_entries | .[] | .key + "=" + .value) + " " + .tokenPolicies[0]' "$1" | grep .; }
   owners '* @lead' "/$folder/ @old" "/$folder/ @amy @team/pay"
   [ "$(who "$h/_tenant.yaml")" = "team--a preferred_username=lead owners--team--a" ]
@@ -924,7 +931,7 @@ hub_files() { (cd "$GITOPS_DIR/clusters/_hub/$1/tenants" && find . -name '*.yaml
 @test "hubs: a render of one provider leaves the others alone on the hub they share" {
   hubs; render; before="$(hub_files hub-production)"
   PROVIDERS=kind render; [ "$status" -eq 0 ]; [ "$(hub_files hub-production)" = "$before" ]
-  rm -r "$SVC/deploy/base/claims"; PROVIDERS=kind render; [ "$status" -eq 0 ]
+  rm -r "$SVC/claims"; PROVIDERS=kind render; [ "$status" -eq 0 ]
   [ "$(hub_files hub-production)" = "./team--a/_tenant.yaml ./team--a/api/production/eks-eu.yaml ./team--a/api/production/eks-us.yaml" ]
 }
 
@@ -953,11 +960,11 @@ hub_files() { (cd "$GITOPS_DIR/clusters/_hub/$1/tenants" && find . -name '*.yaml
   used() { yq '.chart.version + " " + .chart.source' "$(out "$1")/RENDER_INFO"; }
   render; [ "$status" -eq 0 ]; [ "$(used kind/production/us-east/loc-us)" = "0.10.1 charts/workload" ]
   # Each environment on its own, so a new version can be tried in development.
-  printf 'chart: { name: workload, version: "0.9" }\n' >>"$SVC/deploy/base/values.yaml"; envdir development 'chart: { version: "0.10" }'
+  printf 'chart: { name: workload, version: "0.9" }\n' >>"$SVC/values.yaml"; envdir development 'chart: { version: "0.10" }'
   render; echo "$output"; [ "$status" -eq 0 ]
   [ "$(used kind/production/us-east/loc-us)" = "0.9.10 tag workload-v0.9.10" ]; [ "$(used kind/development/eu-west/loc-dev)" = "0.10.1 charts/workload" ]
   refused() { envdir production "chart: $1"; before="$(cd "$GITOPS_DIR" && git rev-parse HEAD)"; render; echo "$output"; [ "$status" -ne 0 ]; [[ "$output" == *"$2"* ]] || return 1
-    [ "$(cd "$GITOPS_DIR" && git rev-parse HEAD)" = "$before" ]; rm "$SVC/deploy/env/production/values.yaml"; }
+    [ "$(cd "$GITOPS_DIR" && git rev-parse HEAD)" = "$before" ]; rm "$SVC/production/values.yaml"; }
   refused '{ version: "0.8" }' 'Use "0.10", or "0.9" for now'
   refused '{ version: "0.11" }' "isn't supported"
   refused '{ version: "0.9.10" }' "isn't supported"
@@ -969,8 +976,8 @@ hub_files() { (cd "$GITOPS_DIR/clusters/_hub/$1/tenants" && find . -name '*.yaml
 # --- where a service runs (docs/platform/where-a-service-runs.md) ---
 
 runs() { # <providers> <environment>...: an empty values file each
-  P="$1" yq -i '.placement.providers = env(P)' "$SVC/deploy/base/values.yaml"; shift
-  rm -rf "$SVC/deploy/env"; for e in "$@"; do mkdir -p "$SVC/deploy/env/$e"; : >"$SVC/deploy/env/$e/values.yaml"; done
+  P="$1" yq -i '.placement.providers = env(P)' "$SVC/values.yaml"; shift
+  rm -rf "$SVC"/{development,acceptance,production,staging}; for e in "$@"; do mkdir -p "$SVC/$e"; : >"$SVC/$e/values.yaml"; done
 }
 runs_in() { (cd "$GITOPS_DIR/clusters" && ls -d */*/*/*/team/a/api | cut -d/ -f1,2 | sort -u | xargs); }
 
@@ -984,14 +991,14 @@ runs_in() { (cd "$GITOPS_DIR/clusters" && ls -d */*/*/*/team/a/api | cut -d/ -f1
 @test "where: a mistake fails, says what is possible and writes nothing" {
   no() { local says="$1"; shift; runs "$@"; render; [ "$status" -ne 0 ] && [[ "$output" == *"$says"* ]] && [ ! -e "$GITOPS_DIR/clusters" ] || { echo "$output"; return 1; }; }
   no "providers is empty. Use \"*\", or some of: eks kind" '[]' development
-  no "no environment to run in. Add deploy/env/<environment>/values.yaml, which may be empty, for some of: development production" '[kind]'
+  no "no environment to run in. Add .stonekey/api/<environment>/values.yaml, which may be empty, for some of: development production" '[kind]'
   no "'azure' isn't one of: eks kind" '[kind, azure]' development
   no "staging: unknown environment" '[kind]' development staging
   no "kind has to be one of them" '[eks]' development
   yq -i '.environments.acceptance = {"regions": ["eu-west"]}' "$REGIONS"
-  no "production needs deploy/env/acceptance" '[kind]' production
+  no "production needs .stonekey/api/acceptance" '[kind]' production
   no "acceptance: no cluster of kind" '[kind]' acceptance
-  runs '[kind]' development; envdir development 'placement: { providers: [kind] }'; render; [ "$status" -ne 0 ]; grep -q "only be listed in deploy/base" <<<"$output"
+  runs '[kind]' development; envdir development 'placement: { providers: [kind] }'; render; [ "$status" -ne 0 ]; grep -q "only be listed in .stonekey/api/values.yaml" <<<"$output"
 }
 
 @test "where: a provider without a cluster in an environment is skipped, and named" {
@@ -1001,7 +1008,7 @@ runs_in() { (cd "$GITOPS_DIR/clusters" && ls -d */*/*/*/team/a/api | cut -d/ -f1
 
 @test "where: what isn't asked for any more keeps running exactly as it is, and is named" {
   render; [ "$status" -eq 0 ]; cp -R "$GITOPS_DIR/clusters" "$T/before"
-  runs '[kind]' development; echo 'logLevel: warn' >>"$SVC/deploy/base/values.yaml"; render; [ "$status" -eq 0 ]
+  runs '[kind]' development; echo 'logLevel: warn' >>"$SVC/values.yaml"; render; [ "$status" -eq 0 ]
   [ "$(grep '^still running' <<<"$output")" = "$(printf 'still running, but not asked for any more: api, %s. Ask the platform to remove it\n' "development on eks" "production on eks" "production on kind")" ]
   [ "$(val kind/development/eu-west/loc-dev logLevel)" = warn ]
   # Its workload, claims, buckets, rules, and its cloud role on the hub.

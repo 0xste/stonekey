@@ -4,12 +4,11 @@
 #
 #   stonekey-render.sh <service-dir>
 #
-# Reads from <service-dir>; everything under deploy/ is optional:
-#   catalog-info.yaml                    service name and repository
-#   deploy/base/                         values.yaml and claims/*.yaml for every environment
-#   deploy/env/<env>/                    the same, for one environment
-#   deploy/env/<env>/<region>/           the same, for one region the service is placed in
-# Later wins: chart defaults, target overlay, base, env, region, then what the platform sets (global.*).
+# <service-dir> is .stonekey/<service>/ in the tenant's repository. The folder's name is the service's. Everything in it is optional:
+#   values.yaml and claims/*.yaml        for every environment
+#   <env>/                               the same, for one environment
+#   <env>/<region>/                      the same, for one region the service is placed in
+# Later wins: chart defaults, target overlay, the service's, its env's, its region's, then what the platform sets (global.*).
 # A claim file replaces one with the same name.
 #
 # Writes under clusters/<provider>/, replacing all of this service's previous output:
@@ -27,10 +26,9 @@
 # Placement: docs/platform/geo.md. Delivery and naming: docs/platform/tenant-delivery.md.
 #
 # Env:
-#   REPOSITORY  <org>/<repo> that was really fetched; beats catalog-info.yaml, which a tenant can edit
+#   REPOSITORY  <org>/<repo> that was really fetched (default: the origin of the checkout it is in)
 #   REPOSITORY_ID  the host's ID of that repository. Recorded on first render: a renamed repository keeps
 #               its folder, and another repository can't take over a name. The delivery workflow must set it
-#   REPO_DIR    root of the tenant's repository, where its CODEOWNERS is (default: <service-dir>)
 #   CHART_DIR   use this chart, whatever the service asks for (tests)
 #   GITOPS_DIR  GitOps repo (default: build/gitops)
 #   SOURCE_SHA  the commit it is rendered from, for RENDER_INFO
@@ -46,7 +44,7 @@ shopt -s nullglob
 infra="$(cd "$(dirname "$0")/../.." && pwd)"
 root="$infra"   # monorepo root; provenance paths inside it are recorded relative to it
 svc="$(cd "${1:?usage: $0 <service-dir>}" && pwd)"
-repo_dir="$(cd "${REPO_DIR:-$svc}" && pwd)"
+repo_dir="$(cd "$svc/../.." && pwd)"
 GITOPS_DIR="${GITOPS_DIR:-$infra/build/gitops}"
 INVENTORY="${INVENTORY:-$infra/platform/inventory/clusters.yaml}"
 REGIONS="${REGIONS:-$infra/platform/inventory/regions.yaml}"
@@ -64,11 +62,10 @@ hub_of() { awk -v c="$1" '$1 == c { print $2 }' "$work/hubs"; } # <cluster>
 
 # Who this is: name, repository, namespace. Refuses a name that belongs to another repository.
 read_service() {
-  catalog="$svc/catalog-info.yaml"
-  [ -f "$catalog" ] || die "$catalog not found"
-  name="$(yq 'select(.kind == "Component") | .metadata.name // ""' "$catalog")"
-  repository="${REPOSITORY:-$(yq 'select(.kind == "Component") | .metadata.annotations."stonekey.xyz/repository" // ""' "$catalog")}"
-  [ -n "$name" ] && [ -n "$repository" ] || die "$catalog needs metadata.name and the stonekey.xyz/repository annotation (<org>/<repo>)"
+  name="$(basename "$svc")"
+  [ "$(basename "$(dirname "$svc")")" = .stonekey ] || die "$svc: a service is a folder in .stonekey/"
+  repository="${REPOSITORY:-$(origin_of "$svc")}"
+  [ -n "$repository" ] || die "set REPOSITORY to <org>/<repo>, as $svc has no origin"
   # A Kubernetes Service name. "--" separates the parts of Argo CD application names.
   [[ "$name" =~ ^[a-z][a-z0-9]*(-[a-z0-9]+)*$ ]] && [ "${#name}" -le 53 ] \
     || die "service name '$name' must start with a letter, with only letters, digits and single dashes, at most 53 characters"
@@ -135,9 +132,9 @@ load_platform() {
   envs="$(yq '.environments | keys | .[]' "$REGIONS")"
 }
 
-merged_values() {  # base + env values, merged (yq deep merge; lists replace)
+merged_values() {  # the service's and the env's values, merged (yq deep merge; lists replace)
   local files=()
-  for f in "$svc/deploy/base/values.yaml" "$svc/deploy/env/$1/values.yaml"; do [ -f "$f" ] && files+=("$f"); done
+  for f in "$svc/values.yaml" "$svc/$1/values.yaml"; do [ -f "$f" ] && files+=("$f"); done
   if [ "${#files[@]}" -eq 0 ]; then echo '{}'; else yq ea '. as $i ireduce ({}; . * $i)' "${files[@]}"; fi
 }
 
@@ -145,19 +142,20 @@ merged_values() {  # base + env values, merged (yq deep merge; lists replace)
 # a folder for, in $may_envs. A folder with an empty values.yaml is enough.
 # shortcut: without a list it runs everywhere, until every service has one. Then make it mandatory.
 where_it_runs() {
-  local base="$svc/deploy/base/values.yaml" f known e p
+  local base="$svc/values.yaml" f known e p
   known="$(yq '.clusters[] | select((.role // "workload") == "workload") | .provider' "$INVENTORY" | sort -u)"
-  for f in "$svc"/deploy/env/*/values.yaml "$svc"/deploy/env/*/*/values.yaml; do
-    [ "$(yq '.placement | has("providers")' "$f" 2>/dev/null)" != true ] || die "$(rel "$f"): providers can only be listed in deploy/base/values.yaml"
+  for f in "$svc"/*/values.yaml "$svc"/*/*/values.yaml; do
+    [ "$(basename "$(dirname "$f")")" != claims ] || continue
+    [ "$(yq '.placement | has("providers")' "$f" 2>/dev/null)" != true ] || die "$(rel "$f"): providers can only be listed in .stonekey/$name/values.yaml"
   done
   may_providers="$known" may_envs="$envs"
   [ -f "$base" ] && [ "$(yq '.placement | has("providers")' "$base" 2>/dev/null)" = true ] || return 0
   may_providers="$(yq '(.placement.providers // [])[]' "$base")"
   [ -n "$may_providers" ] || die "placement.providers is empty. Use \"*\", or some of: $(echo $known)"
-  may_envs="$(for e in $envs; do [ ! -d "$svc/deploy/env/$e" ] || echo "$e"; done)"
-  [ -n "$may_envs" ] || die "no environment to run in. Add deploy/env/<environment>/values.yaml, which may be empty, for some of: $(echo $envs)"
+  may_envs="$(for e in $envs; do [ ! -d "$svc/$e" ] || echo "$e"; done)"
+  [ -n "$may_envs" ] || die "no environment to run in. Add .stonekey/$name/<environment>/values.yaml, which may be empty, for some of: $(echo $envs)"
   ! grep -qx production <<<"$may_envs" || grep -qx acceptance <<<"$may_envs" || ! grep -qx acceptance <<<"$envs" ||
-    die "deploy/env/production needs deploy/env/acceptance too, a version has to be healthy there first"
+    die ".stonekey/$name/production needs .stonekey/$name/acceptance too, a version has to be healthy there first"
   if grep -qxF '*' <<<"$may_providers"; then may_providers="$known"; return 0; fi
   while IFS= read -r p; do grep -qxF -- "$p" <<<"$known" || die "placement.providers: '$p' isn't one of: $(echo $known)"; done <<<"$may_providers"
   grep -qx kind <<<"$may_providers" || die "placement.providers: kind has to be one of them, so the service can be tried on a laptop"
@@ -175,9 +173,9 @@ make_plan() {
   local p wanted=""
   where_it_runs
   for p in $providers; do ! grep -qxF -- "$p" <<<"$may_providers" || wanted="$wanted $p"; done; providers="$wanted"
-  for dir in "$svc"/deploy/env/*/; do
-    env="$(basename "$dir")"
-    grep -qx "$env" <<<"$envs" || die "deploy/env/$env: unknown environment (registry: $(echo $envs))"
+  for dir in "$svc"/*/; do
+    env="$(basename "$dir")"; [ "$env" != claims ] || continue
+    grep -qx "$env" <<<"$envs" || die ".stonekey/$name/$env: unknown environment (registry: $(echo $envs))"
   done
 
   : >"$work/plan"
@@ -200,13 +198,12 @@ make_plan() {
       done
       placed="$requested"; mode="regional"
     fi
-    for f in "$svc"/deploy/env/"$env"/*/values.yaml "$svc"/deploy/env/"$env"/*/claims; do
-      r="$(basename "$(dirname "$f")")"; [ "$(basename "$f")" = claims ] && r="$(basename "$(dirname "$f")")"
-      [ "$r" = "$env" ] && continue
-      grep -qx "$r" <<<"$placed" || die "deploy/env/$env/$r: overrides for a region this service isn't placed in ($(echo $placed))"
+    for f in "$svc/$env"/*/; do
+      r="$(basename "$f")"; [ "$r" != claims ] || continue
+      grep -qx "$r" <<<"$placed" || die ".stonekey/$name/$env/$r: overrides for a region this service isn't placed in ($(echo $placed))"
     done
-    for f in "$svc"/deploy/env/"$env"/*/values.yaml; do
-      [ "$(yq '.placement // "none"' "$f")" = none ] || die "$(rel "$f"): placement can only be set in base or env values"
+    for f in "$svc/$env"/*/values.yaml; do
+      [ "$(basename "$(dirname "$f")")" = claims ] || [ "$(yq '.placement // "none"' "$f")" = none ] || die "$(rel "$f"): placement can only be set for the whole service or an environment"
     done
     for region in $placed; do
       # Checked against every provider in the inventory, not only the ones rendered now, so
@@ -233,7 +230,7 @@ make_plan() {
 # before, which is the newest tag <chart>-v<version>.*.
 pick_chart() {
   local f v want="" now tag=""; chart_name=workload
-  for f in "$svc/deploy/base/values.yaml" "$svc/deploy/env/$env/values.yaml" "$svc/deploy/env/$env/$region/values.yaml"; do
+  for f in "$svc/values.yaml" "$svc/$env/values.yaml" "$svc/$env/$region/values.yaml"; do
     [ -f "$f" ] || continue
     case "$(yq '.chart | tag' "$f")" in '!!map' | '!!null') ;; *) die "${f#"$svc/"}: chart must be { name: workload, version: \"0.2\" }" ;; esac
     v="$(yq '.chart.name // ""' "$f")"
@@ -257,7 +254,7 @@ pick_chart() {
 
 platform_identity() {
   # Platform identity: last layer, so a tenant can't spoof where it's running. fullnameOverride
-  # pins every object name (and so hostnames <service>.<ns>.<region>.<domain>) to the catalog name. The
+  # pins every object name (and so hostnames <service>.<ns>.<region>.<domain>) to the service's name. The
   # ServiceAccount too: it is the service's identity, and services in one repository share a namespace.
   identity="$work/identity-$cluster.yaml"
   domain="$(E="$env" PR="$provider" yq '.environments[strenv(E)].domain[strenv(PR)] // ""' "$REGIONS")"
@@ -287,7 +284,7 @@ platform_identity() {
 
 render_workload() {
   layers=("$tf")
-  for f in "$svc/deploy/base/values.yaml" "$svc/deploy/env/$env/values.yaml" "$svc/deploy/env/$env/$region/values.yaml"; do
+  for f in "$svc/values.yaml" "$svc/$env/values.yaml" "$svc/$env/$region/values.yaml"; do
     [ -f "$f" ] && layers+=("$f")
   done
   layers+=("$identity")
@@ -356,7 +353,7 @@ claim_names() { yq -N '.kind + " " + .metadata.labels."stonekey.xyz/logical-name
 
 add_claims() {
   # Claims go to the hub, before the workload (hub-claim.yq).
-  for dir in "$svc/deploy/base/claims" "$svc/deploy/env/$env/claims" "$svc/deploy/env/$env/$region/claims"; do
+  for dir in "$svc/claims" "$svc/$env/claims" "$svc/$env/$region/claims"; do
     [ ! -L "$dir" ] || die "$(rel "$dir"): must be a regular folder"
     for c in "$dir"/*.yaml; do
       # A symlink could copy any file this script can read into the GitOps repo.
@@ -846,7 +843,6 @@ EOF
       owner_access "" "$ns" "$ns"
     } >"$hdir/_tenant.yaml"
     # The owners of this service's folder: the same, for its own secrets only.
-    [ "$svc" != "$repo_dir" ] || continue
     read_owners "${svc#"$repo_dir"}/"; [ -n "$people$teams" ] || continue
     mkdir -p "$hdir/$name"
     { echo "# Generated by stonekey-render.sh from CODEOWNERS. Who may enter the secrets of $repository/$name."

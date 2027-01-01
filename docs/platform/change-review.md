@@ -120,7 +120,7 @@ The [scenarios in our guide](upgrades/scenarios.md), as a team sees them:
 ## What the GitHub App may do
 | Permission | For |
 | --- | --- |
-| Contents: read | Fetching `deploy/` and `CODEOWNERS` |
+| Contents: read | Fetching `.stonekey/` and `CODEOWNERS` |
 | Checks: write | How a delivery went, on the commit |
 | Issues: write | The issue above |
 

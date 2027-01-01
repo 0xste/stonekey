@@ -12,7 +12,7 @@ and commits the output to the GitOps tree that Argo CD syncs. See
 ## Quick start
 
 ```yaml
-# deploy/base/values.yaml in a service repo (see tenant/example-service)
+# .stonekey/<service>/values.yaml in a service repo (see tenant/example-service)
 image:
   name: my-service
   tag: v1.2.3
@@ -25,7 +25,7 @@ Render it locally against a target:
 ```bash
 helm template my-service charts/workload \
   -f platform/targets/eks.yaml \
-  -f deploy/base/values.yaml
+  -f .stonekey/<service>/values.yaml
 ```
 
 ## Deployment targets

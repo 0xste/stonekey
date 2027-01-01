@@ -12,7 +12,7 @@ checked it, at one exact commit, and the checks run again at every later layer.
 ## Flow
 A workflow in this repository, which looks for new commits in the tenants' repositories:
 
-1. **Fetch** `deploy/` at one commit SHA, through the platform's GitHub App (read access only).
+1. **Fetch** `.stonekey/` at one commit SHA, through the platform's GitHub App (read access only).
 2. **Render** with the existing renderer and the platform's chart, into a scratch directory.
 3. **Validate** the input and the rendered output (below). Any failure stops here with the reason, and
    nothing is copied, for any environment.
@@ -81,7 +81,7 @@ A secret found in the input is rejected. Tenants supply one with a
 Issues, each with a form, on the platform-owned repository:
 
 - **Quota:** everyone gets a default. A pull request to [`quotas.yaml`](../../platform/inventory/quotas.yaml) gives one tenant another, with the reason.
-- **Removing a service:** a missing or empty `deploy/` is an error, never a removal. A service that is gone from its repository
+- **Removing a service:** a missing or empty `.stonekey/` is an error, never a removal. A service that is gone from its repository
   keeps running, and the answer on the commit says so. An issue asks to remove it. The platform then opens a pull request in the deploy repository that
   deletes the service's folder on every cluster, its `.yaml` next to each `_tenant.yaml`, its folder on the hub, and the files of its buckets in `_buckets/`. A bucket with files in it stays ([data deletion](data-deletion.md)).
 
@@ -134,7 +134,7 @@ until the tenant repository matches.
 - **Argo CD deploys a tenant as `tenant-deployers:<namespace>`,** an identity with rights to that tenant's kinds in that namespace.
   A project set up wrongly then opens nothing. Only the platform's own project is deployed with Argo CD's admin rights.
 - There is no tenant list: onboarding is the App installation. The workflow passes the repository it
-  fetched (`REPOSITORY`), and `catalog-info.yaml` can't override it.
+  fetched (`REPOSITORY`), and nothing in the repository can override it.
 - The workflow also passes GitHub's repository ID, which a rename doesn't change. The first render records
   it on the tenant's Namespace in `clusters/_hub/<hub>/tenants/`:
   - **Renamed repository:** keeps its first folder, namespace and hostnames, so nothing moves.
@@ -144,7 +144,7 @@ until the tenant repository matches.
     deleting the file, after dealing with the data.
 
 ## Environments
-Each environment is defined separately (`deploy/env/<env>/`). A change to `deploy/base/` affects all of
+Each environment is defined separately (`.stonekey/<service>/<env>/`). A change next to those folders affects all of
 them: non-production first, then production.
 
 ## Decided

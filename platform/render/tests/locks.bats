@@ -3,7 +3,7 @@
 
 setup() {
   INFRA="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
-  T="$BATS_TEST_TMPDIR"; SVC="$T/svc"; mkdir -p "$SVC/deploy/base"
+  T="$BATS_TEST_TMPDIR"; SVC="$T/.stonekey/api"; mkdir -p "$SVC"; export REPOSITORY=team/a
   export GITOPS_DIR="$T/gitops" CHART_DIR="$BATS_TEST_DIRNAME/fixtures/chart" TARGETS_DIR="$BATS_TEST_DIRNAME/fixtures/targets"
   export INVENTORY="$T/clusters.yaml" REGIONS="$T/regions.yaml"
   cat >"$REGIONS" <<'EOF'
@@ -22,11 +22,10 @@ clusters:
   - { provider: kind, env: production,  region: us-east,    cluster: us,  target: local, hub: mgmt, storage: s3 }
   - { provider: kind, env: production,  region: eu-central, cluster: eu,  target: local, hub: mgmt, storage: s3 }
 EOF
-  printf 'apiVersion: backstage.io/v1alpha1\nkind: Component\nmetadata: { name: api, annotations: { stonekey.xyz/repository: team/a } }\n' >"$SVC/catalog-info.yaml"
   dev=clusters/kind/development/us-east/dev us=clusters/kind/production/us-east/us eu=clusters/kind/production/eu-central/eu
   deploy one; [ "$status" -eq 0 ]
 }
-deploy() { echo "logLevel: $1" >"$SVC/deploy/base/values.yaml"; run "$INFRA/platform/render/stonekey-render.sh" "$SVC"; }
+deploy() { echo "logLevel: $1" >"$SVC/values.yaml"; run "$INFRA/platform/render/stonekey-render.sh" "$SVC"; }
 runs() { yq '.data.logLevel' "$GITOPS_DIR/$1/team/a/api/workload.yaml"; }
 all() { echo "$(runs $dev) $(runs $us) $(runs $eu)"; }
 lock() { echo "${2-incident 42, ask Dana}" >"$GITOPS_DIR/$1/LOCK"; git -C "$GITOPS_DIR" add -A; git -C "$GITOPS_DIR" -c user.name=dana -c user.email=d@example.com commit -q -m lock; }
@@ -65,8 +64,8 @@ lock() { echo "${2-incident 42, ask Dana}" >"$GITOPS_DIR/$1/LOCK"; git -C "$GITO
 
 @test "a service can't leave a locked cluster, and its lock outlives it when it may" {
   lock "$eu/team/a/api"
-  mkdir -p "$SVC/deploy/env/production"
-  echo 'placement: { regions: [us-east], regionalUnlock: test }' >"$SVC/deploy/env/production/values.yaml"
+  mkdir -p "$SVC/production"
+  echo 'placement: { regions: [us-east], regionalUnlock: test }' >"$SVC/production/values.yaml"
   deploy one; echo "$output"; [ "$status" -eq 3 ]; [ "$(all)" = "one one one" ]
   [ -f "$GITOPS_DIR/$eu/_cluster/tenants/team--a/_tenant.yaml" ]
   rm "$GITOPS_DIR/$eu/team/a/api/LOCK"; lock "$dev/team"

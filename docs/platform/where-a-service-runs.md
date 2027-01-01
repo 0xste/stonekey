@@ -10,15 +10,15 @@ for a development cluster that isn't running.
 
 ## How a team says it
 ```yaml
-# deploy/base/values.yaml
+# .stonekey/<service>/values.yaml
 placement:
   providers: [kind]   # mandatory. "*" is all of them, kind too
   regions: [global]   # optional, as now
 ```
 
 ```text
-deploy/env/development/values.yaml   # may be empty: having it is what counts
-deploy/env/acceptance/values.yaml
+.stonekey/<service>/development/values.yaml   # may be empty: having it is what counts
+.stonekey/<service>/acceptance/values.yaml
 ```
 
 **So a team decides when it goes to an environment:** it adds the folder, and the next delivery takes the service there. git doesn't keep an empty folder, so it needs the file.
@@ -74,6 +74,6 @@ Each is a pull request of its own.
 
 ## Decided
 - **The folder is the switch for an environment,** and not a list next to it, which would say the same thing twice.
-- **The providers go in `deploy/base/values.yaml`,** where the regions and the chart already are.
-- **`catalog-info.yaml` should go.** It is a Backstage file, and we use three things in it: that a folder is a service, its name, and its repository, which the delivery
-  already knows. That is a change of its own, after this one.
+- **The providers go in `.stonekey/<service>/values.yaml`,** where the regions and the chart already are.
+- **`.stonekey/<service>/` is all there is,** and its folder's name is the service's name. It replaced `catalog-info.yaml`, a Backstage file, and `deploy/`. The delivery already knows the repository.
+- **It starts with a dot, like `.github/`:** it is settings and not code, and a bot will make the everyday change, the new image.

@@ -27,7 +27,7 @@ file() { ls "$dir"/*.yaml; }
 
 @test "buckets: removing the claim removes only that service's bucket" {
   render; cp "$(file)" "$dir/other.yaml"; sed -i.bak 's/^# Bucket .*/# Bucket assets of team--b\/api/' "$dir/other.yaml"; rm "$dir/other.yaml.bak"
-  rm "$SVC/deploy/base/claims/bucket.yaml"
+  rm "$SVC/claims/bucket.yaml"
   render; [ "$status" -eq 0 ]
   [ "$(file)" = "$dir/other.yaml" ]
 }
@@ -41,7 +41,7 @@ file() { ls "$dir"/*.yaml; }
 
 @test "buckets: a lock on the environment keeps a bucket whose claim is gone" {
   render; before="$(file)"; echo "outage" >"$GITOPS_DIR/clusters/kind/production/LOCK"
-  rm "$SVC/deploy/base/claims/bucket.yaml"
+  rm "$SVC/claims/bucket.yaml"
   render; [ "$status" -eq 3 ]
   [ "$(file)" = "$before" ]
 }

@@ -82,12 +82,20 @@ tenants() { run "$INFRA/platform/render/tenants.sh" "$@"; echo "$output"; }
   mkdir "$T/repo/second"; cp -R "$T/repo/catalog-info.yaml" "$T/repo/deploy" "$T/repo/second/"; rm -rf "$T"/repo/second/deploy/{base,env/acceptance}/claims
   yq -i '.metadata.name = "second"' "$T/repo/second/catalog-info.yaml"; yq -i 'del(.envFrom)' "$T/repo/second/deploy/base/values.yaml"
   tenants check "$T/repo" "$T/out" "$T/patch"; cat "$T/out"; [ "$(head -1 "$T/out")" = success ]
+  # Only what is delivered, so not production.
+  grep -q '^second, acceptance: ' "$T/out"; ! grep -q ', production: ' "$T/out" || false; grep -q '^production: checked, but not delivered' "$T/out"; ! grep -q 'still running' "$T/out" || false
   for s in example-api second; do grep -q "^+++ b/.*/local-acceptance-1/acme/shop/$s/workload.yaml" "$T/patch"; done
   # Held by a lock: the answer says so, and the rest still goes.
   git -C "$T/deploy" reset -q --hard; mkdir -p "$T/deploy/clusters/kind/development/eu-west/local-dev-1/acme/shop/second"
   (cd "$T/deploy/clusters/kind/development"; echo old >eu-west/local-dev-1/acme/shop/second/workload.yaml; echo "ask Dana" >LOCK)
   tenants check "$T/repo" "$T/out" "$T/patch"; cat "$T/out"; [ "$(head -1 "$T/out")" = failure ]; grep -q "ask Dana" "$T/out"
   grep -q "^+++ b/.*/local-acceptance-1/" "$T/patch"
+  # Gone from the repository, but it still runs: the answer names it.
+  git -C "$T/deploy" reset -q --hard; rm -rf "$T/deploy/clusters"; old="$T/deploy/clusters/kind/acceptance/eu-central/local-acceptance-1/acme/shop/old"
+  mkdir -p "$old"; echo old >"$old/RENDER_INFO"; git -C "$T/deploy" add -A; git -C "$T/deploy" -c user.name=t -c user.email=t@example.com commit -qm old
+  tenants check "$T/repo" "$T/out" "$T/patch"; cat "$T/out"; [ "$(sed -n '1p;2p' "$T/out")" = $'success\nstill running, but no longer in this repository: old. Ask the platform to remove it' ]
+  MAIN=true tenants answer "$T/out"; grep -q '=Delivered, but a service that is gone from here still runs' "$T/sent"
+  git -C "$T/deploy" reset -q --hard
   yq -i '.podSecurityContext.runAsUser = 0' "$T/repo/second/deploy/base/values.yaml"
   tenants check "$T/repo" "$T/out" "$T/patch"; [ "$(head -1 "$T/out")" = failure ]; [ ! -e "$T/patch" ]
 }

@@ -197,14 +197,13 @@ EOF
   digest="sha256:$(printf 'a%.0s' $(seq 64))"
 }
 
-@test "images: reports one without a digest or our signature, made on GitHub's own machine" {
+@test "images: reports one without our signature, made on GitHub's own machine" {
   fake_cosign; yq -i '.repository = "Made-Up/platform"' "$R/platform/inventory/platform.yaml"
   values="$R/tenant/example-service/deploy/base/values.yaml"
   warned() { # <text>, or nothing for no warning
     git -C "$R" reset -q; deliver render "$R/tenant/example-service" "$PATCH"; [ "$status" -eq 0 ] && [ -s "$PATCH" ] || return 1
     if [ -n "$1" ]; then grep -q "^warning: .* $1" <<<"$output"; else ! grep -q '^warning: ' <<<"$output"; fi
   }
-  yq -i 'del(.image.digest)' "$values"; warned "has no digest"
   D="$digest" yq -i '.image.digest = strenv(D)' "$values"
   warned "has no signature"
   signature bad github-hosted >"$T/signatures"; warned "is not signed by"
@@ -288,10 +287,10 @@ in_production() { on_main log --reverse --format=%s main | sed -n 's/.* to produ
 }
 
 @test "production: refuses an image we didn't build, while the rest is delivered" {
-  fake_cosign; yq -i 'del(.image.digest)' "$R/tenant/example-service/deploy/base/values.yaml"
+  fake_cosign; signature bad github-hosted >"$T/signatures"
   deliver render "$R/tenant/example-service" "$PATCH"; [ "$status" -eq 0 ]
   [ -s "$PATCH" ]; [ ! -e "$PATCH.us-east" ]; [ ! -e "$PATCH.eu-central" ]
-  deliver rollout "$PATCH"; [ "$status" -ne 0 ]; grep -q "production refused: .* has no digest" <<<"$output"
+  deliver rollout "$PATCH"; [ "$status" -ne 0 ]; grep -q "production refused: .* is not signed by" <<<"$output"
   [ "$(on_main rev-parse main)" = "$before" ]
 }
 

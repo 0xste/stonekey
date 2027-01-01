@@ -36,7 +36,7 @@ First policies: images pinned by digest; no change to platform-owned objects in 
 
 | Policy | What it finds |
 | --- | --- |
-| `image-digest` | an image without a digest |
+| `image-digest` | an image without a digest. Where unsigned images are refused, `image-build` refuses it too |
 | `spread`, refuses | in production, a service whose copies may run on one machine. Not jobs, and not on KIND |
 | `image-build`, refuses | an image our build didn't sign, from any repository, except where they are only reported |
 | `image-signature`, one per tenant, refuses in production | an image our build didn't make from the tenant's repository or the platform's |
@@ -52,8 +52,8 @@ Known limits, to settle before blocking:
   Crossplane now sign in under their own names, so the policy could go by user instead.
 
 ## Step 2: refuse
-Status: **built,** and never tried on a real cluster. Unsigned images are refused in production, and on local clusters once
-`make images` has made their key. Elsewhere they are reported, until builds are signed on GitHub.
+Status: **built,** and never tried on a real cluster. Unsigned images are refused in production and on local clusters.
+Elsewhere they are reported, until a real cluster has run a signed one.
 
 **Which of the two** is up to the renderer. It writes the tenant's own policy to refuse or to report, and says the same in
 the namespace's label `stonekey.xyz/unsigned-images`. `image-build` refuses in every tenant namespace that isn't labelled

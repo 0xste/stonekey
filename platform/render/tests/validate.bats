@@ -52,6 +52,11 @@ fails_with() { validate; [ "$status" -ne 0 ]; [[ "$output" == *"$1"* ]] || { ech
   yq -i '.replicaCuont = 3' "$base"; fails_with "replicaCuont"
 }
 
+@test "image: one without a digest is rejected, as the clusters would refuse it" {
+  yq -i 'del(.image.digest)' "$base"; fails_with "needs a digest"; [[ "$output" == *nginx* ]] || false
+  yq -i '.image.digest = "sha256:abc"' "$base"; validate; [ "$status" -ne 0 ]
+}
+
 @test "manifests: a field Kubernetes doesn't know is rejected" {
   yq -i '.affinity.nodeAfinity = {}' "$base"; fails_with "nodeAfinity"
 }

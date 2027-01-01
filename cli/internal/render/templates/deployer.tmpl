@@ -1,0 +1,21 @@
+{{define "kinds"}}{{range .}}
+    - { group: {{or .Group "\"\""}}, kind: {{.Kind}} }{{end}}{{end -}}
+{{define "deployer"}}---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: deployer, namespace: {{.Namespace}} }
+rules:
+{{- range .Kinds}}
+  - { apiGroups: [{{or .Group "\"\""}}], resources: [{{.Plural}}], verbs: [get, create, update, patch, delete] }
+{{- end}}
+  # For the owners' page: what runs, its log and what happened to it.
+  - { apiGroups: [""], resources: [pods, pods/log], verbs: [get] }
+  - { apiGroups: [""], resources: [events], verbs: [list] }
+  - { apiGroups: [apps], resources: [replicasets], verbs: [get] }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: deployer, namespace: {{.Namespace}} }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: deployer }
+subjects: [{ kind: ServiceAccount, name: {{.Namespace}}, namespace: tenant-deployers }]
+{{- end -}}

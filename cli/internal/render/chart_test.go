@@ -13,8 +13,8 @@ import (
 func at(t *testing.T, name string, files map[string]string) (*renderer, target) {
 	t.Helper()
 	r := testRenderer(t, files)
-	r.TargetsDir, r.work, r.charts, r.commit = filepath.Join(r.Root, "platform", "targets"), t.TempDir(), map[string]string{}, "abc1234"
-	r.service = &service{name: "api", repository: "team/shop", namespace: "team--shop"}
+	r.TargetsDir, r.work, r.charts, r.out, r.commit = filepath.Join(r.Root, "platform", "targets"), t.TempDir(), map[string]string{}, tree{}, "abc1234"
+	r.service = &service{name: "api", repository: "team/shop", namespace: "team--shop", source: "Team/Shop", id: "7"}
 	p, err := r.place()
 	if err != nil {
 		t.Fatal(err)

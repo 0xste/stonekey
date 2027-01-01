@@ -16,6 +16,7 @@ type Options struct {
 	SourceSHA                  string   // the commit it is rendered from
 	Providers                  []string // to render now. None means all
 	ChartDir, TargetsDir       string   // a chart to use instead of the platform's own (tests), and what the platform sets for each target
+	GitOpsURL                  string   // where the hub reads the GitOps repository from, if not the address in the inventory
 	Inventory, Regions, Quotas string
 	Stderr                     io.Writer
 }
@@ -27,7 +28,7 @@ type renderer struct {
 	service  *service
 	commit   string // of the platform
 	laptop   string // this machine's public signing key, if it has one
-	old      tree
+	old, out tree
 	charts   map[string]string // unpacked older charts, by tag
 	work     string            // a folder for files that are only needed now
 }

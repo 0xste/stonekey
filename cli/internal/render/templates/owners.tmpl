@@ -1,0 +1,44 @@
+{{/* In Argo CD: owners see this project's applications, re-sync them and restart their pods. Nothing else, so what runs still only
+changes through git. A GitHub name can't contain the ":" of a team, so the two can't be confused. */ -}}
+{{define "project-owners"}}{{with .Owners.All}}  roles:
+    - name: owners
+      description: Owners of * in the CODEOWNERS of {{$.Repository}}
+      groups: [{{range $i, $who := .}}{{if $i}},{{end}}"{{$who}}"{{end}}]
+      policies:
+        - p, proj:{{$.Name}}:owners, applications, get, {{$.Name}}/*, allow
+        - p, proj:{{$.Name}}:owners, applications, sync, {{$.Name}}/*, allow
+        - p, proj:{{$.Name}}:owners, applications, action/apps/Deployment/restart, {{$.Name}}/*, allow
+        - p, proj:{{$.Name}}:owners, logs, get, {{$.Name}}/*, allow{{end}}{{end -}}
+
+{{/* In OpenBao on the hub: owners set and replace the values under a path and see their names, but never read one. One role per kind of
+owner, because a role's conditions must all hold. */ -}}
+{{define "access"}}{{if .Owners.All}}---
+apiVersion: vault.vault.m.upbound.io/v1alpha1
+kind: Policy
+metadata: { name: owners{{.Suffix}}, namespace: {{.Namespace}} }
+spec:
+  forProvider:
+    name: owners--{{.Role}}
+    policy: |
+      path "secret/data/{{.Path}}/*" { capabilities = ["create", "update", "patch"] }
+      path "secret/metadata/{{.Path}}/*" { capabilities = ["read", "list"] }
+  providerConfigRef: { kind: ClusterProviderConfig, name: openbao }
+{{range .Roles}}---
+apiVersion: jwt.vault.m.upbound.io/v1alpha1
+kind: AuthBackendRole
+metadata: { name: {{.Object}}, namespace: {{$.Namespace}} }
+spec:
+  forProvider:
+    backend: oidc
+    roleName: {{.Name}}
+    roleType: oidc
+    userClaim: preferred_username
+    boundClaims: { {{.Claim}}: "{{.Who}}" }
+    oidcScopes: [profile, groups]
+    # shortcut: the local page. A real hub needs its own address here, from the inventory.
+    allowedRedirectUris: ["http://localhost:8200/ui/vault/auth/oidc/oidc/callback"]
+    tokenPolicies: [owners--{{$.Role}}]
+    tokenTtl: 3600
+    tokenMaxTtl: 3600
+  providerConfigRef: { kind: ClusterProviderConfig, name: openbao }
+{{end}}{{end}}{{end -}}

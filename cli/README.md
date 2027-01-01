@@ -6,7 +6,7 @@ The platform team's scripts, one by one, as a Go program. **Nothing uses it yet.
 
 - [x] Read the inventory, work out whose service it is, and where it runs
 - [x] Values, charts and quotas
-- [ ] Claims, network rules, and the tenant's setup on clusters and hubs
+- [x] Claims, network rules, and the tenant's setup on clusters and hubs
 - [ ] Write the files and hold locked ones, and the command itself
 - [ ] Switch to it, and delete the shell version
 

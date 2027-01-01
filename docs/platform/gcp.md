@@ -286,7 +286,6 @@ Steps without an account are in the [spec for any provider](https://github.com/0
 6. The cleanup job, first as a list. 7. Private web addresses, then public ones. 8. A second region.
 
 ## Questions for the owner
+What is [decided for both clouds](https://github.com/0xste/stonekey/pull/45) is not repeated here: no shared database servers, VPC Service Controls recommended but not required, and how long deleted files stay restorable.
+
 1. **Does GKE's DNS-based endpoint stay off,** even though it would make the network between hub and clusters unnecessary? Recommended: yes, as it is on the internet.
-2. **Are database servers shared only within a tenant?** Recommended: yes, on both clouds.
-3. **Must an organisation use VPC Service Controls?** Recommended: no, and we say what isn't kept without them.
-4. **Deleted files stay restorable, and billed, for 30 days in production and 7 elsewhere?** Recommended: yes, on both clouds.

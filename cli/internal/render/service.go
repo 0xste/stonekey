@@ -35,7 +35,7 @@ func (r *renderer) readService(ctx context.Context) (*service, error) {
 		return nil, fmt.Errorf("%s: a service is a folder in .stonekey/", r.ServiceDir)
 	}
 	if s.source == "" {
-		if s.source = origin(ctx, r.ServiceDir); s.source == "" {
+		if s.source = Origin(ctx, r.ServiceDir); s.source == "" {
 			return nil, fmt.Errorf("set REPOSITORY to <org>/<repo>, as %s has no origin", r.ServiceDir)
 		}
 	}
@@ -66,8 +66,8 @@ func (r *renderer) readService(ctx context.Context) (*service, error) {
 
 var originURL = regexp.MustCompile(`^.*[:/]([^/:]+/[^/]+?)(\.git)?/?$`)
 
-// origin returns <org>/<repo> of the checkout a folder is in, or nothing.
-func origin(ctx context.Context, dir string) string {
+// Origin returns <org>/<repo> of the checkout a folder is in, or nothing.
+func Origin(ctx context.Context, dir string) string {
 	url, err := git(ctx, dir, "remote", "get-url", "origin")
 	if err != nil {
 		return ""

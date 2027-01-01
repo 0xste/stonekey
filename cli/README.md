@@ -7,6 +7,7 @@ The platform team's scripts, one by one, as a Go program. It is for the platform
 | `stonekey render` | Writes a service's files for every cluster it runs on. Scripts call it through [`stonekey-render.sh`](../platform/render/stonekey-render.sh) |
 | `stonekey check` | Says whether a service may be deployed, and writes nothing. Through [`validate.sh`](../platform/render/validate.sh) |
 | `stonekey deliver` | Brings a tenant's files to the deploy repository: `render` saves the changes, `copy` refuses anything but the tenant's own and pushes, and `rollout` does production. |
+| `stonekey publish` | Puts the platform's own layer in the GitOps repository: what Argo CD installs on the hub and on every cluster. |
 | `stonekey review` | Says what a change does to a service on every cluster, and how risky it is ([design](../docs/platform/change-review.md)). It deploys nothing |
 | `stonekey tenants` | Looks after services in repositories of their own: `find` lists new commits, `check` checks them, and `answer` puts the result on them. |
 
@@ -20,6 +21,7 @@ The platform team's scripts, one by one, as a Go program. It is for the platform
 - A review renders both sides with this program. The shell version used the renderer of each side, so it also showed a change of the renderer.
 - In a review, a value with a line break or a `|` stays in its cell. The shell version broke the table.
 - A value that isn't there is "nothing" in the details of a review too, and not `None`.
+- What the platform publishes has other fingerprints of its apps' settings, and its dashboards list their fields in another order. So these apps restart once.
 
 ## Its own versions
 It is versioned apart from the rest of this repository, as if it came from somebody else.

@@ -9,7 +9,7 @@ The platform team's scripts, one by one, as a Go program. It is for the platform
 | `stonekey deliver` | Brings a tenant's files to the deploy repository: `render` saves the changes, `copy` refuses anything but the tenant's own and pushes, and `rollout` does production. |
 | `stonekey publish` | Puts the platform's own layer in the GitOps repository: what Argo CD installs on the hub and on every cluster. |
 | `stonekey review` | Says what a change does to a service on every cluster, and how risky it is ([design](../docs/platform/change-review.md)). It deploys nothing |
-| `stonekey tenants` | Looks after services in repositories of their own: `find` lists new commits, `check` checks them, and `answer` puts the result on them. |
+| `stonekey tenants` | Looks after services in repositories of their own: `find` lists new commits, `check` checks them, and `answer` puts the result on them. `changes`, `compare` and `issue` keep [an issue there](../docs/platform/change-review.md#one-issue-from-the-warning-to-the-end) for each platform change that matters to them. |
 
 ## Different from the scripts it replaced, on purpose
 - A values file that has the same key twice is refused. The shell version silently took the last one.

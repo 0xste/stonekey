@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"slices"
 	"strings"
@@ -34,18 +35,13 @@ const most = 50
 
 // Find writes, as a JSON list, the newest commit of every branch that has no answer from us, in every repository the App is installed on.
 func (f Finder) Find(ctx context.Context, out io.Writer) error {
-	repositories, err := ask(ctx, "installation/repositories", ".repositories[] | [.full_name, .id, .default_branch, .archived, .private] | @tsv", 5)
+	repositories, err := f.repositories(ctx)
 	if err != nil {
 		return err
 	}
 	mains, others := []Commit{}, []Commit{}
 	for _, r := range repositories {
-		name, id, main, archived, private := r[0], r[1], r[2], r[3] != "false", r[4] != "false"
-		// Ours is the platform and not a tenant, also when the App is installed on it. Its example service is for tests. And our logs and
-		// artifacts are public when we are: a private repository's name and files must not get there.
-		if archived || name == f.Ours || private && !f.Private {
-			continue
-		}
+		name, id, main := r.name, r.id, r.main
 		branches, err := ask(ctx, "repos/"+name+"/branches?per_page=100", ".[] | [.commit.sha, .name] | @tsv", 2)
 		if err != nil {
 			return err
@@ -82,6 +78,24 @@ func (f Finder) Find(ctx context.Context, out io.Writer) error {
 	// Deliveries first, so one repository with many branches can't hold up another's.
 	all := append(mains, others...)
 	return json.NewEncoder(out).Encode(all[:min(most, len(all))])
+}
+
+// repository is a tenant's. main is its default branch.
+type repository struct{ name, id, main string }
+
+// repositories are those the App is installed on, without the ones we leave alone.
+func (f Finder) repositories(ctx context.Context) ([]repository, error) {
+	rows, err := ask(ctx, "installation/repositories", ".repositories[] | [.full_name, .id, .default_branch, .archived, .private] | @tsv", 5)
+	var all []repository
+	for _, r := range rows {
+		archived, private := r[3] != "false", r[4] != "false"
+		// Ours is the platform and not a tenant, also when the App is installed on it. Its example service is for tests. And our logs and
+		// artifacts are public when we are: a private repository's name and files must not get there.
+		if !archived && r[0] != f.Ours && (!private || f.Private) {
+			all = append(all, repository{r[0], r[1], r[2]})
+		}
+	}
+	return all, err
 }
 
 // answered counts only our own answer: a tenant can make a check with any name.
@@ -121,10 +135,16 @@ func ask(ctx context.Context, url, filter string, fields int) ([][]string, error
 	return rows, nil
 }
 
-func gh(ctx context.Context, args ...string) (string, error) {
+func gh(ctx context.Context, args ...string) (string, error) { return ghWith(ctx, "", nil, args...) }
+
+// ghWith is gh with another token than GH_TOKEN, unless that is empty, and with something to send. Tests replace it.
+var ghWith = func(ctx context.Context, token string, send []byte, args ...string) (string, error) {
 	var stderr bytes.Buffer
 	c := exec.CommandContext(ctx, "gh", append([]string{"api"}, args...)...)
-	c.Stderr = &stderr
+	if token != "" {
+		c.Env = append(os.Environ(), "GH_TOKEN="+token)
+	}
+	c.Stdin, c.Stderr = bytes.NewReader(send), &stderr
 	out, err := c.Output()
 	if err != nil {
 		return "", fmt.Errorf("gh: %w: %s", err, strings.TrimSpace(stderr.String()))

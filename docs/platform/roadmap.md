@@ -30,8 +30,8 @@ hold, so each phase is done locally as far as it goes.
 | | All data: the access goes with the claim, and a job cleans up later, on one schedule | [agreed](unclaimed.md) | |
 | | Hardening after a security review: least privilege for our own tools, two layers everywhere, and the public way in | [agreed](hardening.md) | |
 | | What Crossplane may do: many small identities in place of admin | [agreed](crossplane-rights.md) | |
-| | What changes once, before any real provider: where things go, who may do what, the life of a claim | [draft](new-provider.md) | Seven answers |
-| | How AWS is laid out: an account and a network per tenant and environment, one for the hub, one central router as the only way between networks, IPv6 next to IPv4. Control planes [private from the start](hardening.md#public-networking), and how the laptop reaches the first one | to write, just before AWS | |
+| | What changes once, before any real provider: where things go, who may do what, the life of a claim | [agreed](new-provider.md) | |
+| | How [AWS](https://github.com/0xste/stonekey/pull/43) and [Google Cloud](https://github.com/0xste/stonekey/pull/44) are laid out: accounts or projects, networks, IPv6 at the front, control planes [private from the start](hardening.md#public-networking), and how the laptop reaches the first one | drafts | AWS first |
 | | Everything on a real cluster: network, claims, sign-in, signing, delivery | none, it's the test | An AWS account, GitHub's runners |
 | **A paved path** | Anyone can add a kind of claim with an AI agent, and checks nobody can bend keep tenants safe. The form and the quick checks now, next to everything else. The checks on a cluster once the hub makes clusters | [agreed](claims.md) | |
 | | Something complex with an operator, such as ClickHouse, as a kind of claim on machines of its own | [draft](claim-operators.md) | Four answers |

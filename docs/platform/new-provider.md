@@ -3,7 +3,7 @@
 Status: **agreed.** Nothing here is built. It follows from two designs, for [AWS](https://github.com/0xste/stonekey/pull/43) and [Google Cloud](https://github.com/0xste/stonekey/pull/44). They were made apart from each other, and then aligned.
 
 ## Goal
-Adding a provider is data and a folder of its own files. Nothing in the renderer, the publisher or a tenant's files changes for it. This lists what has to be done once, before the first one.
+Adding a provider is data and a folder of its own files. Nothing in the renderer, the publisher or a tenant's files changes for it. This lists what has to be done once, before the first one. Where the two designs and this one differ, this one counts.
 
 ## In short
 - **The platform is told where things go:** accounts or projects, networks, zones. It creates none of the organisation's setup.
@@ -152,9 +152,9 @@ Checked in the code on 1 January 2027.
 | | Today | Becomes |
 | --- | --- | --- |
 | **1. Handover** | `platform/inventory/clusters.yaml` has a Google `project` on a cluster's row, and no more | For each provider: the hub's and each environment's account or project, networks and zones. A command says what is missing |
-| **2. Homes** | Nothing says where a claim lives | `homes` in the inventory: `shared` or `tenant` for each provider, and a tenant can be given its own. The renderer writes the home into each stored claim, and never changes it |
+| **2. Homes** | Nothing says where a claim lives | `homes` in the inventory: `shared` or `own` for each provider and environment, and a tenant can be given its own. The renderer writes the home into each stored claim, and never changes it |
 | **3. Cloud sign-in** | `ClusterProviderConfig default` is written into `composition-s3.yaml` and `cloud-role.yaml.tmpl`, and `gcp` into `composition-gcs.yaml` | One for each purpose and home, which the platform fills in. A rule on the hub refuses a composition that names another |
-| **4. Names** | `BucketID()` makes up to 63 characters | At most 30, hash included. Existing buckets keep theirs, as the name is read back from the file |
+| **4. Names** | `BucketID()` makes up to 63 characters | At most 30, hash included: AWS's names that belong to one account leave 34 in Frankfurt. Existing buckets keep theirs, as the name is read back from the file |
 
 ### Who may do what
 

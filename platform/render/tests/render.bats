@@ -965,3 +965,46 @@ hub_files() { (cd "$GITOPS_DIR/clusters/_hub/$1/tenants" && find . -name '*.yaml
   refused '{ name: ../platform }' "isn't approved"
   refused '"0.9"' "chart must be"
 }
+
+# --- where a service runs (docs/platform/where-a-service-runs.md) ---
+
+runs() { # <providers> <environment>...: an empty values file each
+  P="$1" yq -i '.placement.providers = env(P)' "$SVC/deploy/base/values.yaml"; shift
+  rm -rf "$SVC/deploy/env"; for e in "$@"; do mkdir -p "$SVC/deploy/env/$e"; : >"$SVC/deploy/env/$e/values.yaml"; done
+}
+runs_in() { (cd "$GITOPS_DIR/clusters" && ls -d */*/*/*/team/a/api | cut -d/ -f1,2 | sort -u | xargs); }
+
+@test "where: the providers it lists, and the environments it has a folder for, even with an empty file" {
+  runs '[kind]' development; render; [ "$status" -eq 0 ]; [ "$(runs_in)" = kind/development ]
+  rm -rf "$GITOPS_DIR"; runs '["*"]' development; render; [ "$(runs_in)" = "eks/development kind/development" ]
+  rm -rf "$GITOPS_DIR"; runs '[kind, eks]' development production; PROVIDERS=kind render; [ "$(runs_in)" = "kind/development kind/production" ]
+  rm -rf "$GITOPS_DIR"; runs '[kind]' development; PROVIDERS=eks render; [ "$status" -eq 0 ]; [ ! -e "$GITOPS_DIR/clusters" ]; grep -q "nothing to render" <<<"$output"
+}
+
+@test "where: a mistake fails, says what is possible and writes nothing" {
+  no() { local says="$1"; shift; runs "$@"; render; [ "$status" -ne 0 ] && [[ "$output" == *"$says"* ]] && [ ! -e "$GITOPS_DIR/clusters" ] || { echo "$output"; return 1; }; }
+  no "providers is empty. Use \"*\", or some of: eks kind" '[]' development
+  no "no environment to run in. Add deploy/env/<environment>/values.yaml, which may be empty, for some of: development production" '[kind]'
+  no "'azure' isn't one of: eks kind" '[kind, azure]' development
+  no "staging: unknown environment" '[kind]' development staging
+  no "kind has to be one of them" '[eks]' development
+  yq -i '.environments.acceptance = {"regions": ["eu-west"]}' "$REGIONS"
+  no "production needs deploy/env/acceptance" '[kind]' production
+  no "acceptance: no cluster of kind" '[kind]' acceptance
+  runs '[kind]' development; envdir development 'placement: { providers: [kind] }'; render; [ "$status" -ne 0 ]; grep -q "only be listed in deploy/base" <<<"$output"
+}
+
+@test "where: a provider without a cluster in an environment is skipped, and named" {
+  sed -i.bak '/cluster: eks-dev/d' "$INVENTORY"
+  runs '[kind, eks]' development; render; [ "$status" -eq 0 ]; [ "$(runs_in)" = kind/development ]; grep -qx "skipped: api, development: there is no eks cluster" <<<"$output"
+}
+
+@test "where: what isn't asked for any more keeps running exactly as it is, and is named" {
+  render; [ "$status" -eq 0 ]; cp -R "$GITOPS_DIR/clusters" "$T/before"
+  runs '[kind]' development; echo 'logLevel: warn' >>"$SVC/deploy/base/values.yaml"; render; [ "$status" -eq 0 ]
+  [ "$(grep '^still running' <<<"$output")" = "$(printf 'still running, but not asked for any more: api, %s. Ask the platform to remove it\n' "development on eks" "production on eks" "production on kind")" ]
+  [ "$(val kind/development/eu-west/loc-dev logLevel)" = warn ]
+  # Its workload, claims, buckets, rules, and its cloud role on the hub.
+  changed="$(diff -rq "$T/before" "$GITOPS_DIR/clusters" | grep -v /development/ || true)"; echo "$changed"; [ -z "$changed" ]
+  diff -r "$T/before/eks/development" "$GITOPS_DIR/clusters/eks/development"
+}

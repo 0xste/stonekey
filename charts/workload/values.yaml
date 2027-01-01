@@ -75,6 +75,10 @@ global:
 # whole render) and renders the chart once per placed cluster. The chart enforces the unlock rule.
 
 placement:
+  # -- Providers to run on. `["*"]` is all of them. Otherwise `kind` is always one. Set in base values only.
+  # The environments are the folders in `deploy/env/`.
+  # @section -- Placement
+  providers: []
   # -- Regions to deploy to. `[global]` (the default) means every region of the environment.
   # Anything else is a regional deployment and needs `regionalUnlock`. Don't mix `global` with regions.
   # Set in base or env values only.

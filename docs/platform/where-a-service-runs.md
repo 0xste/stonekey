@@ -1,26 +1,31 @@
 # Spec: each service says where it runs
 
-Status: **agreed,** nothing here is built.
+Status: **step 1 is built:** a service can say it, and nothing requires it yet.
 
 ## Goal
-A service's own manifest lists the providers and environments it runs in. The deploy repository holds exactly that, and nothing by default.
+A service lists its providers, and has a folder for each environment it runs in. The deploy repository holds exactly that, and nothing by default.
 
-Today a service can choose its regions only. It is written for every environment and every provider that is being delivered to, so `greeter` also has files for a
-development cluster that isn't running.
+Without them, a service can choose its regions only. It is written for every environment and every provider that is being delivered to, so `greeter` also has files
+for a development cluster that isn't running.
 
-## The manifest
-In `deploy/base/values.yaml`, next to the regions and the chart:
-
+## How a team says it
 ```yaml
+# deploy/base/values.yaml
 placement:
-  providers: [kind]                        # mandatory. "*" is all of them, kind too
-  environments: [development, acceptance]  # mandatory. No "*"
-  regions: [global]                        # optional, as now
+  providers: [kind]   # mandatory. "*" is all of them, kind too
+  regions: [global]   # optional, as now
 ```
+
+```text
+deploy/env/development/values.yaml   # may be empty: having it is what counts
+deploy/env/acceptance/values.yaml
+```
+
+**So a team decides when it goes to an environment:** it adds the folder, and the next delivery takes the service there. git doesn't keep an empty folder, so it needs the file.
 
 | Rule | What happens otherwise |
 | --- | --- |
-| Both lists are there, in every service | The check fails and shows the lines to add |
+| Providers are listed, and there is at least one environment | The check fails and says what to add |
 | `kind` is one of the providers, so every service can be tried on a laptop | The check fails |
 | Each name is one the platform has ([inventory](../../platform/inventory/clusters.yaml)) | The check fails and lists the valid ones |
 | Each environment has a cluster of at least one listed provider | The check fails |
@@ -30,7 +35,7 @@ placement:
 - **A listed provider without a cluster in an environment** is skipped there, and the answer says so. For example, `kind` has no beta cluster.
 - **Services in one repository may differ.** They are still delivered together or not at all.
 
-## Taking one off the list
+## Taking one away
 Nothing stops at once. The service keeps running there on its last version, and the answer on the commit says so. The [cleanup job](unclaimed.md#when) then
 takes it out of the deploy repository on its usual schedule:
 
@@ -41,7 +46,7 @@ takes it out of the deploy repository on its usual schedule:
 
 - A service that is gone from its repository goes the same way.
 - Its data follows [its own rules](data-deletion.md).
-- Putting it back on the list before then cancels it.
+- Putting it back before then cancels it.
 
 The job isn't built. Until it is, the platform removes them [by hand](tenant-delivery.md#requests-to-the-platform).
 
@@ -56,18 +61,19 @@ How: the hub leaves that service's folder out when it looks for services to run.
 
 ## Steps
 Each is a pull request of its own.
-1. The renderer understands both lists. Without them it does what it does now.
-2. `stonekey-example`, the example here and the tenant guide get them.
-3. Both become mandatory.
+1. The renderer understands this. A service without a list of providers runs everywhere, as now.
+2. `stonekey-example`, the example here and the tenant guide say where they run.
+3. It becomes mandatory.
 4. `service-off` and `service-on`.
 5. The cleanup job takes services too, when that job is built.
 
 ## Done when
-- `greeter` lists `acceptance` only, and the next delivery writes nothing new for development and says that it still runs there;
+- `greeter` has a folder for `acceptance` only, and the next delivery writes nothing new for development and says that it still runs there;
 - each rule above has a test that fails without it;
 - a service that is off stays off through a delivery, and comes back with its data.
 
 ## Decided
-- **The lists go in `deploy/base/values.yaml`,** where the regions and the chart already are.
+- **The folder is the switch for an environment,** and not a list next to it, which would say the same thing twice.
+- **The providers go in `deploy/base/values.yaml`,** where the regions and the chart already are.
 - **`catalog-info.yaml` should go.** It is a Backstage file, and we use three things in it: that a folder is a service, its name, and its repository, which the delivery
   already knows. That is a change of its own, after this one.

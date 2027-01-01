@@ -2,6 +2,23 @@
 
 You say which regions a service runs in, never which clusters. The platform maps each region to a cluster, gives the service a hostname per region and one global hostname, and routes global traffic by client geography.
 
+## Providers and environments
+
+```yaml
+# deploy/base/values.yaml
+placement:
+  providers: [kind, eks]   # or ["*"] for all of them
+```
+
+With that list, the service runs on those providers, in the environments that have a folder in `deploy/env/`. To go to a new one, add `deploy/env/<env>/values.yaml`. It may be
+empty. The list will become mandatory, and until then a service without it runs everywhere.
+
+- `kind` is always one of the providers, so that every service can be tried on a laptop.
+- `production` needs `acceptance` too, because a version has to be healthy there first.
+- Take one away and the service keeps running there as it was, until the platform removes it. The answer on your commit says so.
+
+The names you can use are in the [inventory](../../platform/inventory/clusters.yaml). A wrong one fails the check, which lists the right ones.
+
 ## Global by default
 
 ```yaml

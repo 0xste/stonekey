@@ -141,8 +141,40 @@ merged_values() {  # base + env values, merged (yq deep merge; lists replace)
   if [ "${#files[@]}" -eq 0 ]; then echo '{}'; else yq ea '. as $i ireduce ({}; . * $i)' "${files[@]}"; fi
 }
 
+# Where the service runs (docs/platform/where-a-service-runs.md): the providers it lists, in $may_providers, and the environments it has
+# a folder for, in $may_envs. A folder with an empty values.yaml is enough.
+# shortcut: without a list it runs everywhere, until every service has one. Then make it mandatory.
+where_it_runs() {
+  local base="$svc/deploy/base/values.yaml" f known e p
+  known="$(yq '.clusters[] | select((.role // "workload") == "workload") | .provider' "$INVENTORY" | sort -u)"
+  for f in "$svc"/deploy/env/*/values.yaml "$svc"/deploy/env/*/*/values.yaml; do
+    [ "$(yq '.placement | has("providers")' "$f" 2>/dev/null)" != true ] || die "$(rel "$f"): providers can only be listed in deploy/base/values.yaml"
+  done
+  may_providers="$known" may_envs="$envs"
+  [ -f "$base" ] && [ "$(yq '.placement | has("providers")' "$base" 2>/dev/null)" = true ] || return 0
+  may_providers="$(yq '(.placement.providers // [])[]' "$base")"
+  [ -n "$may_providers" ] || die "placement.providers is empty. Use \"*\", or some of: $(echo $known)"
+  may_envs="$(for e in $envs; do [ ! -d "$svc/deploy/env/$e" ] || echo "$e"; done)"
+  [ -n "$may_envs" ] || die "no environment to run in. Add deploy/env/<environment>/values.yaml, which may be empty, for some of: $(echo $envs)"
+  ! grep -qx production <<<"$may_envs" || grep -qx acceptance <<<"$may_envs" || ! grep -qx acceptance <<<"$envs" ||
+    die "deploy/env/production needs deploy/env/acceptance too, a version has to be healthy there first"
+  if grep -qxF '*' <<<"$may_providers"; then may_providers="$known"; return 0; fi
+  while IFS= read -r p; do grep -qxF -- "$p" <<<"$known" || die "placement.providers: '$p' isn't one of: $(echo $known)"; done <<<"$may_providers"
+  grep -qx kind <<<"$may_providers" || die "placement.providers: kind has to be one of them, so the service can be tried on a laptop"
+  for e in $may_envs; do
+    awk -v e="$e" 'NR == FNR { may[$1]; next } $2 == e && $1 in may { f=1 } END { exit !f }' <(echo "$may_providers") "$work/inventory" \
+      || die "$e: no cluster of $(echo $may_providers) hosts $repository"
+    for p in $may_providers; do
+      awk -v p="$p" -v e="$e" '$1 == p && $2 == e { f=1 } END { exit !f }' "$work/inventory" || echo "skipped: $name, $e: there is no $p cluster" >&2
+    done
+  done
+}
+
 # One line per cluster to render, in $work/plan. Every placement mistake fails here.
 make_plan() {
+  local p wanted=""
+  where_it_runs
+  for p in $providers; do ! grep -qxF -- "$p" <<<"$may_providers" || wanted="$wanted $p"; done; providers="$wanted"
   for dir in "$svc"/deploy/env/*/; do
     env="$(basename "$dir")"
     grep -qx "$env" <<<"$envs" || die "deploy/env/$env: unknown environment (registry: $(echo $envs))"
@@ -150,6 +182,7 @@ make_plan() {
 
   : >"$work/plan"
   for env in $envs; do
+    grep -qx "$env" <<<"$may_envs" || continue
     env_regions="$(E="$env" yq '.environments[strenv(E)].regions[]' "$REGIONS")"
     for r in $env_regions; do
       [ "$(R="$r" yq '.regions | has(strenv(R))' "$REGIONS")" = true ] || die "registry: environment $env lists unknown region '$r'"
@@ -190,6 +223,7 @@ make_plan() {
       done
     done
   done
+  [ -n "$providers" ] || { echo "note: $name doesn't list ${PROVIDERS:-}, nothing to render" >&2; exit 0; }
   [ -s "$work/plan" ] || die "nothing to render"
 }
 
@@ -852,17 +886,24 @@ write_output() {
   else [ -d "$GITOPS_DIR/.git" ] || GITOPS_DIR="$GITOPS_DIR" init >/dev/null; fi
   # The new state is made next to the old one, so locked changes can be left out before anything is written.
   local new="$work/new"; mkdir -p "$new" "$GITOPS_DIR/clusters"; cp -R "$GITOPS_DIR/clusters" "$new/"
-  for p in $providers; do
-    for old in "$new"/clusters/"$p"/*/*/*/{"$repository/$name","_cluster/tenants/$ns/$name.yaml"}; do
+  # Only where the service asks to run. Anywhere else it keeps running as it is (docs/platform/where-a-service-runs.md).
+  local e
+  for p in $providers; do for e in $may_envs; do
+    for old in "$new/clusters/$p/$e"/*/*/{"$repository/$name","_cluster/tenants/$ns/$name.yaml"}; do
       [ ! -e "$old" ] || find "$old" -type f ! -name LOCK -delete
     done
-    { grep -lE "^# Bucket [^ ]+ of $ns/$name\$" /dev/null "$new/clusters/$p"/*/*/_buckets/*.yaml || true; } | tr '\n' '\0' | xargs -0 rm -f
-  done
+    { grep -lE "^# Bucket [^ ]+ of $ns/$name\$" /dev/null "$new/clusters/$p/$e"/*/_buckets/*.yaml || true; } | tr '\n' '\0' | xargs -0 rm -f
+  done; done
+  for old in "$new"/clusters/*/*/*/*/"$repository/$name"/workload.yaml; do
+    IFS=/ read -r p e _ <<<"${old#"$new/clusters/"}"
+    { grep -qxF -- "$p" <<<"$may_providers" && grep -qxF -- "$e" <<<"$may_envs"; } || echo "still running, but not asked for any more: $name, $e on $p. Ask the platform to remove it"
+  done | sort -u >&2
   # On the hubs too, but not what belongs to a cluster this render leaves alone (PROVIDERS).
   local other="" p c who
   while read -r p c; do case " $providers " in *" $p "*) ;; *) other="$other $c $(hub_of "$c")" ;; esac
   done < <(yq '.clusters[] | select((.role // "workload") == "workload") | .provider + " " + .cluster' "$INVENTORY")
   for old in "$new"/clusters/_hub/*/tenants/"$ns/$name"/{_owners,*/*}.yaml; do
+    e="$(basename "$(dirname "$old")")"; [ "$(basename "$old")" = _owners.yaml ] || grep -qxF -- "$e" <<<"$may_envs" || continue
     who="$(basename "$old" .yaml)"; [ "$who" != _owners ] || who="$(cut -d/ -f1 <<<"${old#"$new/clusters/_hub/"}")"
     case "$other " in *" $who "*) ;; *) rm -f "$old" ;; esac
   done

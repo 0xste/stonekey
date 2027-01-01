@@ -3,7 +3,10 @@ package publish
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"go.yaml.in/yaml/v3"
 
 	"stonekey.xyz/cli/internal/render"
 )
@@ -62,4 +65,42 @@ func TestHub(t *testing.T) {
 	o.Hub, o.ClientID, o.Admins = "", "Iv1.abc", "alice, role:x"
 	o.NoCommit = true
 	fails(t, Run(t.Context(), o), "PLATFORM_ADMINS")
+}
+
+// Off for what this machine renders and for what GitHub delivers. Its claims stay, so its data does.
+func TestOff(t *testing.T) {
+	o := checkout(t)
+	o.GitHub, o.Off = true, []string{"org/repo/api"}
+	fails(t, Run(t.Context(), o), "")
+	for file, prefix := range map[string]string{"root-apps.yaml": "", "from-github.yaml": "github-"} {
+		text, err := os.ReadFile(filepath.Join(o.GitOpsDir, "platform", "hub", file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		docs, err := parse(string(text))
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := 0
+		for _, d := range docs {
+			out, err := encode([]*yaml.Node{d})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(out, "org/repo/api") {
+				continue
+			}
+			found++
+			if name := value(d, "metadata", "name"); name != prefix+"services" || !strings.Contains(out, "{{ .name }}/org/repo/api\n") {
+				t.Errorf("%s: %s leaves it out:\n%s", file, name, out)
+			}
+		}
+		if found != 1 {
+			t.Errorf("%s: left out in %d places, want 1", file, found)
+		}
+	}
+	for _, bad := range []string{"api", "org/repo", "org/repo/*", "Org/repo/api", "org/../api/x"} {
+		o.Off = []string{bad}
+		fails(t, Run(t.Context(), o), "must be <org>/<repo>/<service>")
+	}
 }

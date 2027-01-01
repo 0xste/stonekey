@@ -24,7 +24,8 @@ import (
 type Options struct {
 	render.Options
 	Hub                                 string
-	Start, Stop                         string // a local cluster for the hub to make, or to delete
+	Off                                 []string // services the hub doesn't run, <org>/<repo>/<service>
+	Start, Stop                         string   // a local cluster for the hub to make, or to delete
 	Telemetry, Agents, Tetragon, GitHub bool
 	ClientID, Admins                    string // of real GitHub sign-in
 	ArgoCDValues, CrossplaneValues      []string
@@ -376,6 +377,9 @@ func (p *publisher) sources() error {
 	if err != nil {
 		return err
 	}
+	if err := p.edit(rootApps, "services", []string{"ApplicationSet"}, p.leaveOut); err != nil {
+		return err
+	}
 	platform, err := render.PlatformRepository(p.Root)
 	if err != nil {
 		return err
@@ -411,6 +415,35 @@ func (p *publisher) sources() error {
 	p.replace("${BUILD_ISSUER}", render.BuildIssuer)
 	p.replace("${BUILD_WORKFLOW}", render.BuildWorkflow(platform))
 	return nil
+}
+
+var service = regexp.MustCompile(`^[a-z0-9-]+/[a-z0-9._-]+/[a-z0-9-]+$`)
+
+// leaveOut makes the hub skip the folders of services that are switched off (docs/platform/where-a-service-runs.md). It then removes their pods.
+// It looks for claims by themselves, so those and their data stay.
+func (p *publisher) leaveOut(d *yaml.Node) error {
+	for _, generator := range items(d, "spec", "generators") {
+		for _, g := range items(generator, "matrix", "generators") {
+			dirs := items(g, "git", "directories")
+			if len(dirs) == 0 {
+				continue
+			}
+			every, ok := strings.CutSuffix(value(dirs[0], "path"), "/*/*/*")
+			if !ok {
+				return errors.New("services: the first folder has to end in /*/*/*")
+			}
+			for _, off := range p.Off {
+				if !service.MatchString(off) {
+					return fmt.Errorf("SERVICES_OFF: '%s' must be <org>/<repo>/<service>, in lower case", off)
+				}
+				if err := add(g, object{"path": every + "/" + off, "exclude": true}, "git", "directories"); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}
+	return errors.New("services: no folders to leave one out of")
 }
 
 var (

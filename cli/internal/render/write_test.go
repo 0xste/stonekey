@@ -44,7 +44,7 @@ func TestRun(t *testing.T) {
 		"clusters/_hub/hub/tenants/team--shop/_tenant.yaml",
 		acceptance + "_cluster/tenants/team--shop/_tenant.yaml", acceptance + "_cluster/tenants/team--shop/api.yaml",
 		acceptance + "team/shop/api/RENDER_INFO", acceptance + "team/shop/api/claims/b.yaml", acceptance + "team/shop/api/workload.yaml",
-		"clusters/kind/acceptance/eu-central/_buckets/" + bucketID("kind", "acceptance", "eu-central", "team--shop", "assets") + ".yaml",
+		"clusters/kind/acceptance/eu-central/_buckets/" + BucketID("kind", "acceptance", "eu-central", "team--shop", "assets") + ".yaml",
 	}
 	slices.Sort(want)
 	if !slices.Equal(first.paths(), want) {

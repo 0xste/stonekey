@@ -86,7 +86,7 @@ func peers(listed any) ([]string, error) {
 		if !repositoryName.MatchString(name) {
 			return nil, fmt.Errorf("network: tenant '%s' must be <org>/<repo>", tenant)
 		}
-		namespaces = append(namespaces, namespaceOf(name))
+		namespaces = append(namespaces, NamespaceOf(name))
 	}
 	return namespaces, nil
 }

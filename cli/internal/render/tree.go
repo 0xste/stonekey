@@ -49,10 +49,15 @@ func (t tree) paths() []string { return slices.Sorted(maps.Keys(t)) }
 
 // lockOver returns the LOCK that covers a path, if any (docs/platform/locks.md).
 func (t tree) lockOver(p string) string {
+	return LockOver(p, func(file string) bool { _, ok := t[file]; return ok })
+}
+
+// LockOver is the same for any place that files are in.
+func LockOver(p string, exists func(file string) bool) string {
 	for p != "." {
 		p = path.Dir(p)
 		lock := path.Join(p, "LOCK")
-		if _, ok := t[lock]; ok {
+		if exists(lock) {
 			return lock
 		}
 	}

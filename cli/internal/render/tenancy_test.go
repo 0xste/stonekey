@@ -79,13 +79,13 @@ func TestBucketID(t *testing.T) {
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
-			got := bucketID("eks", "production", "us-east", tt.namespace, tt.claim)
+			got := BucketID("eks", "production", "us-east", tt.namespace, tt.claim)
 			if base := got[:max(0, len(got)-9)]; base != tt.want || len(got) > 63 {
-				t.Errorf("bucketID() = %s, want %s and a hash", got, tt.want)
+				t.Errorf("BucketID() = %s, want %s and a hash", got, tt.want)
 			}
 		})
 	}
-	if bucketID("eks", "production", "us-east", "a--b", "x") == bucketID("gke", "production", "us-east", "a--b", "x") {
+	if BucketID("eks", "production", "us-east", "a--b", "x") == BucketID("gke", "production", "us-east", "a--b", "x") {
 		t.Error("two providers share a bucket's name")
 	}
 }
@@ -97,7 +97,7 @@ func TestStoredBuckets(t *testing.T) {
 	fails(t, err, "")
 	dir := "clusters/kind/acceptance/eu-central/_buckets/"
 	fails(t, r.storedBuckets(c, claims), "")
-	if want := dir + bucketID("kind", "acceptance", "eu-central", "team--shop", "assets") + ".yaml"; !slices.Equal(r.out.paths(), []string{want}) {
+	if want := dir + BucketID("kind", "acceptance", "eu-central", "team--shop", "assets") + ".yaml"; !slices.Equal(r.out.paths(), []string{want}) {
 		t.Errorf("storedBuckets() wrote %v, want %s", r.out.paths(), want)
 	}
 	r.out, r.old = tree{}, tree{dir + "first-name.yaml": "# Bucket assets of team--shop/api\n", dir + "a.yaml": "# Bucket assets of team--other/api\n"}

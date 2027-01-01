@@ -100,6 +100,42 @@ refused() {
   refused
 }
 
+# Argo CD applies these with full rights, so what the render step says is in them is checked again.
+@test "copy: refuses a tenant's setup that isn't exactly what the platform makes" {
+  owners='/example-service/ @amy\n* @lead @org/team\n'
+  mkdir "$T/tenant"; cp -R "$R/tenant/example-service" "$T/tenant/"; rm "$T/tenant/example-service/CODEOWNERS"
+  printf "$owners" >"$T/tenant/CODEOWNERS"; export REPO_DIR="$T/tenant" PROVIDERS=kind
+  yq -i '.network = {"allowFrom": ["acme/orders"], "allowTo": {"tenants": ["acme/pay"], "hosts": ["api.example.com"], "ranges": [{"cidr": "203.0.113.0/24", "port": 5432}]}}' \
+    "$T/tenant/example-service/deploy/base/values.yaml"
+  deliver render "$T/tenant/example-service" "$PATCH"; [ "$status" -eq 0 ]; cp "$PATCH" "$T/good"
+  hub=clusters/_hub/local-mgmt-1/tenants/org--repo; c=clusters/kind/development/eu-west/local-dev-1/_cluster/tenants/org--repo
+  forged() { # <file> <command that changes it on stdin>
+    git -C "$R" reset -q --hard; git -C "$R" clean -fdq clusters; git -C "$R" apply --index "$T/good"
+    sh -c "$2" <"$R/$1" >"$T/forged"; ! cmp -s "$T/forged" "$R/$1" || return 1
+    cp "$T/forged" "$R/$1"; git -C "$R" add -A clusters; git -C "$R" diff --cached --binary >"$PATCH"; git -C "$R" reset -q --hard
+    refused && grep -q "$1" <<<"$output"
+  }
+  admin='printf -- "---\napiVersion: rbac.authorization.k8s.io/v1\nkind: ClusterRoleBinding\nmetadata: { name: x }\nroleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: cluster-admin }\n"'
+  for f in "$hub/_tenant.yaml" "$hub/example-api/_owners.yaml" "$hub/example-api/development/local-dev-1.yaml" "$c/_tenant.yaml" "$c/example-api.yaml"; do
+    echo "$f"; forged "$f" "cat; $admin"
+  done
+  forged "$hub/_tenant.yaml" "sed 's/clusterResourceWhitelist: \[\]/clusterResourceWhitelist: [{ group: \"*\", kind: \"*\" }]/'"   # the right kinds, too many rights
+  forged "$hub/_tenant.yaml" "sed 's#secret/data/org--repo/#secret/data/#'"
+  forged "$hub/example-api/development/local-dev-1.yaml" "sed 's/pods.eks.amazonaws.com/ec2.amazonaws.com/'"
+  forged "$c/_tenant.yaml" "sed 's/enforce: restricted/enforce: privileged/'"
+  forged "$c/example-api.yaml" "sed 's/app.kubernetes.io.instance: example-api/app.kubernetes.io\/instance: other/'"
+  git -C "$R" reset -q --hard; git -C "$R" clean -fdq clusters
+  cp "$T/good" "$PATCH"; deliver copy "$PATCH"; [ "$status" -eq 0 ]
+  [ -z "$(ls -d "$(dirname "$R")"/setup.* 2>/dev/null)" ]
+}
+@test "copy: refuses a private address in a service's network rules" {
+  export PROVIDERS=kind
+  yq -i '.network.allowTo.ranges = [{"cidr": "203.0.113.0/24", "port": 443}]' "$R/tenant/example-service/deploy/base/values.yaml"
+  deliver render "$R/tenant/example-service" "$PATCH"; [ "$status" -eq 0 ]; git -C "$R" reset -q --hard; git -C "$R" clean -fdq clusters
+  sed -i.bak 's#203.0.113.0/24#169.254.169.254/32#' "$PATCH"
+  refused; grep -q "includes private or reserved addresses" <<<"$output"
+}
+
 @test "copy: when the branch moves before the push, tries again on top of it" {
   patch_adding clusters/eks/development/eu-west/eks-dev-euw1/org/repo/api/workload.yaml
   # Someone else pushes while we make our first commit.

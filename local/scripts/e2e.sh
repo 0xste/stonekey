@@ -13,6 +13,7 @@
 #            9. nothing on the hub is written all the time, as a repair that never works would be
 #           10. whoever breaks into Grafana reaches the stores and Dex, and nothing else on the hub or outside
 #           11. nobody deletes a definition by accident, and every bucket or cluster with it
+#           12. the gateway drops headers a stranger forged, and those that say what a service runs on
 #
 #   e2e.sh <workload-context> <hub-context>
 set -euo pipefail
@@ -266,6 +267,57 @@ if [ -z "$d" ]; then bad "no example service, so nothing was sent between nodes"
   kill "$forward"; wait "$forward" 2>/dev/null || true
   [ "$sent" -gt 800000 ] && ok "traffic between nodes is encrypted ($sent bytes)" || bad "traffic between nodes is not encrypted (only $sent of 800000 bytes)"
 fi
+
+echo "== workload: what the gateway believes, and tells"
+# A service that answers with the headers it got, asked by a stranger who forges them.
+k delete ns e2e-gateway --ignore-not-found >/dev/null
+k apply -f - >/dev/null <<YAML
+{ apiVersion: v1, kind: Namespace, metadata: { name: e2e-gateway, labels: { stonekey.xyz/gateway-access: "true", pod-security.kubernetes.io/enforce: restricted } } }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: echo, namespace: e2e-gateway }
+data:
+  default.conf: |
+    server { listen 8080; location / {
+      default_type text/plain; add_header X-Powered-By e2e; add_header Via e2e; add_header X-Own e2e;
+      return 200 "forged=[\$http_forwarded\$http_x_real_ip\$http_x_client_geo\$http_x_stonekey_region\$http_x_forwarded_host\$http_x_forwarded_user\$http_x_auth_request_email\$http_x_original_url] from=[\$http_x_forwarded_for] own=[\$http_x_own]"; } }
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: echo, namespace: e2e-gateway, labels: { app: echo } }
+spec:
+  automountServiceAccountToken: false
+  nodeSelector: { stonekey.xyz/node-pool: tenant }
+  securityContext: { runAsNonRoot: true, seccompProfile: { type: RuntimeDefault } }
+  containers:
+    - name: echo
+      image: $(k get deploy -A -l app.kubernetes.io/instance=example-api -o jsonpath='{.items[0].spec.template.spec.containers[0].image}')
+      volumeMounts: [{ name: settings, mountPath: /etc/nginx/conf.d }]
+      resources: { limits: { memory: 64Mi } }
+      securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: [ALL] } }
+  volumes: [{ name: settings, configMap: { name: echo } }]
+---
+{ apiVersion: v1, kind: Service, metadata: { name: echo, namespace: e2e-gateway }, spec: { selector: { app: echo }, ports: [{ port: 8080 }] } }
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: { name: echo, namespace: e2e-gateway }
+spec:
+  parentRefs: [{ name: stonekey, namespace: stonekey-gateway }]
+  hostnames: [echo.e2e-gateway.stonekey.localhost]
+  rules: [{ backendRefs: [{ name: echo, port: 8080 }] }]
+YAML
+k -n e2e-gateway wait pod echo --for=condition=Ready --timeout=120s >/dev/null || true
+kubectl --context "$ctx" -n envoy-gateway-system port-forward service/stonekey-gateway-nodeport 18082:8080 >/dev/null 2>&1 & forward=$!
+ask() { curl -s -i --max-time 5 -H "Host: echo.e2e-gateway.stonekey.localhost" "$@" http://127.0.0.1:18082/ | tr -d '\r'; }
+for _ in $(seq 30); do grep -q '^x-own: e2e' <<<"$(ask)" && break; sleep 1; done
+got="$(ask -H 'X-Own: mine' -H 'X-Forwarded-For: 192.0.2.66' -H 'Forwarded: for=192.0.2.66' -H 'X-Real-IP: 192.0.2.66' -H 'X-Client-Geo: NA' -H 'X-Stonekey-Region: mars' \
+  -H 'X-Forwarded-Host: evil.example.com' -H 'X-Forwarded-User: admin' -H 'X-Auth-Request-Email: admin@example.com' -H 'X-Original-URL: /admin')"
+if grep -qE 'forged=\[\] from=\[[0-9a-f.:]+\] own=\[mine\]' <<<"$got" && ! grep -q 192.0.2.66 <<<"$got"; then ok "a service doesn't see what a stranger forged, only the gateway's own"; else bad "forged headers reach a service: $(tail -1 <<<"$got")"; fi
+if grep -qi '^x-own: e2e' <<<"$got" && ! grep -qiE '^(server|x-powered-by|via):' <<<"$got"; then ok "and its answer doesn't say what it runs on"; else bad "its answer says what it runs on: $(grep -iE '^(server|x-powered-by|via):' <<<"$got" | xargs)"; fi
+kill "$forward"; wait "$forward" 2>/dev/null || true
+k delete ns e2e-gateway --wait=false >/dev/null
 
 echo "== gitops reconcile (hub Argo CD -> $cluster)"
 GITOPS_DIR="${GITOPS_DIR:-$infra/build/gitops}"

@@ -1,6 +1,6 @@
 # Spec: hardening, after looking at it as an attacker
 
-Status: **agreed.** The review was done on 30 December 2026, on the local hub and one cluster, reading only and with dry runs. Fixed since: A3, A7, A2 for tenants and the page, but not for the platform's own add-ons, and A1 on the hub, except that Crossplane can still read every Secret, B2 but for the image rules, B5 and B6.
+Status: **agreed.** The review was done on 30 December 2026, on the local hub and one cluster, reading only and with dry runs. Fixed since: A3, A7, A2 for tenants and the page, but not for the platform's own add-ons, and A1 on the hub, except that Crossplane can still read every Secret, B2 but for the image rules, B5, B6, B11 and C2.
 
 ## Goal
 **No single mistake, stolen key or broken program is enough.** For each way in, at least two layers that don't depend on each other stand between it and other tenants, secrets or production.
@@ -59,9 +59,9 @@ What anyone on the internet could reach on a real cluster: the gateway, and noth
 | **B8** | **No limits.** No policy for requests, connections, time or size. A small burst, 300 requests with 30 at once, was all let through | Limits per caller and per service at the gateway, with safe defaults that a team can lower |
 | **B9** | **Nothing in front** against floods and common attacks | The cloud's own protection. The gateway then takes traffic from there only |
 | **B10** | **All tenants share a parent domain.** A page can set cookies for its parent, so one tenant's service can disturb another's sign-in | A domain only for tenants, on the [Public Suffix List](https://publicsuffix.org/), so browsers keep them apart |
-| **B11** | **Headers from strangers are believed.** Locally `x-client-geo` picks the region | The gateway removes such headers, and `X-Forwarded-For`, and sets its own |
+| **B11** ✅ | **Headers from strangers are believed.** Locally `x-client-geo` picks the region | The gateway removes such headers, and `X-Forwarded-For`, and sets its own |
 | **C1** | **Names that stay behind.** If a name outlives its load balancer, somebody else can get that address | The name goes first, and a daily check looks for names that lead nowhere |
-| **C2** | **Services say what they run,** such as `nginx/1.31.11` | Our nginx stops saying it. The gateway removes the header |
+| **C2** ✅ | **Services say what they run,** such as `nginx/1.31.11` | Our nginx stops saying it. The gateway removes the header |
 
 **Control planes are where a cloud's defaults work against us.** Amazon [gives a new EKS cluster a public one](https://docs.aws.amazon.com/eks/latest/userguide/cluster-endpoint.html), guarded by sign-in alone. On the first real cloud:
 

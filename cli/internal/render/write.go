@@ -244,10 +244,10 @@ func InitGitOps(ctx context.Context, o Options) error {
 
 // CommitGitOps commits all that changed there, as the bot.
 func CommitGitOps(ctx context.Context, o Options, message string) error {
-	if _, err := git(ctx, o.GitOpsDir, "add", "-A"); err != nil {
+	if _, err := Git(ctx, o.GitOpsDir, "add", "-A"); err != nil {
 		return err
 	}
-	_, err := git(ctx, o.GitOpsDir, "diff", "--cached", "--quiet")
+	_, err := Git(ctx, o.GitOpsDir, "diff", "--cached", "--quiet")
 	if err == nil {
 		fmt.Fprintln(o.Stdout, "gitops: no changes")
 		return nil
@@ -255,10 +255,10 @@ func CommitGitOps(ctx context.Context, o Options, message string) error {
 	if exit := new(exec.ExitError); !errors.As(err, &exit) || exit.ExitCode() != 1 {
 		return err
 	}
-	if _, err := git(ctx, o.GitOpsDir, "-c", "user.name="+BotName, "-c", "user.email="+BotEmail, "commit", "-q", "-m", message); err != nil {
+	if _, err := Git(ctx, o.GitOpsDir, "-c", "user.name="+BotName, "-c", "user.email="+BotEmail, "commit", "-q", "-m", message); err != nil {
 		return err
 	}
-	commit, err := git(ctx, o.GitOpsDir, "rev-parse", "--short", "HEAD")
+	commit, err := Git(ctx, o.GitOpsDir, "rev-parse", "--short", "HEAD")
 	if err != nil {
 		return err
 	}

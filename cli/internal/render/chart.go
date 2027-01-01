@@ -224,7 +224,7 @@ func (r *renderer) template(ctx context.Context, t target, c chart, layers []str
 
 // git runs git in the platform's checkout.
 func (r *renderer) git(ctx context.Context, args ...string) (string, error) {
-	return git(ctx, r.Root, args...)
+	return Git(ctx, r.Root, args...)
 }
 
 // platformCommit says which version of the platform renders.

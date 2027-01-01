@@ -25,12 +25,11 @@ func Run(ctx context.Context, o render.Options, base string) error {
 	}
 	defer os.RemoveAll(work)
 	checkout := filepath.Join(work, "base")
-	// With the tags, for a service on an older chart.
-	if out, err := exec.CommandContext(ctx, "git", "-C", o.Root, "worktree", "add", "-q", "--detach", checkout, base).CombinedOutput(); err != nil {
-		return fmt.Errorf("can't check out %s: %w: %s", base, err, bytes.TrimSpace(out))
+	remove, err := Checkout(ctx, o.Root, checkout, base)
+	if err != nil {
+		return err
 	}
-	// Also when this was cancelled, or git keeps listing it.
-	defer exec.Command("git", "-C", o.Root, "worktree", "remove", "--force", checkout).Run()
+	defer remove()
 
 	before, after := filepath.Join(work, "old"), filepath.Join(work, "new")
 	then, err := at(o, checkout)
@@ -76,6 +75,15 @@ func Run(ctx context.Context, o render.Options, base string) error {
 	}
 	_, err = fmt.Fprintln(o.Stdout, answer)
 	return err
+}
+
+// Checkout puts another commit of the platform in a folder, with the tags, for a service on an older chart.
+func Checkout(ctx context.Context, root, dir, commit string) (remove func(), err error) {
+	if out, err := exec.CommandContext(ctx, "git", "-C", root, "worktree", "add", "-q", "--detach", dir, commit).CombinedOutput(); err != nil {
+		return nil, fmt.Errorf("can't check out %s: %w: %s", commit, err, bytes.TrimSpace(out))
+	}
+	// Also when this was cancelled, or git keeps listing it.
+	return func() { _ = exec.Command("git", "-C", root, "worktree", "remove", "--force", dir).Run() }, nil
 }
 
 // at returns the same options for another checkout. What was pointed outside this one stays.

@@ -48,7 +48,8 @@ func placeOf(p []string) (place, error) {
 	return place{}, fmt.Errorf("%s: not a path the renderer writes", filepath.Join(p...))
 }
 
-func objects(dir string) (map[place]map[key]object, error) {
+// objects reads the rendered files that are wanted, by their path under clusters/.
+func objects(dir string, wanted func(path []string) bool) (map[place]map[key]object, error) {
 	all := map[place]map[key]object{}
 	root := filepath.Join(dir, "clusters")
 	err := filepath.WalkDir(root, func(file string, e fs.DirEntry, err error) error {
@@ -59,7 +60,11 @@ func objects(dir string) (map[place]map[key]object, error) {
 		if err != nil {
 			return err
 		}
-		where, err := placeOf(strings.Split(filepath.ToSlash(in), "/"))
+		path := strings.Split(filepath.ToSlash(in), "/")
+		if !wanted(path) {
+			return nil
+		}
+		where, err := placeOf(path)
 		if err != nil {
 			return err
 		}
@@ -139,6 +144,8 @@ type finding struct {
 	text string
 }
 
+const restart = "pods restart"
+
 // changes returns the findings for one place, the riskiest first, and every changed value.
 func changes(before, after map[key]object) (found []finding, details []string) {
 	add := func(r risk, format string, args ...any) {
@@ -186,9 +193,9 @@ func changes(before, after map[key]object) (found []finding, details []string) {
 			case y[".spec.replicas"] == 0:
 				add(high, "no copies run")
 			case y[".spec.strategy.rollingUpdate.maxUnavailable"] == 0:
-				add(low, "pods restart, a new one before each old one goes")
+				add(low, restart+", a new one before each old one goes")
 			default:
-				add(low, "pods restart")
+				add(low, restart)
 			}
 		}
 	}
@@ -231,27 +238,25 @@ func (g group) order() int {
 	return len(order)
 }
 
-// compare says what changes between two rendered folders, as Markdown.
-func compare(before, after, warning string) (string, error) {
-	a, err := objects(before)
+// diff is the changed values that are the same in several places.
+type diff struct {
+	text   string
+	places []string
+}
+
+// differences between two rendered folders, in the files that are wanted.
+func differences(before, after string, wanted func(path []string) bool) (groups []group, diffs []diff, err error) {
+	a, err := objects(before, wanted)
 	if err != nil {
-		return "", err
+		return nil, nil, err
 	}
-	b, err := objects(after)
+	b, err := objects(after, wanted)
 	if err != nil {
-		return "", err
+		return nil, nil, err
 	}
-	var groups []group
-	type diff struct {
-		text   string
-		places []string
-	}
-	var diffs []diff
-	worst := none
 	for _, p := range keys(a, b, place.compare) {
 		found, details := changes(a[p], b[p])
 		if len(found) > 0 {
-			worst = max(worst, found[0].risk)
 			i := slices.IndexFunc(groups, func(g group) bool { return g.env == p.env && slices.Equal(g.found, found) })
 			if i < 0 {
 				i, groups = len(groups), append(groups, group{env: p.env, found: found})
@@ -266,6 +271,22 @@ func compare(before, after, warning string) (string, error) {
 			}
 			diffs[i].places = append(diffs[i].places, p.env+": "+p.where)
 		}
+	}
+	slices.SortStableFunc(groups, func(a, b group) int {
+		return cmp.Or(cmp.Compare(a.order(), b.order()), slices.Compare(a.places, b.places))
+	})
+	return groups, diffs, nil
+}
+
+// compare says what changes between two rendered folders, as Markdown.
+func compare(before, after, warning string) (string, error) {
+	groups, diffs, err := differences(before, after, func([]string) bool { return true })
+	if err != nil {
+		return "", err
+	}
+	worst := none
+	for _, g := range groups {
+		worst = max(worst, g.found[0].risk)
 	}
 	var s strings.Builder
 	switch {
@@ -282,9 +303,6 @@ func compare(before, after, warning string) (string, error) {
 		s.WriteString("\n" + warning + "\n")
 	}
 	s.WriteString("\n| Environment | Where | What changes | Risk |\n| --- | --- | --- | --- |\n")
-	slices.SortStableFunc(groups, func(a, b group) int {
-		return cmp.Or(cmp.Compare(a.order(), b.order()), slices.Compare(a.places, b.places))
-	})
 	for _, g := range groups {
 		var texts []string
 		for _, f := range g.found {

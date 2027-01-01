@@ -69,7 +69,7 @@ var originURL = regexp.MustCompile(`^.*[:/]([^/:]+/[^/]+?)(\.git)?/?$`)
 
 // Origin returns <org>/<repo> of the checkout a folder is in, or nothing.
 func Origin(ctx context.Context, dir string) string {
-	url, err := git(ctx, dir, "remote", "get-url", "origin")
+	url, err := Git(ctx, dir, "remote", "get-url", "origin")
 	if err != nil {
 		return ""
 	}

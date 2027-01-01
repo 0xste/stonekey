@@ -20,7 +20,7 @@ func TestSetup(t *testing.T) {
 	o.Root, o.Repository, o.RepositoryID = root, "Org/Repo", "42"
 	o.Inventory, o.Regions, o.Quotas = filepath.Join(in, "clusters.yaml"), filepath.Join(in, "regions.yaml"), filepath.Join(in, "quotas.yaml")
 	o.TargetsDir, o.Providers, o.Monorepo = filepath.Join(root, "platform", "targets"), []string{"kind"}, true
-	if d, err = New(t.Context(), o, ""); err != nil {
+	if d, err = New(t.Context(), o); err != nil {
 		t.Fatal(err)
 	}
 	o = d.Options

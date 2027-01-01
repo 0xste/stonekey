@@ -34,6 +34,9 @@ func (d *Delivery) changes(ctx context.Context) ([]change, error) {
 		return nil, err
 	}
 	var all []change
+	if out == "" {
+		return nil, nil
+	}
 	field := strings.Split(strings.TrimSuffix(out, "\x00"), "\x00")
 	for i := 0; i+1 < len(field); i += 2 {
 		modes := strings.Fields(strings.TrimPrefix(field[i], ":"))
@@ -41,9 +44,6 @@ func (d *Delivery) changes(ctx context.Context) ([]change, error) {
 			return nil, fmt.Errorf("can't read git's list of changes: %q", field[i])
 		}
 		all = append(all, change{path: field[i+1], mode: modes[1], before: modes[0] != gone, deleted: modes[1] == gone})
-	}
-	if len(all) == 0 {
-		return nil, errors.New("the patch changes nothing")
 	}
 	return all, nil
 }
@@ -58,6 +58,9 @@ func (d *Delivery) allowed(ctx context.Context, region string) error {
 	changes, err := d.changes(ctx)
 	if err != nil {
 		return err
+	}
+	if len(changes) == 0 {
+		return errors.New("the patch changes nothing")
 	}
 	const n = `[a-z0-9-]+`
 	ns, repository := regexp.QuoteMeta(d.namespace), regexp.QuoteMeta(d.repository)

@@ -157,7 +157,7 @@ func TestCopyOthers(t *testing.T) {
 		if err := write(patch+".held", "beta held\n"); err != nil {
 			t.Fatal(err)
 		}
-		d.runURL = "https://example.com/1"
+		d.RunURL = "https://example.com/1"
 		fails(t, d.Copy(t.Context(), patch), "beta held") // after the rest is deployed
 		want := "stonekey-bot chore: deploy org/repo\n\nSource: org/repo@abc\nChecks: passed (https://example.com/1)"
 		if got := d.run(t, "log", "-1", "--format=%an %B", "origin/main"); got != want {

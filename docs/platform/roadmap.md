@@ -13,8 +13,8 @@ What comes next, in order. What works today is in [status.md](status.md). A phas
 New kinds of claim all come through [one form, with the same security questions](claims.md), which is what makes them quick to add.
 
 ## Phases
-**A working base comes before features** ([why](../decisions/0014-baseline-before-features.md)). Google Cloud and GitHub's runners are on
-hold, so each phase is done locally as far as it goes.
+**A working base comes before features** ([why](../decisions/0014-baseline-before-features.md)). Building on Google Cloud and GitHub's
+runners are on hold, so each phase is done locally as far as it goes.
 
 | Phase | Item | Spec | Waits for |
 | --- | --- | --- | --- |
@@ -31,6 +31,7 @@ hold, so each phase is done locally as far as it goes.
 | | Hardening after a security review: least privilege for our own tools, two layers everywhere, and the public way in | [agreed](hardening.md) | |
 | | What Crossplane may do: many small identities in place of admin | [agreed](crossplane-rights.md) | |
 | | How AWS is laid out: an account and a network per tenant and environment, one for the hub, one central router as the only way between networks, IPv6 next to IPv4. Control planes [private from the start](hardening.md#public-networking), and how the laptop reaches the first one | to write, just before AWS | |
+| | How it runs on Google Cloud: inside an existing organisation, a project per tenant and environment for what tenants claim, private GKE clusters | [draft](gcp.md) | Four answers |
 | | Everything on a real cluster: network, claims, sign-in, signing, delivery | none, it's the test | An AWS account, GitHub's runners |
 | **A paved path** | Anyone can add a kind of claim with an AI agent, and checks nobody can bend keep tenants safe. The form and the quick checks now, next to everything else. The checks on a cluster once the hub makes clusters | [agreed](claims.md) | |
 | | Something complex with an operator, such as ClickHouse, as a kind of claim on machines of its own | [draft](claim-operators.md) | Four answers |

@@ -24,7 +24,7 @@ spec:
       cosign:
         keyless:
           identities:
-            - issuer: "${BUILD_ISSUER}" # both from platform/render/shared.sh
+            - issuer: "${BUILD_ISSUER}" # both from the CLI, which trusts the same when it delivers
               subject: "${BUILD_WORKFLOW}"
   validations:
     - expression: >-

@@ -1,6 +1,6 @@
 # Spec: each service says where it runs
 
-Status: **steps 1 and 2 are built:** a service can say it, and ours do. Nothing requires it yet.
+Status: **steps 1 to 3 are built:** every service has to say it.
 
 ## Goal
 A service lists its providers, and has a folder for each environment it runs in. The deploy repository holds exactly that, and nothing by default.

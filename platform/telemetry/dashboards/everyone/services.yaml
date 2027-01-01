@@ -1,4 +1,4 @@
-# In every workspace, over that tenant's own data. The format: ../../../render/dashboards.sh
+# In every workspace, over that tenant's own data. The format: cli/internal/publish/grafana.go
 title: Services
 from: "ours. Over a tenant's own data, which no vendor's knows"
 panels:

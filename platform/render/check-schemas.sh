@@ -6,8 +6,9 @@
 #
 # Custom kinds have no published schema and are skipped, by their group. Never use -ignore-missing-schemas for that: then a removed API passes too.
 set -euo pipefail
-versions="${KUBE_VERSIONS:-1.35.8 1.36.8}" # the one we run, and the next
-cache="$(cd "$(dirname "$0")/../.." && pwd)/build/.kubeconform-cache"; mkdir -p "$cache"
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+versions="${KUBE_VERSIONS:-$(yq -e '.kubernetes + " " + .nextKubernetes' "$root/platform/inventory/platform.yaml")}"
+cache="$root/build/.kubeconform-cache"; mkdir -p "$cache"
 files=(); while IFS= read -r f; do files+=("$f"); done < <(find "$@" -type f -name '*.yaml')
 [ "${#files[@]}" -gt 0 ] || { echo "error: no manifests in $*" >&2; exit 1; }
 # Kubernetes' own groups have no dot, or end in .k8s.io. The Gateway API and external-dns do too, but are installed separately.

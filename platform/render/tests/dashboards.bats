@@ -20,7 +20,8 @@ sum() { { shasum -a 256 "$1" 2>/dev/null || sha256sum "$1"; } | cut -d' ' -f1; }
 }
 
 @test "dashboards: all fit in one ConfigMap, with a name each, and say they are managed in git" {
-  "$INFRA/platform/render/dashboards.sh" >"$BATS_TEST_TMPDIR/all.yaml"
+  GITOPS_DIR="$BATS_TEST_TMPDIR/gitops" NO_COMMIT=1 "$INFRA/platform/render/publish-platform.sh"
+  yq 'select(.metadata.name == "grafana-dashboards")' "$BATS_TEST_TMPDIR/gitops/platform/telemetry/grafana.yaml" >"$BATS_TEST_TMPDIR/all.yaml"
   [ "$(wc -c <"$BATS_TEST_TMPDIR/all.yaml")" -lt 900000 ]   # Kubernetes refuses 1 MiB
   [ -z "$(yq '.data[] | from_json | select(.tags | contains(["managed-in-git"]) | not) | .title' "$BATS_TEST_TMPDIR/all.yaml")" ]
   uids="$(yq '.data[] | from_json | .uid' "$BATS_TEST_TMPDIR/all.yaml")"

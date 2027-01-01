@@ -990,7 +990,7 @@ runs_in() { (cd "$GITOPS_DIR/clusters" && ls -d */*/*/*/team/a/api | cut -d/ -f1
 
 @test "where: a mistake fails, says what is possible and writes nothing" {
   no() { local says="$1"; shift; runs "$@"; render; [ "$status" -ne 0 ] && [[ "$output" == *"$says"* ]] && [ ! -e "$GITOPS_DIR/clusters" ] || { echo "$output"; return 1; }; }
-  no "providers is empty. Use \"*\", or some of: eks kind" '[]' development
+  no "has to say where the service runs, in placement.providers. Use [\"*\"], or some of: eks kind" '[]' development
   no "no environment to run in. Add .stonekey/api/<environment>/values.yaml, which may be empty, for some of: development production" '[kind]'
   no "'azure' isn't one of: eks kind" '[kind, azure]' development
   no "staging: unknown environment" '[kind]' development staging

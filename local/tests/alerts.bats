@@ -6,6 +6,7 @@ setup() {
   INFRA="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"; RUNTIME="${KIND_EXPERIMENTAL_PROVIDER:-docker}"; n="sk-alerts-$$-$BATS_TEST_NUMBER"; T="$BATS_TEST_TMPDIR"
   M="$INFRA/platform/telemetry/mimir.yaml"
   yq 'select(.kind == "ConfigMap") | .data."mimir.yaml"' "$M" >"$T/mimir.yaml"; chmod 644 "$T/mimir.yaml"
+  GITOPS_DIR="$T/gitops" NO_COMMIT=1 "$INFRA/platform/render/publish-platform.sh"
   "$RUNTIME" create --name "$n" -p 127.0.0.1::8080 --user 10001 --tmpfs /data:uid=10001 -e retention=24h \
     "$(yq 'select(.kind == "Deployment") | .spec.template.spec.containers[0].image' "$M")" -config.file=/mimir.yaml -config.expand-env=true >/dev/null
   "$RUNTIME" cp "$T/mimir.yaml" "$n:/mimir.yaml"; "$RUNTIME" start "$n" >/dev/null
@@ -28,7 +29,7 @@ print(json.dumps({"resourceMetrics": [{"scopeMetrics": [{"metrics": [{"name": m,
 }
 # "<alert>: <what it is about>" for each that would start. Not those that start when nothing is there.
 starts() { # <everyone or platform> <label>...
-  "$INFRA/platform/render/alerts.sh" | F="$1.json" yq '.data[strenv(F)] | select(.)' |
+  F="$1.json" yq 'select(.metadata.name == "grafana-alerts") | .data[strenv(F)]' "$T/gitops/platform/telemetry/grafana.yaml" |
     yq -p json -o json -I0 '.rules[] | select(.data[0].datasourceUid == "mimir") | {"title": .title, "q": .data[0].model.expr}' | python3 -c '
 import json, sys, urllib.parse, urllib.request
 for rule in map(json.loads, sys.stdin):

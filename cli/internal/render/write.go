@@ -222,7 +222,13 @@ func (r *renderer) remove(p string) error {
 	return nil
 }
 
-// commitAll commits as the bot, the only one who may (platform/render/shared.sh).
+// The bot is the only one who may commit to the GitOps repository (platform/render/shared.sh).
+const (
+	BotName  = "stonekey-bot"
+	BotEmail = "stonekey-bot@stonekey.local"
+)
+
+// commitAll commits as the bot.
 func (r *renderer) commitAll(ctx context.Context) error {
 	if _, err := git(ctx, r.GitOpsDir, "add", "-A"); err != nil {
 		return err
@@ -236,7 +242,7 @@ func (r *renderer) commitAll(ctx context.Context) error {
 		return err
 	}
 	message := fmt.Sprintf("render %s/%s (platform %s)", r.service.repository, r.service.name, r.commit)
-	if _, err := git(ctx, r.GitOpsDir, "-c", "user.name=stonekey-bot", "-c", "user.email=stonekey-bot@stonekey.local", "commit", "-q", "-m", message); err != nil {
+	if _, err := git(ctx, r.GitOpsDir, "-c", "user.name="+BotName, "-c", "user.email="+BotEmail, "commit", "-q", "-m", message); err != nil {
 		return err
 	}
 	commit, err := git(ctx, r.GitOpsDir, "rev-parse", "--short", "HEAD")

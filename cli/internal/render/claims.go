@@ -162,7 +162,7 @@ func (r *renderer) storedBuckets(t target, claims []claimFile) error {
 			}
 			logical := c.Metadata.Labels[labelClaim]
 			mark := fmt.Sprintf("# Bucket %s of %s/%s", logical, r.service.namespace, r.service.name)
-			id := bucketID(t.Provider, t.Env, t.Region, r.service.namespace, logical)
+			id := BucketID(t.Provider, t.Env, t.Region, r.service.namespace, logical)
 			for _, p := range r.old.match(dir + "/*.yaml") {
 				if slices.Contains(strings.Split(r.old[p], "\n"), mark) {
 					id = strings.TrimSuffix(path.Base(p), ".yaml")
@@ -195,10 +195,10 @@ var (
 	reservedPrefix   = regexp.MustCompile(`^(xn--|sthree|amzn-s3-demo-|goog)`)
 )
 
-// bucketID is the real name of a tenant's bucket, and its ID on the hub. The cluster is not in it, so moving a service doesn't replace it.
+// BucketID is the real name of a tenant's bucket, and its ID on the hub. The cluster is not in it, so moving a service doesn't replace it.
 // The whole world shares bucket names, so a hash keeps providers, environments, regions and long names apart. "google", "goog" and the
 // other prefixes are reserved by Google or Amazon.
-func bucketID(provider, env, region, namespace, claim string) string {
+func BucketID(provider, env, region, namespace, claim string) string {
 	name := strings.ToLower(namespace + "-" + claim)
 	name = dashes.ReplaceAllString(notInBucketNames.ReplaceAllString(name, "-"), "-")
 	name = reservedPrefix.ReplaceAllString(strings.ReplaceAll(name, "google", "ggl"), "sk-$1")

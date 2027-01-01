@@ -67,15 +67,23 @@ type quotas struct {
 // kind is a Kubernetes kind that a tenant's deploy may contain.
 type kind struct{ Group, Kind, Plural string }
 
+// PlatformRepository is the <owner>/<name> of the platform's own repository, whose builds we trust.
+func PlatformRepository(root string) (string, error) {
+	var about struct{ Repository string }
+	if err := readYAML(filepath.Join(root, "platform", "inventory", "platform.yaml"), &about); err != nil {
+		return "", err
+	}
+	if !regexp.MustCompile(`^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$`).MatchString(about.Repository) {
+		return "", fmt.Errorf("platform/inventory/platform.yaml: repository '%s' must be <owner>/<name>", about.Repository)
+	}
+	return about.Repository, nil
+}
+
 func loadPlatform(o Options) (*platform, error) {
 	p := &platform{}
-	var about struct{ Repository string }
-	if err := readYAML(filepath.Join(o.Root, "platform", "inventory", "platform.yaml"), &about); err != nil {
+	var err error
+	if p.repository, err = PlatformRepository(o.Root); err != nil {
 		return nil, err
-	}
-	p.repository = about.Repository
-	if !regexp.MustCompile(`^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$`).MatchString(p.repository) {
-		return nil, fmt.Errorf("platform/inventory/platform.yaml: repository '%s' must be <owner>/<name>", p.repository)
 	}
 	if err := p.loadClaims(o.Root); err != nil {
 		return nil, err

@@ -25,7 +25,8 @@ var (
 	repositoryID   = regexp.MustCompile(`(?m)^    stonekey\.xyz/repository-id: "([0-9]+)"$`)
 )
 
-func namespaceOf(repository string) string { return strings.Replace(repository, "/", "--", 1) }
+// NamespaceOf is the namespace of a repository's services.
+func NamespaceOf(repository string) string { return strings.Replace(repository, "/", "--", 1) }
 
 // readService works out whose service it is: the folder's name, in the repository that was fetched or is checked out. It refuses a name that
 // belongs to another repository.
@@ -50,7 +51,7 @@ func (r *renderer) readService(ctx context.Context) (*service, error) {
 		fmt.Fprintf(r.Stderr, "note: %s was deployed as %s and keeps that name (repository ID %s)\n", s.repository, first, s.id)
 		s.repository = first
 	}
-	s.namespace = namespaceOf(s.repository)
+	s.namespace = NamespaceOf(s.repository)
 	if !repositoryName.MatchString(s.repository) || len(s.namespace) > 63 {
 		return nil, fmt.Errorf("repository '%s' must be <org>/<repo>, only letters, digits and single dashes, at most 62 characters", s.repository)
 	}

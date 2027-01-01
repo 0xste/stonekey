@@ -33,6 +33,7 @@ var deployKinds = []kind{
 	{"apps", "Deployment", "deployments"},
 	{"autoscaling", "HorizontalPodAutoscaler", "horizontalpodautoscalers"},
 	{"externaldns.k8s.io", "DNSEndpoint", "dnsendpoints"},
+	{"gateway.envoyproxy.io", "BackendTrafficPolicy", "backendtrafficpolicies"}, // a service's own limits, lower than the platform's
 	{"gateway.networking.k8s.io", "HTTPRoute", "httproutes"},
 	{"policy", "PodDisruptionBudget", "poddisruptionbudgets"},
 }

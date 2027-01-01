@@ -122,6 +122,7 @@ Add this job, and each build on your default branch opens a pull request with th
 ```
 
 - **Once for the repository:** turn on "Allow GitHub Actions to create and approve pull requests", in Settings, Actions, General. It only opens them, and never approves or merges one.
+- **With more than one person,** require an approval on your default branch. Otherwise any workflow there with write access could open a pull request and merge it itself.
 - **The first time,** your values need an `image.tag` and an `image.digest`, with any value.
 - **Each service has one pull request,** and a later build updates it.
 - **GitHub doesn't start your own workflows on it,** as with every pull request that a workflow opens. Stonekey's check does run.

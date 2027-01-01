@@ -22,3 +22,31 @@ spec:
         - { op: add, path: /spec/template/spec/containers/0/livenessProbe/timeoutSeconds, value: 10 }
         - { op: add, path: /spec/template/spec/containers/0/livenessProbe/failureThreshold, value: 6 }
         - { op: add, path: /spec/template/spec/containers/0/readinessProbe/timeoutSeconds, value: 10 }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: closed, namespace: capd-system }
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: manager, namespace: capd-system }
+spec:
+  podSelector: { matchLabels: { cluster.x-k8s.io/provider: infrastructure-docker } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports: [{ port: 9443 }] # the hub's control plane, for its checks
+      from:
+        - { ipBlock: { cidr: 10.0.0.0/8, except: [10.244.0.0/16] } }
+        - { ipBlock: { cidr: 172.16.0.0/12 } }
+        - { ipBlock: { cidr: 192.168.0.0/16 } }
+  egress:
+    - ports: [{ port: 6443 }, { port: 7443 }] # the hub's control plane, and the clusters'. 7443 is the load balancer's in front of a local one
+      to:
+        - { ipBlock: { cidr: 10.0.0.0/8, except: [10.244.0.0/16] } }
+        - { ipBlock: { cidr: 172.16.0.0/12 } }
+        - { ipBlock: { cidr: 192.168.0.0/16 } }
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }, podSelector: { matchLabels: { k8s-app: kube-dns } } }]
+      ports: [{ port: 53, protocol: UDP }, { port: 53 }]

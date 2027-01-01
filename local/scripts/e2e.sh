@@ -186,6 +186,7 @@ dex dex dex 5556
 openbao openbao openbao 8200
 argocd argocd argocd-server 80
 crossplane crossplane-system crossplane-webhooks 9443
+cluster-api capi-system capi-webhook-service 443
 control-plane default kubernetes 443
 git-server stonekey-system git-server 80
 LIST
@@ -223,6 +224,8 @@ else only "Grafana's place" telemetry "app.kubernetes.io/name: grafana" "dex lok
 only "the git server's place" stonekey-system "app.kubernetes.io/name: git-server" ""
 only "Crossplane's place" crossplane-system "app: crossplane" "control-plane internet?"
 only "the place of Crossplane's part for OpenBao" crossplane-system "pkg.crossplane.io/provider: provider-vault" "control-plane openbao"
+only "cert-manager's place" cert-manager "app.kubernetes.io/name: cert-manager" "control-plane"
+only "Cluster API's place" capi-system "cluster.x-k8s.io/provider: cluster-api" "control-plane"
 # A namespace without rules. Argo CD and the control plane do answer, so above it was the rules.
 only "elsewhere" default "app.kubernetes.io/name: e2e" "argocd control-plane internet?"
 

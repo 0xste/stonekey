@@ -42,6 +42,35 @@ jobs:
           PLATFORM_PRIVATE="$(GH_TOKEN="$TOKEN" gh api "repos/$GITHUB_REPOSITORY" --jq .private)"; export PLATFORM_PRIVATE
           commits="$(platform/render/tenants.sh find)"
           echo "commits=$commits" | tee -a "$GITHUB_OUTPUT"
+  # Builds the CLI once, without any secret, so that nothing is downloaded or compiled next to a key. The others check that they got this one:
+  # files are shared by all jobs of a run, a job's outputs can't be changed by another.
+  cli:
+    needs: find
+    if: needs.find.outputs.commits != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      sha256: ${{ steps.build.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+        with:
+          version: 2026.12.21
+          install_args: go
+      - id: build
+        run: |
+          platform/render/stonekey.sh --version
+          mv "build/cli/stonekey-$(cat platform/render/cli-version)" "$RUNNER_TEMP/stonekey"
+          echo "sha256=$(sha256sum "$RUNNER_TEMP/stonekey" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cli
+          path: ${{ runner.temp }}/stonekey
+          retention-days: 1
   # Gets the tenant's files and doesn't open them, so that the job that reads them never has the App's key.
   fetch:
     needs: find
@@ -78,8 +107,8 @@ jobs:
           path: ${{ runner.temp }}/tenant.tar.gz
           retention-days: 1
   check:
-    needs: [find, fetch]
-    if: ${{ !cancelled() && needs.find.result == 'success' && needs.find.outputs.commits != '[]' }} # also when another tenant's files didn't come
+    needs: [find, cli, fetch]
+    if: ${{ !cancelled() && needs.cli.result == 'success' && needs.find.outputs.commits != '[]' }} # also when another tenant's files didn't come
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -94,7 +123,7 @@ jobs:
         with:
           path: platform
           persist-credentials: false
-          fetch-tags: true # the CLI, and the charts' older versions
+          fetch-tags: true # the charts' older versions
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: tenant-${{ matrix.commit.id }}-${{ matrix.commit.sha }}
@@ -104,10 +133,19 @@ jobs:
         with:
           version: 2026.12.21
           working_directory: platform # never the tenant's own mise settings
-          install_args: go helm yq gitleaks kubeconform cosign
+          install_args: helm yq gitleaks kubeconform cosign
+      # The CLI that the job above built.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cli
+          path: ${{ runner.temp }}/cli
+      - env:
+          SHA256: ${{ needs.cli.outputs.sha256 }}
+        run: echo "$SHA256  $RUNNER_TEMP/cli/stonekey" | sha256sum -c - && chmod +x "$RUNNER_TEMP/cli/stonekey"
       - name: Check every service in it, and render the default branch
         working-directory: platform
         env:
+          STONEKEY_CLI: ${{ runner.temp }}/cli/stonekey
           REPOSITORY: ${{ matrix.commit.repository }}
           REPOSITORY_ID: ${{ matrix.commit.id }}
           SOURCE_SHA: ${{ matrix.commit.sha }}
@@ -122,7 +160,7 @@ jobs:
             ${{ runner.temp }}/deploy.patch
           retention-days: 7
   answer:
-    needs: [find, check]
+    needs: [find, cli, check]
     if: ${{ !cancelled() && needs.find.result == 'success' && needs.find.outputs.commits != '[]' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -149,16 +187,25 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: answer-${{ matrix.commit.id }}-${{ matrix.commit.sha }}
-          path: ${{ runner.temp }} # never over our own scripts
+          path: ${{ runner.temp }}/answer # never over our own scripts
+      # After the tenant's result, so that nothing in it can take its place.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cli
+          path: ${{ runner.temp }}/cli
+      - env:
+          SHA256: ${{ needs.cli.outputs.sha256 }}
+        run: echo "$SHA256  $RUNNER_TEMP/cli/stonekey" | sha256sum -c - && chmod +x "$RUNNER_TEMP/cli/stonekey"
       # If this fails there is no answer, so the next run tries again.
       - name: Commit it there
         if: matrix.commit.main
         env:
+          STONEKEY_CLI: ${{ runner.temp }}/cli/stonekey
           REPOSITORY: ${{ matrix.commit.repository }}
           REPOSITORY_ID: ${{ matrix.commit.id }}
           SOURCE_SHA: ${{ matrix.commit.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: "[ ! -e \"$RUNNER_TEMP/deploy.patch\" ] || platform/render/deliver.sh copy \"$RUNNER_TEMP/deploy.patch\"" # none if a check stopped it
+        run: "[ ! -e \"$RUNNER_TEMP/answer/deploy.patch\" ] || platform/render/deliver.sh copy \"$RUNNER_TEMP/answer/deploy.patch\"" # none if a check stopped it
       - id: name
         env:
           REPOSITORY: ${{ matrix.commit.repository }}
@@ -177,4 +224,4 @@ jobs:
           SHA: ${{ matrix.commit.sha }}
           MAIN: ${{ matrix.commit.main }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: platform/render/tenants.sh answer "$RUNNER_TEMP/answer"
+        run: platform/render/tenants.sh answer "$RUNNER_TEMP/answer/answer"

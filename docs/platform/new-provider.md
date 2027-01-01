@@ -210,19 +210,22 @@ Each is one or two pull requests. **1 to 10 need no account.** The local cluster
 
 **First 1, 2 and 3.** They are agreed already, don't depend on a cloud, and the others build on them. The [hardening](hardening.md) marked A has to be done before step 11.
 
+## Decided
+- **Homes differ:** shared on AWS, with an own one where a contract or regulator asks for it, and always an own one on Google Cloud. Each cloud uses the strongest limit that is practical there. If most tenants were strangers to each other, such as customers, AWS would get own ones too.
+- **The provider decides how its clusters are made** ([decision 25](../decisions/0025-the-provider-decides-how-clusters-are-made.md)).
+
 ## Questions
 The two specs have their own. These are for both:
 
 | | Question | Recommended |
 | --- | --- | --- |
-| **1** | May homes differ: shared on AWS, one for each tenant on Google Cloud? | Yes. Each uses the limit its cloud can enforce |
-| **2** | Are database servers never shared between tenants? | Yes. It is less pooling than asked for, and costs about $14 a month for each tenant that uses one. A restore always covers a whole server |
-| **3** | Keep our own Cilium, without the clouds' support and without IPv6 for pods? | Yes. Without it we lose encryption between nodes together with rules by name |
-| **4** | Are tenants' web addresses private by default, and public on request? | Yes |
-| **5** | Files stay restorable, and billed, for 30 days in production and 7 elsewhere? | Yes. Data is then really gone that long after the cleanup |
-| **6** | Are VPC Service Controls required on Google Cloud? | No, recommended. Promises 2 and 4 are weaker without them |
-| **7** | Who keeps the offline key for OpenBao's backup? | Two people of the organisation, apart from each other |
-| **8** | Which provider first? | AWS. It keeps more of the promises, and says what it thinks of our Cilium |
+| **1** | Are database servers never shared between tenants? | Yes. It is less pooling than asked for, and costs about $14 a month for each tenant that uses one. A restore always covers a whole server |
+| **2** | Keep our own Cilium, without the clouds' support and without IPv6 for pods? | Yes. Without it we lose encryption between nodes together with rules by name |
+| **3** | Are tenants' web addresses private by default, and public on request? | Yes |
+| **4** | Files stay restorable, and billed, for 30 days in production and 7 elsewhere? | Yes. Data is then really gone that long after the cleanup |
+| **5** | Are VPC Service Controls required on Google Cloud? | No, recommended. Promises 2 and 4 are weaker without them |
+| **6** | Who keeps the offline key for OpenBao's backup? | Two people of the organisation, apart from each other |
+| **7** | Which provider first? | AWS. It keeps more of the promises, and says what it thinks of our Cilium |
 
 ## Not chosen
 - **The same home on both clouds.** `own` everywhere means 300 AWS accounts for 100 tenants, and a wait for each new one. `shared` everywhere gives up the one limit Google applies to every call.

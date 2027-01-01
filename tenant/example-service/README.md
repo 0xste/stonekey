@@ -10,9 +10,9 @@ environment, and the infrastructure it needs. The platform does the rest:
 
 ```text
 .stonekey/example-api/                  a service, named after its folder
-  values.yaml                          values for every environment
+  values.yaml                          values for every environment, and the providers it runs on
   claims/bucket.yaml                   Bucket claim (Crossplane on the hub provisions it)
-  <env>/values.yaml                    per-environment overrides (development, beta, acceptance, production)
+  <env>/values.yaml                    it runs in this environment (development, beta, acceptance, production), and its overrides
   <env>/claims/*.yaml                  per-environment claim (same filename replaces the one above)
   <env>/<region>/values.yaml           per-region overrides (only for regions the service is placed in)
 scripts/render.sh                      thin wrapper around the platform renderer

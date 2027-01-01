@@ -130,6 +130,64 @@ check_paths() { # [region]
     lock="$(lock_over "$repo" "$path")"
     [ -z "$lock" ] || die "locked since the render, at $lock ($(cat "$lock")); run the delivery again"
   done < <(git diff --cached --name-only --no-renames)
+  check_setup
+}
+
+# Argo CD applies a tenant's setup with its own full rights (platform/bootstrap/root-apps.yaml), so its content is never taken on trust.
+# It is made here again from the little a tenant decides in it, read back from the files: who the owners are, and where
+# each service may connect. Anything that doesn't come out exactly the same is refused.
+# shortcut: assumes every cluster takes this tenant. Give it the real placement when the inventory has a tenants list.
+check_setup() ( # a shell of its own, for the trap
+  ns="${repository/\//--}" inventory="$infra/platform/inventory/clusters.yaml"
+  files="$(git diff --cached --name-only --no-renames --diff-filter=d | grep -E "^clusters/(_hub/|([^/]+/){4}_cluster/)" || true)"
+  [ -n "$files" ] || exit 0
+  tmp="$(mktemp -d "$(dirname "$repo")/setup.XXXXXX")"; trap 'rm -rf "$tmp"' EXIT   # there, because the renderer looks next to it for this machine's signing key
+  mini="$tmp/mini"
+  # Only what these files need: their own providers, and one for each hub.
+  providers="$({ grep -v '^clusters/_hub/' <<<"$files" | cut -d/ -f2
+    for hub in $(sed -n 's#^clusters/_hub/\([^/]*\)/.*#\1#p' <<<"$files" | sort -u); do H="$hub" yq '[.clusters[] | select(.hub == strenv(H)) | .provider][0] // ""' "$inventory"; done
+    for cluster in $(sed -nE 's#^clusters/_hub/([^/]+/){5}([^/]+)\.yaml$#\2#p' <<<"$files" | sort -u); do C="$cluster" yq '.clusters[] | select(.cluster == strenv(C)) | .provider' "$inventory"; done
+    } | sort -u | xargs)"
+  # Our own empty chart: the workload isn't compared, and any Helm can render it.
+  mkdir -p "$tmp/chart"; echo '{}' >"$tmp/chart/values.yaml"; printf 'apiVersion: v2\nname: none\nversion: 0.0.0\n' >"$tmp/chart/Chart.yaml"
+  names() { tr -d '" ' | tr , '\n' | sed -nE 's/:/\//; s/^./@&/p' | paste -sd' ' -; }   # as in CODEOWNERS
+  staged_file() { git show ":$1"; }
+  for svc in $(sed -nE "s#^clusters/_hub/[^/]+/tenants/$ns/([^/]+)/.*#\1#p; s#.*/_cluster/tenants/$ns/([^_][^/]*)\.yaml\$#\1#p" <<<"$files" | sort -u) _; do
+    rm -rf "$mini" "$tmp/made"; mkdir -p "$mini/service/deploy"
+    printf 'kind: Component\nmetadata: { name: %s }\n' "${svc/#_/setup}" >"$mini/service/catalog-info.yaml"
+    while read -r f; do
+      case "$f" in
+        clusters/_hub/*/_tenant.yaml)
+          { echo "/viewers $(staged_file "$f" | sed -nE 's/^    stonekey\.xyz\/viewers: ("[^"]*").*/\1/p' | names)"
+            echo "* $(staged_file "$f" | sed -nE 's/^      groups: \[(.*)\]$/\1/p' | head -1 | names)"; } >>"$mini/CODEOWNERS" ;;
+        */"$svc/_owners.yaml") echo "/service/ $(staged_file "$f" | sed -nE 's/^    boundClaims: \{ [a-z_]+: ("[^"]*") \}$/\1/p' | paste -sd, - | names)" >>"$mini/CODEOWNERS" ;;
+        clusters/_hub/*/"$svc"/*)   # the cloud role of a service with a bucket
+          env="$(cut -d/ -f7 <<<"$f")"; cluster="$(basename "$f" .yaml)"
+          region="$(C="$cluster" yq '.clusters[] | select(.cluster == strenv(C)) | .region' "$inventory")"
+          with_bucket "$mini/service/deploy/env/$env/$region" ;;
+        */_cluster/tenants/"$ns/$svc.yaml")
+          IFS=/ read -r _ _ env region _ <<<"$f"; mkdir -p "$mini/service/deploy/env/$env/$region"
+          ! grep -qE 'toServices:|matchPattern: .\*\.' <<<"$(staged_file "$f")" || with_bucket "$mini/service/deploy/env/$env/$region"
+          staged_file "$f" | yq ea '[.] | (.. | select(tag == "!!map" and has("kubernetes.io/metadata.name")) | ."kubernetes.io/metadata.name") |= sub("--", "/")
+            | {"network": {
+                "allowFrom": [.[].spec.ingress[].from[].namespaceSelector.matchLabels."kubernetes.io/metadata.name"],
+                "allowTo": {
+                  "tenants": [.[].spec.egress[].to[].namespaceSelector.matchLabels."kubernetes.io/metadata.name" | select(. != null)],
+                  "ranges": [.[].spec.egress[] | select(.to[0].ipBlock) | {"cidr": .to[0].ipBlock.cidr, "port": .ports[0].port}],
+                  "hosts": [.[].spec.egress[] | select(.toFQDNs and ([.toFQDNs[] | has("matchPattern")] | any | not)) | .toFQDNs[].matchName]}}}' \
+            >"$mini/service/deploy/env/$env/$region/values.yaml" || die "not allowed for $repository: can't read $f" ;;
+      esac
+    done <<<"$files"
+    REPO_DIR="$mini" GITOPS_MODE=monorepo GITOPS_DIR="$tmp/made" CHART_DIR="$tmp/chart" PROVIDERS="$providers" \
+      "$infra/platform/render/stonekey-render.sh" "$mini/service" >"$tmp/log" 2>&1 || { cat "$tmp/log" >&2; die "not allowed for $repository: its setup can't be made again from what it says"; }
+    while read -r f; do
+      case "$f" in */_tenant.yaml) [ "$svc" = _ ] || continue ;; */"$svc.yaml" | */"$svc"/*) ;; *) continue ;; esac
+      staged_file "$f" | diff "$tmp/made/$f" - >&2 || die "not allowed for $repository: $f is not what the platform makes"
+    done <<<"$files"
+  done
+)
+with_bucket() { # <folder of an environment's region>
+  mkdir -p "$1/claims"; printf 'apiVersion: platform.stonekey.xyz/v1alpha1\nkind: Bucket\nmetadata: { name: any }\n' >"$1/claims/any.yaml"
 }
 
 # A deploy that a LOCK held back in part is a failed run, once the rest is deployed.

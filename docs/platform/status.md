@@ -22,6 +22,7 @@ details are in the [spec](spec.md).
 | Scaling on events | KEDA | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
 | **Delivery** | | | | | |
 | What a change does to a service, and its risk ([`make review-change`](change-review.md)) | The CLI, no cluster needed | 🟡 | 🟡 | 🟡 | 🟡 |
+| A team hears of a platform change that matters to it, in an issue that follows the change ([how](change-review.md#built-the-first-version)) | GitHub Actions, the GitHub App | 🟡 | ⛔️ | ⛔️ | ⛔️ |
 | Automatic delivery from a service's own repository, outside production | GitHub Actions ([how](github-delivery.md)) | 🟡 | 🟡 [^gke] | 🟡 | 🟡 |
 | Automatic delivery to production, one region at a time | GitHub Actions, Argo CD | ➖ | 🟡 [^rollout] | 🟡 [^rollout] | 🟡 [^rollout] |
 | Switching a service off on a laptop, and its data stays | [`make service-off`](where-a-service-runs.md#turning-one-off-on-a-laptop) | ✅ | ➖ | ➖ | ➖ |

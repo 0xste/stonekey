@@ -1,0 +1,250 @@
+# Keeps one issue in a tenant's repository for each change of the platform that matters to it: opens it, updates it, closes it
+# (docs/platform/change-review.md). Every run works everything out again, so it doesn't matter which event starts it, or how often.
+# Nothing of a pull request is ever run, only rendered: with the CLI version it names, which one of us released. The job that does that, and
+# reads the tenant's files, has no key and can't write. The one that writes takes its result as text from a stranger.
+name: tenant-issues
+on:
+  workflow_dispatch:
+  push: # merged, or taken back
+    branches: [main]
+  workflow_run: # delivered, or stopped
+    workflows: [tenants]
+    types: [completed]
+    branches: [main]
+  pull_request_target: # of this repository, and only with the label. This file is then the one on main
+    types: [labeled, unlabeled, synchronize, edited, reopened, closed]
+    branches: [main]
+permissions: {}
+concurrency:
+  # A run that does nothing has a group of its own, or it would take the place of one that waits.
+  group: tenant-issues${{ github.event_name == 'pull_request_target' && !(github.event.pull_request.head.repo.full_name == github.repository && (contains(github.event.pull_request.labels.*.name, 'announce') || github.event.label.name == 'announce')) && format('-{0}', github.run_id) || '' }}
+jobs:
+  # Builds the CLI once, without any secret, as in tenants.yml.
+  cli:
+    if: >-
+      github.ref == 'refs/heads/main' && vars.STONEKEY_APP_CLIENT_ID != '' &&
+      (github.event_name != 'pull_request_target' || github.event.pull_request.head.repo.full_name == github.repository &&
+      (contains(github.event.pull_request.labels.*.name, 'announce') || github.event.label.name == 'announce'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      sha256: ${{ steps.build.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+        with:
+          version: 2026.12.21
+          install_args: go
+          cache: false
+      - id: build
+        run: |
+          platform/render/stonekey.sh --version
+          mv "build/cli/stonekey-$(cat platform/render/cli-version)" "$RUNNER_TEMP/stonekey"
+          echo "sha256=$(sha256sum "$RUNNER_TEMP/stonekey" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cli
+          path: ${{ runner.temp }}/stonekey
+          retention-days: 1
+  # Which changes each tenant may have to hear about, from GitHub and the deploy repository. It only reads, and no tenant's files.
+  changes:
+    needs: cli
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read # of this repository: the label
+      pull-requests: read
+    outputs:
+      all: ${{ steps.changes.outputs.all }}
+      compare: ${{ steps.changes.outputs.compare }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0 # what is merged, delivered and taken back
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.repository }}-deploy
+          path: build/deploy
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cli
+          path: ${{ runner.temp }}/cli
+      - env:
+          SHA256: ${{ needs.cli.outputs.sha256 }}
+        run: echo "$SHA256  $RUNNER_TEMP/cli/stonekey" | sha256sum -c - && chmod +x "$RUNNER_TEMP/cli/stonekey"
+      - id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.STONEKEY_APP_CLIENT_ID }}
+          private-key: ${{ secrets.STONEKEY_APP_KEY }}
+          owner: ${{ github.repository_owner }} # every repository it is installed on
+          permission-contents: read
+          permission-checks: read # how the last delivery went
+          permission-issues: read # our own, to see which aren't finished
+      - id: changes
+        env:
+          STONEKEY_CLI: ${{ runner.temp }}/cli/stonekey
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          PLATFORM_TOKEN: ${{ github.token }}
+          APP: ${{ steps.app.outputs.app-slug }}
+          PLATFORM_PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          all="$(platform/render/stonekey.sh tenants changes)"
+          echo "all=$all" | tee -a "$GITHUB_OUTPUT"
+          # What is over needs no comparing, only closing.
+          echo "compare=$(jq -c '[.[] | select(.state == "open" or (.state == "merged" and any(.places[]; .has | not)))]' <<< "$all")" >> "$GITHUB_OUTPUT"
+  # Gets the tenant's files and doesn't open them, as in tenants.yml.
+  fetch:
+    needs: changes
+    if: needs.changes.outputs.compare != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        change: ${{ fromJSON(needs.changes.outputs.compare) }}
+    steps:
+      - id: name
+        env:
+          REPOSITORY: ${{ matrix.change.repository }}
+        run: echo "repo=${REPOSITORY#*/}" >> "$GITHUB_OUTPUT"
+      - id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.STONEKEY_APP_CLIENT_ID }}
+          private-key: ${{ secrets.STONEKEY_APP_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.name.outputs.repo }}
+          permission-contents: read
+      - env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          REPOSITORY: ${{ matrix.change.repository }}
+          SHA: ${{ matrix.change.sha }}
+        run: gh api "repos/$REPOSITORY/tarball/$SHA" > "$RUNNER_TEMP/tenant.tar.gz"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tenant-${{ matrix.change.id }}-${{ matrix.change.number }}
+          path: ${{ runner.temp }}/tenant.tar.gz
+          retention-days: 1
+  # No key here, and nothing it may write.
+  compare:
+    needs: [cli, changes, fetch]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.compare != '[]' }} # also when another tenant's files didn't come
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        change: ${{ fromJSON(needs.changes.outputs.compare) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          path: platform
+          fetch-depth: 0 # with the tags: the charts' older versions, and the CLI's
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tenant-${{ matrix.change.id }}-${{ matrix.change.number }}
+          path: ${{ runner.temp }}
+      - run: mkdir tenant && tar -xzf "$RUNNER_TEMP/tenant.tar.gz" -C tenant --strip-components 1
+      - uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+        with:
+          version: 2026.12.21
+          working_directory: platform # never the tenant's own mise settings
+          install_args: go helm yq gitleaks kubeconform cosign
+          cache: false
+      - name: Get the change, and the CLI versions that it and main name
+        working-directory: platform
+        env:
+          BEFORE: ${{ matrix.change.before }}
+          AFTER: ${{ matrix.change.after }}
+        run: |
+          git cat-file -e "$AFTER^{commit}" 2> /dev/null || git fetch -q origin "$AFTER" # a pull request's. Only read, never checked out here
+          for commit in "$BEFORE" "$AFTER" HEAD; do
+            git show "$commit:platform/render/cli-version" > "$RUNNER_TEMP/version"
+            cp "$RUNNER_TEMP/version" platform/render/cli-version
+            platform/render/stonekey.sh --version # main's script, which takes only a version, and builds it from our tag
+          done
+          git checkout -q platform/render/cli-version
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cli
+          path: ${{ runner.temp }}/cli
+      - env:
+          SHA256: ${{ needs.cli.outputs.sha256 }}
+        run: echo "$SHA256  $RUNNER_TEMP/cli/stonekey" | sha256sum -c - && chmod +x "$RUNNER_TEMP/cli/stonekey"
+      - working-directory: platform
+        env:
+          STONEKEY_CLI: ${{ runner.temp }}/cli/stonekey
+          CHANGE: ${{ toJSON(matrix.change) }}
+          PROVIDERS: kind # what tenants.yml delivers
+        run: platform/render/stonekey.sh tenants compare ../tenant "$RUNNER_TEMP/result.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: result-${{ matrix.change.id }}-${{ matrix.change.number }}
+          path: ${{ runner.temp }}/result.json
+          retention-days: 7
+  issue:
+    needs: [cli, changes, compare]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.all != '[]' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        change: ${{ fromJSON(needs.changes.outputs.all) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      # By pattern, as that may find nothing: there is no result when the change is over, or the comparison broke. Then only what is sure is said.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: result-${{ matrix.change.id }}-${{ matrix.change.number }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/result
+      # After the result, so that nothing in it can take its place.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cli
+          path: ${{ runner.temp }}/cli
+      - env:
+          SHA256: ${{ needs.cli.outputs.sha256 }}
+        run: echo "$SHA256  $RUNNER_TEMP/cli/stonekey" | sha256sum -c - && chmod +x "$RUNNER_TEMP/cli/stonekey"
+      - id: name
+        env:
+          REPOSITORY: ${{ matrix.change.repository }}
+        run: echo "repo=${REPOSITORY#*/}" >> "$GITHUB_OUTPUT"
+      - id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.STONEKEY_APP_CLIENT_ID }}
+          private-key: ${{ secrets.STONEKEY_APP_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.name.outputs.repo }}
+          permission-issues: write
+      - env:
+          STONEKEY_CLI: ${{ runner.temp }}/cli/stonekey
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          APP: ${{ steps.app.outputs.app-slug }}
+          CHANGE: ${{ toJSON(matrix.change) }}
+        run: platform/render/stonekey.sh tenants issue "$RUNNER_TEMP/result/result.json"

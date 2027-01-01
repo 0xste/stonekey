@@ -23,9 +23,10 @@ clusters:
   - { provider: kind, env: production,  region: eu-central, cluster: eu,  target: local, hub: mgmt, storage: s3 }
 EOF
   dev=clusters/kind/development/us-east/dev us=clusters/kind/production/us-east/us eu=clusters/kind/production/eu-central/eu
+  for e in development production; do mkdir "$SVC/$e"; : >"$SVC/$e/values.yaml"; done
   deploy one; [ "$status" -eq 0 ]
 }
-deploy() { echo "logLevel: $1" >"$SVC/values.yaml"; run "$INFRA/platform/render/stonekey-render.sh" "$SVC"; }
+deploy() { printf 'placement: { providers: [kind] }\nlogLevel: %s\n' "$1" >"$SVC/values.yaml"; run "$INFRA/platform/render/stonekey-render.sh" "$SVC"; }
 runs() { yq '.data.logLevel' "$GITOPS_DIR/$1/team/a/api/workload.yaml"; }
 all() { echo "$(runs $dev) $(runs $us) $(runs $eu)"; }
 lock() { echo "${2-incident 42, ask Dana}" >"$GITOPS_DIR/$1/LOCK"; git -C "$GITOPS_DIR" add -A; git -C "$GITOPS_DIR" -c user.name=dana -c user.email=d@example.com commit -q -m lock; }

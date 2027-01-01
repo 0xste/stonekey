@@ -5,6 +5,9 @@ chart:
   version: "0.2"
 team: platform
 partOf: example-service
+# Every provider the platform has, in the environments that have a folder next to this file.
+placement:
+  providers: ["*"]
 
 image:
   # The platform's own nginx (platform/images/nginx). The target overlay supplies the registry.

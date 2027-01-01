@@ -1,4 +1,6 @@
 # A made-up tenant, inventory and chart, for the tests that render a service.
+# The service's general values, for a service that runs everywhere.
+values() { printf 'placement: { providers: ["*"] }\n%s\n' "$1" >"$SVC/values.yaml"; }
 service() {
   INFRA="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
   T="$BATS_TEST_TMPDIR"
@@ -33,7 +35,8 @@ clusters:
   - { provider: kind, env: production,  region: eu-central, cluster: loc-eu,   target: local, hub: loc-mgmt, storage: s3-compatible }
 EOF
   SVC="$T/.stonekey/api"; mkdir -p "$SVC/claims"; export REPOSITORY=Team/a
-  printf 'logLevel: info\n' >"$SVC/values.yaml"
+  values 'logLevel: info'
+  for e in development production; do mkdir "$SVC/$e"; : >"$SVC/$e/values.yaml"; done
   printf 'apiVersion: platform.stonekey.xyz/v1alpha1\nkind: Bucket\nmetadata: { name: assets }\nspec: { lifecycle: { retentionDays: 30 } }\n' \
     >"$SVC/claims/bucket.yaml"
 }

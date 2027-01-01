@@ -163,7 +163,7 @@ PodIdentityAssociation team--a/eks-us--api" ]
 }
 
 @test "identity: a service runs as its own ServiceAccount, whatever its values say" {
-  printf 'image: { name: api, tag: v1 }\nserviceAccount: { create: false, name: other-svc }\n' >"$SVC/values.yaml"
+  values $'image: { name: api, tag: v1 }\nserviceAccount: { create: false, name: other-svc }'
   CHART_DIR="$INFRA/charts/workload" TARGETS_DIR="$INFRA/platform/targets" PROVIDERS=kind render
   [ "$status" -eq 0 ]
   w="$(out kind/development/eu-west/loc-dev)/workload.yaml"
@@ -293,7 +293,7 @@ EOF
 
 @test "claims: a service gets its own secrets as files, and can't ask for another's" {
   printf 'apiVersion: platform.stonekey.xyz/v1alpha1\nkind: Secret\nmetadata: { name: db }\nspec: { keys: [DB_PASSWORD] }\n' >"$SVC/claims/secret.yaml"
-  printf 'image: { name: api, tag: v1 }\nglobal: { secrets: [theirs] }\n' >"$SVC/values.yaml"
+  values $'image: { name: api, tag: v1 }\nglobal: { secrets: [theirs] }'
   CHART_DIR="$INFRA/charts/workload" TARGETS_DIR="$INFRA/platform/targets" PROVIDERS=kind render
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   w="$(out kind/development/eu-west/loc-dev)/workload.yaml"
@@ -391,19 +391,19 @@ over() { [ "$status" -ne 0 ] && [[ "$output" == *"$1"* ]] || { echo "$output"; r
 @test "quota: a service that asks for too much fails before anything is written" {
   sized_chart; render; echo "$output"; [ "$status" -eq 0 ]
   before="$(git -C "$GITOPS_DIR" rev-parse HEAD)"
-  no() { printf '%s\n' "$1" >"$SVC/values.yaml"; render; over "$2"; }
-  no '{ copies: 5000, cpu: 1m, memory: 1Mi }' "pods"
-  no '{ copies: 3, cpu: 1 }' "4 CPUs, and may have 2" # the fourth is there while it is updated
-  no '{ copies: 2, memory: 1Gi, cpu: 1m }' "of memory"
-  no '{ copies: 2, most: 4, cpu: 500m }' "2.5 CPUs, and may have 2" # as many as it can grow to
-  no '{ copies: 2, cpu: lots }' "can't read"
+  no() { values "$1"; render; over "$2"; }
+  no $'copies: 5000\ncpu: 1m\nmemory: 1Mi' "pods"
+  no $'copies: 3\ncpu: 1' "4 CPUs, and may have 2" # the fourth is there while it is updated
+  no $'copies: 2\nmemory: 1Gi\ncpu: 1m' "of memory"
+  no $'copies: 2\nmost: 4\ncpu: 500m' "2.5 CPUs, and may have 2" # as many as it can grow to
+  no $'copies: 2\ncpu: lots' "can't read"
   [ "$(git -C "$GITOPS_DIR" rev-parse HEAD)" = "$before" ]
-  printf '%s\n' '{ copies: 3, cpu: 500m, memory: 256Mi }' >"$SVC/values.yaml"
+  values $'copies: 3\ncpu: 500m\nmemory: 256Mi'
   render; echo "$output"; [ "$status" -eq 0 ] # exactly the limit
 }
 
 @test "quota: a tenant's services count together, and other tenants' don't" {
-  sized_chart; rm -r "$SVC/claims"; printf '%s\n' '{ copies: 2, cpu: 500m }' >"$SVC/values.yaml"
+  sized_chart; rm -r "$SVC/claims"; values $'copies: 2\ncpu: 500m'
   render; [ "$status" -eq 0 ]
   render; echo "$output"; [ "$status" -eq 0 ] # itself isn't counted twice
   cp -R "$SVC" "$T/.stonekey/web"; SVC="$T/.stonekey/web"
@@ -625,14 +625,14 @@ EOF
   eks_before="$(cat "$(out eks/production/us-east/eks-us)/workload.yaml")"
   printf '  beta: { regions: [eu-west] }\n' >>"$REGIONS"
   printf '  - { provider: eks, env: beta, region: eu-west, cluster: eks-beta, target: eks, hub: hub, storage: s3 }\n' >>"$INVENTORY"
-  envdir development 'logLevel: debug'
+  envdir beta ''; envdir development 'logLevel: debug'
   PROVIDERS=kind run "$INFRA/platform/render/stonekey-render.sh" "$SVC"
   [ "$status" -eq 0 ]
   [ "$(val kind/development/eu-west/loc-dev logLevel)" = debug ]
   [ ! -e "$(out kind/beta/eu-west/eks-beta)" ]
   [ "$(cat "$(out eks/production/us-east/eks-us)/workload.yaml")" = "$eks_before" ]
   # A region no provider hosts is still an error, even when that provider isn't rendered.
-  printf '  acceptance: { regions: [eu-central] }\n' >>"$REGIONS"
+  printf '  acceptance: { regions: [eu-central] }\n' >>"$REGIONS"; envdir acceptance ''
   PROVIDERS=kind run "$INFRA/platform/render/stonekey-render.sh" "$SVC"
   [ "$status" -ne 0 ]
   [[ "$output" == *"acceptance/eu-central: no cluster in any provider hosts team/a"* ]] || false
@@ -640,7 +640,7 @@ EOF
 
 @test "a chart that changes a Deployment's selector fails before anything is written" {
   export CHART_DIR="$T/chart"; cp -R "$INFRA/charts/workload" "$CHART_DIR"; export TARGETS_DIR="$INFRA/platform/targets"
-  printf 'image: { name: api, tag: "1" }\n' >"$SVC/values.yaml"
+  values 'image: { name: api, tag: "1" }'
   render; echo "$output"; [ "$status" -eq 0 ]
   # Another label on the pods is fine.
   sed -i.bak 's/^{{- define "workload.podLabels" -}}/&\nextra: "1"/' "$CHART_DIR/templates/_helpers.tpl"

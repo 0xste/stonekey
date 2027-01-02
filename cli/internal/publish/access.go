@@ -95,10 +95,15 @@ func (p *publisher) sources() error {
 			return err
 		}
 		p.stage["hub/from-github.yaml"] = strings.NewReplacer("${GITOPS_URL}", url, "--buckets--", "--github-buckets--").Replace(text)
-		for _, project := range []string{"platform", "buckets"} {
-			if err := p.edit(rootApps, project, []string{"AppProject"}, func(d *yaml.Node) error { return add(d, url, "spec", "sourceRepos") }); err != nil {
-				return err
+		// Every project that reads the one repository reads the other too.
+		err = p.edit(rootApps, "", []string{"AppProject"}, func(d *yaml.Node) error {
+			if !slices.ContainsFunc(items(d, "spec", "sourceRepos"), func(r *yaml.Node) bool { return r.Value == "${GITOPS_URL}" }) {
+				return nil
 			}
+			return add(d, url, "spec", "sourceRepos")
+		})
+		if err != nil {
+			return err
 		}
 	}
 	p.replace("${GITOPS_URL}", p.hub.Git)

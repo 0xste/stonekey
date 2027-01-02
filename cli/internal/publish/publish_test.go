@@ -3,6 +3,7 @@ package publish
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -102,5 +103,39 @@ func TestOff(t *testing.T) {
 	for _, bad := range []string{"api", "org/repo", "org/repo/*", "Org/repo/api", "org/../api/x"} {
 		o.Off = []string{bad}
 		fails(t, Run(t.Context(), o), "must be <org>/<repo>/<service>")
+	}
+}
+
+// A project that reads what this machine renders also reads what GitHub delivers, and one that doesn't stays as it is.
+func TestGitHubSources(t *testing.T) {
+	o := checkout(t)
+	o.GitHub = true
+	file := filepath.Join(o.Root, "platform", "bootstrap", "root-apps.yaml")
+	text, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text = append(text, []byte("---\n{ apiVersion: argoproj.io/v1alpha1, kind: AppProject, metadata: { name: another }, spec: { sourceRepos: [\"${GITOPS_URL}\"] } }\n")...)
+	if err := os.WriteFile(file, text, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fails(t, Run(t.Context(), o), "")
+	if text, err = os.ReadFile(filepath.Join(o.GitOpsDir, "platform", "hub", "root-apps.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	docs, err := parse(string(text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]bool{}
+	for _, d := range docs {
+		if value(d, "kind") == "AppProject" {
+			got[value(d, "metadata", "name")] = slices.ContainsFunc(items(d, "spec", "sourceRepos"), func(r *yaml.Node) bool { return strings.HasSuffix(r.Value, "-deploy") })
+		}
+	}
+	for name, want := range map[string]bool{"platform": true, "buckets": true, "another": true, "default": false} {
+		if github, ok := got[name]; !ok || github != want {
+			t.Errorf("%s: reads GitHub's: %v, want %v (found: %v)", name, github, want, ok)
+		}
 	}
 }

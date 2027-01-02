@@ -1,0 +1,239 @@
+# Registers a cluster with this hub, and keeps it so (docs/platform/clusters.md#registering-a-cluster):
+#   on the cluster   a login for Argo CD and one for Crossplane, and Services that lead to the hub
+#   on the hub       Argo CD's cluster Secret, whose labels the ApplicationSets select on, and Crossplane's kubeconfig
+#   in OpenBao       the cluster's sign-in. This alone opens nothing: each secret claim adds a role of its own
+# It gets in the first time with the ProviderConfig clusters/<cluster>, which comes with the cluster, as each provider has its own way.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: registered-cluster
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  compositeTypeRef:
+    apiVersion: platform.stonekey.xyz/v1alpha1
+    kind: RegisteredCluster
+  mode: Pipeline
+  pipeline:
+    - step: environment
+      functionRef:
+        name: function-environment-configs
+      input:
+        apiVersion: environmentconfigs.fn.crossplane.io/v1beta1
+        kind: Input
+        spec:
+          environmentConfigs:
+            - type: Selector
+              selector:
+                mode: Single
+                minMatch: 1
+                matchLabels:
+                  - key: stonekey.xyz/cluster
+                    type: FromCompositeFieldPath
+                    valueFromFieldPath: metadata.name
+    - step: cluster
+      functionRef:
+        name: function-go-templating
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- define "on-the-cluster" }}
+            # The names of both accounts are what the audit rules of a cluster know (local/kind/audit-policy.yaml).
+            argocd-namespace: { apiVersion: v1, kind: Namespace, metadata: { name: argocd, labels: { pod-security.kubernetes.io/enforce: restricted } } }
+            argocd-account: { apiVersion: v1, kind: ServiceAccount, metadata: { name: argocd, namespace: argocd }, automountServiceAccountToken: false }
+            argocd-login: { apiVersion: v1, kind: Secret, type: kubernetes.io/service-account-token, metadata: { name: argocd, namespace: argocd, annotations: { kubernetes.io/service-account.name: argocd } } }
+            # It installs everything there, rights included.
+            argocd-rights:
+              apiVersion: rbac.authorization.k8s.io/v1
+              kind: ClusterRoleBinding
+              metadata: { name: stonekey-argocd }
+              roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: cluster-admin }
+              subjects: [{ kind: ServiceAccount, name: argocd, namespace: argocd }]
+            crossplane-namespace: { apiVersion: v1, kind: Namespace, metadata: { name: crossplane-system, labels: { pod-security.kubernetes.io/enforce: restricted } } }
+            crossplane-account: { apiVersion: v1, kind: ServiceAccount, metadata: { name: crossplane, namespace: crossplane-system }, automountServiceAccountToken: false }
+            crossplane-login: { apiVersion: v1, kind: Secret, type: kubernetes.io/service-account-token, metadata: { name: crossplane, namespace: crossplane-system, annotations: { kubernetes.io/service-account.name: crossplane } } }
+            # What the claims put on a cluster. A claim that makes another kind needs a line here.
+            crossplane-role:
+              apiVersion: rbac.authorization.k8s.io/v1
+              kind: ClusterRole
+              metadata: { name: stonekey-crossplane }
+              rules:
+                - { apiGroups: [""], resources: [configmaps], verbs: [get, create, update, patch, delete] }
+                - { apiGroups: [secrets-store.csi.x-k8s.io], resources: [secretproviderclasses], verbs: [get, create, update, patch, delete] }
+            crossplane-rights:
+              apiVersion: rbac.authorization.k8s.io/v1
+              kind: ClusterRoleBinding
+              metadata: { name: stonekey-crossplane }
+              roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: stonekey-crossplane }
+              subjects: [{ kind: ServiceAccount, name: crossplane, namespace: crossplane-system }]
+            # Its public keys, for OpenBao, which has no login there. Kubernetes' own role has nothing else in it.
+            public-keys:
+              apiVersion: rbac.authorization.k8s.io/v1
+              kind: ClusterRoleBinding
+              metadata: { name: stonekey-public-keys }
+              roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: "system:service-account-issuer-discovery" }
+              subjects: [{ apiGroup: rbac.authorization.k8s.io, kind: Group, name: "system:unauthenticated" }]
+            {{- range .services }}
+            {{ .name }}-namespace: { apiVersion: v1, kind: Namespace, metadata: { name: {{ .name }} } }
+            {{ .name }}-service: { apiVersion: v1, kind: Service, metadata: { name: {{ .name }}, namespace: {{ .name }} }, spec: { ports: [{ name: http, port: {{ .port }}, targetPort: {{ .targetPort }} }] } }
+            {{ .name }}-address:
+              apiVersion: discovery.k8s.io/v1
+              kind: EndpointSlice
+              metadata: { name: {{ .name }}-hub, namespace: {{ .name }}, labels: { kubernetes.io/service-name: {{ .name }} } }
+              addressType: IPv4
+              ports: [{ name: http, port: {{ .targetPort }}, protocol: TCP }]
+              endpoints: [{ addresses: {{ .addresses | toJson }} }]
+            {{- end }}
+            {{- end }}
+            {{- $xr := .observed.composite.resource }}
+            {{- $cluster := $xr.metadata.name }}
+            {{- if $xr.spec.services }}
+            ---
+            apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
+            kind: ExtraResources
+            requirements:
+              {{- range $xr.spec.services }}
+              {{ .name }}: { apiVersion: discovery.k8s.io/v1, kind: EndpointSlice, namespace: {{ .at.namespace }}, matchName: {{ .at.name }} }
+              {{- end }}
+            {{- end }}
+            {{- /* Crossplane asks twice: the second time with what was found. */}}
+            {{- $found := .extraResources | default dict }}
+            {{- if or $found (not $xr.spec.services) }}
+            {{- $services := list }}
+            {{- range $xr.spec.services }}
+            {{- $at := dig .name "items" list $found }}
+            {{- if not $at }}
+            {{- fail (printf "the hub has no EndpointSlice %s/%s, for the service %s" .at.namespace .at.name .name) }}
+            {{- end }}
+            {{- $services = append $services (merge (dict "addresses" (index (first $at).resource.endpoints 0).addresses) .) }}
+            {{- end }}
+            {{- range $name, $manifest := include "on-the-cluster" (dict "services" $services) | fromYaml }}
+            ---
+            apiVersion: kubernetes.m.crossplane.io/v1alpha1
+            kind: Object
+            metadata:
+              name: {{ $cluster }}-{{ $name }}
+              namespace: clusters
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: {{ $name }}
+            spec:
+              # Never deleted there: they go with the cluster, and by then it may not answer any more.
+              managementPolicies: [Observe, Create, Update]
+              providerConfigRef: { kind: ProviderConfig, name: {{ $cluster }} }
+              forProvider:
+                manifest: {{ $manifest | toJson }}
+              {{- if eq $manifest.kind "Secret" }}
+              {{- $login := dict "apiVersion" "v1" "kind" "Secret" "name" $manifest.metadata.name "namespace" $manifest.metadata.namespace }}
+              connectionDetails:
+                - {{ merge (dict "fieldPath" "data.token" "toConnectionSecretKey" "token") $login | toJson }}
+                - {{ merge (dict "fieldPath" "data[ca.crt]" "toConnectionSecretKey" "ca") $login | toJson }}
+              writeConnectionSecretToRef: { name: {{ $cluster }}-{{ $name }} }
+              {{- end }}
+            {{- end }}
+            {{- end }}
+    - step: hub
+      functionRef:
+        name: function-go-templating
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- $xr := .observed.composite.resource }}
+            {{- $cluster := $xr.metadata.name }}
+            {{- $server := $xr.spec.server }}
+            ---
+            # A step of its own for this: one that asks for something in a namespace too doesn't get both.
+            apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
+            kind: ExtraResources
+            requirements:
+              config: { apiVersion: kubernetes.m.crossplane.io/v1alpha1, kind: ClusterProviderConfig, matchName: {{ $cluster }} }
+            {{- $config := dig "config" "items" list (.extraResources | default dict) }}
+            {{- $made := .observed.resources | default dict }}
+            {{- $argocd := (index $made "argocd-login" | default dict).connectionDetails | default dict }}
+            {{- $crossplane := (index $made "crossplane-login" | default dict).connectionDetails | default dict }}
+            {{- $complete := and $argocd.token $argocd.ca $crossplane.token $crossplane.ca $config }}
+            {{- if and (not $complete) (or (index $made "argocd-cluster") $made.kubeconfig) }}
+            {{- /* What a composition leaves out is deleted, and without Argo CD's Secret so is every application of the cluster. */}}
+            {{- fail "a login or the ClusterProviderConfig is missing, so everything stays as it is" }}
+            {{- end }}
+            {{- if $complete }}
+            {{- $env := index .context "apiextensions.crossplane.io/environment" }}
+            ---
+            # In this form, as Crossplane may write no other Secret there (platform/hub/crossplane/core/rights.yaml).
+            apiVersion: v1
+            kind: Secret
+            metadata:
+              name: cluster-{{ $cluster }}
+              namespace: argocd
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: argocd-cluster
+                gotemplating.fn.crossplane.io/ready: "True"
+              labels:
+                argocd.argoproj.io/secret-type: cluster
+                stonekey.xyz/role: workload
+                stonekey.xyz/cluster: {{ $cluster }}
+                stonekey.xyz/env: {{ $env.env }}
+                stonekey.xyz/region: {{ $env.region }}
+                stonekey.xyz/provider: {{ $env.provider }}
+                {{- range $xr.spec.without }}
+                stonekey.xyz/without-{{ . }}: "true"
+                {{- end }}
+            type: Opaque
+            data:
+              name: {{ $cluster | b64enc }}
+              server: {{ $server | b64enc }}
+              config: {{ printf `{"tlsClientConfig":{"caData":"%s"},"bearerToken":"%s"}` $argocd.ca ($argocd.token | b64dec) | b64enc }}
+            {{- if or $made.openbao (eq (getResourceCondition "Ready" (index $made "public-keys" | default dict)).Status "True") }}
+            ---
+            # By the address of its keys, so a changed key needs nobody: OpenBao looks there when it meets a new one.
+            # shortcut: if OpenBao can't reach the cluster at this very moment, a sign-in without an address stays behind, which the plugin can't see.
+            # Then: bao auth disable <cluster>. If that happens more than once, make the sign-in and its address apart.
+            apiVersion: jwt.vault.m.upbound.io/v1alpha1
+            kind: AuthBackend
+            metadata:
+              name: {{ $cluster }}
+              namespace: clusters
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: openbao
+                crossplane.io/external-name: {{ $cluster }} # takes over one that is there already
+            spec:
+              forProvider:
+                path: {{ $cluster }}
+                type: jwt
+                jwksUrl: {{ $server }}/openid/v1/jwks
+                jwksCaPem: {{ $argocd.ca | b64dec | toJson }}
+              providerConfigRef: { kind: ClusterProviderConfig, name: openbao }
+            {{- end }}
+            ---
+            # What the ClusterProviderConfig of the same name signs in with. It goes after that one, which waits until the last claim is off the cluster.
+            apiVersion: v1
+            kind: Secret
+            metadata:
+              name: kubeconfig-{{ $cluster }}
+              namespace: crossplane-system
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: kubeconfig
+                gotemplating.fn.crossplane.io/ready: "True"
+              ownerReferences: [{ apiVersion: kubernetes.m.crossplane.io/v1alpha1, kind: ClusterProviderConfig, name: {{ $cluster }}, uid: {{ (first $config).resource.metadata.uid }} }]
+            type: Opaque
+            data:
+              kubeconfig: {{ dict "apiVersion" "v1" "kind" "Config" "current-context" "crossplane"
+                "contexts" (list (dict "name" "crossplane" "context" (dict "cluster" $cluster "user" "crossplane")))
+                "clusters" (list (dict "name" $cluster "cluster" (dict "server" $server "certificate-authority-data" $crossplane.ca)))
+                "users" (list (dict "name" "crossplane" "user" (dict "token" ($crossplane.token | b64dec)))) | toJson | b64enc }}
+            {{- end }}
+            {{- if not (and $made.kubeconfig $made.openbao (index $made "argocd-cluster")) }}
+            ---
+            # Not ready with only the first half there.
+            apiVersion: platform.stonekey.xyz/v1alpha1
+            kind: RegisteredCluster
+            metadata: { annotations: { gotemplating.fn.crossplane.io/ready: "False" } }
+            {{- end }}
+    - step: ready
+      functionRef:
+        name: function-auto-ready

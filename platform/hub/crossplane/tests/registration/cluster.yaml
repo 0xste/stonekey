@@ -1,0 +1,7 @@
+apiVersion: platform.stonekey.xyz/v1alpha1
+kind: RegisteredCluster
+metadata: { name: local-acceptance-1 }
+spec:
+  server: https://local-acceptance-1-lb:7443
+  without: [tetragon]
+  services: [{ name: openbao, port: 8200, targetPort: 30820, at: { namespace: default, name: kubernetes } }]

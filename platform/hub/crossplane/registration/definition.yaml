@@ -1,0 +1,59 @@
+# A cluster that the hub made and registers by itself (docs/platform/clusters.md#registering-a-cluster). Named after the cluster, and written by
+# stonekey publish from its row. Not in claims/: no tenant can ask for one.
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: registeredclusters.platform.stonekey.xyz
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  scope: Cluster # it puts things in several namespaces
+  group: platform.stonekey.xyz
+  names:
+    kind: RegisteredCluster
+    plural: registeredclusters
+    categories: [stonekey]
+  defaultCompositionRef:
+    name: registered-cluster
+  versions:
+    - name: v1alpha1
+      served: true
+      referenceable: true
+      additionalPrinterColumns:
+        - { name: SERVER, type: string, jsonPath: .spec.server }
+        - { name: READY, type: string, jsonPath: ".status.conditions[?(@.type=='Ready')].status" }
+        - { name: AGE, type: date, jsonPath: .metadata.creationTimestamp }
+      schema:
+        openAPIV3Schema:
+          type: object
+          required: [spec]
+          properties:
+            spec:
+              type: object
+              required: [server]
+              properties:
+                server:
+                  type: string
+                  description: The address of its control plane, as the hub reaches it.
+                  pattern: ^https://[a-zA-Z0-9.:-]+$
+                without:
+                  type: array
+                  description: Add-ons it leaves out (platform/inventory/clusters.yaml).
+                  items: { type: string, pattern: "^[a-z-]+$" }
+                services:
+                  type: array
+                  description: Services outside the cluster that its workloads reach as <name>.<name>.svc.
+                  items:
+                    type: object
+                    required: [name, port, targetPort, at]
+                    properties:
+                      name: { type: string, pattern: "^[a-z0-9-]+$" }
+                      port: { type: integer }
+                      targetPort: { type: integer, description: The port at its address. }
+                      at:
+                        type: object
+                        description: The EndpointSlice on the hub that has its address, which can change.
+                        required: [namespace, name]
+                        properties:
+                          namespace: { type: string }
+                          name: { type: string }

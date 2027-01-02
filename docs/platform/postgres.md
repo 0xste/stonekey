@@ -99,6 +99,8 @@ for all teams, a break-in at one database would reach the others. Not tried yet.
 **Still to do:**
 - Pin the operator's image by digest, and check its signature.
 - Renew the certificate for standby copies. It needs one from our authority, even without any copies.
+- Tell the two kinds of namespace apart. Logs, runtime alerts and Argo CD's project for setups take any name with `--` for a team's own. A database's logs have to reach its team, and a setup must
+  not reach its namespace (the cluster's rules refuse that already).
 - Keep the data when a claim goes. CloudNativePG deletes the disk together with the database's object, so removing a claim must leave that object and only end the access.
 
 ## Versions

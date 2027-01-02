@@ -52,7 +52,7 @@ hold, so each phase is done locally as far as it goes.
 | | Handing a bucket to another service or tenant | [agreed](moving-buckets.md) | |
 | | Sharing a claim between services, and read-only access | to write | |
 | | A second person approves changes to production secrets | to write, from this [goal](secrets.md#how-a-tenant-enters-a-value) | |
-| | Postgres as a claim, with Flyway for schema changes, as the test of the paved path | to write, from this [design](claims-next.md) | |
+| | Postgres as a claim, then Flyway for schema changes | [draft](postgres.md) | |
 
 ## Later
 - **Enterprise: a [private network](private-network.md)** (VPN) for hubs, clusters and people. The design is agreed, but the example doesn't need it: on

@@ -70,6 +70,34 @@ What it can't see:
 - **Whether a required setting does something,** as it can't be left out to compare.
 - **Whether Crossplane accepts it.** `make test-crossplane` does that for Bucket and Secret, in containers. A new kind of claim has to be added there by hand.
 
+## Conventions
+The same for every kind of claim, so that a team that knows one knows them all.
+
+| | |
+| --- | --- |
+| Ownership | A claim belongs to one service. Others go through that service's API |
+| What a service gets | A ConfigMap `<claim>-<kind>`, such as `assets-bucket`. Its variables have the names that the usual tools read, such as `PGHOST` |
+| Credentials | Never in the ConfigMap. They are files in the pod's memory, and a variable says where |
+| Cloud names | Readable, and with a code that keeps them unique, as buckets have |
+| Fields | Only those that pass the questions below. Otherwise the platform decides. Without a value it is the smallest |
+| What runs on a cluster | In a namespace for that team and that kind, `<org>--<repo>--<kind>`. So its operator has no rights in the team's own namespace, or over another kind |
+| Removal | The access ends and the data stays. Claiming it again brings it back |
+| Limits | For each team and environment, in `platform/inventory/quotas.yaml` |
+| A new kind | Is experimental, and production refuses it, until every question above has a check |
+
+**Names are checked when a team is new,** against the list of kinds that get a namespace on the cluster:
+- **No clash.** A repository with `--` in its name is refused, so none can be called `shop--postgres`. The cluster's rules refuse it too.
+- **Room for every kind.** With the longest ending on the list, a name has to fit in Kubernetes' 63 characters. With `--postgres` that leaves 53 for `<org>--<repo>`. A team that is already
+  there keeps its name. If it is too long, only the claim is refused, with the reason.
+- **A new kind** is added to the list with its form, and one whose name doesn't fit the teams there are is refused.
+
+**A field has to pass three questions:**
+1. Can a team answer it without knowing which cloud it is on?
+2. Does it mean the same everywhere?
+3. Would two teams answer it differently?
+
+**Not true yet:** buckets have no limit, nothing refuses an experimental kind in production, and a new team's name may still be longer than that.
+
 ## Where platforms may differ in safety
 Some platforms can't do what others can: self-hosted storage has no setting for encryption. That is allowed, with two limits:
 - **Tenants see it before they choose,** in `differences`.

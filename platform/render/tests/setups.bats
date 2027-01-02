@@ -12,6 +12,10 @@ setup_file() { # the example service, on every cluster of every provider, with e
   yq -i '.network = {"allowFrom": ["other-org/web"], "allowTo": {"tenants": ["other-org/db"], "ranges": [{"cidr": "203.0.113.0/24", "port": 5432}], "hosts": ["api.example.com"]}}' "$D/service/.stonekey/example-api/values.yaml"
   echo '/.stonekey/example-api/ @another-owner @example-org/another-team' >>"$D/service/CODEOWNERS"
   REPOSITORY=example-org/example-service GITOPS_MODE=monorepo GITOPS_DIR="$D/gitops" "$INFRA/platform/render/stonekey-render.sh" "$D/service/.stonekey/example-api" >/dev/null
+  # And one with a database, which not every provider has.
+  db="$D/service/.stonekey/with-database"; cp -R "$D/service/.stonekey/example-api" "$db"; rm -rf "$db"/{claims,*/claims,beta,production}; mkdir "$db/claims"
+  cp "$INFRA/claims/postgres/examples/smallest.yaml" "$db/claims/"; yq -i '.placement.providers = ["kind"]' "$db/values.yaml"
+  REPOSITORY=example-org/example-service GITOPS_MODE=monorepo GITOPS_DIR="$D/gitops" "$INFRA/platform/render/stonekey-render.sh" "$db" >/dev/null
   # Each cluster's in a tenant of its own, with a name just as long, as the tester refuses two objects with the same name.
   i=10; for dir in "$D"/gitops/clusters/_hub/*/tenants/* "$D"/gitops/clusters/*/*/*/*/_cluster/tenants/*; do
     i=$((i + 1)); side=workload; [[ "$dir" != */_hub/* ]] || side=hub
@@ -159,6 +163,8 @@ AppProject $N ~ .spec.clusterResourceWhitelist = [{"group": "*", "kind": "*"}] ~
 AppProject $N ~ .spec.namespaceResourceWhitelist += [{"group": "", "kind": "Secret"}] ~ allows a kind that isn't for tenants
 AppProject $N ~ del(.spec.namespaceResourceWhitelist) ~ allows a kind that isn't for tenants
 AppProject $N.claims ~ .spec.namespaceResourceWhitelist += [{"group": "platform.stonekey.xyz", "kind": "StoredBucket"}] ~ allows a kind that isn't for tenants
+AppProject $N.claims ~ .spec.namespaceResourceWhitelist += [{"group": "platform.stonekey.xyz", "kind": "StoredPostgres"}] ~ allows a kind that isn't for tenants
+AppProject $N.claims ~ .spec.namespaceResourceWhitelist += [{"group": "platform.stonekey.xyz", "kind": "PostgresOperators"}] ~ allows a kind that isn't for tenants
 AppProject $N ~ del(.spec.destinationServiceAccounts) ~ is deployed as its own identity
 AppProject $N ~ .spec.destinationServiceAccounts[0].defaultServiceAccount = "argocd:tenant-setups" ~ is deployed as its own identity
 AppProject $N ~ .spec.destinationServiceAccounts += [{"server": "*", "namespace": "*", "defaultServiceAccount": "tenant-deployers:other--tenant"}] ~ is deployed as its own identity
@@ -223,6 +229,7 @@ NetworkPolicy tenant ~ .spec.policyTypes = ["Ingress"] ~ for all with only the g
 NetworkPolicy example-api ~ .spec.podSelector = {} ~ for one service
 NetworkPolicy example-api ~ .spec.ingress[0].from = [{"namespaceSelector": {}}] ~ another tenant, by name
 NetworkPolicy example-api ~ .spec.ingress[0].from[0].namespaceSelector.matchLabels."kubernetes.io/metadata.name" = "kube-system" ~ another tenant, by name
+NetworkPolicy example-api ~ .spec.ingress[0].from[0].namespaceSelector.matchLabels."kubernetes.io/metadata.name" = "other-org--web--postgres" ~ another tenant, by name
 NetworkPolicy example-api ~ del(.spec.ingress[0].from) ~ another tenant, by name
 NetworkPolicy example-api ~ .spec.egress += [{"ports": [{"port": 443}]}] ~ another tenant, by name
 NetworkPolicy example-api ~ .spec.egress[1].to[0].ipBlock.cidr = "169.254.169.254/32" ~ only reaches public IPv4 addresses
@@ -232,11 +239,16 @@ NetworkPolicy example-api ~ .spec.egress[1].to[0].ipBlock.cidr = "172.0.0.0/8" ~
 NetworkPolicy example-api ~ .spec.egress[1].to[0].ipBlock.cidr = "fd00::/8" ~ only reaches public IPv4 addresses
 NetworkPolicy example-api ~ del(.spec.egress[1].ports) ~ only reaches public IPv4 addresses
 NetworkPolicy example-api ~ .spec.egress[1].ports[0].endPort = 65535 ~ only reaches public IPv4 addresses
-CiliumNetworkPolicy ~ .spec.endpointSelector = {} ~ only reaches DNS, the cluster's storage
-CiliumNetworkPolicy ~ .spec.egress += [{"toEntities": ["all"]}] ~ only reaches DNS, the cluster's storage
-CiliumNetworkPolicy ~ .spec.ingress = [{"fromEntities": ["world"]}] ~ only reaches DNS, the cluster's storage
-CiliumNetworkPolicy ~ .specs = [{"endpointSelector": {}, "egress": [{}]}] ~ only reaches DNS, the cluster's storage
-CiliumNetworkPolicy ~ .spec.egress[0].toEndpoints = [{}] ~ only reaches DNS, the cluster's storage
+CiliumNetworkPolicy ~ .spec.endpointSelector = {} ~ only reaches DNS, a database of its own team
+CiliumNetworkPolicy ~ .spec.egress += [{"toEntities": ["all"]}] ~ only reaches DNS, a database of its own team
+CiliumNetworkPolicy ~ .spec.ingress = [{"fromEntities": ["world"]}] ~ only reaches DNS, a database of its own team
+CiliumNetworkPolicy ~ .specs = [{"endpointSelector": {}, "egress": [{}]}] ~ only reaches DNS, a database of its own team
+CiliumNetworkPolicy ~ .spec.egress[0].toEndpoints = [{}] ~ only reaches DNS, a database of its own team
+CiliumNetworkPolicy with-database ~ (.. | select(has("cnpg.io/cluster")))."k8s:io.kubernetes.pod.namespace" = "other-org--web--postgres" ~ only reaches DNS, a database of its own team
+CiliumNetworkPolicy with-database ~ del(.. | select(has("cnpg.io/cluster"))."cnpg.io/cluster") ~ only reaches DNS, a database of its own team
+CiliumNetworkPolicy with-database ~ (.. | select(has("cnpg.io/cluster")))."another" = "label" ~ only reaches DNS, a database of its own team
+CiliumNetworkPolicy with-database ~ (.. | select(has("port") and .port == "5432")).port = "8000" ~ only reaches DNS, a database of its own team
+CiliumNetworkPolicy with-database ~ (.spec.egress[] | select(.toEndpoints[0].matchLabels | has("cnpg.io/cluster"))).toEndpoints += [{}] ~ only reaches DNS, a database of its own team
 CiliumNetworkPolicy ~ .spec.egress[-1].toFQDNs += [{"matchPattern": "*"}] ~ only reaches exact public names
 CiliumNetworkPolicy ~ .spec.egress[-1].toFQDNs += [{"matchName": "db.internal"}] ~ only reaches exact public names
 CiliumNetworkPolicy ~ del(.spec.egressDeny) ~ only reaches exact public names

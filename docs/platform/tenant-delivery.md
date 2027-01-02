@@ -84,7 +84,7 @@ Issues, each with a form, on the platform-owned repository:
 - **Quota:** everyone gets a default. A pull request to [`quotas.yaml`](../../platform/inventory/quotas.yaml) gives one tenant another, with the reason.
 - **Removing a service:** a missing or empty `.stonekey/` is an error, never a removal. A service that is gone from its repository
   keeps running, and the answer on the commit says so. An issue asks to remove it. The platform then opens a pull request in the deploy repository that
-  deletes the service's folder on every cluster, its `.yaml` next to each `_tenant.yaml`, its folder on the hub, and the files of its buckets in `_buckets/`. A bucket with files in it stays ([data deletion](data-deletion.md)).
+  deletes the service's folder on every cluster, its `.yaml` next to each `_tenant.yaml`, its folder on the hub, and the files of its buckets in `_buckets/` and its databases in `_databases/`. A database, and a bucket with files in it, stays ([data deletion](data-deletion.md)).
 
 These name tenants and their limits. If this repository is public, they belong in a private one.
 

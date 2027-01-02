@@ -74,7 +74,7 @@ spec:
     - expression: >-
         size(object.spec.?clusterResourceWhitelist.orValue([])) == 0
         && size(object.spec.?namespaceResourceWhitelist.orValue([])) > 0 && object.spec.namespaceResourceWhitelist.all(k, variables.claims
-        ? k.group == "platform.stonekey.xyz" && !(k.kind in ["*", "StoredBucket"])
+        ? k.group == "platform.stonekey.xyz" && k.kind in ["Bucket", "Postgres", "Secret"]
         : k.group + "/" + k.kind in ["/Service", "/ServiceAccount", "apps/Deployment", "autoscaling/HorizontalPodAutoscaler", "externaldns.k8s.io/DNSEndpoint",
         "gateway.envoyproxy.io/BackendTrafficPolicy", "gateway.networking.k8s.io/HTTPRoute", "policy/PodDisruptionBudget"])
       message: A tenant's project allows a kind that isn't for tenants.

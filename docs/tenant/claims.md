@@ -108,6 +108,53 @@ To change a value, do the same again. **Enter every key, not only the one you ch
 
 The schema is [`claims/secret/definition.yaml`](../../claims/secret/definition.yaml).
 
+## Postgres
+
+**Experimental:** there are no backups, and a machine that is replaced takes the data with it. So production refuses it, and so do clusters on AWS and Google Cloud, where it isn't built yet.
+
+```yaml
+# .stonekey/<service>/claims/orders.yaml
+apiVersion: platform.stonekey.xyz/v1alpha1
+kind: Postgres
+metadata:
+  name: orders
+spec:
+  majorVersion: "18"
+```
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `majorVersion` | Required | Only `"18"`. Small updates come by themselves |
+| `resources.cpu` | `100m` | What it always has. It may use more when there is some left |
+| `resources.memory` | `512Mi` | What it has, and never more |
+| `resources.diskSize` | `10Gi` | It can grow, never shrink |
+
+Your service signs in with its own identity, and there is no password. Everything it needs to connect is in ConfigMap `<name>-postgres`:
+
+```yaml
+# .stonekey/<service>/values.yaml
+envFrom:
+  - configMapRef:
+      name: orders-postgres
+```
+
+Postgres' own tools, and most libraries, read these by themselves: `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGSSLMODE`, `PGSSLCERT`, `PGSSLKEY` and `PGSSLROOTCERT`. The last three are files in the pod's memory.
+
+- **Read the certificate again for each new connection.** It lasts an hour, and a new one is there well before that. Most libraries do this if you give them the file's name and not what is in it. A connection that is open stays open.
+- **Two databases for one service** need a prefix, as they have the same variables. Your service then passes them on itself:
+  ```yaml
+  envFrom:
+    - configMapRef: { name: orders-postgres }
+    - configMapRef: { name: history-postgres }
+      prefix: HISTORY_
+  ```
+- **Only the service that claims it can connect,** from any of its pods. Another service in your repository can't.
+- **A database is on one cluster.** A service on two clusters has two databases, and nothing is copied between them.
+- **Removing the claim** normally ends the access within seconds, also for open connections. The data stays, and claiming it again from the same service brings it back.
+- **Databases count towards your limit** for processor, memory and pods, and there is a limit for their disks. One that nobody claims still counts, until the platform team removes it.
+
+The schema is [`claims/postgres/definition.yaml`](../../claims/postgres/definition.yaml).
+
 ## Planned claims
 
 Draft schemas, not implemented:

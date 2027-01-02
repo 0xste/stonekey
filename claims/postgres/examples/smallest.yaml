@@ -1,0 +1,6 @@
+apiVersion: platform.stonekey.xyz/v1alpha1
+kind: Postgres
+metadata:
+  name: smallest
+spec:
+  majorVersion: "18"

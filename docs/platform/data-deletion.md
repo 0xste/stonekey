@@ -41,5 +41,11 @@ A Postgres database is on its cluster, so there the same holds ([rule](../../pla
 definitions, a database, or a team's namespace for databases, without that annotation. On the namespace it counts for its databases too. Crossplane has no
 right to delete them, so without its file on the hub a database goes on, and with the file back it is found again. Only its authority in OpenBao is a new one.
 
+To delete a team's last database for good, after its claim and its file in the deploy repository are gone:
+1. `kubectl --context <cluster> annotate ns <org>--<repo>--postgres stonekey.xyz/allow-delete="<reason>"`
+2. Delete its `DatabaseRole` objects. Only the operator can finish that, and it is off when the cluster has no other database. Then take their finalizer
+   away: `kubectl patch databaserole <name> --type=merge -p '{"metadata":{"finalizers":null}}'`. Otherwise the namespace never goes.
+3. Delete the namespace. The disks go with it, and there is no backup.
+
 ## Not covered yet
 - **Renaming a claim, or handing its bucket to another service or tenant, without losing the data:** [agreed, not built](moving-buckets.md).

@@ -1,10 +1,11 @@
 # How much one tenant may ask for on one cluster, all its services together (docs/tenant/README.md).
 # The renderer refuses a deploy that would go over, and the cluster refuses the pods.
 # cpu and memory are what pods request, for as many copies as a service can grow to.
+# A team's databases count too, also those that no claim uses any more, and only the renderer checks that. disk is for databases, which production doesn't have yet.
 environments:
-  development: { cpu: 8,  memory: 16Gi, pods: 50 }
-  beta:        { cpu: 8,  memory: 16Gi, pods: 50 }
-  acceptance:  { cpu: 8,  memory: 16Gi, pods: 50 }
+  development: { cpu: 8,  memory: 16Gi, pods: 50, disk: 100Gi }
+  beta:        { cpu: 8,  memory: 16Gi, pods: 50, disk: 100Gi }
+  acceptance:  { cpu: 8,  memory: 16Gi, pods: 50, disk: 100Gi }
   production:  { cpu: 32, memory: 64Gi, pods: 200 }
 
 # A tenant that needs more, or less: only what differs, and why. By pull request.

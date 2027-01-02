@@ -186,7 +186,7 @@ spec:
                   trace_conditions: &unknown ['resource.attributes["k8s.namespace.name"] == nil']
                   metric_conditions: *unknown
                   log_conditions: *unknown
-                # Only tenants' namespaces have "--" in their name. Everything else is the platform's.
+                # Only tenants' namespaces have "--" in their name, and those for their databases end in --postgres. Everything else is the platform's.
                 transform/identity:
                   error_mode: propagate
                   trace_statements: &identity
@@ -197,6 +197,7 @@ spec:
                     - set(resource.attributes["service.namespace"], resource.attributes["k8s.namespace.name"]) where resource.attributes["k8s.namespace.name"] != nil
                     - set(resource.attributes["tenant.id"], "platform")
                     - set(resource.attributes["tenant.id"], resource.attributes["k8s.namespace.name"]) where resource.attributes["k8s.namespace.name"] != nil and IsMatch(resource.attributes["k8s.namespace.name"], ".--.")
+                    - replace_pattern(resource.attributes["tenant.id"], "^(.+--.+)--postgres$$", "$${1}")
                   metric_statements: *identity
                   log_statements: *identity
                 # The same as on the hub (platform/telemetry/audit.yaml): what looks like a password in a command run in a pod.

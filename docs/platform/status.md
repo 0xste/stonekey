@@ -37,7 +37,8 @@ details are in the [spec](spec.md).
 | Secrets | OpenBao, Secrets Store CSI driver, Crossplane | ✅ | ⛔️ [^bao] | ⛔️ [^bao] | ⛔️ [^bao] |
 | Tenants enter their own secrets | OpenBao's page, Dex, access from `CODEOWNERS` | ✅ [^github] | ⛔️ | ⛔️ | ⛔️ |
 | A Postgres database that stays when its file on the hub goes, without a password | CloudNativePG, Crossplane, OpenBao | 🟡 [^postgres] | ➖ | 🟡 | ➖ |
-| Postgres: a team can claim a database | CloudNativePG here, Flyway for schema changes | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
+| Postgres: a team can claim a database, and only its service signs in, with its own identity | CloudNativePG, OpenBao, Secrets Store CSI driver | 🟡 [^claim] | ⛔️ | 🟡 | ⛔️ |
+| Postgres: schema changes, backups, standby copies | Flyway and CloudNativePG | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
 | Moving a service to another cluster keeps its bucket | Crossplane | ✅ | ⛔️ | ⛔️ | ⛔️ |
 | A bucket whose claim is removed stays with its files, and claiming it again gives it back ([how](data-deletion.md)) | The renderer, Crossplane | ✅ | ⛔️ | ⛔️ | ⛔️ |
 | Handing a bucket to another service or tenant | Agreed ([design](moving-buckets.md)), not built | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
@@ -81,5 +82,6 @@ details are in the [spec](spec.md).
 [^rollout]: Tried on KIND with acceptance and two production regions. No workflow runs it yet: that needs a hub GitHub can ask.
 [^telemetry]: Real hubs need object storage, and a check of which cluster is sending.
 [^sign]: Tried on a local cluster with an image signed on GitHub: accepted for its own tenant, refused for another. On a laptop, images made there are signed with a key made there.
-[^postgres]: The operator was tried through a deploy of the platform on a cluster the hub made: it goes on for a database, and off after the last. The database was tried by hand there: a row stays with a new pod and without the file on the hub, and another team's database can't reach it. Not yet on a cluster KIND made. Nobody can sign in yet, and there is no backup.
+[^postgres]: The operator was tried through a deploy of the platform on a cluster the hub made: it goes on for a database, and off after the last. The database was tried by hand there: a row stays with a new pod and without the file on the hub, and another team's database can't reach it. Not yet on a cluster KIND made.
+[^claim]: Experimental, and production refuses it. The parts were put on a cluster by hand, as Crossplane would: the service signs in, a new certificate comes without a restart, another service is refused, and the data is there after its claim was removed and came back. Not yet through a deploy, and the checks for it in `make test` haven't run.
 [^alerts]: Those for OpenBao's backup, certificates, the platform's own deploys, running out of memory, slow services, objectives, refused calls and changes outside git haven't been tried on a hub. There is none yet for clusters that the hub makes.

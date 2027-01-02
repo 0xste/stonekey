@@ -1,13 +1,13 @@
 # What Crossplane on the hub may do for the teams' databases, and what nobody deletes by accident (docs/platform/postgres.md).
 ---
-# In a namespace for databases, by a RoleBinding that it makes there. It can't delete.
+# In a namespace for databases, by a RoleBinding that it makes there. It can only delete the way in for a service, when its claim goes.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata: { name: stonekey-crossplane-postgres }
 rules:
   - { apiGroups: [""], resources: [secrets], verbs: [get, create, update, patch] }
-  - { apiGroups: [cilium.io], resources: [ciliumnetworkpolicies], verbs: [get, create, update, patch] }
-  - { apiGroups: [postgresql.cnpg.io], resources: [clusters], verbs: [get, create, update, patch] }
+  - { apiGroups: [cilium.io], resources: [ciliumnetworkpolicies], verbs: [get, create, update, patch, delete] }
+  - { apiGroups: [postgresql.cnpg.io], resources: [clusters, databaseroles], verbs: [get, create, update, patch] }
 ---
 # A role can't say which namespaces it may make, or where it may bind one. So this does: only <org>--<repo>--postgres, and only for the two it is meant for.
 # Otherwise it could give itself every Secret here.

@@ -29,8 +29,14 @@ metadata:
 spec:
   forProvider:
     allowBareDomains: true
+    allowIpSans: false
+    allowLocalhost: false
     allowedDomains:
       - streaming_replica
+      - main-rw
+      - main-rw.acme--shop--postgres
+      - main-rw.acme--shop--postgres.svc
+      - main-rw.acme--shop--postgres.svc.cluster.local
     backend: postgres/local-dev-1/acme--shop/main
     clientFlag: true
     enforceHostnames: false
@@ -38,7 +44,7 @@ spec:
     keyType: ec
     maxTtl: "7776000"
     name: copies
-    serverFlag: false
+    serverFlag: true
   managementPolicies:
     - Observe
     - Create
@@ -79,10 +85,10 @@ apiVersion: kubernetes.m.crossplane.io/v1alpha1
 kind: Object
 metadata:
   annotations:
-    crossplane.io/composition-resource-name: clients-PERIOD
+    crossplane.io/composition-resource-name: certificates-PERIOD
   labels:
     crossplane.io/composite: main
-  name: main-clients-PERIOD
+  name: main-certificates-PERIOD
   namespace: stonekey-postgres
 spec:
   forProvider:
@@ -96,7 +102,7 @@ spec:
       metadata:
         labels:
           cnpg.io/reload: "true"
-        name: main-clients
+        name: main-certificates
         namespace: acme--shop--postgres
       type: kubernetes.io/tls
   managementPolicies:
@@ -126,6 +132,11 @@ metadata:
   namespace: stonekey-postgres
 spec:
   forProvider:
+    altNames:
+      - main-rw
+      - main-rw.acme--shop--postgres
+      - main-rw.acme--shop--postgres.svc
+      - main-rw.acme--shop--postgres.svc.cluster.local
     backend: postgres/local-dev-1/acme--shop/main
     commonName: streaming_replica
     name: copies
@@ -202,8 +213,10 @@ spec:
             secret:
               name: no-password
         certificates:
-          clientCASecret: main-clients
-          replicationTLSSecret: main-clients
+          clientCASecret: main-certificates
+          replicationTLSSecret: main-certificates
+          serverCASecret: main-certificates
+          serverTLSSecret: main-certificates
         enablePDB: false
         enableSuperuserAccess: false
         imageName: ghcr.io/cloudnative-pg/postgresql:18-minimal-trixie@sha256:f438b123b736732a3632dd6475336f28f5ba6f0ae947f0a857d554b03d4d980d

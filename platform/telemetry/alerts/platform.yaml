@@ -55,12 +55,12 @@
 - name: One of the platform's programs was refused something
   for: 1m
   from: audit
-  # By a role, or by one of our rules. Not a tenant's: their namespaces have "--" in them. Argo CD's and Crossplane's calls are only recorded
+  # By a role, or by one of our rules. Not a tenant's: their namespaces are <org>--<repo>. A database is the platform's. Argo CD's and Crossplane's calls are only recorded
   # for Secrets, so the rest of theirs isn't seen.
   query: >-
     sum by (k8s_cluster_name, user) (count_over_time({service_name="kubernetes"} |~ `"code":403|ValidatingAdmissionPolicy`
     | json user="user.username", code="responseStatus.code", said="responseStatus.message"
-    | user=~`system:serviceaccount:.+|argocd|crossplane` | user!~`system:serviceaccount:[^:]+--.+`
+    | user=~`system:serviceaccount:.+|argocd|crossplane` | user!~`system:serviceaccount:[a-z0-9]+(-[a-z0-9]+)*--[a-z0-9]+(-[a-z0-9]+)*:.+`
     | code=`403` or said=~`.*ValidatingAdmissionPolicy.*` [10m])) > 0
   says: "{{ $labels.user }} was refused {{ $value }} times on {{ $labels.k8s_cluster_name }} in 10 minutes"
   do: "A mistake or a break-in. In Grafana's Explore, source Audit, search for its name: each line says what it asked for. Right after an upgrade or a new cluster, a role may still be on its way"

@@ -1,6 +1,6 @@
 # Spec: a Postgres database as a claim
 
-Status: **agreed.** The sign-in without a password was tried, and works. None of the rest is on `main` yet.
+Status: **agreed, and being built.** The operator, the database and the claim are there. What was tried, and where, is in [status.md](status.md).
 
 ## Goal
 A team adds one file and its service has a database: reachable only by that service, with no password anywhere, and with data that outlives the service.
@@ -18,7 +18,7 @@ The shape is that of [Nais](https://doc.nais.io/persistence/postgres/reference/s
 | Field | Default | On RDS and Cloud SQL |
 | --- | --- | --- |
 | `majorVersion` | Required. Only `"18"` for now | The same |
-| `highAvailability` | `false` | A standby in another zone |
+| `highAvailability` | Not yet, and refused until it does something | A standby in another zone |
 | `resources.cpu`, `resources.memory` | `100m`, `512Mi` | The smallest size they sell that has at least this |
 | `resources.diskSize` | `10Gi`. It can grow, never shrink | At least this, and their own minimum |
 
@@ -51,9 +51,12 @@ The pod proves who it is with the identity it already has:
 
 - **OpenBao only signs.** It has no login to the database and no way to it over the network. Crossplane sets up who may ask, and never sees a certificate.
 - **The certificate and its key are only in the pod's memory,** put there by the add-on that already does it for [secrets](secrets.md).
+- **The service's pod gets group 0 as well.** The add-on gives its files to root, and Postgres' tools refuse a key that everybody can read. So root's group may read the file, and the service is in that group.
+  It gives no more rights than that: the service still isn't root.
+- **The same authority signs the database's own certificate,** so the service can check that it talks to its own database, with a file it gets anyway.
 - **The certificate is a file, read again for each new connection,** so a renewed one needs no restart.
 - **A password is a limited exception,** and not for the clouds or production. It needs its own decision.
-- **CloudNativePG keeps keys of its own,** for encryption and for its copies, as Kubernetes Secrets. They stay in the database's namespace, and no service uses them.
+- **A database keeps one key of its own,** for encryption and for its copies, in a Kubernetes Secret. It stays in the database's namespace and on the hub, and no service uses it.
 
 ## Names
 For a claim `main` of the service `api` in `acme/shop`, on top of [what every kind of claim does](claims.md#conventions):
@@ -78,6 +81,8 @@ For a claim `main` of the service `api` in `acme/shop`, on top of [what every ki
 - **Claim names are unique in a repository.** The renderer already refuses a second one, for every kind of claim.
 - **A service with two databases gives the variables a prefix,** which the chart's `envFrom` has: `HISTORY_PGHOST`. Tools don't read those by themselves, so the service passes them on.
 - **A login opens only its own service's databases.** `web` can't sign in to `orders`.
+- **Another service can't take a database over.** If `web` claims `orders` after `api` gave it up, it can sign in, but the tables still belong to `api`'s login. The platform team has to hand them over.
+- **A secret can't be called `orders-postgres`** next to a database `orders`: both would use the same folder in the pod. The deploy is refused.
 
 ## How it is put together
 As for buckets, [the thing itself is apart from who uses it](moving-buckets.md), so the data outlives the claim.
@@ -112,10 +117,9 @@ for all teams, a break-in at one database would reach the others. Tried: from on
 
 **Still to do:**
 - Check the signature of the operator's image. It is pinned by digest.
-- Renew a database's authority. It lasts ten years. The certificate for standby copies is already replaced every 30 days.
-- Tell the two kinds of namespace apart. Logs, runtime alerts and Argo CD's project for setups take any name with `--` for a team's own. A database's logs have to reach its team, and a setup must
-  not reach its namespace (the cluster's rules refuse that already).
-- Keep the data when a claim goes. CloudNativePG deletes the disk together with the database's object, so removing a claim must leave that object and only end the access.
+- Renew a database's authority. It lasts ten years. The database's own certificate is already replaced every 30 days.
+- An alert for a database that is down or whose disk is full.
+- Ask for a certificate less often. The add-on asks for a new one about every minute for each pod, as it does for every secret.
 
 ## Versions
 - **The platform allows a main version once all three fully support it.** Today that is 18. It is the newest that [RDS](https://docs.aws.amazon.com/AmazonRDS/latest/PostgreSQLReleaseNotes/postgresql-release-calendar.html),
@@ -131,8 +135,8 @@ for all teams, a break-in at one database would reach the others. Tried: from on
 | Security | Encrypted connections only. Passwords are refused |
 | Recovery | **Not yet:** no backups. A machine that is replaced takes the data with it |
 | Geo | One cluster, one region |
-| Removal | The access ends at once, and [the data stays](unclaimed.md). Claiming it again gives the same data back |
-| Cost | A limit for each claim and for each tenant |
+| Removal | The access ends within seconds (9 on a laptop), or when the hub is back if it is down or overloaded, and [the data stays](unclaimed.md). Claiming it again gives the same data back |
+| Cost | A limit for each tenant on a cluster, in `platform/inventory/quotas.yaml`. Its databases count towards its processor, memory and pods, and there is one for disk. One that nobody claims still counts |
 
 Without backups it stays **experimental**, and production refuses it.
 

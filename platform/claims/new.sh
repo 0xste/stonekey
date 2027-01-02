@@ -16,6 +16,8 @@ kind: ClaimForm
 metadata:
   name: $name
 stage: experimental
+# Why production refuses it. Teams read this, as a sentence.
+notInProduction: ""
 owners: []
 # <provider>: { buildsOn: platform | managed service | graduated CNCF project | other project, what: ..., why: ... }
 platforms: {}

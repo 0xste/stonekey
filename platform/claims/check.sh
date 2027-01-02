@@ -38,6 +38,12 @@ while IFS=$'\t' read -r q file text; do
 done < <(yq '.answers | to_entries | .[] | select(.value.check) | .key + "	" + .value.check.file + "	" + .value.check.name' "$form")
 open="$(yq '.answers | to_entries | map(select(.value.notProven) | .key) | join(", ")' "$form")"
 [ "$(yq '.stage' "$form")" != stable ] || [ -z "$open" ] || bad "form.yaml: it can't be stable, as this isn't proven yet: $open"
+refused="$(yq '.notInProduction // ""' "$form")"
+case "$(yq '.stage' "$form")" in
+  stable) [ -z "$refused" ] || bad "form.yaml: production takes every stable kind, so notInProduction has to go" ;;
+  # Bucket was there before the form, and is offered everywhere (docs/platform/claims.md).
+  *) [ -n "$refused" ] || [ "$name" = bucket ] || bad "form.yaml: an experimental kind needs notInProduction: why production refuses it" ;;
+esac
 finish
 echo "  ok    the form is complete"
 [ -z "$open" ] || echo "  note  not proven yet, so it can't be stable: $open"
@@ -71,7 +77,8 @@ while IFS= read -r s; do
 done < <(yq '.spec.versions[] | select(.referenceable) | .schema.openAPIV3Schema.properties.spec | .. | select(tag == "!!map" and has("type") and (has("properties") | not)) | path | join(".")' "$definition" |
   sed -n 's/.*\.openAPIV3Schema\.properties\.spec\.properties\.//p' | grep -E '^[^.]+(\.properties\.[^.]+)*$' | sed 's/\.properties\./\./g')
 finish
-REPOSITORY=example-org/example-service GITOPS_MODE=monorepo GITOPS_DIR="$gitops" "$infra/platform/render/stonekey-render.sh" "$svc" >"$work/log" 2>&1 || { bad "examples/: the renderer refuses them: $(grep '^error' "$work/log" || cat "$work/log")"; finish; }
+[ -z "$refused" ] || rm -rf "$svc/production"
+PROVIDERS="$(yq '.platforms | keys | join(" ")' "$form")" REPOSITORY=example-org/example-service GITOPS_MODE=monorepo GITOPS_DIR="$gitops" "$infra/platform/render/stonekey-render.sh" "$svc" >"$work/log" 2>&1 || { bad "examples/: the renderer refuses them: $(grep '^error' "$work/log" || cat "$work/log")"; finish; }
 
 # What the renderer wrote for the hub, one folder for each claim: the claim, and what is behind it. One cluster of each sort.
 logical() { yq -N 'filename + "	" + .metadata.labels."stonekey.xyz/logical-name"' "$@"; }
@@ -82,7 +89,7 @@ while IFS=' ' read -r cluster provider storage env; do
   at=("$gitops"/clusters/*/*/*/"$cluster"/*/*/*/claims/*.yaml); [ "${#at[@]}" -gt 0 ] || continue
   rendered+="$provider/$storage/$env "
   while IFS=$'\t' read -r f l; do mkdir -p "$work/xrs/$cluster/$l"; cp "$f" "$work/xrs/$cluster/$l/claim.yaml"; done < <(logical "${at[@]}")
-  behind=("${at[0]%"/$cluster/"*}"/_*/*.yaml); [ "${#behind[@]}" -gt 0 ] || continue
+  region="${at[0]%"/$cluster/"*}"; behind=("$region"/_*/*.yaml "$region/$cluster"/_*/*.yaml); [ "${#behind[@]}" -gt 0 ] || continue
   while IFS=$'\t' read -r f l; do cp "$f" "$work/xrs/$cluster/$l/$(basename "$(dirname "$f")").yaml"; done < <(logical "${behind[@]}")
 done < <(yq '.clusters[] | select((.role // "workload") == "workload") | [.cluster, .provider, .storage, .env] | join(" ")' "$infra/platform/inventory/clusters.yaml")
 for p in $(yq '.platforms | keys | .[]' "$form"); do [[ "$rendered" == *" $p/"* ]] || bad "the examples reach no cluster on $p"; done
@@ -115,20 +122,43 @@ compare makes "$work/makes"
 { yq ".makes[] | sub(\"^.* \", \"\")" "$form"; yq '.spec.names.kind' "$dir"/{,*/}definition.yaml; printf '%s\n' ExtraResources ClusterProviderConfig; } | sort -u >"$work/known"
 hidden="$(cat "$work"/templates/* | sed -nE 's/^[[:space:]-]*kind:[[:space:]]*//p' | sed 's/[[:space:]]*#.*//' | sort -u | comm -23 - "$work/known" | paste -sd, -)"
 [ -z "$hidden" ] || bad "makes: a composition mentions a kind that form.yaml doesn't declare: $hidden"
-elsewhere="$(yq -N '.spec.forProvider.manifest | select(. != null) | select(.metadata.namespace != "<tenant>") | .kind + " " + .metadata.name' "${plain[@]}" | sort -u)"
-[ -z "$elsewhere" ] || bad "it writes outside the tenant's namespace: $elsewhere"
-# Rights are read from the two kinds below. Anything else that looks like it gives some, or that hides what it makes, is refused
+elsewhere="$(yq -N '.spec.forProvider.manifest | select(. != null) | select(.metadata.namespace != "<tenant>" and .metadata.namespace != "<tenant>--'"$name"'") | .kind + " " + .metadata.name' "${plain[@]}" | sort -u)"
+[ -z "$elsewhere" ] || bad "it writes outside the tenant's namespaces: $elsewhere"
+# Rights are read from the kinds below. Anything else that looks like it gives some, or that hides what it makes, is refused
 # until this check can read it. So is a condition: it would get lost here, and could be dropped without anyone noticing.
 role='(.apiVersion == "iam.aws.m.upbound.io/*" and .kind == "RolePolicy")' member='(.apiVersion == "storage.gcp.m.upbound.io/*" and .kind == "BucketIAMMember")'
+signin='(.apiVersion == "jwt.vault.m.upbound.io/*" and .kind == "AuthBackendRole")' rule='(.apiVersion == "vault.vault.m.upbound.io/*" and .kind == "Policy")'
+signer='(.apiVersion == "pki.vault.m.upbound.io/*" and .kind == "SecretBackendRole")' network='(.kind == "CiliumNetworkPolicy")' login='(.kind == "DatabaseRole")'
+export OPENS='^path .(?P<on>[^ "*+]+). \{ capabilities = \[(?P<do>[a-z", ]+)\] \}$' # one path, by its whole name
 statements='(.spec.forProvider.policy | from_json | [.Statement] | flatten | .[])'
 { yq -N "select($role) | filename as \$f | (.spec.forProvider.roleRef.name // \"?\") as \$who | $statements | ([.Resource] | flatten) as \$on | [.Action] | flatten | .[] | . as \$do
     | \$on[] | \$who + \": \" + \$do + \" on \" + . + \"	\" + \$f" "${plain[@]}"
   yq -N "select($member) | filename as \$f | .spec.forProvider | .member + \": \" + .role + \" on \" + .bucket + \"	\" + \$f" "${plain[@]}"
+  # In OpenBao: who gets which rule, what a rule opens, and which names are signed for whom.
+  yq -N "select($signin)"' | filename as $f | .spec.forProvider | .boundSubject as $who | .backend as $on | .tokenPolicies[] | $who + ": " + . + " on " + $on + "	" + $f' "${plain[@]}"
+  yq -N "select($rule)"' | filename as $f | .spec.forProvider | .name as $who | .policy | split("\n") | .[] | select(test(strenv(OPENS))) | capture(strenv(OPENS))
+    | .on as $on | .do | split(",") | .[] | $who + ": " + sub("[^a-z]", "") + " on " + $on + "	" + $f' "${plain[@]}"
+  yq -N "select($signer)"' | filename as $f | .spec.forProvider | (.backend + "/issue/" + .name) as $who | .allowedDomains as $on
+    | {"client": .clientFlag, "server": .serverFlag} | to_entries | .[] | select(.value != false) | .key as $do
+    | $on[] | $who + ": " + $do + " on " + . + "	" + $f' "${plain[@]}"
+  # On the cluster: who may connect to a database, and what a login is in it.
+  yq -N ".spec.forProvider.manifest | select($network)"' | filename as $f | (.metadata.namespace + "/" + .spec.endpointSelector.matchLabels."cnpg.io/cluster") as $on | .spec.ingress[]
+    | .toPorts[0].ports[0] as $port | .fromEndpoints[].matchLabels | ."k8s:io.kubernetes.pod.namespace" + "/" + ."app.kubernetes.io/instance" + ": " + $port.port + "/" + $port.protocol + " on " + $on + "	" + $f' "${plain[@]}"
+  yq -N ".spec.forProvider.manifest | select($login)"' | filename as $f | (.metadata.namespace + "/" + .spec.cluster.name) as $on | .spec.name as $who | .spec.inRoles[] | $who + ": " + . + " on " + $on + "	" + $f' "${plain[@]}"
 } >"$work/rights"
 compare rights "$work/rights"
 unread="$({ yq -N "select($role) | $statements | [.Effect, (keys - [\"Sid\", \"Effect\", \"Action\", \"Resource\"] | .[])] | join(\" \")" "${plain[@]}" | { grep -vxE '(Allow)?' || true; } | sed 's/^/RolePolicy with /'
   yq -N "select($member) | select(.spec.forProvider | has(\"condition\")) | .kind + \" with a condition\"" "${plain[@]}"
-  yq -N "select(.kind) | select(($role or $member) | not) | (., .spec.forProvider.manifest | select(.)) | select((.kind | test(\"Policy|IAM|Role|Grant|A[Cc][Ll]|Permission|Binding|Member|User|AccessKey|Release|Workspace\"))
+  # The fields read above, and those that only narrow it. Any other could give more.
+  other() { yq -N "$1 | .kind as \$kind | $2 | keys - [\"${3// /\", \"}\"] | .[] | \$kind + \" with \" + ." "${plain[@]}"; }
+  other "select($signin)" .spec.forProvider "backend roleName roleType boundAudiences boundSubject userClaim tokenPolicies tokenTtl"
+  other "select($signer)" .spec.forProvider "backend name allowedDomains allowBareDomains allowLocalhost allowIpSans enforceHostnames clientFlag serverFlag keyType keyBits maxTtl noStore"
+  other ".spec.forProvider.manifest | select($login)" .spec "cluster name login inRoles disablePassword"
+  other ".spec.forProvider.manifest | select($network)" .spec "endpointSelector ingress"
+  other ".spec.forProvider.manifest | select($network)" ".spec.ingress[]" "fromEndpoints toPorts"
+  other ".spec.forProvider.manifest | select($network)" ".spec.ingress[].fromEndpoints[].matchLabels" "k8s:io.kubernetes.pod.namespace app.kubernetes.io/instance"
+  yq -N "select($rule)"' | .spec.forProvider.policy | split("\n") | .[] | select(. != "" and (test(strenv(OPENS)) | not)) | "Policy with " + .' "${plain[@]}"
+  yq -N "select(.kind) | select(($role or $member or $signin or $rule or $signer) | not) | (., .spec.forProvider.manifest | select(.)) | select(($network or $login) | not) | select((.kind | test(\"Policy|IAM|Role|Grant|A[Cc][Ll]|Permission|Binding|Member|User|AccessKey|Release|Workspace\"))
     or (.spec.forProvider // {} | keys | map(select(test(\"^(policy|assumeRolePolicy|role|roleArn|members?|acl|grants?|permissions?)\$\"))) | length > 0)) | .kind" "${plain[@]}"; } | sort -u | paste -sd, -)"
 [ -z "$unread" ] || bad "rights: this check can't read what these give, so the maintainers have to extend it first: $unread"
 

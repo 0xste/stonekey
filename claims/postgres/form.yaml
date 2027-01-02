@@ -1,0 +1,58 @@
+# The form: docs/platform/claims.md. Checked by `make check-claim NAME=postgres`.
+apiVersion: platform.stonekey.xyz/v1alpha1
+kind: ClaimForm
+metadata:
+  name: postgres
+stage: experimental
+notInProduction: There are no backups yet, and a machine that is replaced takes the data with it.
+owners: [platform]
+platforms:
+  rke2:
+    buildsOn: other project
+    what: CloudNativePG, on the service's own cluster
+    why: There is no managed database on a self-hosted site, and no graduated CNCF project is one. CloudNativePG is in the CNCF's sandbox.
+  kind:
+    buildsOn: other project
+    what: CloudNativePG, on the service's own cluster
+    why: The same as on a self-hosted site, so a laptop shows what runs there.
+differences: []
+# What its composition makes, and the rights it gives. The names in <> are the platform's: a StoredPostgres is the claim's own database. What the
+# platform makes of that isn't here, as more than this claim uses it: platform/hub/crossplane/postgres/stored-postgres.yaml, with tests of its own.
+makes:
+  - platform.stonekey.xyz/v1alpha1 StoredPostgres
+  - pki.vault.m.upbound.io/v1alpha1 SecretBackendRole
+  - vault.vault.m.upbound.io/v1alpha1 Policy
+  - jwt.vault.m.upbound.io/v1alpha1 AuthBackendRole
+  - kubernetes.m.crossplane.io/v1alpha1 Object
+  - secrets-store.csi.x-k8s.io/v1 SecretProviderClass
+  - cilium.io/v2 CiliumNetworkPolicy
+  - postgresql.cnpg.io/v1 DatabaseRole
+  - v1 ConfigMap
+rights:
+  - "system:serviceaccount:<tenant>:<service>: <cluster>--<tenant>--<name>-postgres on <cluster>"
+  - "<cluster>--<tenant>--<name>-postgres: update on postgres/<cluster>/<tenant>/<name>/issue/<tenant>--<service>"
+  - "postgres/<cluster>/<tenant>/<name>/issue/<tenant>--<service>: client on <tenant>--<service>"
+  - "<tenant>/<service>: 5432/TCP on <tenant>--postgres/<name>"
+  - "<tenant>--<service>: app on <tenant>--postgres/<name>"
+answers:
+  isolation:
+    notProven: >-
+      Each claim has a server and an authority of its own, and the network lets in only its service. Tried by hand on a laptop, and not yet as a test
+      on a cluster.
+  security:
+    notProven: >-
+      The service signs in with a certificate for an hour, which is only in its memory. Passwords and connections without encryption are refused.
+      Not yet as a test on a cluster.
+  compliance:
+    notProven: No evidence is kept, and who read or changed what isn't recorded.
+  recovery:
+    notProven: There is no backup. A machine that is replaced takes the data with it.
+  geo:
+    notProven: A database is on one cluster, in one region. Nothing is copied. When either is lost, so is the data.
+  removal:
+    notProven: >-
+      Removing the claim ends the access, and the database stays with its data and its size, until the platform team removes it. Claiming it again
+      brings it back. Not yet as a test on a cluster.
+  cost:
+    supported: A claim has a size, and a team has a limit for all its databases on a cluster, in platform/inventory/quotas.yaml. Over it, the deploy is refused.
+    check: { file: platform/render/tests/databases.bats, name: "databases count towards the team's limit, claimed or not" }

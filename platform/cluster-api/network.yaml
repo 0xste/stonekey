@@ -1,0 +1,177 @@
+# Who may connect to cert-manager and Cluster API on the hub, and where they may connect to (docs/platform/hub-network.md). Everything else
+# is closed, in and out. How to read it, and what needs no rule: platform/telemetry/network.yaml. What makes the local machines has its rules in
+# local/machines/docker.yaml. cert-manager is here because its chart has no place for it, and nothing else uses it.
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: closed, namespace: cert-manager }
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: cert-manager, namespace: cert-manager }
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: cert-manager } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: telemetry } }, podSelector: { matchLabels: { app.kubernetes.io/name: hub-metrics } } }]
+      ports: [{ port: 9402 }]
+  egress:
+    - ports: [{ port: 6443 }] # the hub's control plane
+      to:
+        - { ipBlock: { cidr: 10.0.0.0/8, except: [10.244.0.0/16] } }
+        - { ipBlock: { cidr: 172.16.0.0/12 } }
+        - { ipBlock: { cidr: 192.168.0.0/16 } }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: cainjector, namespace: cert-manager }
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: cainjector } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: telemetry } }, podSelector: { matchLabels: { app.kubernetes.io/name: hub-metrics } } }]
+      ports: [{ port: 9402 }]
+  egress:
+    - ports: [{ port: 6443 }] # the hub's control plane
+      to:
+        - { ipBlock: { cidr: 10.0.0.0/8, except: [10.244.0.0/16] } }
+        - { ipBlock: { cidr: 172.16.0.0/12 } }
+        - { ipBlock: { cidr: 192.168.0.0/16 } }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: webhook, namespace: cert-manager }
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: webhook } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports: [{ port: 10250 }] # the hub's control plane, for its checks
+      from:
+        - { ipBlock: { cidr: 10.0.0.0/8, except: [10.244.0.0/16] } }
+        - { ipBlock: { cidr: 172.16.0.0/12 } }
+        - { ipBlock: { cidr: 192.168.0.0/16 } }
+    - from: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: telemetry } }, podSelector: { matchLabels: { app.kubernetes.io/name: hub-metrics } } }]
+      ports: [{ port: 9402 }]
+  egress:
+    - ports: [{ port: 6443 }] # the hub's control plane
+      to:
+        - { ipBlock: { cidr: 10.0.0.0/8, except: [10.244.0.0/16] } }
+        - { ipBlock: { cidr: 172.16.0.0/12 } }
+        - { ipBlock: { cidr: 192.168.0.0/16 } }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: closed, namespace: capi-operator-system }
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: operator, namespace: capi-operator-system }
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: cluster-api-operator } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports: [{ port: 9443 }] # the hub's control plane, for its checks
+      from:
+        - { ipBlock: { cidr: 10.0.0.0/8, except: [10.244.0.0/16] } }
+        - { ipBlock: { cidr: 172.16.0.0/12 } }
+        - { ipBlock: { cidr: 192.168.0.0/16 } }
+  egress:
+    - ports: [{ port: 443 }] # GitHub, for the parts it installs
+      to: [{ ipBlock: { cidr: 0.0.0.0/0, except: [10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16] } }]
+    - ports: [{ port: 6443 }] # the hub's control plane
+      to:
+        - { ipBlock: { cidr: 10.0.0.0/8, except: [10.244.0.0/16] } }
+        - { ipBlock: { cidr: 172.16.0.0/12 } }
+        - { ipBlock: { cidr: 192.168.0.0/16 } }
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }, podSelector: { matchLabels: { k8s-app: kube-dns } } }]
+      ports: [{ port: 53, protocol: UDP }, { port: 53 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: closed, namespace: capi-system }
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: manager, namespace: capi-system }
+spec:
+  podSelector: { matchLabels: { cluster.x-k8s.io/provider: cluster-api } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports: [{ port: 9443 }] # the hub's control plane, for its checks
+      from:
+        - { ipBlock: { cidr: 10.0.0.0/8, except: [10.244.0.0/16] } }
+        - { ipBlock: { cidr: 172.16.0.0/12 } }
+        - { ipBlock: { cidr: 192.168.0.0/16 } }
+  egress:
+    - ports: [{ port: 6443 }, { port: 7443 }] # the hub's control plane, and the clusters'. 7443 is the load balancer's in front of a local one
+      to:
+        - { ipBlock: { cidr: 10.0.0.0/8, except: [10.244.0.0/16] } }
+        - { ipBlock: { cidr: 172.16.0.0/12 } }
+        - { ipBlock: { cidr: 192.168.0.0/16 } }
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }, podSelector: { matchLabels: { k8s-app: kube-dns } } }]
+      ports: [{ port: 53, protocol: UDP }, { port: 53 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: closed, namespace: capi-kubeadm-bootstrap-system }
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: manager, namespace: capi-kubeadm-bootstrap-system }
+spec:
+  podSelector: { matchLabels: { cluster.x-k8s.io/provider: bootstrap-kubeadm } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports: [{ port: 9443 }] # the hub's control plane, for its checks
+      from:
+        - { ipBlock: { cidr: 10.0.0.0/8, except: [10.244.0.0/16] } }
+        - { ipBlock: { cidr: 172.16.0.0/12 } }
+        - { ipBlock: { cidr: 192.168.0.0/16 } }
+  egress:
+    - ports: [{ port: 6443 }, { port: 7443 }] # the hub's control plane, and the clusters'. 7443 is the load balancer's in front of a local one
+      to:
+        - { ipBlock: { cidr: 10.0.0.0/8, except: [10.244.0.0/16] } }
+        - { ipBlock: { cidr: 172.16.0.0/12 } }
+        - { ipBlock: { cidr: 192.168.0.0/16 } }
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }, podSelector: { matchLabels: { k8s-app: kube-dns } } }]
+      ports: [{ port: 53, protocol: UDP }, { port: 53 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: closed, namespace: capi-kubeadm-control-plane-system }
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: manager, namespace: capi-kubeadm-control-plane-system }
+spec:
+  podSelector: { matchLabels: { cluster.x-k8s.io/provider: control-plane-kubeadm } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports: [{ port: 9443 }] # the hub's control plane, for its checks
+      from:
+        - { ipBlock: { cidr: 10.0.0.0/8, except: [10.244.0.0/16] } }
+        - { ipBlock: { cidr: 172.16.0.0/12 } }
+        - { ipBlock: { cidr: 192.168.0.0/16 } }
+  egress:
+    - ports: [{ port: 6443 }, { port: 7443 }] # the hub's control plane, and the clusters'. 7443 is the load balancer's in front of a local one
+      to:
+        - { ipBlock: { cidr: 10.0.0.0/8, except: [10.244.0.0/16] } }
+        - { ipBlock: { cidr: 172.16.0.0/12 } }
+        - { ipBlock: { cidr: 192.168.0.0/16 } }
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }, podSelector: { matchLabels: { k8s-app: kube-dns } } }]
+      ports: [{ port: 53, protocol: UDP }, { port: 53 }]

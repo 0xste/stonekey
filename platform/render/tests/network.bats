@@ -5,7 +5,7 @@
 setup_file() {
   local infra="$BATS_TEST_DIRNAME/../../.."; export ALL="$BATS_FILE_TMPDIR/all.json" JUDGE="$BATS_FILE_TMPDIR/judge.py"
   yq -o json -I0 'select(.kind)' "$infra"/platform/telemetry/*.yaml "$infra"/local/emulators/{openbao,dex,git-server}/*.yaml \
-    "$infra"/local/manifests/git-server.yaml "$infra"/platform/hub/crossplane/{core,packages}/*.yaml >"$ALL"
+    "$infra"/local/manifests/git-server.yaml "$infra"/platform/hub/crossplane/{core,packages}/*.yaml "$infra"/platform/cluster-api/*.yaml "$infra"/local/machines/docker.yaml >"$ALL"
   cat >"$JUDGE" <<'PY'
 import ipaddress, json, os, sys
 objects = [json.loads(line) for line in open(os.environ["ALL"])]
@@ -17,11 +17,16 @@ for o in objects:
         pods[o["metadata"]["namespace"] + "/" + o["metadata"]["name"]] = spec["template"].get("metadata", {}).get("labels", {})
     elif o["kind"] in ("Provider", "Function"):  # Crossplane makes these pods, with this label
         pods["crossplane-system/" + o["metadata"]["name"]] = {"pkg.crossplane.io/" + o["kind"].lower(): o["metadata"]["name"]}
-pods["crossplane-system/crossplane"] = {"app": "crossplane"}  # from its chart
-ours = list(pods)
 name = lambda n: {"app.kubernetes.io/name": n}
+capi = lambda n: {"cluster.x-k8s.io/provider": n}
+pods.update({  # from their charts and packages
+    "crossplane-system/crossplane": {"app": "crossplane"},
+    "cert-manager/cert-manager": name("cert-manager"), "cert-manager/cainjector": name("cainjector"), "cert-manager/webhook": name("webhook"),
+    "capi-operator-system/operator": name("cluster-api-operator"), "capi-system/core": capi("cluster-api"), "capd-system/docker": capi("infrastructure-docker"),
+    "capi-kubeadm-bootstrap-system/bootstrap": capi("bootstrap-kubeadm"), "capi-kubeadm-control-plane-system/control-plane": capi("control-plane-kubeadm")})
+ours = list(pods)
 pods.update({
-    "kube-system/dns": {"k8s-app": "kube-dns"}, "cert-manager/cert-manager": name("cert-manager"),
+    "kube-system/dns": {"k8s-app": "kube-dns"},
     "argocd/controller": name("argocd-application-controller"), "argocd/server": name("argocd-server"), "argocd/applicationsets": name("argocd-applicationset-controller"),
     "argocd/repo-server": name("argocd-repo-server"),
     "default/other": {}, "telemetry/other": {}, "openbao/other": {}})
@@ -188,6 +193,34 @@ crossplane-system/provider-kubernetes openbao/openbao 8200
 crossplane-system/provider-vault 140.82.121.4 443
 crossplane-system/provider-aws-s3 172.18.0.9 7443
 crossplane-system/provider-aws-s3 169.254.169.254 443
+LIST
+}
+
+@test "network: everything cert-manager and Cluster API need is open" {
+  { for pod in cert-manager/{cert-manager,cainjector,webhook} capi-operator-system/operator capi-system/core capi-kubeadm-bootstrap-system/bootstrap capi-kubeadm-control-plane-system/control-plane capd-system/docker; do
+      echo "$pod 172.18.0.5 6443"   # the hub's control plane
+    done
+    for pod in capi-operator-system/operator capi-system/core capi-kubeadm-bootstrap-system/bootstrap capi-kubeadm-control-plane-system/control-plane capd-system/docker; do
+      echo "172.18.0.5 $pod 9443"   # its checks and conversions
+      echo "$pod kube-system/dns 53/UDP"
+    done
+    for pod in capi-system/core capi-kubeadm-bootstrap-system/bootstrap capi-kubeadm-control-plane-system/control-plane capd-system/docker; do echo "$pod 172.18.0.9 7443"; done   # a local cluster
+    echo "172.18.0.5 cert-manager/webhook 10250"
+    echo "capi-operator-system/operator 140.82.121.4 443"   # the parts it installs
+  } | all_are yes
+}
+
+@test "network: and nothing else is, for them either" {
+  for pod in cert-manager/{cert-manager,cainjector,webhook} capi-operator-system/operator capi-system/core capi-kubeadm-bootstrap-system/bootstrap capi-kubeadm-control-plane-system/control-plane capd-system/docker; do
+    echo "$pod openbao/openbao 8200"; echo "$pod argocd/server 8080"; echo "$pod stonekey-system/git-server 8080"; echo "$pod 169.254.169.254 443"
+    echo "default/other $pod 9443"; echo "default/other $pod 10250"; echo "default/other $pod 9402"; echo "10.244.0.9 $pod 9443"
+    [ "$pod" = capi-operator-system/operator ] || echo "$pod 140.82.121.4 443"
+  done | all_are no
+  all_are no <<'LIST'
+cert-manager/cert-manager kube-system/dns 53/UDP
+cert-manager/cert-manager 172.18.0.9 7443
+capi-operator-system/operator 172.18.0.9 7443
+172.18.0.5 cert-manager/cert-manager 9402
 LIST
 }
 

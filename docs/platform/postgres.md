@@ -65,7 +65,7 @@ For a claim `main` of the service `api` in `acme/shop`, on top of [what every ki
 | Database | Always `app` |
 | Login | `acme--shop--api`. Over Postgres' 63 characters it is shortened, with a code that keeps it unique. With only `api`, another team's `api` would have a certificate for the same name |
 | ConfigMap | `main-postgres`, with the variables Postgres' own tools read: `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGSSLMODE`, and where the certificate is: `PGSSLCERT`, `PGSSLKEY`, `PGSSLROOTCERT` |
-| Certificates | An authority for each cluster, so one from development opens nothing in production |
+| Certificates | An authority for each database. CloudNativePG keeps a key next to each database that can copy all of it, and with a shared authority that key would open other teams' databases too |
 
 **A team can have several databases,** for one service or for more, up to its limit. Each is a claim of its own with a server of its own, all in the team's one namespace for databases:
 
@@ -108,12 +108,11 @@ As it is shipped, it may read and change every Secret on the cluster, and it mak
 **Databases aren't in the team's own namespace,** so the team can't see their keys or change them.
 
 **Each team gets a second one for them,** `acme--shop--postgres`. A database's pod has an identity that may change every `DatabaseRole` in its namespace, and that is how one makes an administrator. In a namespace
-for all teams, a break-in at one database would reach the others. Not tried yet.
+for all teams, a break-in at one database would reach the others. Tried: from one team's database, nothing of another's can be reached, read or changed.
 
 **Still to do:**
 - Check the signature of the operator's image. It is pinned by digest.
-- Keep CloudNativePG's definitions from being deleted on a cluster. Every database there would go with them.
-- Renew the certificate for standby copies. It needs one from our authority, even without any copies.
+- Renew a database's authority. It lasts ten years. The certificate for standby copies is already replaced every 30 days.
 - Tell the two kinds of namespace apart. Logs, runtime alerts and Argo CD's project for setups take any name with `--` for a team's own. A database's logs have to reach its team, and a setup must
   not reach its namespace (the cluster's rules refuse that already).
 - Keep the data when a claim goes. CloudNativePG deletes the disk together with the database's object, so removing a claim must leave that object and only end the access.

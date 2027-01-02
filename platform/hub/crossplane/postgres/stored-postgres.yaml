@@ -1,0 +1,178 @@
+# A database, and nobody who may use it yet: that is the claim's part (docs/platform/postgres.md).
+#   on the cluster   the team's namespace for databases, which all of them share, and in it the operator's rights, closed network rules, and the database
+#   in OpenBao       an authority of its own, which signs who may sign in. Its key never leaves OpenBao
+# CloudNativePG wants one certificate itself, for copies of the database. Its key is in a Secret here on the hub, in a namespace with nothing else,
+# and next to the database. With one authority for more databases, that key would open all of them.
+# Crossplane can't delete any of it on the cluster. Without its file here, a database goes on, and only its authority goes. Made again, it finds the database.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: stored-postgres
+  annotations: { argocd.argoproj.io/sync-wave: "1" }
+spec:
+  compositeTypeRef: { apiVersion: platform.stonekey.xyz/v1alpha1, kind: StoredPostgres }
+  mode: Pipeline
+  pipeline:
+    - step: database
+      functionRef: { name: function-go-templating }
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- $xr := .observed.composite.resource }}
+            {{- $db := $xr.spec }}
+            {{- $id := $xr.metadata.name }}
+            {{- $ns := printf "%s--postgres" $db.tenant }}
+            {{- $authority := printf "postgres/%s/%s/%s" $db.cluster $db.tenant $db.name }}
+            {{- $images := dict "18" "ghcr.io/cloudnative-pg/postgresql:18-minimal-trixie@sha256:f438b123b736732a3632dd6475336f28f5ba6f0ae947f0a857d554b03d4d980d" }}
+            {{- $made := .observed.resources | default dict }}
+            {{- $ready := dig "status" "namespaceReady" false $xr }}
+            {{- if not $ready }}
+            {{- $ready = true }}
+            {{- range list "namespace" "operator-rights" "crossplane-rights" }}
+            {{- if ne (getResourceCondition "Ready" (index $made . | default dict)).Status "True" }}{{ $ready = false }}{{ end }}
+            {{- end }}
+            {{- end }}
+            {{- define "on-the-cluster" }}
+            # The same for each database of the team, so they agree on it.
+            namespace: { apiVersion: v1, kind: Namespace, metadata: { name: {{ .ns }}, labels: { pod-security.kubernetes.io/enforce: restricted } } }
+            operator-rights:
+              apiVersion: rbac.authorization.k8s.io/v1
+              kind: RoleBinding
+              metadata: { name: postgres-operator, namespace: {{ .ns }} }
+              roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: postgres-operator-databases }
+              subjects: [{ kind: ServiceAccount, name: cnpg-manager, namespace: cnpg-system }]
+            crossplane-rights:
+              apiVersion: rbac.authorization.k8s.io/v1
+              kind: RoleBinding
+              metadata: { name: stonekey-crossplane, namespace: {{ .ns }} }
+              roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: stonekey-crossplane-postgres }
+              subjects: [{ kind: ServiceAccount, name: crossplane, namespace: crossplane-system }]
+            {{- if .ready }}
+            network:
+              apiVersion: cilium.io/v2
+              kind: CiliumNetworkPolicy
+              metadata: { name: databases, namespace: {{ .ns }} }
+              spec:
+                endpointSelector: {}
+                ingress:
+                  - fromEndpoints: [{ matchLabels: { k8s:io.kubernetes.pod.namespace: cnpg-system } }]
+                    toPorts: [{ ports: [{ port: "8000", protocol: TCP }, { port: "5432", protocol: TCP }] }]
+                  - fromEntities: [host]
+                    toPorts: [{ ports: [{ port: "8000", protocol: TCP }] }]
+                egress: [{ toEntities: [kube-apiserver] }]
+            # CloudNativePG makes a password for the owner if it gets no Secret. Postgres stores an empty one as none.
+            no-password: { apiVersion: v1, kind: Secret, type: kubernetes.io/basic-auth, metadata: { name: no-password, namespace: {{ .ns }} }, data: { username: YXBw, password: "" } }
+            {{- if and .ca .certificate }}
+            clients-{{ .signed }}:
+              apiVersion: v1
+              kind: Secret
+              type: kubernetes.io/tls
+              metadata: { name: {{ .db.name }}-clients, namespace: {{ .ns }}, labels: { cnpg.io/reload: "true" } }
+              data: { ca.crt: {{ .ca | b64enc }}, tls.crt: {{ .certificate | b64enc }}, tls.key: "" } # the key comes from its Secret, below
+            database:
+              apiVersion: postgresql.cnpg.io/v1
+              kind: Cluster
+              metadata: { name: {{ .db.name }}, namespace: {{ .ns }} }
+              spec:
+                instances: 1
+                imageName: {{ .image }}
+                enableSuperuserAccess: false
+                enablePDB: false # with one copy it would only block the repair of a node
+                storage: { size: {{ .db.diskSize }} }
+                resources: { requests: { cpu: {{ .db.cpu | quote }}, memory: {{ .db.memory }} }, limits: { memory: {{ .db.memory }} } }
+                affinity: { nodeSelector: { stonekey.xyz/node-pool: tenant } }
+                certificates: { clientCASecret: {{ .db.name }}-clients, replicationTLSSecret: {{ .db.name }}-clients }
+                bootstrap: { initdb: { database: app, owner: app, secret: { name: no-password } } }
+                postgresql: { pg_hba: ["hostssl all all all cert", "host all all all reject"] }
+            {{- end }}
+            {{- end }}
+            {{- end }}
+            {{- $ca := dig "resource" "status" "atProvider" "certificate" "" (index $made "authority-root" | default dict) }}
+            {{- /* A new certificate for copies every 30 days, by a new name: the plugin can't renew one. Until it is signed, the one before stays. */}}
+            {{- $period := div (now | unixEpoch) 2592000 | toString }}
+            {{- $signed := "" }}
+            {{- $certificate := "" }}
+            {{- range $name, $resource := $made }}
+            {{- if hasPrefix "copies-" $name }}
+            {{- with dig "resource" "status" "atProvider" "certificate" "" $resource }}{{ $signed = trimPrefix "copies-" $name }}{{ $certificate = . }}{{ end }}
+            {{- end }}
+            {{- end }}
+            {{- $image := get $images $db.majorVersion }}
+            {{- if not $image }}{{ fail (printf "no image for Postgres %s" $db.majorVersion) }}{{ end }}
+            {{- range $name, $manifest := include "on-the-cluster" (dict "ns" $ns "db" $db "ready" $ready "ca" $ca "signed" $signed "certificate" $certificate "image" $image) | fromYaml }}
+            ---
+            apiVersion: kubernetes.m.crossplane.io/v1alpha1
+            kind: Object
+            metadata:
+              name: {{ $id }}-{{ $name }}
+              annotations: { gotemplating.fn.crossplane.io/composition-resource-name: {{ $name }} }
+            spec:
+              managementPolicies: [Observe, Create, Update]
+              providerConfigRef: { kind: ClusterProviderConfig, name: {{ $db.cluster }} }
+              {{- if eq $name "database" }}
+              readiness: { policy: DeriveFromObject }
+              {{- end }}
+              {{- if hasPrefix "clients-" $name }}
+              references:
+                - patchesFrom: { apiVersion: v1, kind: Secret, namespace: stonekey-postgres, name: {{ $id }}-copies-{{ $signed }}, fieldPath: "data[attribute.private_key]" }
+                  toFieldPath: "data[tls.key]"
+              {{- end }}
+              forProvider:
+                manifest: {{ $manifest | toJson }}
+            {{- end }}
+            ---
+            # The only one that is really deleted, and with it all that it signed for. Made again, the authority is a new one.
+            apiVersion: vault.vault.m.upbound.io/v1alpha1
+            kind: Mount
+            metadata:
+              name: {{ $id }}
+              annotations: { gotemplating.fn.crossplane.io/composition-resource-name: authority, crossplane.io/external-name: {{ $authority }} }
+            spec:
+              forProvider: { path: {{ $authority }}, type: pki, maxLeaseTtlSeconds: 315360000 }
+              providerConfigRef: { kind: ClusterProviderConfig, name: openbao }
+            ---
+            # shortcut: lasts ten years, and nothing renews it. Then it takes a second one next to it for a while.
+            apiVersion: pki.vault.m.upbound.io/v1alpha1
+            kind: SecretBackendRootCert
+            metadata:
+              name: {{ $id }}
+              annotations: { gotemplating.fn.crossplane.io/composition-resource-name: authority-root }
+            spec:
+              managementPolicies: [Observe, Create, Update, LateInitialize]
+              forProvider: { backend: {{ $authority }}, type: internal, commonName: {{ $authority | quote }}, excludeCnFromSans: true, keyType: ec, keyBits: 256, ttl: "315360000" }
+              providerConfigRef: { kind: ClusterProviderConfig, name: openbao }
+            ---
+            apiVersion: pki.vault.m.upbound.io/v1alpha1
+            kind: SecretBackendRole
+            metadata:
+              name: {{ $id }}
+              annotations: { gotemplating.fn.crossplane.io/composition-resource-name: authority-role }
+            spec:
+              managementPolicies: [Observe, Create, Update, LateInitialize]
+              forProvider: { backend: {{ $authority }}, name: copies, allowedDomains: [streaming_replica], allowBareDomains: true, enforceHostnames: false, clientFlag: true, serverFlag: false, keyType: ec, keyBits: 256, maxTtl: "7776000" }
+              providerConfigRef: { kind: ClusterProviderConfig, name: openbao }
+            {{- range list $period $signed | compact | uniq }}
+            ---
+            apiVersion: pki.vault.m.upbound.io/v1alpha1
+            kind: SecretBackendCert
+            metadata:
+              name: {{ $id }}-copies-{{ . }}
+              annotations: { gotemplating.fn.crossplane.io/composition-resource-name: copies-{{ . }} }
+            spec:
+              managementPolicies: [Observe, Create, Update, LateInitialize]
+              forProvider: { backend: {{ $authority }}, name: copies, commonName: streaming_replica, ttl: "7776000" } # 90 days
+              providerConfigRef: { kind: ClusterProviderConfig, name: openbao }
+              writeConnectionSecretToRef: { name: {{ $id }}-copies-{{ . }} }
+            {{- end }}
+            {{- if $ready }}
+            ---
+            # The operator stops for every team if this is true too early, and for this one if it is taken back.
+            apiVersion: platform.stonekey.xyz/v1alpha1
+            kind: StoredPostgres
+            status: { namespaceReady: true }
+            {{- end }}
+    - step: ready
+      functionRef: { name: function-auto-ready }

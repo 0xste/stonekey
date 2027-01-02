@@ -399,7 +399,7 @@ register new '{}' || err "crossplane render failed: $(cat "$r.err")"
 eq "before its logins are there, on the hub" "$(yq -N 'select(.kind == "Secret" or .kind == "AuthBackend") | .kind' "$r")" ""
 eq "who may do what there" "$(yq -N 'select(.kind == "Object") | .spec.forProvider.manifest | select(.kind == "ClusterRoleBinding") | .roleRef.name + " " + .subjects[0].name' "$r" | sort)" \
   "$(printf '%s\n' "cluster-admin argocd" "stonekey-crossplane crossplane" "system:service-account-issuer-discovery system:unauthenticated")"
-eq "what claims may make there" "$(yq -N 'select(.kind == "Object") | .spec.forProvider.manifest | select(.kind == "ClusterRole") | .rules[].resources[]' "$r" | paste -sd' ' -)" "configmaps secretproviderclasses"
+eq "what claims may make there" "$(yq -N 'select(.kind == "Object") | .spec.forProvider.manifest | select(.kind == "ClusterRole") | .rules[].resources[]' "$r" | paste -sd' ' -)" "configmaps secretproviderclasses namespaces rolebindings clusterroles"
 eq "the service's address" "$(yq -N 'select(.kind == "Object") | .spec.forProvider.manifest | select(.kind == "EndpointSlice") | .metadata.namespace + " " + .endpoints[0].addresses[0] + ":" + .ports[0].port' "$r")" "openbao 172.18.0.3:30820"
 eq "deleted with the registration" "$(yq -N 'select(.kind == "Object") | .spec.managementPolicies[]' "$r" | grep -cE '^(Delete|\*)$' || true)" 0
 "$XP" resource validate "${validate_flags[@]}" "$out/extensions.yaml" "$r" >"$r.validate" 2>&1 || err "crossplane resource validate failed"
@@ -460,7 +460,7 @@ operators() { # <name> <want: a line for each cluster> [<cluster>/<tenant> of ea
   finish_case "postgres operator, $name" "$r.validate"
 }
 database() { IN="${1:-default}" yq -n '.apiVersion = "platform.stonekey.xyz/v1alpha1" | .kind = "StoredPostgres" | .metadata.name = strenv(N) | .metadata.namespace = strenv(IN)
-  | .spec.cluster = strenv(C) | .spec.tenant = strenv(T) | select(strenv(READY) == "true").status.namespaceReady = true'; }
+  | .spec.cluster = strenv(C) | .spec.tenant = strenv(T) | .spec += {"name": strenv(N), "majorVersion": "18", "cpu": "100m", "memory": "512Mi", "diskSize": "10Gi"} | select(strenv(READY) == "true").status.namespaceReady = true'; }
 operators none ""
 operators one "local-dev-1 1 acme--shop--postgres" local-dev-1/acme--shop
 operators two-of-one-team "local-dev-1 1 acme--shop--postgres" local-dev-1/acme--shop local-dev-1/acme--shop
@@ -471,6 +471,61 @@ operators one-not-ready "local-dev-1 1 acme--shop--postgres" local-dev-1/acme--s
 BEFORE=1 operators last-one-gone "local-dev-1 0 cnpg-system"
 BEFORE=0 operators off-again ""
 BEFORE=0 operators on-again "local-dev-1 1 acme--shop--postgres" local-dev-1/acme--shop
+
+# A database, in the three states it goes through: nothing there yet, its namespace there, and its certificates too.
+ready='"status": { "conditions": [{ "type": "Ready", "status": "True" }] }'
+signed='"status": { "atProvider": { "certificate": "PEM" } }'
+period=$(($(date +%s) / 2592000)) # of 30 days, each with its certificate
+pg_database() { # <name> <namespaceReady so far> <what is there already, as JSON by composition name>
+  r="$out/renders/stored-postgres-$1.yaml"
+  N=main C=local-dev-1 T=acme--shop READY="$2" database stonekey-postgres >"$op/$1.yaml"
+  echo "$3" | yq -p json -o json -I0 '.[] |= {"apiVersion": "kubernetes.m.crossplane.io/v1alpha1", "kind": "Object"} * . | to_entries | .[] | .key as $k
+    | .value | .metadata = {"name": "main-" + $k, "namespace": "stonekey-postgres", "annotations": {"crossplane.io/composition-resource-name": $k}}' | awk '{ print "---"; print }' >"$r.before"
+  "$XP" render "${engine_flags[@]}" --timeout=5m -x --observed-resources="$r.before" --xrd="$op/StoredPostgres.yaml" \
+    "$op/$1.yaml" "$pg/stored-postgres.yaml" "$out/functions.yaml" >"$r" 2>"$r.err" || err "crossplane render failed: $(cat "$r.err")"
+  on_cluster="$(yq -N 'select(.kind == "Object") | .spec.forProvider.manifest | .kind + "/" + .metadata.name' "$r" | sort | xargs)"
+  in_openbao="$(yq -N 'select(.apiVersion == "*vault*") | .kind' "$r" | sort -u | xargs)"; said="$(yq -N 'select(.kind == "StoredPostgres") | .status.namespaceReady // false' "$r")"
+  eq "in OpenBao" "$in_openbao" "Mount SecretBackendCert SecretBackendRole SecretBackendRootCert"
+  eq "may delete on the cluster" "$(yq -N 'select(.kind == "Object") | .spec.managementPolicies // ["*"] | .[]' "$r" | grep -cE '^(Delete|\*)$' || true)" 0
+  eq "a key in a description" "$(grep -c 'PRIVATE' "$r" || true)" 0
+  "$XP" resource validate "${validate_flags[@]}" "$out/extensions.yaml" "$r" >"$r.validate" 2>&1 || err "crossplane resource validate failed"
+}
+first="Namespace/acme--shop--postgres RoleBinding/postgres-operator RoleBinding/stonekey-crossplane"
+pg_database new false '{}'
+eq "on the cluster" "$on_cluster" "$first"; eq "the namespace is ready" "$said" false
+finish_case "stored postgres, first its namespace" "$r.validate"
+pg_database no-rights false "{ \"namespace\": { $ready }, \"operator-rights\": {}, \"crossplane-rights\": { $ready } }"
+eq "on the cluster" "$on_cluster" "$first"; eq "the namespace is ready" "$said" false
+finish_case "stored postgres, not ready without the operator's rights" "$r.validate"
+pg_database unsigned false "{ \"namespace\": { $ready }, \"operator-rights\": { $ready }, \"crossplane-rights\": { $ready } }"
+eq "on the cluster" "$on_cluster" "CiliumNetworkPolicy/databases $first Secret/no-password"; eq "the namespace is ready" "$said" true
+finish_case "stored postgres, no database without an authority" "$r.validate"
+# Ready before, and nothing seen of it now: never taken back.
+pg_database made true "{ \"authority-root\": { $signed }, \"copies-$period\": { $signed } }"
+eq "the namespace is ready" "$said" true
+yq 'select(.kind != "StoredPostgres") | del(.metadata.ownerReferences)' "$r" | sed "s/-$period/-PERIOD/g" >"$r.made"; want="$tests/expected/stored-postgres.yaml"
+[ -z "${UPDATE:-}" ] || cp "$r.made" "$want"
+diff "$want" "$r.made" >"$r.diff" || err "not as expected (UPDATE=1 writes it): $(cat "$r.diff")"
+yq -N 'select(.metadata.namespace) | .apiVersion + "/" + .kind + "\t" + .metadata.namespace + "/" + .metadata.name + "\tpostgres"' "$r.made" >>"$out/hub-objects.tsv"
+finish_case "stored postgres, as expected" "$r.validate"
+cp "$r" "$op/first"; cp "$r.before" "$op/before"
+# A new period: the certificate before stays in use until the new one is signed.
+pg_database renewed true "{ \"authority-root\": { $signed }, \"copies-$((period - 1))\": { $signed } }"
+eq "certificates" "$(yq -N 'select(.kind == "SecretBackendCert") | .metadata.name' "$r" | sort | xargs)" "main-copies-$((period - 1)) main-copies-$period"
+eq "the one in use" "$(yq -N 'select(.kind == "Object" and .spec.references) | .spec.references[0].patchesFrom.name' "$r")" "main-copies-$((period - 1))"
+finish_case "stored postgres, a new certificate isn't signed yet" "$r.validate"
+pg_database renewed true "{ \"authority-root\": { $signed }, \"copies-$((period - 1))\": { $signed }, \"copies-$period\": { $signed } }"
+eq "certificates" "$(yq -N 'select(.kind == "SecretBackendCert") | .metadata.name' "$r")" "main-copies-$period"
+eq "the one in use" "$(yq -N 'select(.kind == "Object" and .spec.references) | .spec.references[0].patchesFrom.name' "$r")" "main-copies-$period"
+finish_case "stored postgres, with its new certificate" "$r.validate"
+# The team's second database makes the same things in the namespace, or the two would undo each other's.
+yq -N 'select(.kind == "Object") | .spec.forProvider.manifest | select(.metadata.name != "main*")' "$op/first" >"$op/shared-1"
+N=second C=local-dev-1 T=acme--shop READY=true database stonekey-postgres >"$op/second.yaml"
+"$XP" render "${engine_flags[@]}" --timeout=5m --observed-resources="$op/before" --xrd="$op/StoredPostgres.yaml" "$op/second.yaml" "$pg/stored-postgres.yaml" "$out/functions.yaml" >"$r.second" 2>"$r.err" || err "crossplane render failed"
+yq -N 'select(.kind == "Object") | .spec.forProvider.manifest | select(.metadata.name != "second*")' "$r.second" >"$op/shared-2"
+diff "$op/shared-1" "$op/shared-2" >"$r.diff" || err "two databases of a team don't agree on their namespace: $(cat "$r.diff")"
+eq "what only one of them has" "$(yq -N 'select(.kind == "Object") | .spec.forProvider.manifest | select(.metadata.name == "second*") | .kind + "/" + .metadata.name' "$r.second" | xargs)" "Secret/second-clients Cluster/second"
+finish_case "stored postgres, two databases of a team"
 
 # --- 3. cross-checks -----------------------------------------------------------------------------
 echo "== naming"

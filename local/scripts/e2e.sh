@@ -408,72 +408,87 @@ else
   else bad "revert -> cluster: $probe not pruned within 180s"; fi
 fi
 
-echo "== workload: disks and the Postgres operator"
-pg=e2e--postgres--postgres
+echo "== workload: Postgres"
+pg=e2e--postgres--postgres pg2=e2e--other--postgres
 stored() { h -n stonekey-postgres "$@"; }
 # <how many run> <namespaces it works in>
 operator() { k -n cnpg-system get deploy cnpg-controller-manager -o json 2>/dev/null |
   yq -p json '(.status.readyReplicas // 0 | tostring) + " " + (.spec.template.spec.containers[0].env[] | select(.name == "WATCH_NAMESPACE") | .value)'; }
 operator_is() { [ "$(operator)" = "$1" ]; }
 off() { local pods; pods="$(k -n cnpg-system get pods -o name)" && [ -z "$pods" ]; }
-others="$(stored get storedpostgreses.platform.stonekey.xyz -o json | C="$cluster" yq -p json '.items[] | select(.spec.cluster == strenv(C) and .metadata.name != "e2e") | .metadata.name' | xargs)"
-stored delete storedpostgreses.platform.stonekey.xyz e2e --ignore-not-found >/dev/null; k delete ns "$pg" --ignore-not-found >/dev/null
-if [ -n "$others" ]; then echo "  skip  the operator, as it is in use: $others"
+database() { # <its name on the hub> <tenant>
+  h apply -f - >/dev/null <<YAML
+apiVersion: platform.stonekey.xyz/v1alpha1
+kind: StoredPostgres
+metadata: { name: $1, namespace: stonekey-postgres }
+spec: { cluster: $cluster, tenant: $2, name: main, majorVersion: "18", cpu: 50m, memory: 256Mi, diskSize: 1Gi }
+YAML
+}
+is_ready() { stored wait storedpostgreses.platform.stonekey.xyz "$1" --for=condition=Ready --timeout="${2:-300}s" >/dev/null; }
+# As an admin: nobody may sign in yet.
+sql() { k -n "$1" exec main-1 -c postgres -- psql -qtA app -c "$2" 2>&1; }
+kept() { [ "$(sql "$pg" "select * from e2e")" = kept ]; }
+forget() { # as somebody who means it
+  stored delete storedpostgreses.platform.stonekey.xyz e2e e2e-other --ignore-not-found >/dev/null
+  for n in "$pg" "$pg2"; do k get ns "$n" >/dev/null 2>&1 || continue; k annotate ns "$n" --overwrite stonekey.xyz/allow-delete="end-to-end check" >/dev/null
+    # The database's pod first: for that one alone, the namespace would take 15 minutes.
+    k -n "$n" delete clusters.postgresql.cnpg.io --all >/dev/null 2>&1; k -n "$n" wait pod --all --for=delete --timeout=60s >/dev/null 2>&1 || true
+    k delete ns "$n" "$@" >/dev/null; done
+}
+others="$(stored get storedpostgreses.platform.stonekey.xyz -o json | C="$cluster" yq -p json '.items[] | select(.spec.cluster == strenv(C) and .metadata.name != "e2e*") | .metadata.name' | xargs)"
+forget
+if [ -n "$others" ]; then echo "  skip  Postgres, as the operator is in use: $others"
 elif ! wait_for 180 off >/dev/null; then bad "without a database the operator should be off: '$(operator)'"
 else
   ok "without a database the operator is off"
-  k apply -f - >/dev/null <<YAML
-{ apiVersion: v1, kind: Namespace, metadata: { name: $pg, labels: { pod-security.kubernetes.io/enforce: restricted } } }
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata: { name: postgres-operator, namespace: $pg }
-roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: postgres-operator-databases }
-subjects: [{ kind: ServiceAccount, name: cnpg-manager, namespace: cnpg-system }]
----
-{ apiVersion: v1, kind: PersistentVolumeClaim, metadata: { name: disk, namespace: $pg }, spec: { accessModes: [ReadWriteOnce], resources: { requests: { storage: 1Mi } } } }
----
-apiVersion: v1
-kind: Pod
-metadata: { name: disk, namespace: $pg }
-spec:
-  restartPolicy: Never
-  automountServiceAccountToken: false
-  nodeSelector: { stonekey.xyz/node-pool: tenant }
-  securityContext: { runAsNonRoot: true, runAsUser: 1000, seccompProfile: { type: RuntimeDefault } }
-  containers:
-    - name: disk
-      image: $(k get deploy -A -l app.kubernetes.io/instance=example-api -o jsonpath='{.items[0].spec.template.spec.containers[0].image}')
-      command: [sh, -c, "echo kept >/disk/file && cat /disk/file"]
-      volumeMounts: [{ name: disk, mountPath: /disk }]
-      resources: { limits: { memory: 32Mi } }
-      securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
-  volumes: [{ name: disk, persistentVolumeClaim: { claimName: disk } }]
-YAML
-  h apply -f - >/dev/null <<YAML
-{ apiVersion: platform.stonekey.xyz/v1alpha1, kind: StoredPostgres, metadata: { name: e2e, namespace: stonekey-postgres }, spec: { cluster: $cluster, tenant: e2e--postgres } }
-YAML
-  if k -n "$pg" wait pod disk --for=jsonpath='{.status.phase}'=Succeeded --timeout=120s >/dev/null; then ok "a pod gets a disk it can write to"; else bad "no disk: $(k -n "$pg" get events --field-selector type=Warning -o jsonpath='{.items[*].message}')"; fi
-  # Crossplane has had time to see the database, whose namespace isn't said to be ready yet.
-  if off; then ok "and stays off until the database's namespace is ready"; else bad "the operator runs before the namespace is ready: '$(operator)'"; fi
-  stored patch storedpostgreses.platform.stonekey.xyz e2e --subresource=status --type merge -p '{"status":{"namespaceReady":true}}' >/dev/null
-  if s="$(wait_for 180 operator_is "1 $pg")"; then ok "with a database it runs after ${s}s, in $pg only"; else bad "the operator: '$(operator)', want '1 $pg'"; fi
-  # It has to be let in: Kubernetes asks it about every database, so a refusal comes from it.
-  said="$(k create --dry-run=server -f - 2>&1 <<YAML || true
-{ apiVersion: postgresql.cnpg.io/v1, kind: Cluster, metadata: { name: e2e, namespace: $pg }, spec: { instances: 1, storage: { size: none } } }
-YAML
-)"
-  if grep -q "Size value isn't valid" <<<"$said"; then ok "and checks databases"; else bad "the operator's check of a database: $said"; fi
+  database e2e e2e--postgres
+  if is_ready e2e; then ok "a database is made, with its namespace and its authority"; else bad "no database: $(stored get objects.kubernetes.m.crossplane.io -o yaml | yq '.items[].status.conditions[] | select(.status == "False") | .message')"; fi
+  if operator_is "1 $pg"; then ok "the operator runs, in $pg only"; else bad "the operator: '$(operator)', want '1 $pg'"; fi
+  synced() { [ "$(h -n argocd get app "$cluster--postgres-operator" -o jsonpath='{.status.sync.status} {.status.health.status}')" = "Synced Healthy" ]; }
+  if wait_for 120 synced >/dev/null; then ok "and Argo CD leaves it on"; else bad "Argo CD and Crossplane don't agree on the operator"; fi
   may() { k auth can-i "$@" --as=system:serviceaccount:cnpg-system:cnpg-manager 2>/dev/null; }
   tenant="$(echo "$namespaces" | head -1)"
   if [ "$(may get secrets -n "$pg") $(may get secrets -n "$tenant") $(may get secrets -n kube-system) $(may create pods --subresource=exec -n "$pg") $(may patch validatingwebhookconfigurations)" = "yes no no no no" ]; then
     ok "it can read a Secret there, and in no other namespace, and run no command in a pod"
   else bad "the operator may do more, or less, than it should"; fi
-  synced() { [ "$(h -n argocd get app "$cluster--postgres-operator" -o jsonpath='{.status.sync.status} {.status.health.status}')" = "Synced Healthy" ]; }
-  if wait_for 120 synced >/dev/null; then ok "and Argo CD leaves it on"; else bad "Argo CD and Crossplane don't agree on the operator"; fi
-  stored delete storedpostgreses.platform.stonekey.xyz e2e >/dev/null
-  if s="$(wait_for 180 operator_is "0 cnpg-system")"; then ok "without the last database it is off after ${s}s"; else bad "the operator still runs: '$(operator)'"; fi
-  k delete ns "$pg" --wait=false >/dev/null
+
+  if [ -n "$(h get registeredcluster "$cluster" --ignore-not-found -o name)" ]; then # elsewhere Crossplane is an admin
+    # A role can't say which namespaces and bindings, so a policy does.
+    there() { k --as=system:serviceaccount:crossplane-system:crossplane "$@" --dry-run=server 2>&1 || true; }
+    binding=(create rolebinding e2e --clusterrole=stonekey-crossplane-postgres) only="only do this in a team's namespace for databases"
+    if grep -q "$only" <<<"$(there create ns e2e--other)" && grep -q "$only" <<<"$(there -n kube-system "${binding[@]}" --serviceaccount=crossplane-system:crossplane)" &&
+      grep -q "These rights are for" <<<"$(there -n "$pg" "${binding[@]}" --serviceaccount=default:default)"; then ok "Crossplane may make a namespace or a binding for databases, and no other"
+    else bad "Crossplane may make a namespace or a binding that isn't for databases"; fi
+  fi
+
+  sql "$pg" "create table e2e as select 'kept'" >/dev/null
+  k -n "$pg" delete pod main-1 >/dev/null
+  if wait_for 180 kept >/dev/null; then ok "a row is still there with a new pod"; else bad "the row is gone: $(sql "$pg" "select * from e2e")"; fi
+  if [ "$(sql "$pg" "select count(*) from pg_authid where rolpassword is not null")" = 0 ]; then ok "nobody has a password"; else bad "a role has a password"; fi
+
+  pod() { k -n "$pg" get pod main-1 -o jsonpath='{.metadata.uid} {.status.containerStatuses[0].restartCount}'; }
+  before="$(pod)"; database e2e-other e2e--other
+  if is_ready e2e-other && [ "$(pod)" = "$before" ]; then ok "another team's first database doesn't interrupt it"; else bad "the other team's database isn't ready, or the first one started again"; fi
+  # From one team's database to the other's: by network, and with the rights of its pod. The same connection from the operator's place is let through.
+  other="$(k -n "$pg2" get pod main-1 -o jsonpath='{.status.podIP}')"
+  said="$(k -n "$pg" exec main-1 -c postgres -- env PGCONNECT_TIMEOUT=5 psql "host=$other user=streaming_replica dbname=postgres sslmode=require" -c "select 1" 2>&1 || true)"
+  if grep -q "timeout expired" <<<"$said"; then ok "a database can't reach another team's"; else bad "a database got an answer from another team's: $said"; fi
+  its() { k auth can-i "$@" -n "$pg2" --as="system:serviceaccount:$pg:main" 2>/dev/null; }
+  if [ "$(its get secrets) $(its get secrets/main-clients) $(its get clusters.postgresql.cnpg.io) $(its patch clusters.postgresql.cnpg.io) $(its create pods)" = "no no no no no" ]; then ok "nor read or change anything of it in Kubernetes"; else bad "a database's pod has rights in another team's namespace"; fi
+
+  for what in "ns $pg" "-n $pg clusters.postgresql.cnpg.io main" "crd clusters.postgresql.cnpg.io"; do
+    # shellcheck disable=SC2086 # a kind and a name
+    said="$(k delete --dry-run=server $what 2>&1 || true)"
+    if grep -q "deletes its databases" <<<"$said"; then ok "not deleted by accident: $what"; else bad "$what could be deleted: $said"; fi
+  done
+  stored delete storedpostgreses.platform.stonekey.xyz e2e --timeout=120s >/dev/null
+  if kept; then ok "without its file on the hub the database is still there"; else bad "the database went with its file"; fi
+  database e2e e2e--postgres
+  if is_ready e2e && wait_for 60 kept >/dev/null; then ok "and is found again, with its row"; else bad "the database isn't found again"; fi
+
+  stored delete storedpostgreses.platform.stonekey.xyz e2e e2e-other >/dev/null
+  if s="$(wait_for 180 operator_is "0 cnpg-system")"; then ok "without the last database the operator is off after ${s}s"; else bad "the operator still runs: '$(operator)'"; fi
+  forget --wait=false
 fi
 
 echo "== audit trail: what is done by hand"

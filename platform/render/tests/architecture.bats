@@ -176,11 +176,12 @@ none() { [ -z "$1" ] || { printf 'FOUND\n%s\n' "$1"; return 1; }; }
     # Without this it needs every Secret to read its own.
     [[ "$p" == *-family-* ]] || yq -N 'select(.kind == "DeploymentRuntimeConfig" and .metadata.name == strenv(P)) | .spec.deploymentTemplate.spec.template.spec.containers[0].args[]' $all | grep -qx -- --no-enable-secret-cache
   done
-  # Everywhere on the hub: no Secrets at all. In crossplane-system: get, by name. One line each: <role> <groups> <kinds> <names> <verbs>
+  # Everywhere on the hub: no Secrets at all. In crossplane-system: get, by name. In stonekey-postgres, those that pass on a database's key. One line each: <role> <groups> <kinds> <names> <verbs>
   rules() { yq -N "select(.kind == \"$1\")"' | .metadata.name as $n | .rules[] | [$n, (.apiGroups | join(",") | sub("^$", "core")), (.resources | join(",")), (.resourceNames // ["-"] | join(",")), (.verbs | join(","))] | join(" ")' $all; }
   some "$(rules ClusterRole)"; some "$(rules Role)"
   none "$(rules ClusterRole | awk '$2 ~ /[*]/ || "," $3 "," ~ /,secrets,/ || ($2 !~ /[.]/ && $3 ~ /[*]/)')"
-  none "$(rules Role | awk '"," $3 "," ~ /,secrets,/ && ($4 == "-" || $5 != "get")')"
+  none "$(rules Role | awk '"," $3 "," ~ /,secrets,/ && ($4 == "-" || $5 != "get")' | grep -vxF -e "provider-vault core secrets - get,create,update,patch" -e "provider-kubernetes core secrets - get,update" -e "crossplane core secrets - get")"
+  [ "$(yq -N 'select(.kind == "Role" and .rules[0].resources[0] == "secrets" and .rules[0].resourceNames == null) | .metadata.namespace + "/" + .metadata.name' $all | sort | xargs)" = "stonekey-postgres/crossplane stonekey-postgres/provider-kubernetes stonekey-postgres/provider-vault" ]
   # Who can make a role in the cloud: one plugin.
   [ "$(rules ClusterRole | awk '$1 != "crossplane-claims" && $2 ~ /iam[.]aws/ && $5 ~ /create|update|[*]/ { print $1 }' | sort -u)" = provider-aws-iam ]
 }

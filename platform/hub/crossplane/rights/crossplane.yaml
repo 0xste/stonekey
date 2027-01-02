@@ -12,7 +12,8 @@ rules:
   - { apiGroups: [eks.aws.m.upbound.io], resources: [podidentityassociations, podidentityassociations/status], verbs: ["*"] }
   - { apiGroups: [storage.gcp.m.upbound.io], resources: [bucketiammembers, bucketiammembers/status], verbs: ["*"] }
   - { apiGroups: [kubernetes.m.crossplane.io], resources: [objects, objects/status], verbs: ["*"] }
-  - { apiGroups: [vault.vault.m.upbound.io], resources: [policies, policies/status], verbs: ["*"] }
+  - { apiGroups: [vault.vault.m.upbound.io], resources: [policies, mounts, policies/status, mounts/status], verbs: ["*"] }
+  - { apiGroups: [pki.vault.m.upbound.io], resources: [secretbackendcerts, secretbackendrootcerts, secretbackendroles, secretbackendcerts/status, secretbackendrootcerts/status, secretbackendroles/status], verbs: ["*"] }
   - { apiGroups: [jwt.vault.m.upbound.io], resources: [authbackendroles, authbackends, authbackendroles/status, authbackends/status], verbs: ["*"] }
   # What the registration of a cluster looks up (../registration/composition.yaml).
   - { apiGroups: [kubernetes.m.crossplane.io], resources: [clusterproviderconfigs], verbs: [list, watch] }

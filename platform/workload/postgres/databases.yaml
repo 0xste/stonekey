@@ -1,0 +1,73 @@
+# What Crossplane on the hub may do for the teams' databases, and what nobody deletes by accident (docs/platform/postgres.md).
+---
+# In a namespace for databases, by a RoleBinding that it makes there. It can't delete.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: { name: stonekey-crossplane-postgres }
+rules:
+  - { apiGroups: [""], resources: [secrets], verbs: [get, create, update, patch] }
+  - { apiGroups: [cilium.io], resources: [ciliumnetworkpolicies], verbs: [get, create, update, patch] }
+  - { apiGroups: [postgresql.cnpg.io], resources: [clusters], verbs: [get, create, update, patch] }
+---
+# A role can't say which namespaces it may make, or where it may bind one. So this does: only <org>--<repo>--postgres, and only for the two it is meant for.
+# Otherwise it could give itself every Secret here.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata: { name: crossplane-postgres, annotations: { argocd.argoproj.io/sync-wave: "-2" } }
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - { apiGroups: [""], apiVersions: ["*"], operations: [CREATE, UPDATE], resources: [namespaces] }
+      - { apiGroups: [rbac.authorization.k8s.io], apiVersions: ["*"], operations: [CREATE, UPDATE], resources: [rolebindings] }
+  matchConditions:
+    - { name: crossplane, expression: 'request.userInfo.username == "system:serviceaccount:crossplane-system:crossplane"' }
+  variables:
+    - { name: place, expression: 'object.kind == "Namespace" ? object.metadata.name : object.metadata.namespace' }
+    - { name: role, expression: 'object.kind == "Namespace" ? "" : object.roleRef.name' }
+  validations:
+    - expression: variables.place.matches("^[a-z0-9]+(-[a-z0-9]+)*--[a-z0-9]+(-[a-z0-9]+)*--postgres$")
+      message: Crossplane may only do this in a team's namespace for databases.
+    - expression: >-
+        object.kind != "Namespace" || object.metadata.?labels[?"pod-security.kubernetes.io/enforce"].orValue("") == "restricted"
+      message: A namespace for databases has the restricted Pod Security level.
+    - expression: >-
+        object.kind != "RoleBinding" || object.subjects.size() == 1 && object.subjects[0].kind == "ServiceAccount"
+        && (variables.role == "postgres-operator-databases" && object.subjects[0].name == "cnpg-manager" && object.subjects[0].namespace == "cnpg-system"
+        || variables.role == "stonekey-crossplane-postgres" && object.subjects[0].name == "crossplane" && object.subjects[0].namespace == "crossplane-system")
+      message: These rights are for the Postgres operator and for Crossplane.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata: { name: crossplane-postgres, annotations: { argocd.argoproj.io/sync-wave: "-2" } }
+spec: { policyName: crossplane-postgres, validationActions: [Deny] }
+---
+# With CloudNativePG's definitions go all databases, and with a database goes its disk. So this refuses, until somebody writes on the object why, as on
+# the hub (platform/hub/policies/definitions.yaml). With a namespace, its databases go without a word of their own.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata: { name: keep-databases, annotations: { argocd.argoproj.io/sync-wave: "-2" } }
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - { apiGroups: [apiextensions.k8s.io], apiVersions: ["*"], operations: [DELETE], resources: [customresourcedefinitions] }
+      - { apiGroups: [""], apiVersions: ["*"], operations: [DELETE], resources: [namespaces] }
+      - { apiGroups: [postgresql.cnpg.io], apiVersions: ["*"], operations: [DELETE], resources: [clusters] }
+  matchConditions:
+    - name: databases
+      expression: >-
+        request.resource.resource == "clusters"
+        || request.resource.resource == "namespaces" && request.name.endsWith("--postgres") && request.name.split("--").size() == 3
+        || request.resource.resource == "customresourcedefinitions" && request.name.endsWith(".postgresql.cnpg.io")
+  validations:
+    - expression: >-
+        oldObject.metadata.?annotations[?"stonekey.xyz/allow-delete"].orValue("") != ""
+        || namespaceObject != null && namespaceObject.metadata.?annotations[?"stonekey.xyz/allow-delete"].orValue("") != ""
+      messageExpression: >-
+        "deleting " + request.name + " deletes its databases, with everything in them. If you mean that, annotate it first: stonekey.xyz/allow-delete=<reason>"
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata: { name: keep-databases, annotations: { argocd.argoproj.io/sync-wave: "-2" } }
+spec: { policyName: keep-databases, validationActions: [Deny] }

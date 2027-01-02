@@ -111,8 +111,9 @@ form() { cp "$INFRA/claims/bucket/form.yaml" "$form"; yq -i "$1" "$form"; }
 @test "compose: makes what Crossplane makes, for every reviewed output of make test-crossplane" {
   W="$BATS_TEST_TMPDIR/work"; mkdir "$W"
   expected="$INFRA/platform/hub/crossplane/tests/expected"; n=0
+  buckets=("$expected"/*-{lifecycle,minimal,dotted-name}.yaml) # a Postgres database is in there too
   ours='select(.apiVersion == "platform.stonekey.xyz/v1alpha1")'
-  for f in "$expected"/*.yaml; do
+  for f in "${buckets[@]}"; do
     c="$(yq "$ours"' | select(.kind == "Bucket") | .metadata.labels."stonekey.xyz/cluster"' "$f")"; to="$W/xrs/$c/$(basename "$f" .yaml)"; mkdir -p "$to"
     for k in Bucket StoredBucket; do yq "$ours"' | select(.kind == "'$k'") | del(.status)' "$f" >"$to/$k.yaml"; done
   done
@@ -121,7 +122,7 @@ form() { cp "$INFRA/claims/bucket/form.yaml" "$form"; yq -i "$1" "$form"; }
   same='[select(.apiVersion != "platform.stonekey.xyz/v1alpha1") | del(.metadata.namespace, .metadata.labels, .metadata.annotations."crossplane.io/composition-resource-name",
     .metadata.annotations."gotemplating.fn.crossplane.io/composition-resource-name", .metadata.annotations."gotemplating.fn.crossplane.io/ready")
     | del(.metadata | select(.annotations | length == 0) | .annotations)] | sort_by(.kind) | sort_keys(..)'
-  for f in "$expected"/*.yaml; do
+  for f in "${buckets[@]}"; do
     diff <(yq ea -o=json "$same" "$f") <(yq ea -o=json "$same" "$W"/made/*/"$(basename "$f" .yaml)"/*.yaml); n=$((n + 1))
   done
   [ "$n" -gt 0 ]

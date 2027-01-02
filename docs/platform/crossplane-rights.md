@@ -7,7 +7,7 @@ Whoever breaks into one part of Crossplane, or gets a bad composition merged, ca
 
 ## Today
 Looked up on the local hub on 30 December 2026:
-- **On workload clusters, Crossplane is cluster admin.** `register-cluster.sh` gives it a certificate in the group `kubeadm:cluster-admins`. This is fixed for clusters the hub [registers](clusters.md#registering-a-cluster): there it can only make ConfigMaps and `SecretProviderClass`es.
+- **On workload clusters, Crossplane is cluster admin.** `register-cluster.sh` gives it a certificate in the group `kubeadm:cluster-admins`. This is fixed for clusters the hub [registers](clusters.md#registering-a-cluster): there it can only make ConfigMaps and `SecretProviderClass`es, and the teams' namespaces for databases, with Secrets and databases only in those ([rule](../../platform/workload/postgres/databases.yaml)).
 - **On the hub, each of its cloud and cluster plugins could read, change and delete every Secret.** This is fixed. It included the keys to all clusters, Argo CD's too, and the one that unlocks OpenBao. So a break-in at the S3 plugin is a break-in everywhere.
 - **All kinds of claim share one identity** for each cloud and cluster.
 

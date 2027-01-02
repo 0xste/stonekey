@@ -1,6 +1,6 @@
 # Cluster API on the hub, which makes the other clusters (docs/platform/clusters.md). Its operator installs the versions that
 # platform/cluster-api names, so an upgrade is a change in git: https://cluster-api-operator.sigs.k8s.io
-# Three applications of their own, so a problem here holds up nothing else. Each tries until the one before it is there.
+# Three applications of their own, so a problem in one doesn't undo another.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -34,6 +34,9 @@ kind: Application
 metadata:
   name: cluster-api-operator
   namespace: argocd
+  # After cert-manager (wave 0), which gives it its certificate. If that is refused, Argo CD first waits for the operator, which can't start
+  # without it: 10 minutes, until Kubernetes gives up on the operator and Argo CD tries again.
+  annotations: { argocd.argoproj.io/sync-wave: "1" }
   labels: { stonekey.xyz/cluster: "${HUB}" }
 spec:
   project: platform

@@ -26,7 +26,7 @@ var (
 )
 
 // kindNamespaces are the endings of a tenant's own namespaces for one kind of thing: team--shop--postgres. Claims of these kinds go in there.
-var kindNamespaces = []string{"--postgres"}
+var kindNamespaces = []string{databases}
 
 // NamespaceOf is the namespace of a repository's services.
 func NamespaceOf(repository string) string { return strings.Replace(repository, "/", "--", 1) }

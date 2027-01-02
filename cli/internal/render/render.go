@@ -4,6 +4,7 @@
 //
 //	<env>/<region>/<cluster>/<org>/<repo>/<service>/          the workload, for that cluster
 //	<env>/<region>/<cluster>/<org>/<repo>/<service>/claims/   its claims, for the hub
+//	<env>/<region>/<cluster>/_databases/<database>.yaml       the databases it claims, for the hub
 //	<env>/<region>/_buckets/<bucket>.yaml                     the buckets it claims, for the hub. Not under a cluster, so they
 //	                                                          stay when the service moves to another one
 //	<env>/<region>/<cluster>/_cluster/tenants/<org>--<repo>/  the tenant's setup on that cluster
@@ -129,6 +130,9 @@ func (r *renderer) renderTarget(ctx context.Context, t target) error {
 	if err := r.checkSelectors(t, r.old[dir+"/workload.yaml"], workload); err != nil {
 		return err
 	}
+	if err := r.stored(t, claims); err != nil {
+		return err
+	}
 	quota, err := r.checkQuota(t, workload)
 	if err != nil {
 		return err
@@ -145,9 +149,6 @@ func (r *renderer) renderTarget(ctx context.Context, t target) error {
 			return err
 		}
 		r.out[dir+"/claims/"+c.file] = text
-	}
-	if err := r.storedBuckets(t, claims); err != nil {
-		return err
 	}
 	if err := r.clusterTenancy(t, quota); err != nil {
 		return err

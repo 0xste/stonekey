@@ -219,7 +219,7 @@ func newOwners(names []string) owners {
 // cloudRole writes the AWS role a service with a bucket runs as, on the hub. Each of its buckets adds its own permission to the role
 // (claims/bucket/composition.yaml). It isn't part of a claim, because a service has one role for all its buckets.
 func (r *renderer) cloudRole(t target, claims []claimFile) error {
-	if t.Storage != "s3" || !hasBucket(claims) {
+	if t.Storage != "s3" || len(claimed(claims, "Bucket")) == 0 {
 		return nil
 	}
 	s := r.service

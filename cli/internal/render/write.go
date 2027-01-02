@@ -36,7 +36,7 @@ func (r *renderer) write(ctx context.Context, where *placement) error {
 const NotRemoved = "not removed: "
 
 // removeOld removes what the service had where it is rendered now. Where it doesn't ask to run any more it keeps running as it is, until the
-// platform removes it (docs/platform/where-a-service-runs.md). Its buckets stay too, without a claim (docs/platform/unclaimed.md).
+// platform removes it (docs/platform/where-a-service-runs.md). Its buckets and databases stay too, without a claim (docs/platform/unclaimed.md).
 func (r *renderer) removeOld(next tree, where *placement) error {
 	s := r.service
 	rendered := func(provider, env string) bool {
@@ -58,10 +58,11 @@ func (r *renderer) removeOld(next tree, where *placement) error {
 		}
 		provider, env := part[1], part[2]
 		var mine bool
+		stored := part[4] == "_buckets" || part[5] == "_databases"
 		switch {
-		case part[4] == "_buckets":
+		case stored:
 			mine = slices.ContainsFunc(strings.Split(next[p], "\n"), func(line string) bool {
-				return strings.HasPrefix(line, "# Bucket ") && strings.HasSuffix(line, " of "+s.namespace+"/"+s.name)
+				return (strings.HasPrefix(line, "# Bucket ") || strings.HasPrefix(line, "# Postgres ")) && strings.HasSuffix(line, " of "+s.namespace+"/"+s.name)
 			})
 		case part[5] == "_cluster":
 			mine = strings.HasSuffix(p, "/_cluster/tenants/"+s.namespace+"/"+s.name+".yaml")
@@ -74,7 +75,7 @@ func (r *renderer) removeOld(next tree, where *placement) error {
 		if !mine || !rendered(provider, env) {
 			continue
 		}
-		if part[4] != "_buckets" {
+		if !stored {
 			delete(next, p)
 			continue
 		}

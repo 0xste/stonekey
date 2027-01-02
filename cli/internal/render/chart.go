@@ -143,20 +143,19 @@ func (r *renderer) identity(t target, c chart, claims []claimFile) (string, erro
 	if err != nil {
 		return "", err
 	}
-	secrets := []string{}
-	for _, f := range claims {
-		for _, d := range f.docs {
-			if d.Kind == "Secret" {
-				secrets = append(secrets, d.Metadata.Labels[labelClaim])
-			}
-		}
+	secrets, pod := claimed(claims, "Secret"), object{}
+	for _, name := range claimed(claims, "Postgres") {
+		secrets = append(secrets, name+"-postgres") // its certificate
+		// Postgres' tools refuse a key that everyone in the pod can read. The driver makes it root's, and the service reads it by this group.
+		pod["supplementalGroups"] = []int{0}
 	}
 	p, here := r.platform, r.platform.regions[t.Region]
 	env := p.envs[slices.IndexFunc(p.envs, func(e environment) bool { return e.name == t.Env })]
 	values, err := encode(object{
-		"fullnameOverride": r.service.name,
-		"serviceAccount":   object{"create": true, "name": r.service.name},
-		"dns":              object{"target": t.DNSTarget},
+		"fullnameOverride":   r.service.name,
+		"serviceAccount":     object{"create": true, "name": r.service.name},
+		"podSecurityContext": pod,
+		"dns":                object{"target": t.DNSTarget},
 		"global": object{
 			"env":            t.Env,
 			"region":         t.Region,

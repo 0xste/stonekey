@@ -115,13 +115,19 @@ func TestGitHubSources(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	text = append(text, []byte("---\n{ apiVersion: argoproj.io/v1alpha1, kind: AppProject, metadata: { name: another }, spec: { sourceRepos: [\"${GITOPS_URL}\"] } }\n")...)
+	text = append(text, []byte("---\n{ apiVersion: argoproj.io/v1alpha1, kind: AppProject, metadata: { name: another }, spec: { sourceRepos: [\"${GITOPS_URL}\"] } }\n"+
+		"---\n{ apiVersion: argoproj.io/v1alpha1, kind: ApplicationSet, metadata: { name: some }, spec: { template: { metadata: { name: \"${HUB}--databases--{{ .name }}\" } } } }\n")...)
 	if err := os.WriteFile(file, text, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	fails(t, Run(t.Context(), o), "")
 	if text, err = os.ReadFile(filepath.Join(o.GitOpsDir, "platform", "hub", "root-apps.yaml")); err != nil {
 		t.Fatal(err)
+	}
+	// A cluster's databases from both are two applications, so they need two names.
+	github, err := os.ReadFile(filepath.Join(o.GitOpsDir, "platform", "hub", "from-github.yaml"))
+	if err != nil || !strings.Contains(string(github), "--github-databases--{{ .name }}") || strings.Contains(string(github), "hub--databases--") {
+		t.Errorf("the applications for GitHub's databases have no name of their own: %v", err)
 	}
 	docs, err := parse(string(text))
 	if err != nil {

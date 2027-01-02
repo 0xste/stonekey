@@ -66,7 +66,7 @@ func (d *Delivery) allowed(ctx context.Context, region string) error {
 	ns, repository := regexp.QuoteMeta(d.namespace), regexp.QuoteMeta(d.repository)
 	own := regexp.MustCompile(`^clusters/(` +
 		`_hub/` + n + `/tenants/` + ns + `/(_tenant|` + n + `/_owners|` + n + `/` + n + `/` + n + `)\.yaml|` +
-		n + `/` + n + `/` + n + `/` + n + `/(_cluster/tenants/` + ns + `/(_tenant|` + n + `)\.yaml|` + repository + `/` + n + `/(workload\.yaml|RENDER_INFO|claims/[^/[:cntrl:]]+\.yaml))|` +
+		n + `/` + n + `/` + n + `/` + n + `/(_cluster/tenants/` + ns + `/(_tenant|` + n + `)\.yaml|` + repository + `/` + n + `/(workload\.yaml|RENDER_INFO|claims/[^/[:cntrl:]]+\.yaml)|_databases/` + n + `\.yaml)|` +
 		n + `/` + n + `/` + n + `/_buckets/` + n + `\.yaml)$`)
 	production := d.production(region)
 	var bad []string
@@ -83,8 +83,8 @@ func (d *Delivery) allowed(ctx context.Context, region string) error {
 		return d.refuse("%s", strings.Join(bad, "\n"))
 	}
 	for _, c := range changes {
-		if strings.Contains(c.path, "/_buckets/") {
-			if err := d.ownBucket(ctx, c); err != nil {
+		if strings.Contains(c.path, "/_buckets/") || strings.Contains(c.path, "/_databases/") {
+			if err := d.ownStored(ctx, c); err != nil {
 				return err
 			}
 		}
@@ -104,15 +104,15 @@ func (d *Delivery) allowed(ctx context.Context, region string) error {
 	return d.sameSetup(ctx, changes)
 }
 
-// ownBucket checks a bucket's file. It isn't in the tenant's own folder, and gives its owner access. So it must have been this tenant's
-// already, or have the name that only this tenant's claim can get.
-func (d *Delivery) ownBucket(ctx context.Context, c change) error {
+// ownStored checks the file of a bucket or a database. It isn't in the tenant's own folder, and gives its owner access. So it must have been
+// this tenant's already, or have the name that only this tenant's claim can get.
+func (d *Delivery) ownStored(ctx context.Context, c change) error {
 	if c.before {
 		text, err := d.git(ctx, "show", "HEAD:"+c.path)
 		if err != nil {
 			return err
 		}
-		if b, err := readBucket(text); err != nil || b.tenant() != d.namespace {
+		if b, err := readStored(text); err != nil || b.tenant() != d.namespace {
 			return d.refuse("%s is another tenant's", c.path)
 		}
 	}
@@ -123,29 +123,38 @@ func (d *Delivery) ownBucket(ctx context.Context, c change) error {
 	if err != nil {
 		return err
 	}
-	part := strings.Split(c.path, "/") // clusters, provider, environment, region, _buckets, file
+	part := strings.Split(c.path, "/") // clusters, provider, environment, region, and _buckets or the cluster
 	name := strings.TrimSuffix(path.Base(c.path), ".yaml")
-	b, err := readBucket(text)
-	if err != nil || b.tenant() != d.namespace || b.Metadata.Name != name ||
-		!c.before && name != render.BucketID(part[1], part[2], part[3], d.namespace, b.Metadata.Labels["stonekey.xyz/logical-name"]) {
-		return d.refuse("%s is not its bucket", c.path)
+	b, err := readStored(text)
+	claim := b.Metadata.Labels["stonekey.xyz/logical-name"]
+	kind, what, id := "StoredBucket", "bucket", ""
+	if part[4] == "_buckets" {
+		id = render.BucketID(part[1], part[2], part[3], d.namespace, claim)
+	} else {
+		kind, what, id = "StoredPostgres", "database", render.DatabaseID(part[4], d.namespace, claim)
+	}
+	// The hub goes by what a database's file says, and not by where it is: another cluster could be production.
+	if what == "database" && (b.Spec.Cluster != part[4] || b.Spec.Tenant != d.namespace || b.Spec.Name != claim) ||
+		err != nil || b.Kind != kind || b.tenant() != d.namespace || b.Metadata.Name != name || !c.before && name != id {
+		return d.refuse("%s is not its %s", c.path, what)
 	}
 	return nil
 }
 
-type bucket struct {
+type stored struct {
 	Kind     string
 	Metadata struct {
 		Name, Namespace string
 		Labels          map[string]string
 	}
+	Spec struct{ Cluster, Tenant, Name string }
 }
 
-func (b bucket) tenant() string { return b.Metadata.Labels["stonekey.xyz/tenant"] }
+func (b stored) tenant() string { return b.Metadata.Labels["stonekey.xyz/tenant"] }
 
-// readBucket refuses anything but one bucket.
-func readBucket(text string) (bucket, error) {
-	var b, next bucket
+// readStored refuses anything but one bucket or database.
+func readStored(text string) (stored, error) {
+	var b, next stored
 	d := yaml.NewDecoder(bytes.NewBufferString(text))
 	if err := d.Decode(&b); err != nil {
 		return b, err
@@ -153,8 +162,8 @@ func readBucket(text string) (bucket, error) {
 	if err := d.Decode(&next); !errors.Is(err, io.EOF) {
 		return b, errors.New("more than one object")
 	}
-	if b.Kind != "StoredBucket" || b.Metadata.Namespace != "stonekey-buckets" {
-		return b, errors.New("not a bucket")
+	if in := map[string]string{"StoredBucket": "stonekey-buckets", "StoredPostgres": "stonekey-postgres"}[b.Kind]; in == "" || in != b.Metadata.Namespace {
+		return b, errors.New("not a bucket or a database")
 	}
 	return b, nil
 }

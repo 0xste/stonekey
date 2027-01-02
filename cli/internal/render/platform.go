@@ -3,6 +3,7 @@ package render
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -20,7 +21,9 @@ type platform struct {
 	envs       []environment
 	quotas     quotas
 	claimKinds []kind
-	claimAPIs  []string // "<apiVersion> <kind>" that a tenant may submit
+	claimAPIs  []string          // "<apiVersion> <kind>" that a tenant may submit
+	defaults   map[string]object // the settings of a kind of claim when the team doesn't say
+	forms      map[string]form
 }
 
 // Cluster is a row of the inventory.
@@ -59,6 +62,27 @@ type environment struct {
 	name    string
 	Regions []string          `yaml:"regions"`
 	Domain  map[string]string `yaml:"domain"`
+}
+
+// form is what we read of a kind of claim's form (docs/platform/claims.md).
+type form struct {
+	Platforms       object
+	NotInProduction string `yaml:"notInProduction"` // why
+}
+
+// refuses says why a cluster doesn't take a kind of claim. One that production takes is offered everywhere.
+func (p *platform) refuses(kind string, c Cluster) string {
+	f := p.forms[kind]
+	if f.NotInProduction == "" {
+		return ""
+	}
+	if _, offered := f.Platforms[c.Provider]; !offered {
+		return fmt.Sprintf("%s isn't offered on %s, where the service runs too. Only on: %s", kind, c.Provider, strings.Join(slices.Sorted(maps.Keys(f.Platforms)), ", "))
+	}
+	if c.Env == "production" {
+		return fmt.Sprintf("production refuses %s: %s Put the claim in the folders of the environments that may have it, such as acceptance/claims/", kind, f.NotInProduction)
+	}
+	return ""
 }
 
 type quotas struct {
@@ -118,6 +142,7 @@ func (p *platform) loadClaims(root string) error {
 	if err != nil {
 		return err
 	}
+	p.defaults, p.forms = map[string]object{}, map[string]form{}
 	for _, f := range files {
 		var d struct {
 			Spec struct {
@@ -126,6 +151,11 @@ func (p *platform) loadClaims(root string) error {
 				Versions []struct {
 					Name   string
 					Served bool
+					Schema struct {
+						OpenAPIV3Schema struct {
+							Properties struct{ Spec object }
+						} `yaml:"openAPIV3Schema"`
+					}
 				}
 			}
 		}
@@ -139,7 +169,15 @@ func (p *platform) loadClaims(root string) error {
 		for _, v := range d.Spec.Versions {
 			if v.Served {
 				p.claimAPIs = append(p.claimAPIs, k.Group+"/"+v.Name+" "+k.Kind)
+				p.defaults[k.Kind] = defaults(v.Schema.OpenAPIV3Schema.Properties.Spec)
 			}
+		}
+		if file := filepath.Join(filepath.Dir(f), "form.yaml"); exists(file) {
+			var said form
+			if err := ReadYAML(file, &said); err != nil {
+				return err
+			}
+			p.forms[k.Kind] = said
 		}
 	}
 	slices.SortFunc(p.claimKinds, func(a, b kind) int { return strings.Compare(a.Group+a.Kind, b.Group+b.Kind) })
@@ -147,6 +185,21 @@ func (p *platform) loadClaims(root string) error {
 		return errors.New("no claim APIs in claims/")
 	}
 	return nil
+}
+
+// defaults reads from a schema what Kubernetes would fill in.
+func defaults(schema object) object {
+	out := object{}
+	properties := child(schema, "properties")
+	for name := range properties {
+		property := child(properties, name)
+		if v, ok := property["default"]; ok {
+			out[name] = v
+		} else if inside := defaults(property); len(inside) > 0 {
+			out[name] = inside
+		}
+	}
+	return out
 }
 
 func (p *platform) loadRegions(file string) error {

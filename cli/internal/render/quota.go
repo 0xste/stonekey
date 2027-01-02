@@ -1,6 +1,7 @@
 package render
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"math"
@@ -14,7 +15,7 @@ import (
 )
 
 // quota is what a tenant may ask for on a cluster, all its services together.
-type quota struct{ CPU, Memory, Pods string }
+type quota struct{ CPU, Memory, Pods, Disk string }
 
 // workloadDoc is what we read from the chart's output.
 type workloadDoc struct {
@@ -60,7 +61,7 @@ func workloadDocs(text string) ([]workloadDoc, error) {
 }
 
 // demand is what workloads ask for at most.
-type demand struct{ pods, cpu, memory float64 }
+type demand struct{ pods, cpu, memory, disk float64 }
 
 var (
 	quantity = regexp.MustCompile(`^([0-9]+(?:\.[0-9]+)?)(m|k|M|G|T|Ki|Mi|Gi|Ti)?$`)
@@ -148,14 +149,14 @@ func (r *renderer) quotaFor(env string) (quota, error) {
 		v = map[string]string{}
 	}
 	maps.Copy(v, own)
-	q := quota{CPU: v["cpu"], Memory: v["memory"], Pods: v["pods"]}
-	if !whole.MatchString(q.CPU) || !gibibyte.MatchString(q.Memory) || !whole.MatchString(q.Pods) {
-		return q, fmt.Errorf("%s: %s in %s needs cpu and pods as whole numbers, and memory like 16Gi", file, repository, env)
+	q := quota{CPU: v["cpu"], Memory: v["memory"], Pods: v["pods"], Disk: cmp.Or(v["disk"], "0Gi")}
+	if !whole.MatchString(q.CPU) || !gibibyte.MatchString(q.Memory) || !whole.MatchString(q.Pods) || !gibibyte.MatchString(q.Disk) {
+		return q, fmt.Errorf("%s: %s in %s needs cpu and pods as whole numbers, and memory and disk like 16Gi", file, repository, env)
 	}
 	return q, nil
 }
 
-// checkQuota counts all services of the tenant on the cluster, with this one as it will be. So a team hears it before a deploy.
+// checkQuota counts all services and databases of the tenant on the cluster, with this service and its databases as they will be. So a team hears it before a deploy.
 func (r *renderer) checkQuota(t target, workload string) (quota, error) {
 	s := r.service
 	q, err := r.quotaFor(t.Env)
@@ -179,10 +180,18 @@ func (r *renderer) checkQuota(t target, workload string) (quota, error) {
 		total.cpu += other.cpu
 		total.memory += other.memory
 	}
-	// Both are checked above. Millicores and bytes, so that adding up fractions can't push it over.
+	stored, err := r.databaseDemand(t)
+	if err != nil {
+		return q, fmt.Errorf("%s: can't read what a database asks for: %w", t.Name, err)
+	}
+	total.pods += stored.pods
+	total.cpu += stored.cpu
+	total.memory += stored.memory
+	// They are checked above. Millicores and bytes, so that adding up fractions can't push it over.
 	cpu, _ := Amount(q.CPU)
 	memory, _ := Amount(q.Memory)
 	pods, _ := Amount(q.Pods)
+	disk, _ := Amount(q.Disk)
 	var over []string
 	if total.pods > pods {
 		over = append(over, fmt.Sprintf("%.0f pods, and may have %s", total.pods, q.Pods))
@@ -193,9 +202,16 @@ func (r *renderer) checkQuota(t target, workload string) (quota, error) {
 	if math.Round(total.memory) > memory {
 		over = append(over, fmt.Sprintf("%.1fGi of memory, and may have %s", total.memory/(1<<30), q.Memory))
 	}
+	if stored.disk > disk {
+		over = append(over, fmt.Sprintf("%.1fGi of disk, and may have %s", stored.disk/(1<<30), q.Disk))
+	}
 	if len(over) > 0 {
-		return q, fmt.Errorf("%s: with this, the services of %s can ask for %s. Lower the copies or requests, or ask for more in platform/inventory/quotas.yaml",
-			t.Name, s.repository, strings.Join(over, ", "))
+		also := ""
+		if stored.pods > 0 {
+			also = fmt.Sprintf(" and its databases (%.0f, claimed or not)", stored.pods)
+		}
+		return q, fmt.Errorf("%s: with this, the services of %s%s can ask for %s. Lower the copies or requests, or ask for more in platform/inventory/quotas.yaml",
+			t.Name, s.repository, also, strings.Join(over, ", "))
 	}
 	return q, nil
 }

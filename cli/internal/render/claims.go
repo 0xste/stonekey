@@ -34,18 +34,31 @@ type claimMetadata struct {
 	Annotations map[string]string `yaml:"annotations,omitempty"`
 }
 
-// id is what has to be different for every claim in a namespace.
-func (c claim) id() string { return c.Kind + " " + c.Metadata.Labels[labelClaim] }
+// ids are what has to be different for every claim in a namespace. A database's certificate is mounted like a secret of this name.
+func (c claim) ids() []string {
+	name := c.Metadata.Labels[labelClaim]
+	if c.Kind == "Postgres" {
+		return []string{"Postgres " + name, "Secret " + name + "-postgres"}
+	}
+	return []string{c.Kind + " " + name}
+}
 
 type claimFile struct {
 	file string
 	docs []claim
 }
 
-func hasBucket(claims []claimFile) bool {
-	return slices.ContainsFunc(claims, func(f claimFile) bool {
-		return slices.ContainsFunc(f.docs, func(c claim) bool { return c.Kind == "Bucket" })
-	})
+// claimed lists the names of the claims of one kind.
+func claimed(claims []claimFile, kind string) []string {
+	names := []string{}
+	for _, f := range claims {
+		for _, c := range f.docs {
+			if c.Kind == kind {
+				names = append(names, c.Metadata.Labels[labelClaim])
+			}
+		}
+	}
+	return names
 }
 
 var objectName = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$`)
@@ -72,10 +85,12 @@ func (r *renderer) claims(t target) ([]claimFile, error) {
 	mine := map[string]bool{}
 	for _, name := range slices.Sorted(maps.Keys(files)) {
 		for _, c := range files[name] {
-			if mine[c.id()] {
-				return nil, fmt.Errorf("more than one claim is named: %s", c.id())
+			for _, id := range c.ids() {
+				if mine[id] {
+					return nil, fmt.Errorf("more than one claim is named: %s", id)
+				}
+				mine[id] = true
 			}
-			mine[c.id()] = true
 		}
 		out = append(out, claimFile{name, files[name]})
 	}
@@ -90,8 +105,10 @@ func (r *renderer) claims(t target) ([]claimFile, error) {
 			return nil, fmt.Errorf("%s: %w", p, err)
 		}
 		for _, c := range others {
-			if mine[c.id()] {
-				return nil, fmt.Errorf("%s already belongs to service %s; services in one repository need different claim names", c.id(), owner)
+			for _, id := range c.ids() {
+				if mine[id] {
+					return nil, fmt.Errorf("%s already belongs to service %s; services in one repository need different claim names", id, owner)
+				}
 			}
 		}
 	}
@@ -114,6 +131,9 @@ func (r *renderer) readClaims(t target, file string) ([]claim, error) {
 	for i, c := range docs {
 		if api := c.APIVersion + " " + c.Kind; !slices.Contains(r.platform.claimAPIs, api) {
 			return nil, fmt.Errorf("%s: '%s' is not a claim; allowed: %s", r.rel(file), api, strings.Join(r.platform.claimAPIs, ","))
+		}
+		if why := r.platform.refuses(c.Kind, t.Cluster); why != "" {
+			return nil, fmt.Errorf("%s: %s", r.rel(file), why)
 		}
 		if docs[i], err = r.hubClaim(t, c); err != nil {
 			return nil, fmt.Errorf("%s: %w", filepath.Base(file), err)
@@ -151,60 +171,82 @@ func (r *renderer) hubClaim(t target, c claim) (claim, error) {
 	return c, nil
 }
 
-// storedBuckets writes the buckets themselves, apart from the claims that use them (docs/platform/moving-buckets.md). The first line says
-// whose it is. It finds the file again, so a bucket keeps its name even if the way we make names changes.
-func (r *renderer) storedBuckets(t target, claims []claimFile) error {
-	dir := path.Join("clusters", t.Provider, t.Env, t.Region, "_buckets")
+// removing says what happens without the file of a bucket or a database, which is where the data is.
+var removing = map[string]string{
+	"StoredBucket":   "Removing it deletes the bucket, if it is empty.",
+	"StoredPostgres": "Removing it ends every sign-in to the database, which stays on its cluster.",
+}
+
+// stored writes the buckets and databases themselves, apart from the claims that use them (docs/platform/moving-buckets.md). The first line
+// says whose it is. It finds the file again, so each keeps its name even if the way we make names changes.
+func (r *renderer) stored(t target, claims []claimFile) error {
 	for _, f := range claims {
 		for _, c := range f.docs {
-			if c.Kind != "Bucket" {
+			logical := c.Metadata.Labels[labelClaim]
+			labels := maps.Clone(c.Metadata.Labels)
+			behind := claim{APIVersion: c.APIVersion, Kind: "Stored" + c.Kind, Metadata: claimMetadata{Labels: labels}}
+			var dir string
+			switch c.Kind {
+			case "Bucket":
+				dir = path.Join("clusters", t.Provider, t.Env, t.Region, "_buckets")
+				delete(labels, labelCluster)
+				labels["stonekey.xyz/environment"] = t.Env
+				labels["stonekey.xyz/region"] = t.Region
+				behind.Metadata.Name, behind.Metadata.Namespace = BucketID(t.Provider, t.Env, t.Region, r.service.namespace, logical), "stonekey-buckets"
+				behind.Spec = merge(c.Spec, object{
+					"environment":    t.Env,
+					"providerRegion": r.platform.regions[t.Region].Providers[t.Provider],
+					"crossplane":     object{"compositionSelector": object{"matchLabels": object{labelStorage: t.Storage}}},
+				})
+			case "Postgres":
+				dir = t.dir() + "/_databases"
+				behind.Metadata.Name, behind.Metadata.Namespace = DatabaseID(t.Name, r.service.namespace, logical), "stonekey-postgres"
+				var err error
+				if behind.Spec, err = r.database(t, c); err != nil {
+					return err
+				}
+			default:
 				continue
 			}
-			logical := c.Metadata.Labels[labelClaim]
-			mark := fmt.Sprintf("# Bucket %s of %s/%s", logical, r.service.namespace, r.service.name)
-			id := BucketID(t.Provider, t.Env, t.Region, r.service.namespace, logical)
+			mark := fmt.Sprintf("# %s %s of %s/%s", c.Kind, logical, r.service.namespace, r.service.name)
 			for _, p := range r.old.match(dir + "/*.yaml") {
 				if slices.Contains(strings.Split(r.old[p], "\n"), mark) {
-					id = strings.TrimSuffix(path.Base(p), ".yaml")
+					behind.Metadata.Name = strings.TrimSuffix(path.Base(p), ".yaml")
 					break
 				}
 			}
-			labels := maps.Clone(c.Metadata.Labels)
-			delete(labels, labelCluster)
-			labels["stonekey.xyz/environment"] = t.Env
-			labels["stonekey.xyz/region"] = t.Region
-			bucket := claim{APIVersion: c.APIVersion, Kind: "StoredBucket", Metadata: claimMetadata{Name: id, Namespace: "stonekey-buckets", Labels: labels}}
-			bucket.Spec = merge(c.Spec, object{
-				"environment":    t.Env,
-				"providerRegion": r.platform.regions[t.Region].Providers[t.Provider],
-				"crossplane":     object{"compositionSelector": object{"matchLabels": object{labelStorage: t.Storage}}},
-			})
-			text, err := encode(bucket)
+			file := dir + "/" + behind.Metadata.Name + ".yaml"
+			if c.Kind == "Postgres" {
+				if err := keepsDisk(r.old[file], behind); err != nil {
+					return fmt.Errorf("%s: claim %s: %w", t.Name, logical, err)
+				}
+			}
+			text, err := encode(behind)
 			if err != nil {
 				return err
 			}
-			r.out[dir+"/"+id+".yaml"] = mark + "\n# Generated by stonekey-render.sh. Removing it deletes the bucket, if it is empty.\n" + text
+			r.out[file] = mark + "\n# Generated by stonekey-render.sh. " + removing[behind.Kind] + "\n" + text
 		}
 	}
 	return nil
 }
 
-// unclaimed marks a bucket's file as one that no claim uses any more. A claim that comes back writes it without the mark. Since when is in git.
+// unclaimed marks the file of a bucket or database as one that no claim uses any more. A claim that comes back writes it without the mark. Since when is in git.
 func unclaimed(text string) (string, error) {
 	docs, err := decodeAll[claim](text)
 	if err != nil {
 		return "", err
 	}
 	if len(docs) != 1 {
-		return "", fmt.Errorf("%d objects, want one bucket", len(docs))
+		return "", fmt.Errorf("%d objects, want one", len(docs))
 	}
 	docs[0].Metadata.Annotations = map[string]string{"stonekey.xyz/unclaimed": "true"}
-	bucket, err := encode(docs...)
+	kept, err := encode(docs...)
 	if err != nil {
 		return "", err
 	}
 	owner, _, _ := strings.Cut(text, "\n")
-	return owner + "\n# Generated by stonekey-render.sh. Nobody claims it any more, so it waits to be cleaned up. Removing it deletes the bucket, if it is empty.\n" + bucket, nil
+	return owner + "\n# Generated by stonekey-render.sh. Nobody claims it any more, so it waits to be cleaned up. " + removing[docs[0].Kind] + "\n" + kept, nil
 }
 
 var (
@@ -220,6 +262,11 @@ func BucketID(provider, env, region, namespace, claim string) string {
 	name := strings.ToLower(namespace + "-" + claim)
 	name = dashes.ReplaceAllString(notInBucketNames.ReplaceAllString(name, "-"), "-")
 	name = reservedPrefix.ReplaceAllString(strings.ReplaceAll(name, "google", "ggl"), "sk-$1")
-	hash := sha256.Sum256([]byte(strings.Join([]string{provider, env, region, namespace, claim}, "/")))
+	return coded(name, provider, env, region, namespace, claim)
+}
+
+// coded shortens a name to at most 63 characters, and ends it with a code for what it stands for.
+func coded(name string, of ...string) string {
+	hash := sha256.Sum256([]byte(strings.Join(of, "/")))
 	return fmt.Sprintf("%s-%x", strings.TrimRight(name[:min(54, len(name))], "-"), hash[:4])
 }

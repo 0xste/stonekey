@@ -96,14 +96,14 @@ func TestStoredBuckets(t *testing.T) {
 	claims, err := r.claims(c)
 	fails(t, err, "")
 	dir := "clusters/kind/acceptance/eu-central/_buckets/"
-	fails(t, r.storedBuckets(c, claims), "")
+	fails(t, r.stored(c, claims), "")
 	if want := dir + BucketID("kind", "acceptance", "eu-central", "team--shop", "assets") + ".yaml"; !slices.Equal(r.out.paths(), []string{want}) {
-		t.Errorf("storedBuckets() wrote %v, want %s", r.out.paths(), want)
+		t.Errorf("stored() wrote %v, want %s", r.out.paths(), want)
 	}
 	r.out, r.old = tree{}, tree{dir + "first-name.yaml": "# Bucket assets of team--shop/api\n", dir + "a.yaml": "# Bucket assets of team--other/api\n"}
-	fails(t, r.storedBuckets(c, claims), "")
+	fails(t, r.stored(c, claims), "")
 	if !slices.Equal(r.out.paths(), []string{dir + "first-name.yaml"}) {
-		t.Errorf("storedBuckets() wrote %v, want the name it had", r.out.paths())
+		t.Errorf("stored() wrote %v, want the name it had", r.out.paths())
 	}
 }
 
@@ -193,7 +193,7 @@ func TestClusterTenancy(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			r, c := at(t, tt.cluster, map[string]string{"values.yaml": ""})
 			r.laptop = tt.laptop
-			fails(t, r.clusterTenancy(c, quota{"8", "16Gi", "50"}), "")
+			fails(t, r.clusterTenancy(c, quota{"8", "16Gi", "50", "50Gi"}), "")
 			text := r.out[c.dir()+"/_cluster/tenants/team--shop/_tenant.yaml"]
 			for _, want := range append(tt.want, `requests.cpu: "8", requests.memory: 16Gi, pods: "50"`, "enforce: restricted", "backendtrafficpolicies") {
 				if !strings.Contains(text, want) {

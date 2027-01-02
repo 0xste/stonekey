@@ -4,6 +4,7 @@ global:
   logging: { level: warn }
   hostAliases:
     - { ip: 10.96.55.56, hostnames: [dex.localhost] } # local/emulators/dex
+  networkPolicy: { create: false } # ours are in platform/hub/argocd/network.yaml
 # Its own Dex stays off: everyone signs in through the platform's (docs/platform/sign-in.md).
 dex:
   enabled: false

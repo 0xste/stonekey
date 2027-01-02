@@ -56,7 +56,7 @@ What anyone on the internet could reach on a real cluster: the gateway, and noth
 | | Found | Fix |
 | --- | --- | --- |
 | **B7** | **No HTTPS,** and no design for it | Certificates made and renewed by themselves, TLS 1.2 or newer, and plain HTTP only redirects |
-| **B8** | **No limits.** No policy for requests, connections, time or size. A small burst, 300 requests with 30 at once, was all let through | Limits per caller and per service at the gateway, with safe defaults that a team can lower. **Built, except that a team can't lower them yet, and there is no limit on the size of a request:** the gateway would have to hold each one whole, which breaks WebSockets and long uploads |
+| **B8** | **No limits.** No policy for requests, connections, time or size. A small burst, 300 requests with 30 at once, was all let through | Limits per caller and per service at the gateway, with safe defaults that a team can lower. **Built, but without a limit on the size of a request:** the gateway would have to hold each one whole, which breaks WebSockets and long uploads |
 | **B9** | **Nothing in front** against floods and common attacks | The cloud's own protection. The gateway then takes traffic from there only |
 | **B10** | **All tenants share a parent domain.** A page can set cookies for its parent, so one tenant's service can disturb another's sign-in | A domain only for tenants, on the [Public Suffix List](https://publicsuffix.org/), so browsers keep them apart |
 | **B11** ✅ | **Headers from strangers are believed.** Locally `x-client-geo` picks the region | The gateway removes such headers, and `X-Forwarded-For`, and sets its own |

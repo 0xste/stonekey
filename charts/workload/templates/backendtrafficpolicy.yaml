@@ -1,0 +1,26 @@
+{{- include "workload.validate" . }}
+{{- $limits := .Values.httpRoute.limits }}
+{{- if and .Values.httpRoute.enabled .Values.httpRoute.parentRefs (or $limits.perCaller $limits.perService) }}
+{{- /* Instead of the platform's own (platform/workload/gateway/gateway.yaml), so all of it is here. It can only be lower (values.schema.json). */}}
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: {{ include "workload.fullname" . }}
+  namespace: {{ include "workload.namespace" . }}
+  labels:
+    {{- include "workload.labels" . | nindent 4 }}
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: {{ include "workload.fullname" . }}
+  mergeType: StrategicMerge
+  rateLimit:
+    local:
+      rules:
+        - limit: { requests: {{ $limits.perService | default 500 }}, unit: Second }
+        {{- range list "0.0.0.0/0" "::/0" }}
+        - clientSelectors: [{ sourceCIDR: { type: Distinct, value: {{ . | quote }} } }]
+          limit: { requests: {{ $limits.perCaller | default 50 }}, unit: Second }
+        {{- end }}
+{{- end }}

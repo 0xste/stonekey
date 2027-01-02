@@ -509,7 +509,7 @@ EOF
   done
   # Groups it may change things in, with how many kinds: the same as its project's list. Reading more is fine, but never Secrets.
   changes() { yq -N 'select(.kind == "Role") | .rules[] | select(.verbs | contains(["create"])) | (.apiGroups[0]) as $g | .resources[] | $g + " " + .' "$1" | grep . | sort; }
-  listed() { P="$1" yq -N 'select(.kind == "AppProject" and .metadata.name == strenv(P)) | .spec.namespaceResourceWhitelist[] | .group + " " + (.kind | downcase) + "s"' "$hub" | grep . | sort; }
+  listed() { P="$1" yq -N 'select(.kind == "AppProject" and .metadata.name == strenv(P)) | .spec.namespaceResourceWhitelist[] | .group + " " + (.kind | downcase | sub("y$", "ie")) + "s"' "$hub" | grep . | sort; }
   some="$(changes "$cluster")"; [ -n "$some" ]; [ "$some" = "$(listed team--a)" ]; [ "$(changes "$hub")" = "$(listed team--a.claims)" ]
   [ -z "$(yq -N 'select(.kind == "Role") | .rules[] | select((.apiGroups[] == "") and (.resources[] | test("^(secrets|[*]|configmaps|pods/exec)$"))) | .resources[]' "$hub" "$cluster" | grep . )" ]
   [ -z "$(yq -N 'select(.kind == "Role") | .rules[].verbs[] | select(test("[*]|escalate|bind|impersonate"))' "$hub" "$cluster" | grep .)" ]

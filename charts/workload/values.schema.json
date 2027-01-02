@@ -216,7 +216,15 @@
       "properties": {
         "enabled": { "type": "boolean" },
         "parentRefs": { "$ref": "#/definitions/rawList" },
-        "rules": { "$ref": "#/definitions/rawList" }
+        "rules": { "$ref": "#/definitions/rawList" },
+        "limits": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "perCaller": { "type": ["integer", "null"], "minimum": 1, "maximum": 50 },
+            "perService": { "type": ["integer", "null"], "minimum": 1, "maximum": 500 }
+          }
+        }
       }
     },
     "network": {

@@ -498,6 +498,13 @@ httpRoute:
   # -- HTTPRoute rules (matches, filters, backendRefs). Empty means one rule sending all traffic to the Service.
   # @section -- HTTPRoute
   rules: []
+  limits:
+    # -- Requests a second from one address, for each of the gateway's two copies. The platform's own is 50, and this can only be lower.
+    # @section -- HTTPRoute
+    perCaller: null
+    # -- The same from all callers together. The platform's own is 500, and this can only be lower.
+    # @section -- HTTPRoute
+    perService: null
 
 # ---------------------------------------------------------------------------
 # Network

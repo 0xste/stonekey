@@ -152,3 +152,36 @@ metadata: { name: aws-role, namespace: org--repo, annotations: { eks.amazonaws.c
 apiVersion: v1
 kind: ServiceAccount
 metadata: { name: google-role, namespace: org--repo, annotations: { iam.gke.io/gcp-service-account: a@b.iam.gserviceaccount.com } }
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata: { name: lower-limits, namespace: org--repo }
+spec:
+  targetRefs: [{ group: gateway.networking.k8s.io, kind: HTTPRoute, name: a }]
+  mergeType: StrategicMerge
+  rateLimit: { local: { rules: [{ limit: { requests: 500, unit: Second } }, { clientSelectors: [{ sourceCIDR: { type: Distinct, value: "0.0.0.0/0" } }], limit: { requests: 5, unit: Second } }, { clientSelectors: [{ sourceCIDR: { type: Distinct, value: "::/0" } }], limit: { requests: 5, unit: Second } }] } }
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata: { name: higher-limits, namespace: org--repo }
+spec:
+  targetRefs: [{ group: gateway.networking.k8s.io, kind: HTTPRoute, name: a }]
+  mergeType: StrategicMerge
+  rateLimit: { local: { rules: [{ limit: { requests: 500, unit: Second } }, { clientSelectors: [{ sourceCIDR: { type: Distinct, value: "0.0.0.0/0" } }], limit: { requests: 50, unit: Second } }, { clientSelectors: [{ sourceCIDR: { type: Distinct, value: "::/0" } }], limit: { requests: 51, unit: Second } }] } }
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata: { name: no-caller-limit, namespace: org--repo }
+spec:
+  targetRefs: [{ group: gateway.networking.k8s.io, kind: HTTPRoute, name: a }]
+  mergeType: StrategicMerge
+  rateLimit: { local: { rules: [{ limit: { requests: 100, unit: Second } }, { clientSelectors: [{ sourceCIDR: { type: Distinct, value: "0.0.0.0/0" } }], limit: { requests: 50, unit: Second } }] } }
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata: { name: faults, namespace: org--repo }
+spec:
+  targetRefs: [{ group: gateway.networking.k8s.io, kind: HTTPRoute, name: a }]
+  mergeType: StrategicMerge
+  faultInjection: { abort: { httpStatus: 500 } }
+  rateLimit: { local: { rules: [{ limit: { requests: 100, unit: Second } }, { clientSelectors: [{ sourceCIDR: { type: Distinct, value: "0.0.0.0/0" } }], limit: { requests: 5, unit: Second } }, { clientSelectors: [{ sourceCIDR: { type: Distinct, value: "::/0" } }], limit: { requests: 5, unit: Second } }] } }

@@ -9,6 +9,7 @@ policies:
   - ../workload/policies/image-digest.yaml
   - ../workload/policies/platform-owned.yaml
   - ../workload/policies/spread.yaml
+  - ../workload/policies/tenant-limits.yaml
   - ../workload/policies/tenant-names.yaml
   - ../workload/policies/tenant-roles.yaml
 clusterResources: [namespaces.yaml]
@@ -29,6 +30,8 @@ results:
   # Not in production, and never for a job.
   - { policy: spread, isValidatingPolicy: true, kind: Deployment, resources: [bad-deployment], result: skip }
   - { policy: spread, isValidatingPolicy: true, kind: Job, resources: [a-job], result: skip }
+  - { policy: tenant-limits, isValidatingPolicy: true, kind: BackendTrafficPolicy, resources: [lower-limits], result: pass }
+  - { policy: tenant-limits, isValidatingPolicy: true, kind: BackendTrafficPolicy, resources: [higher-limits, no-caller-limit, faults], result: fail }
   - { policy: tenant-names, isValidatingPolicy: true, kind: HTTPRoute, resources: [own-name], result: pass }
   - { policy: tenant-names, isValidatingPolicy: true, kind: HTTPRoute, resources: [others-name, one-of-others, any-name, no-name], result: fail }
   - { policy: tenant-names, isValidatingPolicy: true, kind: DNSEndpoint, resources: [own-record], result: pass }

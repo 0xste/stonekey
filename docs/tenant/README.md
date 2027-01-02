@@ -100,7 +100,7 @@ jobs:
 
 - **It signs only what is built from your default branch.** The next step puts it in your values, or you copy the digest from the run's summary into `image.digest`.
 - **The names of your repository and workflow go into a public log, for good.** Your code and image don't.
-- **Each service gets about 100 requests a second from one address,** and about 1000 from everyone, on each cluster. Above that the caller gets a `429`. A request may take 5 minutes to arrive, its body included.
+- **Each service gets about 100 requests a second from one address,** and about 1000 from everyone, on each cluster. Above that the caller gets a `429`. Lower them with [`httpRoute.limits`](../../charts/workload/README.md#httproute). A request may take 5 minutes to arrive, its body included.
   `X-Forwarded-For` has the caller's address, and only that.
 - **Your services share a quota** on each cluster: 8 CPUs, 16 GB and 50 pods, and in production 32 CPUs, 64 GB and 200 pods. It counts what they request, for as many copies as they can grow to.
   A deploy that would go over it fails, and says by how much. For more, open a pull request on [`quotas.yaml`](../../platform/inventory/quotas.yaml) with the reason.

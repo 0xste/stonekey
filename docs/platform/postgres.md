@@ -80,7 +80,7 @@ Without backups it stays **experimental**, and production refuses it.
 
 ## Order
 1. **The sign-in, by itself:** Postgres and OpenBao in two containers, without a cluster. **Works,** tried on 2 January 2027. A password, another team's certificate and an expired one are refused. A renewed one works without a restart, and an open connection outlives its certificate.
-2. **The same through CloudNativePG,** and which Secrets it makes.
+2. **The same inside a cluster.** Works with plain Postgres, tried on 2 January 2027: no Secret at all, a renewed certificate is picked up without a restart on either side, and a replaced pod was back after 4 seconds with its data. Not tried through CloudNativePG.
 3. **The claim,** its composition and its rights on the cluster, with a service that uses it.
 
 ## Done when
@@ -94,3 +94,7 @@ On a local cluster:
 
 ## Later
 Backups and putting one back, schema changes with Flyway ([why](claims-next.md#3-postgres)), standby copies, main version upgrades, RDS and Cloud SQL.
+
+**Engineers looking at data.** Not decided. The candidate is [Warpgate](https://github.com/warp-tech/warpgate) as the way in, with the platform's GitHub sign-in and a record of every query, and
+[pgAudit](https://github.com/pgaudit/pgaudit) in Postgres itself. To check first: whether Warpgate can sign in to a database without a stored password. Read-only by default, writing only for a limited time, and the record
+is guarded like the data, as queries can hold personal details.

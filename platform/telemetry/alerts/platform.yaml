@@ -51,3 +51,28 @@
     unless on (dest_server) label_replace(max by (server) (1 - argocd_cluster_connection_status) > 0 or sum by (server) (increase(argocd_cluster_events_total[10m])) == 0, "dest_server", "$1", "server", "(.+)")
   says: "{{ $labels.name }}, which the platform runs, isn't healthy or isn't what git says, for 30 minutes"
   do: "Open it in Argo CD, which says what it waits for. Several at once: look at the oldest, then at the git server"
+# The next two read what Kubernetes records (docs/platform/audit.md). A line is there once, so each stays for 10 minutes after the last.
+- name: One of the platform's programs was refused something
+  for: 1m
+  from: audit
+  # By a role, or by one of our rules. Not a tenant's: their namespaces have "--" in them. Argo CD's and Crossplane's calls are only recorded
+  # for Secrets, so the rest of theirs isn't seen.
+  query: >-
+    sum by (k8s_cluster_name, user) (count_over_time({service_name="kubernetes"} |~ `"code":403|ValidatingAdmissionPolicy`
+    | json user="user.username", code="responseStatus.code", said="responseStatus.message"
+    | user=~`system:serviceaccount:.+|argocd|crossplane` | user!~`system:serviceaccount:[^:]+--.+`
+    | code=`403` or said=~`.*ValidatingAdmissionPolicy.*` [10m])) > 0
+  says: "{{ $labels.user }} was refused {{ $value }} times on {{ $labels.k8s_cluster_name }} in 10 minutes"
+  do: "A mistake or a break-in. In Grafana's Explore, source Audit, search for its name: each line says what it asked for. Right after an upgrade or a new cluster, a role may still be on its way"
+- name: Policies or rights were changed outside git
+  for: 1m
+  from: audit
+  # What Argo CD and Crossplane change isn't recorded, as it follows from git. Cluster API's operator and cert-manager write their own again and again.
+  query: >-
+    sum by (k8s_cluster_name, user, kind) (count_over_time({service_name="kubernetes"}
+    |~ `"apiGroup":"(admissionregistration\.k8s\.io|rbac\.authorization\.k8s\.io|(policies\.)?kyverno\.io|networking\.k8s\.io|argoproj\.io)"` != `dryRun=`
+    | json user="user.username", code="responseStatus.code", kind="objectRef.resource", sub="objectRef.subresource"
+    | code=~`2..` | sub=`` | kind!~`ingresses|applications|applicationsets|policyreports|clusterpolicyreports`
+    | user!~`system:serviceaccount:(capi-operator-system:capi-operator-manager|cert-manager:cert-manager-cainjector)` [10m])) > 0
+  says: "{{ $labels.user }} changed {{ $labels.kind }} on {{ $labels.k8s_cluster_name }} directly"
+  do: "Ask who did it, and why. In Grafana's Explore, source Audit, search for the kind: each line says which one. Nobody? Then treat it as a break-in. Argo CD puts back what is in git, but doesn't remove what was added"

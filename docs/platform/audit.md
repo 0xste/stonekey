@@ -17,7 +17,8 @@ audit later.
   `kubernetes-admin`, so it can't say which person.
 - **A command run in a pod is recorded whole.** What looks like a password is hidden before it is stored, but not every way to
   write one is recognised. So never put a secret in a command.
-- **Not yet:** telling anyone. Argo CD reverts a change made by hand, quietly.
+- **Two kinds of line start an [alert](alerts.md):** a call of the platform's own that was refused, and policies or rights changed by hand. Argo CD reverts any
+  other change made by hand, quietly.
 
 ## What is recorded
 

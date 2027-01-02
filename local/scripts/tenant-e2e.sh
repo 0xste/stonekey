@@ -474,7 +474,7 @@ commit_as_bot "$GITOPS_DIR" "e2e: $repo fixes its deploy" >/dev/null
 if wait_for 300 k -n "$ns" get service stonekey-e2e-fix && wait_for 60 healthy; then ok "the fix is deployed"; else bad "the fix is not deployed: $(apps --no-headers)"; fi
 
 echo "== leaving a cluster"
-# What moving to another cluster does here: the claim goes, and comes back. Its bucket must not notice.
+# The claim goes, and comes back, as when a service moves to another cluster or changes its mind. The renderer marks the bucket in between.
 aws_cli() { # <aws arguments>, on the cluster's storage
   local pod="$bad-$RANDOM"
   h -n aws-emulator run "$pod" --override-type=strategic --overrides="$(restricted "$pod")" --rm -i --quiet --restart=Never --image="$AWSCLI_IMAGE" --env AWS_ACCESS_KEY_ID="$s3key" --env AWS_SECRET_ACCESS_KEY="$s3secret" --env AWS_DEFAULT_REGION="$(envcfg providerRegion)" \
@@ -483,11 +483,14 @@ aws_cli() { # <aws arguments>, on the cluster's storage
 bucket="$(k -n "$ns" get configmap assets-bucket -o jsonpath='{.data.BUCKET_NAME}')"; was="$(stored -o jsonpath='{.items[*].metadata.uid}')"
 aws_cli put-object --bucket "$bucket" --key kept --body /etc/hostname >/dev/null
 trap 'remove; aws_cli delete-object --bucket "$bucket" --key kept >/dev/null' EXIT   # a full bucket would stay
+stored_file="$(ls "$GITOPS_DIR"/clusters/kind/*/*/_buckets/"$bucket.yaml")"; cp "$stored_file" "$side/stored"
+yq -i '.metadata.annotations."stonekey.xyz/unclaimed" = "true"' "$stored_file"
 mv "$svcdir/claims/bucket.yaml" "$side/claim"; commit_as_bot "$GITOPS_DIR" "e2e: $repo leaves $cluster" >/dev/null
-left() { absent h -n "$ns" get buckets.platform.stonekey.xyz "$cluster--assets" && absent k -n "$ns" get configmap assets-bucket; }
-if wait_for 180 left && [ "$(stored -o jsonpath='{.items[*].metadata.uid}')" = "$was" ]; then ok "its claim is gone, and its bucket is not"; else bad "its claim is still there, or its bucket is gone"; fi
-mv "$side/claim" "$svcdir/claims/bucket.yaml"; commit_as_bot "$GITOPS_DIR" "e2e: $repo is back on $cluster" >/dev/null
-back() { [ "$(k -n "$ns" get configmap assets-bucket -o jsonpath='{.data.BUCKET_NAME}')" = "$bucket" ]; }
+marked() { [ "$(stored -o jsonpath='{.items[*].metadata.annotations.stonekey\.xyz/unclaimed}')" = "$1" ]; }
+left() { marked true && absent h -n "$ns" get buckets.platform.stonekey.xyz "$cluster--assets" && absent k -n "$ns" get configmap assets-bucket; }
+if wait_for 180 left && [ "$(stored -o jsonpath='{.items[*].metadata.uid}')" = "$was" ]; then ok "its claim is gone, and its bucket is not, with a mark"; else bad "its claim is still there, or its bucket is gone or has no mark"; fi
+mv "$side/stored" "$stored_file"; mv "$side/claim" "$svcdir/claims/bucket.yaml"; commit_as_bot "$GITOPS_DIR" "e2e: $repo is back on $cluster" >/dev/null
+back() { marked "" && [ "$(k -n "$ns" get configmap assets-bucket -o jsonpath='{.data.BUCKET_NAME}')" = "$bucket" ]; }
 if wait_for 180 back && aws_cli head-object --bucket "$bucket" --key kept >/dev/null; then ok "back, with the same bucket and the file in it"; else bad "its bucket or the file in it is lost"; fi
 
 echo "== when its setup is broken"

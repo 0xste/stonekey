@@ -1,12 +1,12 @@
 # What happens to data when a claim changes
 
 ## Decided: no claim deletes data
-**Removing a claim ends the access. An empty bucket goes with it. One with files in it stays until a person empties it,** in every environment
-([why](../decisions/0023-no-claim-deletes-data.md)).
+**Removing a claim ends the access, and the bucket stays,** in every environment, with a mark that nobody claims it ([why](../decisions/0023-no-claim-deletes-data.md)).
+**Claiming it again gives it back.** Later a [job](unclaimed.md) cleans up. Until that is built, a person does.
 
 | Event | A bucket | A secret |
 | --- | --- | --- |
-| The claim is removed or renamed, or its service or tenant is removed | Deleted if it is empty. If not, it stays, and so do its safety settings | The values stay in OpenBao |
+| The claim is removed or renamed, or its service or tenant is removed | It stays, and so do its safety settings | The values stay in OpenBao |
 | `retentionDays` is lowered | Older objects expire | |
 | The workload cluster is lost | Stays. Claims live on the hub | The same |
 | The hub is lost | Stays. The new hub finds it by its name | Restored from the backup |
@@ -14,15 +14,21 @@
 
 To another region or cloud it is a new, empty bucket.
 
-## A bucket that waits
+## Removing a bucket nobody claims
+To see them, in a checkout of the deploy repository: `grep -rl stonekey.xyz/unclaimed clusters`. Git knows since when.
+
+1. **Ask its owners.** If it was a mistake, they put the claim back, and nothing else has to be done.
+2. **Let everything in it expire** with a lifecycle rule in the cloud, old versions too.
+3. **Remove its file** from the deploy repository. The hub then deletes the bucket, which storage only allows for an empty one.
+
+### If its file went while it was full
 The hub tries to delete it, storage refuses, and after 15 minutes the platform team gets the alert "Cloud resources aren't ready". Other
 tenants aren't held up. To see them:
 ```sh
 kubectl --context <hub> -n stonekey-buckets get storedbuckets -o custom-columns=NAME:.metadata.name,DELETING:.metadata.deletionTimestamp
 ```
-- **Nobody needs it:** ask its owners, then let everything in it expire with a lifecycle rule in the cloud, old versions too. Once it is
-  empty, it goes by itself.
-- **It was a mistake:** put the claim back first. Argo CD then says it is in sync, but the bucket is still marked for deletion. So let go of
+- **Nobody needs it:** empty it as above, and it goes by itself.
+- **It was a mistake:** put the file or the claim back first. Argo CD then says it is in sync, but the bucket is still marked for deletion. So let go of
   it, without deleting it, and the claim finds it again with everything in it. That took 79 seconds on a laptop:
   ```sh
   kubectl --context <hub> -n stonekey-buckets patch buckets.s3.aws.m.upbound.io <name> --type merge -p '{"spec":{"managementPolicies":["Observe"]}}'

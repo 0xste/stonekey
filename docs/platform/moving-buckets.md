@@ -19,7 +19,7 @@ Two objects on the hub, where there was one:
 | Named after | Its ID | The cluster and the claim, as today |
 | Makes | The bucket and its safety settings | The service's right to use it, and its ConfigMap |
 | Where on the hub | A namespace only the platform writes to, in one Argo CD app for all buckets | The tenant's namespace, as today |
-| Goes when | Nobody claims it any more | The service leaves that cluster, or drops the claim |
+| Goes when | Never by itself. Without a claim it gets [a mark](unclaimed.md) | The service leaves that cluster, or drops the claim |
 
 **The ID is the bucket's real name,** such as `acme-shop-assets-1994e650`. It is already unique, never changes, and the service sees it as
 `BUCKET_NAME`. After a handover it still has the old tenant's name in it, because clouds can't rename a bucket.
@@ -65,7 +65,7 @@ Crossplane [only looks](https://docs.crossplane.io/latest/managed-resources/mana
 it keeps managing it, and Stonekey never changes or deletes it.
 
 ### What stays the same
-**Removing the last claim [deletes the bucket only if it is empty](data-deletion.md).** The tenant's claim and its ConfigMap don't change.
+**Removing the last claim [never deletes the bucket](data-deletion.md).** The tenant's claim and its ConfigMap don't change.
 
 ## Why one app for all buckets
 Argo CD deletes what disappears from an app. If a bucket's file moved from one tenant's app to another's, the first could delete it before

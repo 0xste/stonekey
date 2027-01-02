@@ -25,11 +25,14 @@ file() { ls "$dir"/*.yaml; }
   [[ "$(basename "$(file)")" =~ ^team-a-assets-[0-9a-f]{8}\.yaml$ ]] || false
 }
 
-@test "buckets: removing the claim removes only that service's bucket" {
-  render; cp "$(file)" "$dir/other.yaml"; sed -i.bak 's/^# Bucket .*/# Bucket assets of team--b\/api/' "$dir/other.yaml"; rm "$dir/other.yaml.bak"
-  rm "$SVC/claims/bucket.yaml"
+@test "buckets: removing the claim marks only that service's bucket, and claiming again makes it what it was" {
+  render; before="$(file; cat "$(file)")"; mine="$(file)"; cp "$(file)" "$dir/other.yaml"; sed -i.bak 's/^# Bucket .*/# Bucket assets of team--b\/api/' "$dir/other.yaml"; rm "$dir/other.yaml.bak"
+  mv "$SVC/claims/bucket.yaml" "$BATS_TEST_TMPDIR/claim"
   render; [ "$status" -eq 0 ]
-  [ "$(file)" = "$dir/other.yaml" ]
+  [ "$(yq '.metadata.annotations."stonekey.xyz/unclaimed"' "$mine")" = true ]; [ "$(yq .metadata.annotations "$dir/other.yaml")" = null ]
+  rm "$dir/other.yaml"; mv "$BATS_TEST_TMPDIR/claim" "$SVC/claims/bucket.yaml"
+  render; [ "$status" -eq 0 ]
+  [ "$(file; cat "$(file)")" = "$before" ]
 }
 
 @test "buckets: one keeps its name, even if we would name it differently today" {

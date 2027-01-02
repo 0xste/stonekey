@@ -324,12 +324,18 @@ check service SecretProviderClass "$ns" "a secret it picks itself from OpenBao" 
 check claims Bucket "$other" "a bucket in another tenant's namespace on the hub" h
 check claims ConfigMap "$ns" "anything but a claim on the hub" h
 check claims Secret argocd "a Secret next to Argo CD" h
-# A project set up wrongly: it allows a kind too many. Then Kubernetes has to refuse, and it says to whom.
+# A project that allows a kind too many. The hub refuses it from the bot. If it gets there anyway, Kubernetes refuses what it lets through, and says to whom.
 mine="{ apiVersion: v1, kind: ConfigMap, metadata: { name: $bad, namespace: $ns } }"
 echo "$mine" >"$svcdir/$bad.yaml"; echo "$mine" >"$svcdir/claims/$bad.yaml"
 project="$GITOPS_DIR/clusters/_hub/${hub#kind-}/tenants/$ns/_tenant.yaml"; cp "$project" "$side/project.yaml"
 yq -i '(select(.kind == "AppProject") | .spec.namespaceResourceWhitelist) += [{"group": "", "kind": "ConfigMap"}]' "$project"
 commit_as_bot "$GITOPS_DIR" "e2e: the project of $repo allows too much" >/dev/null
+# It asks Kubernetes before it starts, so the refusal is in the conditions, and only sometimes in the last sync.
+unwanted() { h -n argocd get application "${hub#kind-}--$ns" -o jsonpath='{.status.conditions}{.status.operationState.message}' | grep -F "allows a kind that isn't for tenants"; }
+if wait_for 120 unwanted; then ok "refused: a project that allows too much"; else bad "the hub takes a project that allows too much"; fi
+for p in "$ns" "$ns.claims"; do # as an admin, and the same as in git, so Argo CD leaves it
+  h -n argocd patch appproject "$p" --type json -p '[{"op":"add","path":"/spec/namespaceResourceWhitelist/-","value":{"group":"","kind":"ConfigMap"}}]' >/dev/null
+done
 forbidden() { apps -l "stonekey.xyz/cluster=$cluster,stonekey.xyz/namespace=$ns,stonekey.xyz/component=$1" -o json | grep -F "User \\\"$deployer\\\" cannot" | grep -c configmaps >/dev/null; }
 for part in "service k $cluster" "claims h the hub"; do
   read -r component on where <<<"$part"

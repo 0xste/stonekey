@@ -69,20 +69,20 @@ accepted() { # accepted <hub or workload>: each object we render, by every rule 
 }
 
 refused() { # refused <hub or workload>, and on stdin: <kind> [name] ~ <change> ~ <part of the message>
-  local i=10 object change why kind name bad=0; : >"$D/$1-bad.yaml"; : >"$D/$1-want"
+  local T="$BATS_TEST_TMPDIR" i=10 object change why kind name bad=0; : >"$T/bad.yaml"; : >"$T/want"
   while IFS='~' read -r object change why; do
     read -r kind name <<<"$object"; i=$((i + 1)); why="$(sed 's/^ *//; s/ *$//' <<<"$why")"
     # Each change in a tenant of its own, so its result can be told from the others.
     K="$kind" N="${name:-}" yq ea "[select(.kind == strenv(K) and (strenv(N) == \"\" or .metadata.name == strenv(N)))] | .[0] | select(.) | $change" "$D/$1.yaml" \
-      | sed "s/example-org--rendered-it-../example-org--changed-case-$i/g" >"$D/one.yaml"
-    [ -s "$D/one.yaml" ] || { echo "nothing to change: $object ~ $change"; return 1; }
-    { echo ---; cat "$D/one.yaml"; } >>"$D/$1-bad.yaml"
-    echo "$(yq '[.apiVersion, .kind, .metadata.namespace // "", .metadata.name] | join("/") | sub("//", "/")' "$D/one.yaml")~$why~$change" >>"$D/$1-want"
+      | sed "s/example-org--rendered-it-../example-org--changed-case-$i/g" >"$T/one.yaml"
+    [ -s "$T/one.yaml" ] || { echo "nothing to change: $object ~ $change"; return 1; }
+    { echo ---; cat "$T/one.yaml"; } >>"$T/bad.yaml"
+    echo "$(yq '[.apiVersion, .kind, .metadata.namespace // "", .metadata.name] | join("/") | sub("//", "/")' "$T/one.yaml")~$why~$change" >>"$T/want"
   done
-  out="$(try "$1" "$D/$1-bad.yaml" fail || true)"
+  out="$(try "$1" "$T/bad.yaml" fail || true)"
   while IFS='~' read -r object why change; do
     grep -F "│ $object " <<<"$out" | grep '│ Ok ' | grep -qF -- "$why" || { echo "not refused: $object, $change (want: $why)"; bad=1; }
-  done <"$D/$1-want"
+  done <"$T/want"
   [ "$bad" = 0 ] || { echo "$out"; return 1; }
 }
 
@@ -141,6 +141,125 @@ CiliumNetworkPolicy ~ .metadata.namespace = "kube-system" ~ stays in the tenant'
 Role ~ .metadata.namespace = "kube-system" ~ stays in the tenant's own namespace
 RoleBinding ~ .metadata.namespace = "kube-system" ~ stays in the tenant's own namespace
 NamespacedImageValidatingPolicy ~ .metadata.namespace = "kyverno" ~ stays in the tenant's own namespace
+X
+}
+
+@test "setups: the hub refuses a project that leads anywhere else" {
+  N=example-org--rendered-it-11
+  refused hub <<X
+AppProject $N ~ .spec.syncWindows = [] ~ a setting that the renderer doesn't make
+AppProject $N ~ .spec.sourceRepos = ["https://example.com/other"] ~ from the platform's own repository
+AppProject $N ~ .spec.sourceRepos += ["*"] ~ from the platform's own repository
+AppProject $N ~ .spec.destinations = [{"server": "*", "namespace": "*"}] ~ only leads to its own namespace
+AppProject $N ~ .spec.destinations[0].namespace = "kube-system" ~ only leads to its own namespace
+AppProject $N ~ .spec.destinations[0].name = "in-cluster" ~ only leads to its own namespace
+AppProject $N ~ .spec.destinations[0].name = "eks-*" ~ only leads to its own namespace
+AppProject $N.claims ~ .spec.destinations[0].server = "*" ~ only leads to its own namespace
+AppProject $N ~ .spec.clusterResourceWhitelist = [{"group": "*", "kind": "*"}] ~ allows a kind that isn't for tenants
+AppProject $N ~ .spec.namespaceResourceWhitelist += [{"group": "", "kind": "Secret"}] ~ allows a kind that isn't for tenants
+AppProject $N ~ del(.spec.namespaceResourceWhitelist) ~ allows a kind that isn't for tenants
+AppProject $N.claims ~ .spec.namespaceResourceWhitelist += [{"group": "platform.stonekey.xyz", "kind": "StoredBucket"}] ~ allows a kind that isn't for tenants
+AppProject $N ~ del(.spec.destinationServiceAccounts) ~ is deployed as its own identity
+AppProject $N ~ .spec.destinationServiceAccounts[0].defaultServiceAccount = "argocd:tenant-setups" ~ is deployed as its own identity
+AppProject $N ~ .spec.destinationServiceAccounts += [{"server": "*", "namespace": "*", "defaultServiceAccount": "tenant-deployers:other--tenant"}] ~ is deployed as its own identity
+AppProject $N ~ .spec.roles[0].groups += ["*"] ~ people and teams by name
+AppProject $N ~ .spec.roles[0].policies += ["p, proj:x:owners, applications, *, *, allow"] ~ only look, deploy again and restart
+AppProject $N ~ .spec.roles += [{"name": "others", "groups": ["x"], "policies": []}] ~ only look, deploy again and restart
+AppProject $N ~ .spec.roles[0].jwtTokens = [{"iat": 1}] ~ only look, deploy again and restart
+X
+}
+
+@test "setups: the hub refuses rights and access beyond the tenant's own" {
+  refused hub <<'X'
+Role deployer ~ .rules += [{"apiGroups": [""], "resources": ["secrets"], "verbs": ["get"]}] ~ only gets its claims on the hub
+Role deployer ~ .rules += [{"apiGroups": ["*"], "resources": ["*"], "verbs": ["*"]}] ~ only gets its claims on the hub
+Role deployer ~ .rules[0].resources = ["storedbuckets"] ~ only gets its claims on the hub
+Role deployer ~ .rules[0].verbs += ["escalate"] ~ only gets its claims on the hub
+Role deployer ~ .metadata.name = "another" ~ one role and one binding
+RoleBinding ~ .metadata.name = "another" ~ one role and one binding
+RoleBinding ~ .roleRef.kind = "ClusterRole" ~ for its own identity only
+RoleBinding ~ .roleRef.name = "admin" ~ for its own identity only
+RoleBinding ~ .subjects[0].name = "other--tenant" ~ for its own identity only
+RoleBinding ~ .subjects += [{"kind": "Group", "name": "system:authenticated", "apiGroup": "rbac.authorization.k8s.io"}] ~ for its own identity only
+Policy ~ .spec.forProvider.policy = "path \"*\" { capabilities = [\"read\"] }" ~ write their own secrets and see the names
+Policy ~ .spec.forProvider.name = "owners--other--tenant" ~ write their own secrets and see the names
+Policy ~ .metadata.annotations."crossplane.io/external-name" = "owners--other--tenant" ~ to something of its own
+Policy ~ .spec.providerConfigRef.name = "another" ~ a setting that the renderer doesn't make
+Policy ~ .spec.writeConnectionSecretToRef = {"name": "x"} ~ a setting that the renderer doesn't make
+AuthBackendRole owners ~ .spec.forProvider.roleName = "other--tenant" ~ Only a tenant's owners
+AuthBackendRole owners--example-api ~ .spec.forProvider.tokenPolicies = ["owners--example-org--changed-case-27"] ~ Only a tenant's owners
+Policy owners--example-api ~ .spec.forProvider.policy |= sub("/example-api/", "/") ~ write their own secrets and see the names
+AuthBackendRole owners ~ .spec.forProvider.tokenPolicies += ["owners--other--tenant"] ~ Only a tenant's owners
+AuthBackendRole owners ~ .spec.forProvider.tokenTtl = 86400 ~ Only a tenant's owners
+AuthBackendRole owners ~ .spec.forProvider.boundClaims = {} ~ Only a tenant's owners
+AuthBackendRole owners ~ .spec.forProvider.boundClaims = {"preferred_username": "*"} ~ Only a tenant's owners
+AuthBackendRole owner-teams ~ .spec.forProvider.boundClaims = {"groups": ""} ~ Only a tenant's owners
+AuthBackendRole owners ~ .spec.forProvider.allowedRedirectUris += ["https://example.com/"] ~ Only a tenant's owners
+AuthBackendRole owners ~ .spec.forProvider.boundClaimsType = "glob" ~ a setting that the renderer doesn't make
+AuthBackendRole owners ~ .spec.initProvider = {"boundClaimsType": "glob"} ~ a setting that the renderer doesn't make
+Role eks-beta-euw1--example-api ~ .spec.forProvider.managedPolicyArns = ["arn:aws:iam::aws:policy/AdministratorAccess"] ~ a setting that the renderer doesn't make
+Role eks-beta-euw1--example-api ~ .spec.forProvider.assumeRolePolicy = "{}" ~ for its pods only
+Role eks-beta-euw1--example-api ~ .metadata.annotations."crossplane.io/external-name" = "other--tenant-api-0123abcd" ~ to something of its own
+Role eks-beta-euw1--example-api ~ del(.metadata.annotations."crossplane.io/external-name") ~ to something of its own
+PodIdentityAssociation ~ .spec.forProvider.namespace = "other--tenant" ~ only gets its own cloud role
+PodIdentityAssociation ~ .spec.forProvider.roleArnRef.name = "another" ~ only gets its own cloud role
+PodIdentityAssociation ~ .spec.forProvider.roleArn = "arn:aws:iam::123456789012:role/x" ~ a setting that the renderer doesn't make
+PodIdentityAssociation ~ .spec.forProvider.clusterName = "another" ~ only gets its own cloud role
+X
+}
+
+@test "setups: a cluster refuses rights and network rules beyond the tenant's own" {
+  refused workload <<'X'
+Role ~ .rules += [{"apiGroups": [""], "resources": ["secrets"], "verbs": ["get"]}] ~ only gets what the chart makes
+Role ~ .rules += [{"apiGroups": [""], "resources": ["pods/exec"], "verbs": ["create"]}] ~ only gets what the chart makes
+Role ~ .rules += [{"apiGroups": ["networking.k8s.io"], "resources": ["networkpolicies"], "verbs": ["delete"]}] ~ only gets what the chart makes
+Role ~ .rules[0].verbs = ["*"] ~ only gets what the chart makes
+RoleBinding ~ .subjects[0].namespace = "kube-system" ~ for its own identity only
+RoleBinding ~ .roleRef.name = "cluster-admin" ~ for its own identity only
+NetworkPolicy tenant ~ .spec.egress += [{}] ~ for all with only the gateway and DNS
+NetworkPolicy tenant ~ .spec.ingress[0].from += [{"namespaceSelector": {}}] ~ for all with only the gateway and DNS
+NetworkPolicy tenant ~ del(.spec.egress[1].ports) ~ for all with only the gateway and DNS
+NetworkPolicy tenant ~ .spec.policyTypes = ["Ingress"] ~ for all with only the gateway and DNS
+NetworkPolicy example-api ~ .spec.podSelector = {} ~ for one service
+NetworkPolicy example-api ~ .spec.ingress[0].from = [{"namespaceSelector": {}}] ~ another tenant, by name
+NetworkPolicy example-api ~ .spec.ingress[0].from[0].namespaceSelector.matchLabels."kubernetes.io/metadata.name" = "kube-system" ~ another tenant, by name
+NetworkPolicy example-api ~ del(.spec.ingress[0].from) ~ another tenant, by name
+NetworkPolicy example-api ~ .spec.egress += [{"ports": [{"port": 443}]}] ~ another tenant, by name
+NetworkPolicy example-api ~ .spec.egress[1].to[0].ipBlock.cidr = "169.254.169.254/32" ~ only reaches public IPv4 addresses
+NetworkPolicy example-api ~ .spec.egress[1].to[0].ipBlock.cidr = "10.1.0.0/16" ~ only reaches public IPv4 addresses
+NetworkPolicy example-api ~ .spec.egress[1].to[0].ipBlock.cidr = "0.0.0.0/0" ~ only reaches public IPv4 addresses
+NetworkPolicy example-api ~ .spec.egress[1].to[0].ipBlock.cidr = "172.0.0.0/8" ~ only reaches public IPv4 addresses
+NetworkPolicy example-api ~ .spec.egress[1].to[0].ipBlock.cidr = "fd00::/8" ~ only reaches public IPv4 addresses
+NetworkPolicy example-api ~ del(.spec.egress[1].ports) ~ only reaches public IPv4 addresses
+NetworkPolicy example-api ~ .spec.egress[1].ports[0].endPort = 65535 ~ only reaches public IPv4 addresses
+CiliumNetworkPolicy ~ .spec.endpointSelector = {} ~ only reaches DNS, the cluster's storage
+CiliumNetworkPolicy ~ .spec.egress += [{"toEntities": ["all"]}] ~ only reaches DNS, the cluster's storage
+CiliumNetworkPolicy ~ .spec.ingress = [{"fromEntities": ["world"]}] ~ only reaches DNS, the cluster's storage
+CiliumNetworkPolicy ~ .specs = [{"endpointSelector": {}, "egress": [{}]}] ~ only reaches DNS, the cluster's storage
+CiliumNetworkPolicy ~ .spec.egress[0].toEndpoints = [{}] ~ only reaches DNS, the cluster's storage
+CiliumNetworkPolicy ~ .spec.egress[-1].toFQDNs += [{"matchPattern": "*"}] ~ only reaches exact public names
+CiliumNetworkPolicy ~ .spec.egress[-1].toFQDNs += [{"matchName": "db.internal"}] ~ only reaches exact public names
+CiliumNetworkPolicy ~ del(.spec.egressDeny) ~ only reaches exact public names
+CiliumNetworkPolicy ~ .spec.egressDeny[0].toCIDR = ["10.0.0.0/8"] ~ only reaches exact public names
+X
+}
+
+@test "setups: a cluster refuses an image check that trusts more than the platform does" {
+  refused workload <<'X'
+NamespacedImageValidatingPolicy ~ .metadata.name = "another" ~ looks at every image of every pod
+NamespacedImageValidatingPolicy ~ .spec.matchImageReferences = [{"glob": "example.com/*"}] ~ looks at every image of every pod
+NamespacedImageValidatingPolicy ~ .spec.matchConstraints.objectSelector = {"matchLabels": {"a": "b"}} ~ looks at every image of every pod
+NamespacedImageValidatingPolicy ~ .spec.matchConditions = [{"name": "never", "expression": "false"}] ~ looks at every image of every pod
+NamespacedImageValidatingPolicy ~ .spec.evaluation = {"admission": {"enabled": false}} ~ looks at every image of every pod
+NamespacedImageValidatingPolicy ~ .spec.validationActions = ["Warn"] ~ they stay refused
+NamespacedImageValidatingPolicy ~ .spec.validationActions = ["Deny"] | .spec.failurePolicy = "Ignore" ~ they stay refused
+NamespacedImageValidatingPolicy ~ .spec.validations[0].expression = "true" ~ asks for a signature on every image
+NamespacedImageValidatingPolicy ~ .spec.validations = [] ~ asks for a signature on every image
+NamespacedImageValidatingPolicy ~ .spec.attestors[-1].cosign.keyless.identities[0].subject = "https://github.com/other/repo/.github/workflows/x.yml@refs/heads/main" ~ come from the platform's build
+NamespacedImageValidatingPolicy ~ .spec.attestors[-1].cosign.keyless.identities[0].subjectRegExp = ".*" ~ come from the platform's build
+NamespacedImageValidatingPolicy ~ del(.spec.attestors[-1].cosign.keyless.additionalExtensions) ~ come from the platform's build
+NamespacedImageValidatingPolicy ~ .spec.attestors[-1].cosign.keyless.additionalExtensions.githubWorkflowRepository = "other/repo" ~ come from the platform's build
+NamespacedImageValidatingPolicy ~ .spec.attestors += [{"name": "laptop", "cosign": {"key": {"data": "another key"}}}] ~ come from the platform's build
 X
 }
 

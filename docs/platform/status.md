@@ -43,7 +43,7 @@ details are in the [spec](spec.md).
 | **Safety** | | | | | |
 | Tenants kept apart in the cluster and on the hub; one's broken setup doesn't hold up another | Argo CD projects, namespaces | ✅ | 🟡 | 🟡 | 🟡 |
 | Argo CD deploys a tenant with an identity that can only make that tenant's kinds, in its namespace | Argo CD impersonation, Kubernetes roles | ✅ | 🟡 | 🟡 | 🟡 |
-| A tenant's setup comes from an identity that can only make the kinds in one, in tenants' own namespaces ([how](tenant-setups.md)) | Argo CD impersonation, Kubernetes roles and admission rules | 🟡 | 🟡 | 🟡 | 🟡 |
+| A tenant's setup comes from an identity that can only make the kinds in one, in tenants' own namespaces, and say what a tenant may have ([how](tenant-setups.md)) | Argo CD impersonation, Kubernetes roles and admission rules | 🟡 | 🟡 | 🟡 | 🟡 |
 | Network closed by default, encrypted between nodes | Cilium | ✅ | ⛔️ | 🟡 | ⛔️ |
 | The hub's own programs closed to each other, but for a list | Network rules ([design](hub-network.md)): every namespace but Kubernetes' own two | ✅ | ⛔️ | ⛔️ | ⛔️ |
 | Crossplane's plugins make only their own kinds, and read only their own Secrets | Kubernetes rights, one set for each plugin | ✅ | 🟡 | 🟡 | 🟡 |

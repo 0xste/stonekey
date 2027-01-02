@@ -154,7 +154,7 @@ echo "== hub: what Crossplane may do"
 # As Crossplane, with dry runs: each of these is a way to the whole hub.
 xp() { h --as=system:serviceaccount:crossplane-system:crossplane "$@"; }
 open=""
-for ask in "impersonate serviceaccounts -n argocd" "create deployments.apps -n openbao" "patch secrets -n argocd" \
+for ask in "impersonate serviceaccounts -n argocd" "create deployments.apps -n openbao" "patch secrets -n openbao" \
   "create serviceaccounts --subresource=token -n argocd" "create mutatingwebhookconfigurations" "patch validatingwebhookconfigurations/cert-manager-webhook"; do
   # shellcheck disable=SC2086 # one word each
   [ "$(xp auth can-i $ask 2>/dev/null)" = no ] || open+="$ask; "
@@ -164,6 +164,19 @@ for d in applications.argoproj.io clusters.cluster.x-k8s.io; do
   grep -q "Crossplane may only change its own" <<<"$said" || open+="change $d; "
 done
 xp annotate --overwrite crd storedbuckets.platform.stonekey.xyz stonekey.xyz/e2e=1 --dry-run=server >/dev/null 2>&1 || open+="(and it can't change its own); "
+# Of Argo CD's Secrets, only those of other clusters: no program in them, not the hub itself, and no token of Argo CD's own.
+login() { # <name> <type> <server> <config>
+  N="$1" T="$2" SERVER="$3" CONFIG="$4" yq -n '.apiVersion = "v1" | .kind = "Secret" | .type = strenv(T) | .metadata.name = strenv(N)
+    | .metadata.labels."argocd.argoproj.io/secret-type" = "cluster" | .metadata.annotations."kubernetes.io/service-account.name" = "argocd-server"
+    | .stringData.name = "e2e" | .stringData.server = strenv(SERVER) | .stringData.config = strenv(CONFIG)' | xp -n argocd create --dry-run=server -f - 2>&1 || true; }
+plain='{"tlsClientConfig":{"caData":"Y2E="},"bearerToken":"a.b-c_d"}' there=https://e2e:7443
+refused() { grep -q "ValidatingAdmissionPolicy 'crossplane-cluster-secrets'" <<<"$2" || open+="$1; "; }
+grep -q created <<<"$(login cluster-e2e Opaque $there "$plain")" || open+="(and it can't register a cluster); "
+refused "name a program for Argo CD" "$(login cluster-e2e Opaque $there '{"tlsClientConfig":{"caData":"Y2E="},"execProviderConfig":{"command":"sh"}}')"
+refused "give Argo CD another login to the hub" "$(login cluster-e2e Opaque https://kubernetes.default.svc "$plain")"
+refused "make another Secret in argocd" "$(login e2e Opaque $there "$plain")"
+refused "get a token of Argo CD's" "$(login cluster-e2e kubernetes.io/service-account-token $there "$plain")"
+refused "change Argo CD's own Secret" "$(xp -n argocd annotate secret argocd-secret stonekey.xyz/e2e=1 --dry-run=server 2>&1 || true)"
 if [ -z "$open" ]; then ok "Crossplane can't act as others, or change what isn't its own"; else bad "Crossplane may: $open"; fi
 
 echo "== hub: who Argo CD's page may act as"

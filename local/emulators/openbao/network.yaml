@@ -29,7 +29,7 @@ spec:
   egress:
     - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: dex } }, podSelector: { matchLabels: { app.kubernetes.io/name: dex } } }]
       ports: [{ port: 5556 }]
-    - ports: [{ port: 6443 }] # the hub's control plane, to check the backup's token
+    - ports: [{ port: 6443 }, { port: 7443 }] # the hub's control plane, to check the backup's token, and the other clusters' for their public keys
       to:
         - { ipBlock: { cidr: 10.0.0.0/8, except: [10.244.0.0/16] } }
         - { ipBlock: { cidr: 172.16.0.0/12 } }

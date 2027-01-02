@@ -21,6 +21,47 @@ local hub, with containers as machines. A real provider later changes what a mac
 
 `make up CLUSTER=<name>` stays, for the first run and for tests: it makes sure there is a hub, publishes, and waits.
 
+## Registering a cluster
+Step 3. Next to the cluster, its row now also gives a `RegisteredCluster` with the cluster's name: its address, the add-ons it leaves out, and the services on the hub it needs.
+A Crossplane composition makes the rest. No new program or image.
+
+| Made | Where | By |
+| --- | --- | --- |
+| A login for Argo CD and one for Crossplane: an account each, and a token | The cluster | Crossplane's Kubernetes plugin, signed in with Cluster API's own login |
+| Argo CD's cluster Secret with its labels, and Crossplane's kubeconfig | The hub | Crossplane itself |
+| The cluster's sign-in at OpenBao, by the address where the cluster publishes its keys | OpenBao | Crossplane's Vault plugin |
+| Services that lead to the hub: OpenBao, Dex, telemetry and both kinds of storage | The cluster | Crossplane's Kubernetes plugin |
+
+**What differs per provider** comes with the cluster's own template: its address, and the `ProviderConfig` that Crossplane signs in with the first time. The composition is the same for all.
+
+**What each login may do on the cluster:**
+- **Argo CD stays administrator,** as it installs everything there, rights included.
+- **Crossplane loses that.** What tenants claim can only make ConfigMaps and `SecretProviderClass`es.
+- **Cluster API's login** is used for the registration only. Its `ProviderConfig` is in the namespace `clusters`, so no claim can name it.
+
+**What is added on the hub:**
+
+| Who | May | Limited by |
+| --- | --- | --- |
+| Crossplane | Write Secrets in `argocd`. It could list them already | A policy: only cluster Secrets, and only with a token in them. Argo CD runs any program that such a Secret names |
+| Crossplane | In `clusters`: read the two logins | By name, for each cluster |
+| Crossplane | List and watch `EndpointSlice`s and the Kubernetes plugin's `ClusterProviderConfig`s | Reading only |
+| Crossplane, and its Vault plugin | Make a sign-in (`AuthBackend`) in OpenBao | |
+| Its Kubernetes plugin | In `clusters`: read Cluster API's kubeconfig, and write the two logins | By name, for each cluster. Making a Secret can't be limited by name |
+| OpenBao | Connect to the clusters' control planes | Port 7443, private addresses |
+
+**On the cluster, anyone who reaches its control plane may read its public keys.** That is what they are for, and OpenBao has no login there.
+
+**The tokens don't expire yet.** That is better than today's certificates, which nobody can take back: deleting the account ends its token. Short-lived ones need something that renews them,
+and nothing installed does. So this is for local clusters only: **the first real cluster has to have short-lived ones.**
+
+**Removing the row** removes all of it on the hub. On the cluster nothing is cleaned up, as it goes too. Buckets and values in OpenBao stay, as they belong to no cluster.
+Crossplane's kubeconfig goes last, once no claim needs the cluster any more.
+
+**If a login can't be read for a moment,** the registration fails and everything stays as it is. Without that, Argo CD's Secret would go, and with it every application of the cluster.
+
+**If OpenBao can't reach the cluster at the moment its sign-in is made,** half of it stays behind and the registration doesn't get ready. Then: `bao auth disable <cluster>`. Crossplane makes it again.
+
 ## Losing the hub
 Cluster API keeps each cluster's root keys on the hub, and the list of its machines. **A new hub that has only Git would make a second cluster, not take back the first.**
 So this has to be there from the start:

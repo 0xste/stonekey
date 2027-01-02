@@ -213,9 +213,9 @@ rules:
   - { apiGroups: [vault.vault.m.upbound.io], resources: [policies], verbs: [get, list, watch, update, patch, create] }
   - { apiGroups: [vault.vault.m.upbound.io], resources: [policies/status], verbs: [get, update, patch] }
   - { apiGroups: [vault.vault.m.upbound.io], resources: [policies/finalizers], verbs: [update] }
-  - { apiGroups: [jwt.vault.m.upbound.io], resources: [authbackendroles], verbs: [get, list, watch, update, patch, create] }
-  - { apiGroups: [jwt.vault.m.upbound.io], resources: [authbackendroles/status], verbs: [get, update, patch] }
-  - { apiGroups: [jwt.vault.m.upbound.io], resources: [authbackendroles/finalizers], verbs: [update] }
+  - { apiGroups: [jwt.vault.m.upbound.io], resources: [authbackendroles, authbackends], verbs: [get, list, watch, update, patch, create] }
+  - { apiGroups: [jwt.vault.m.upbound.io], resources: [authbackendroles/status, authbackends/status], verbs: [get, update, patch] }
+  - { apiGroups: [jwt.vault.m.upbound.io], resources: [authbackendroles/finalizers, authbackends/finalizers], verbs: [update] }
   - { apiGroups: [vault.m.upbound.io, vault.upbound.io], resources: [clusterproviderconfigs, providerconfigs, providerconfigusages], verbs: [get, list, watch, update, patch, create] }
   - { apiGroups: [vault.m.upbound.io, vault.upbound.io], resources: [clusterproviderconfigs/status, providerconfigs/status, providerconfigusages/status, clusterproviderconfigs/finalizers, providerconfigs/finalizers, providerconfigusages/finalizers], verbs: [get, update, patch] }
 ---

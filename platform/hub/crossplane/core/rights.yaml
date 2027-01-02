@@ -62,3 +62,51 @@ metadata: { name: crossplane-own-definitions }
 spec:
   policyName: crossplane-own-definitions
   validationActions: [Deny]
+---
+# Argo CD's cluster Secrets, for the clusters that the hub registers by itself (platform/hub/crossplane/registration). A role can't say which
+# Secrets may be made, so the policy below does. Reading them is nothing new: Crossplane may
+# list every Secret on the hub, as the shortcut above says.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: crossplane-clusters, namespace: argocd }
+rules: [{ apiGroups: [""], resources: [secrets], verbs: [get, create, update, patch, delete] }]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: crossplane-clusters, namespace: argocd }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: crossplane-clusters }
+subjects: [{ kind: ServiceAccount, name: crossplane, namespace: crossplane-system }]
+---
+# Two ways from there to the whole hub: a Secret that gets a token of Argo CD's own account, and a cluster Secret that names a program, which Argo CD
+# then runs. So only cluster Secrets of other clusters, and only with a certificate and a token in them. A policy sees them as base64:
+#   server   doesn't start with https://kubernetes.default.svc, which is the hub itself
+#   config   starts with {"tlsClientConfig":{"caData":" and has no { after that. Naming a program takes one. The pattern is that character as the
+#            first, second or third of the three that each four of base64 stand for
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata: { name: crossplane-cluster-secrets }
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: argocd } }
+    resourceRules: [{ apiGroups: [""], apiVersions: ["*"], operations: [CREATE, UPDATE, DELETE], resources: [secrets] }]
+  matchConditions:
+    - { name: crossplane, expression: 'request.userInfo.username == "system:serviceaccount:crossplane-system:crossplane"' }
+  validations:
+    - expression: request.name.startsWith("cluster-")
+      message: Crossplane may only write cluster Secrets here
+    - expression: >-
+        request.operation == "DELETE" || object.type == "Opaque"
+        && object.metadata.?labels[?"argocd.argoproj.io/secret-type"].orValue("") == "cluster"
+        && has(object.data) && object.data.all(k, k in ["name", "server", "config"]) && ["name", "server", "config"].all(k, k in object.data)
+        && !object.data["server"].startsWith("aHR0cHM6Ly9rdWJlcm5ldGVzLmRlZmF1bHQuc3Zj")
+        && object.data["config"].startsWith("eyJ0bHNDbGllbnRDb25maWciOnsiY2FEYXRhIjoi")
+        && !object.data["config"].substring(40).matches('^(.{4})*(e[w-z0-9+/]..|.[HXn3][s-v].|..[BFJNRVZdhlptx159]7)')
+      message: a cluster Secret from Crossplane has a name, a server, a token and a certificate, and nothing else
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata: { name: crossplane-cluster-secrets }
+spec:
+  policyName: crossplane-cluster-secrets
+  validationActions: [Deny]

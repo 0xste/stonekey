@@ -226,8 +226,15 @@ only "Crossplane's place" crossplane-system "app: crossplane" "control-plane int
 only "the place of Crossplane's part for OpenBao" crossplane-system "pkg.crossplane.io/provider: provider-vault" "control-plane openbao"
 only "cert-manager's place" cert-manager "app.kubernetes.io/name: cert-manager" "control-plane"
 only "Cluster API's place" capi-system "cluster.x-k8s.io/provider: cluster-api" "control-plane"
-# A namespace without rules. Argo CD and the control plane do answer, so above it was the rules.
-only "elsewhere" default "app.kubernetes.io/name: e2e" "argocd control-plane internet?"
+only "the place of what deploys in Argo CD" argocd "app.kubernetes.io/name: argocd-application-controller" "control-plane"
+only "the place of Argo CD's page" argocd "app.kubernetes.io/name: argocd-server" "control-plane dex"
+only "the place of what reads git in Argo CD" argocd "app.kubernetes.io/name: argocd-repo-server" "git-server internet?"
+# A namespace without rules. The control plane does answer, so above it was the rules.
+only "elsewhere" default "app.kubernetes.io/name: e2e" "control-plane internet?"
+# These two are Kubernetes' own.
+closed="$(h get networkpolicies -A -o json | yq -p json '.items[] | select((.spec | tojson(0)) == "{\"podSelector\":{},\"policyTypes\":[\"Ingress\",\"Egress\"]}") | .metadata.namespace')"
+open="$(h get pods -A -o json | yq -p json '.items[].metadata.namespace' | sort -u | grep -vxF -e kube-system -e local-path-storage -e "$closed" | xargs || true)"
+if [ -z "$open" ]; then ok "every namespace with a program in it is closed"; else bad "no rule closes: $open"; fi
 
 echo "== workload: tenant workloads on $cluster"
 namespaces="$(h -n argocd get applications -l "stonekey.xyz/cluster=$cluster,stonekey.xyz/component=service" \

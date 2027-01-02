@@ -1,0 +1,125 @@
+# Who may connect to Argo CD, and where it may connect to (docs/platform/hub-network.md). Everything else is closed, in and out.
+# How to read it, and what needs no rule: platform/telemetry/network.yaml. Instead of its chart's rules, which are off (local/values/argocd-values.yaml):
+# they open the page to everyone and close nothing on the way out.
+# "closed" comes last and goes first (sync-wave), so Argo CD never runs closed without its list. If it does get cut off: make open-network.
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: closed, namespace: argocd, annotations: { argocd.argoproj.io/sync-wave: "1" } }
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+# What deploys.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: controller, namespace: argocd }
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: argocd-application-controller } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: telemetry } }, podSelector: { matchLabels: { app.kubernetes.io/name: hub-metrics } } }]
+      ports: [{ port: 8082 }]
+  egress:
+    - to: [{ podSelector: { matchLabels: { app.kubernetes.io/name: argocd-repo-server } } }]
+      ports: [{ port: 8081 }]
+    - to: [{ podSelector: { matchLabels: { app.kubernetes.io/name: argocd-redis } } }]
+      ports: [{ port: 6379 }]
+    - ports: [{ port: 6443 }, { port: 7443 }] # the hub's control plane, and the clusters'. 7443 is the load balancer's in front of a local one
+      to:
+        - { ipBlock: { cidr: 10.0.0.0/8, except: [10.244.0.0/16] } }
+        - { ipBlock: { cidr: 172.16.0.0/12 } }
+        - { ipBlock: { cidr: 192.168.0.0/16 } }
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }, podSelector: { matchLabels: { k8s-app: kube-dns } } }]
+      ports: [{ port: 53, protocol: UDP }, { port: 53 }]
+---
+# The page people sign in to. It asks the clusters itself for what it shows, such as a pod's logs.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: server, namespace: argocd }
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: argocd-server } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: telemetry } }, podSelector: { matchLabels: { app.kubernetes.io/name: hub-metrics } } }]
+      ports: [{ port: 8083 }]
+  egress:
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: dex } }, podSelector: { matchLabels: { app.kubernetes.io/name: dex } } }]
+      ports: [{ port: 5556 }]
+    - to: [{ podSelector: { matchLabels: { app.kubernetes.io/name: argocd-repo-server } } }]
+      ports: [{ port: 8081 }]
+    - to: [{ podSelector: { matchLabels: { app.kubernetes.io/name: argocd-redis } } }]
+      ports: [{ port: 6379 }]
+    - ports: [{ port: 6443 }, { port: 7443 }] # the hub's control plane, and the clusters'
+      to:
+        - { ipBlock: { cidr: 10.0.0.0/8, except: [10.244.0.0/16] } }
+        - { ipBlock: { cidr: 172.16.0.0/12 } }
+        - { ipBlock: { cidr: 192.168.0.0/16 } }
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }, podSelector: { matchLabels: { k8s-app: kube-dns } } }]
+      ports: [{ port: 53, protocol: UDP }, { port: 53 }]
+---
+# What reads git and the charts, and runs what is in them. It has no business with any control plane.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: repo-server, namespace: argocd }
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: argocd-repo-server } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{ podSelector: { matchExpressions: [{ key: app.kubernetes.io/name, operator: In, values: [argocd-application-controller, argocd-server, argocd-applicationset-controller] }] } }]
+      ports: [{ port: 8081 }]
+    - from: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: telemetry } }, podSelector: { matchLabels: { app.kubernetes.io/name: hub-metrics } } }]
+      ports: [{ port: 8084 }]
+  egress:
+    - to: [{ podSelector: { matchLabels: { app.kubernetes.io/name: argocd-redis } } }]
+      ports: [{ port: 6379 }]
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: stonekey-system } }, podSelector: { matchLabels: { app.kubernetes.io/name: git-server } } }]
+      ports: [{ port: 8080 }]
+    - ports: [{ port: 443 }] # GitHub, and the charts' places
+      to: [{ ipBlock: { cidr: 0.0.0.0/0, except: [10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16] } }]
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }, podSelector: { matchLabels: { k8s-app: kube-dns } } }]
+      ports: [{ port: 53, protocol: UDP }, { port: 53 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: applicationsets, namespace: argocd }
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: argocd-applicationset-controller } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: telemetry } }, podSelector: { matchLabels: { app.kubernetes.io/name: hub-metrics } } }]
+      ports: [{ port: 8080 }]
+  egress:
+    - to: [{ podSelector: { matchLabels: { app.kubernetes.io/name: argocd-repo-server } } }]
+      ports: [{ port: 8081 }]
+    - ports: [{ port: 6443 }] # the hub's control plane
+      to:
+        - { ipBlock: { cidr: 10.0.0.0/8, except: [10.244.0.0/16] } }
+        - { ipBlock: { cidr: 172.16.0.0/12 } }
+        - { ipBlock: { cidr: 192.168.0.0/16 } }
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }, podSelector: { matchLabels: { k8s-app: kube-dns } } }]
+      ports: [{ port: 53, protocol: UDP }, { port: 53 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: redis, namespace: argocd }
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: argocd-redis } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{ podSelector: { matchExpressions: [{ key: app.kubernetes.io/name, operator: In, values: [argocd-application-controller, argocd-server, argocd-repo-server] }] } }]
+      ports: [{ port: 6379 }]
+---
+# A job before each deploy of Argo CD itself, which sees to it that redis has a password.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: redis-secret, namespace: argocd }
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: argocd-redis-secret-init } }
+  policyTypes: [Ingress, Egress]
+  egress:
+    - ports: [{ port: 6443 }] # the hub's control plane
+      to:
+        - { ipBlock: { cidr: 10.0.0.0/8, except: [10.244.0.0/16] } }
+        - { ipBlock: { cidr: 172.16.0.0/12 } }
+        - { ipBlock: { cidr: 192.168.0.0/16 } }

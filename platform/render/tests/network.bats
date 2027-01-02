@@ -3,16 +3,17 @@
 # Whether the hub's network keeps to them is for the cluster test (local/scripts/e2e.sh).
 
 setup_file() {
-  local infra="$BATS_TEST_DIRNAME/../../.."; export ALL="$BATS_FILE_TMPDIR/all.json" JUDGE="$BATS_FILE_TMPDIR/judge.py"
-  yq -o json -I0 'select(.kind)' "$infra"/platform/telemetry/*.yaml "$infra"/local/emulators/{openbao,dex,git-server}/*.yaml \
-    "$infra"/local/manifests/git-server.yaml "$infra"/platform/hub/crossplane/{core,packages}/*.yaml "$infra"/platform/cluster-api/*.yaml "$infra"/local/machines/docker.yaml >"$ALL"
+  local infra; infra="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"; export ALL="$BATS_FILE_TMPDIR/all.json" JUDGE="$BATS_FILE_TMPDIR/judge.py"
+  # All that goes to the hub, whole folders, so that a new part is judged too.
+  find "$infra"/platform/{hub,telemetry,cluster-api} "$infra"/local/{emulators,machines} "$infra/local/manifests/git-server.yaml" -name '*.yaml' ! -path '*/tests/*' -print0 |
+    xargs -0 yq -o json -I0 'select(tag == "!!map") | select(.kind)' >"$ALL"
   cat >"$JUDGE" <<'PY'
 import ipaddress, json, os, sys
 objects = [json.loads(line) for line in open(os.environ["ALL"])]
 rules = [o for o in objects if o["kind"] == "NetworkPolicy"]
 pods = {}  # <namespace>/<name>: labels. First those in these manifests, then the others they talk to
 for o in objects:
-    if o["kind"] in ("Deployment", "DaemonSet", "CronJob"):
+    if o["kind"] in ("Deployment", "DaemonSet", "StatefulSet", "Job", "CronJob"):
         spec = o["spec"]["jobTemplate"]["spec"] if o["kind"] == "CronJob" else o["spec"]
         pods[o["metadata"]["namespace"] + "/" + o["metadata"]["name"]] = spec["template"].get("metadata", {}).get("labels", {})
     elif o["kind"] in ("Provider", "Function"):  # Crossplane makes these pods, with this label
@@ -20,6 +21,8 @@ for o in objects:
 name = lambda n: {"app.kubernetes.io/name": n}
 capi = lambda n: {"cluster.x-k8s.io/provider": n}
 pods.update({  # from their charts and packages
+    "argocd/controller": name("argocd-application-controller"), "argocd/server": name("argocd-server"), "argocd/applicationsets": name("argocd-applicationset-controller"),
+    "argocd/repo-server": name("argocd-repo-server"), "argocd/redis": name("argocd-redis"), "argocd/redis-secret": name("argocd-redis-secret-init"),
     "crossplane-system/crossplane": {"app": "crossplane"},
     "cert-manager/cert-manager": name("cert-manager"), "cert-manager/cainjector": name("cainjector"), "cert-manager/webhook": name("webhook"),
     "capi-operator-system/operator": name("cluster-api-operator"), "capi-system/core": capi("cluster-api"), "capd-system/docker": capi("infrastructure-docker"),
@@ -27,8 +30,6 @@ pods.update({  # from their charts and packages
 ours = list(pods)
 pods.update({
     "kube-system/dns": {"k8s-app": "kube-dns"},
-    "argocd/controller": name("argocd-application-controller"), "argocd/server": name("argocd-server"), "argocd/applicationsets": name("argocd-applicationset-controller"),
-    "argocd/repo-server": name("argocd-repo-server"),
     "default/other": {}, "telemetry/other": {}, "openbao/other": {}})
 def matches(selector, labels):
     for e in selector.get("matchExpressions", []):
@@ -57,9 +58,10 @@ def judge(a, b, port, proto="TCP"): return allows("Egress", a, b, port, proto) a
 if sys.argv[1] == "unlisted":  # programs that only the rule that closes everything is about, or the one for every plugin
     for pod in ours:
         if not any(r["spec"]["podSelector"] and r["metadata"]["name"] != "plugins" and r["metadata"]["namespace"] == pod.split("/")[0] and matches(r["spec"]["podSelector"], pods[pod]) for r in rules): print(pod)
-elif sys.argv[1] == "open":  # namespaces with a program and no rule that closes both ways for all
+elif sys.argv[1] == "open":  # namespaces with a program and no rule that closes both ways for all. "clusters" only has descriptions in it
+    installed = {o["spec"]["destination"]["namespace"] for o in objects if o["kind"] == "Application" and o["spec"]["destination"].get("server") == "https://kubernetes.default.svc"}
     closed = {r["metadata"]["namespace"] for r in rules if r["spec"]["podSelector"] == {} and set(r["spec"]["policyTypes"]) == {"Ingress", "Egress"} and not r["spec"].get("ingress") and not r["spec"].get("egress")}
-    print(*sorted({p.split("/")[0] for p in ours} - closed))
+    print(*sorted(({p.split("/")[0] for p in ours} | installed) - closed - {"clusters"}))
 else:
     for line in sys.stdin:
         if not line.strip(): continue
@@ -224,7 +226,54 @@ capi-operator-system/operator 172.18.0.9 7443
 LIST
 }
 
-@test "network: each of these namespaces is closed, and each program in them has its own list" {
+@test "network: everything Argo CD needs is open" {
+  all_are yes <<'LIST'
+argocd/controller argocd/repo-server 8081
+argocd/controller argocd/redis 6379
+argocd/controller 172.18.0.5 6443
+argocd/controller 172.18.0.9 7443                        a local cluster's control plane
+argocd/server argocd/repo-server 8081
+argocd/server argocd/redis 6379
+argocd/server dex/dex 5556
+argocd/server 172.18.0.5 6443
+argocd/server 172.18.0.9 7443
+argocd/applicationsets argocd/repo-server 8081
+argocd/applicationsets 172.18.0.5 6443
+argocd/repo-server argocd/redis 6379
+argocd/repo-server stonekey-system/git-server 8080
+argocd/repo-server 140.82.121.4 443                      GitHub and the charts
+argocd/redis-secret 172.18.0.5 6443
+telemetry/hub-metrics argocd/repo-server 8084
+LIST
+  for pod in argocd/{controller,server,applicationsets,repo-server}; do echo "$pod kube-system/dns 53/UDP"; done | all_are yes
+}
+
+@test "network: and nothing else is, for it" {
+  for pod in argocd/{controller,server,applicationsets,repo-server,redis,redis-secret}; do
+    echo "$pod openbao/openbao 8200"; echo "$pod crossplane-system/crossplane 9443"; echo "$pod telemetry/grafana 3000"; echo "$pod 169.254.169.254 443"; echo "$pod 140.82.121.4 80"
+    for port in 6379 7000 8080 8081 8082 8083 8084; do echo "default/other $pod $port"; echo "10.244.0.9 $pod $port"; echo "172.18.0.5 $pod $port"; done
+    [ "$pod" = argocd/repo-server ] || { echo "$pod 140.82.121.4 443"; echo "$pod stonekey-system/git-server 8080"; }
+    [ "$pod" = argocd/server ] || { echo "$pod dex/dex 5556"; echo "$pod argocd/server 8080"; }
+  done | all_are no
+  all_are no <<'LIST'
+argocd/repo-server 172.18.0.5 6443                       it runs what is in charts
+argocd/repo-server 172.18.0.9 7443
+argocd/applicationsets argocd/redis 6379
+argocd/applicationsets 172.18.0.9 7443
+argocd/redis 172.18.0.5 6443
+argocd/redis kube-system/dns 53/UDP
+telemetry/grafana argocd/server 8080
+LIST
+}
+
+@test "network: Argo CD is closed after it has its list, and opened before the list goes" {
+  [ "$(yq -N 'select(.kind == "NetworkPolicy") | .metadata.name + " " + (.metadata.annotations."argocd.argoproj.io/sync-wave" // "0")' "$BATS_TEST_DIRNAME/../../hub/argocd/network.yaml" | grep -v ' 0$')" = "closed 1" ]
+  # Its chart's rules let everyone in. Rules add up, so they have to stay off.
+  [ "$(yq '.global.networkPolicy.create' "$BATS_TEST_DIRNAME/../../../local/values/argocd-values.yaml")" = false ]
+}
+
+# A new part of the hub, here or from a chart, can't be forgotten: local/scripts/e2e.sh asks the hub itself the same.
+@test "network: every namespace on the hub with a program in it is closed, and each program has its own list" {
   [ "$(python3 "$JUDGE" open)" = "" ]
   [ "$(python3 "$JUDGE" unlisted)" = "" ]
 }

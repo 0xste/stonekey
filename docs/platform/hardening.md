@@ -1,6 +1,6 @@
 # Spec: hardening, after looking at it as an attacker
 
-Status: **agreed.** The review was done on 30 December 2026, on the local hub and one cluster, reading only and with dry runs. Fixed since: A3, A7, A2 for tenants and the page, but not for the platform's own add-ons, and A1 on the hub, except that Crossplane can still read every Secret, B2 but for the image rules, B5, B6, B11 and C2.
+Status: **agreed.** The review was done on 30 December 2026, on the local hub and one cluster, reading only and with dry runs. Fixed since: A3, A7, A2 for tenants and the page, but not for the platform's own add-ons, and A1 on the hub, except that Crossplane can still read every Secret, B1, B2 but for the image rules, B5, B6, B11 and C2.
 
 ## Goal
 **No single mistake, stolen key or broken program is enough.** For each way in, at least two layers that don't depend on each other stand between it and other tenants, secrets or production.
@@ -38,7 +38,7 @@ Status: **agreed.** The review was done on 30 December 2026, on the local hub an
 | **A5** | `main` isn't protected: GitHub's free plan doesn't offer it for private repositories. What is on `main` decides the policies, whose signatures count, and what runs | One stolen token is all of production. Every other check can be changed by the same push | Protected `main`, and a second person for policies, trust and rights. Clusters only accept what the bot signed |
 | **A6** | Platform admins are listed by GitHub user name. A name can be given up, and taken by somebody else | A stranger could become admin | Admins from a team in the organisation, which requires two-factor sign-in, or by GitHub's number for a person |
 | **A7** | The made-up people, with their published password, stay next to GitHub sign-in. One of them is an admin. Argo CD's first password still exists too | Harmless on a laptop, and fatal on a real hub | Refuse to publish either to a hub that isn't local |
-| **B1** | Argo CD's network rules only cover the way in: from it, everything on the hub that lets it in, and the internet, answers. The stand-in for AWS, local storage and DNS have none. The rest have their [list](hub-network.md) | Whoever gets into one can look around, and send data out | The next steps of the [hub's network rules](hub-network.md), and a list of allowed addresses on the way out |
+| **B1** ✅ | Most programs on the hub have no network rules. From Dex, the control plane, Argo CD and any internet address answer | Whoever gets into one can look around, and send data out | The [hub's network rules](hub-network.md). Still open: the four that may reach the internet reach any public address over HTTPS, as plain rules know no names |
 
 ### Defence in depth
 
@@ -82,7 +82,7 @@ Each refusal above is only useful if somebody hears of it. Alerts for: a refused
 ## In steps
 1. **On the laptop, now:** A2, A3, A7, B2, B5, B6, and the first step of A1. No cloud needed.
 2. **With GitHub:** A5 and A6. Protection needs a paid plan or a public repository.
-3. **Together with the AWS layout:** the rest of A1, A4, A8 to A11, B1, B3, B4, B7 to B11.
+3. **Together with the AWS layout:** the rest of A1, A4, A8 to A11, B3, B4, B7 to B11.
 4. **After that:** C1 to C4, and somebody from outside tries to break in.
 
 **Each finding gets a test that fails today,** so it can't come back quietly.

@@ -1,0 +1,63 @@
+# Starts the Postgres operator on each cluster that has a database, and tells it which namespaces to work in: those of the databases there are.
+# The rest of its Deployment is Argo CD's (platform/hub/addons/postgres-operator.yaml), so nothing here ever deletes it: after a cluster's last
+# database it is switched off, and then left alone.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: postgres-operators
+  annotations: { argocd.argoproj.io/sync-wave: "1" }
+spec:
+  compositeTypeRef: { apiVersion: platform.stonekey.xyz/v1alpha1, kind: PostgresOperators }
+  mode: Pipeline
+  pipeline:
+    - step: operators
+      functionRef: { name: function-go-templating }
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            ---
+            apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
+            kind: ExtraResources
+            requirements:
+              databases: { apiVersion: platform.stonekey.xyz/v1alpha1, kind: StoredPostgres, namespace: stonekey-postgres, matchLabels: {} }
+            {{- /* Crossplane asks twice: the second time with what was found. */}}
+            {{- if hasKey (.extraResources | default dict) "databases" }}
+            {{- $clusters := dict }}
+            {{- range dig "databases" "items" list .extraResources }}
+            {{- /* One namespace without the operator's rights stops it for all. */}}
+            {{- if dig "status" "namespaceReady" false .resource }}
+            {{- $spec := .resource.spec }}
+            {{- $_ := set $clusters $spec.cluster (append (get $clusters $spec.cluster | default list) (printf "%s--postgres" $spec.tenant)) }}
+            {{- end }}
+            {{- end }}
+            {{- range $cluster, $object := .observed.resources }}
+            {{- if and (not (hasKey $clusters $cluster)) (ne (dig "status" "atProvider" "manifest" "spec" "replicas" 1 $object.resource | int) 0) }}
+            {{- $_ := set $clusters $cluster list }}
+            {{- end }}
+            {{- end }}
+            {{- range $cluster, $namespaces := $clusters }}
+            ---
+            apiVersion: kubernetes.m.crossplane.io/v1alpha1
+            kind: Object
+            metadata:
+              name: postgres-operator-{{ $cluster }}
+              namespace: stonekey-postgres
+              annotations: { gotemplating.fn.crossplane.io/composition-resource-name: {{ $cluster }} }
+            spec:
+              managementPolicies: [Observe, Create, Update]
+              providerConfigRef: { kind: ClusterProviderConfig, name: {{ $cluster }} }
+              forProvider:
+                manifest:
+                  apiVersion: apps/v1
+                  kind: Deployment
+                  metadata: { name: cnpg-controller-manager, namespace: cnpg-system }
+                  spec:
+                    replicas: {{ if $namespaces }}1{{ else }}0{{ end }}
+                    template: { spec: { containers: [{ name: manager, env: [{ name: WATCH_NAMESPACE, value: {{ $namespaces | default (list "cnpg-system") | uniq | sortAlpha | join "," | quote }} }] }] } }
+            {{- end }}
+            {{- end }}
+    - step: ready
+      functionRef: { name: function-auto-ready }

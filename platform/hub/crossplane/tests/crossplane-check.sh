@@ -98,7 +98,7 @@ packages | yq 'select(.kind == "Function")' >"$out/functions.yaml"
         | .spec.package |= sub("/provider-[a-z]+-[a-z0-9]+:", "/provider-family-" + strenv(F) + ":")' |
       yq 'select(di == 0)'
   done
-  for d in "$infra"/claims/*/definition.yaml "$stored_xrd" "$platform/registration/definition.yaml"; do echo "---"; cat "$d"; done
+  for d in "$infra"/claims/*/definition.yaml "$stored_xrd" "$platform/registration/definition.yaml" "$platform/postgres/definitions.yaml"; do echo "---"; cat "$d"; done
 } >"$out/extensions.yaml"
 
 # Per-cluster identity, written by publish-platform.sh itself (one per workload cluster, every
@@ -431,6 +431,46 @@ yq -i 'select(.kind != "ClusterProviderConfig")' "$out/registration-hub.yaml"
 register unconfigured "$all" && err "a ClusterProviderConfig that is gone for a moment removes the cluster"
 grep -q "everything stays as it is" "$r.err" || err "another error: $(cat "$r.err")"
 finish_case "registration, kept when its config is missing for a moment"
+
+# The Postgres operator on each cluster, from the databases there are. BEFORE: how many run on local-dev-1 already.
+pg="$platform/postgres"; op="$out/postgres-operators"; mkdir -p "$op"
+for k in PostgresOperators StoredPostgres; do K="$k" yq 'select(.kind == "CompositeResourceDefinition" and .spec.names.kind == strenv(K))' "$pg/definitions.yaml" >"$op/$k.yaml"; done
+yq 'select(.kind == "PostgresOperators")' "$pg/definitions.yaml" >"$op/xr.yaml"
+operators() { # <name> <want: a line for each cluster> [<cluster>/<tenant> of each database, and @new while its namespace isn't ready]...
+  local name="$1" want="$2" d n=0 got before=(); shift 2; r="$out/renders/postgres-$name.yaml"
+  # One in another namespace is no database of ours. Nor is there an empty file, which the CLI refuses.
+  N=elsewhere C=elsewhere T=elsewhere--elsewhere READY=true database >"$op/$name.yaml"
+  for d in "$@"; do n=$((n + 1)); { echo "---"; N="db-$n" C="${d%%/*}" T="$(sed 's|.*/||; s|@.*||' <<<"$d")" READY="$([[ "$d" == *@new ]] && echo false || echo true)" database stonekey-postgres; } >>"$op/$name.yaml"; done
+  if [ -n "${BEFORE:-}" ]; then
+    yq -n '.apiVersion = "kubernetes.m.crossplane.io/v1alpha1" | .kind = "Object" | .metadata = {"name": "postgres-operator-local-dev-1", "namespace": "stonekey-postgres"}
+      | .metadata.annotations."crossplane.io/composition-resource-name" = "local-dev-1" | .status.atProvider.manifest.spec.replicas = env(BEFORE)' >"$op/$name-before.yaml"
+    before=(--observed-resources="$op/$name-before.yaml")
+  fi
+  "$XP" render "${engine_flags[@]}" --timeout=5m --required-resources="$op/$name.yaml" --xrd="$op/PostgresOperators.yaml" ${before[@]+"${before[@]}"} \
+    "$op/xr.yaml" "$pg/composition.yaml" "$out/functions.yaml" >"$r" 2>"$r.err" || err "crossplane render failed: $(cat "$r.err")"
+  eq "databases" "$(yq -N 'select(.kind == "PostgresOperators") | .metadata.name' "$r")" all
+  got="$(yq -N 'select(.kind == "Object") | .spec.providerConfigRef.name + " " + (.spec.forProvider.manifest | .metadata.namespace + "/" + .metadata.name + " " + (.spec.replicas | tostring) + " "
+    + (.spec.template.spec.containers[] | .name + " " + (.env[] | .name + "=" + .value)))' "$r" | sed 's|cnpg-system/cnpg-controller-manager \([01]\) manager WATCH_NAMESPACE=|\1 |' | sort)"
+  eq "operators" "$got" "$want"
+  eq "may delete the Deployment" "$(yq -N 'select(.kind == "Object") | .spec.managementPolicies // ["*"] | .[]' "$r" | grep -cE '^(Delete|\*)$' || true)" 0
+  # Anything more in there would be taken from Argo CD, such as the image.
+  eq "what it sets" "$(yq -N 'select(.kind == "Object") | .spec.forProvider.manifest | (.spec | keys | join(" ")) + " " + (.spec.template.spec | keys | join(" ")) + " " + (.spec.template.spec.containers[0] | keys | join(" "))' "$r" | sort -u)" \
+    "${want:+replicas template containers env name}"
+  "$XP" resource validate "${validate_flags[@]}" "$out/extensions.yaml" "$r,$op/$name.yaml" >"$r.validate" 2>&1 || err "crossplane resource validate failed"
+  finish_case "postgres operator, $name" "$r.validate"
+}
+database() { IN="${1:-default}" yq -n '.apiVersion = "platform.stonekey.xyz/v1alpha1" | .kind = "StoredPostgres" | .metadata.name = strenv(N) | .metadata.namespace = strenv(IN)
+  | .spec.cluster = strenv(C) | .spec.tenant = strenv(T) | select(strenv(READY) == "true").status.namespaceReady = true'; }
+operators none ""
+operators one "local-dev-1 1 acme--shop--postgres" local-dev-1/acme--shop
+operators two-of-one-team "local-dev-1 1 acme--shop--postgres" local-dev-1/acme--shop local-dev-1/acme--shop
+operators teams-and-clusters "$(printf '%s\n' "local-acceptance-1 1 acme--shop--postgres" "local-dev-1 1 acme--shop--postgres,beta--web--postgres")" \
+  local-dev-1/beta--web local-acceptance-1/acme--shop local-dev-1/acme--shop local-dev-1/beta--web
+operators one-not-ready "local-dev-1 1 acme--shop--postgres" local-dev-1/acme--shop local-dev-1/beta--web@new local-acceptance-1/acme--shop@new
+# After the last database: off, and never with an empty list, which is every namespace. Then it is Argo CD's alone again.
+BEFORE=1 operators last-one-gone "local-dev-1 0 cnpg-system"
+BEFORE=0 operators off-again ""
+BEFORE=0 operators on-again "local-dev-1 1 acme--shop--postgres" local-dev-1/acme--shop
 
 # --- 3. cross-checks -----------------------------------------------------------------------------
 echo "== naming"

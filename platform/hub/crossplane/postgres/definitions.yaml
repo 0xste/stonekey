@@ -1,0 +1,67 @@
+# Where every StoredPostgres lives, and what follows from them for the clusters. No tenant can write to it.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: stonekey-postgres
+  labels: { pod-security.kubernetes.io/enforce: restricted }
+  annotations: { argocd.argoproj.io/sync-wave: "-1" }
+---
+# A database itself, apart from who uses it (docs/platform/postgres.md). Not for tenants. Nothing makes one yet, and nothing comes of it but a place
+# in the operator's list (composition.yaml).
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: storedpostgreses.platform.stonekey.xyz
+  annotations: { argocd.argoproj.io/sync-wave: "1" }
+spec:
+  scope: Namespaced
+  group: platform.stonekey.xyz
+  names: { kind: StoredPostgres, plural: storedpostgreses, categories: [stonekey] }
+  versions:
+    - name: v1alpha1
+      served: true
+      referenceable: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          required: [spec]
+          properties:
+            spec:
+              type: object
+              required: [cluster, tenant]
+              x-kubernetes-validations:
+                - { rule: self == oldSelf, message: "A database stays on its cluster, and with its tenant." }
+              properties:
+                cluster: { type: string, description: The cluster it runs on., maxLength: 63, pattern: "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$" }
+                tenant: { type: string, description: "The team's namespace, <org>--<repo>. Its databases are in <org>--<repo>--postgres.", maxLength: 53, pattern: "^[a-z0-9]([a-z0-9-]*[a-z0-9])?--[a-z0-9]([a-z0-9-]*[a-z0-9])?$" }
+            status:
+              type: object
+              properties:
+                namespaceReady:
+                  type: boolean
+                  description: Its namespace is there, with the operator's rights. Without them the operator stops, for every team. Once true, it stays true.
+---
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: postgresoperators.platform.stonekey.xyz
+  annotations: { argocd.argoproj.io/sync-wave: "1" }
+spec:
+  scope: Namespaced
+  group: platform.stonekey.xyz
+  names: { kind: PostgresOperators, plural: postgresoperators, categories: [stonekey] }
+  defaultCompositionRef: { name: postgres-operators }
+  versions:
+    - name: v1alpha1
+      served: true
+      referenceable: true
+      schema: { openAPIV3Schema: { type: object, properties: { spec: { type: object } } } }
+---
+# One for all clusters.
+apiVersion: platform.stonekey.xyz/v1alpha1
+kind: PostgresOperators
+metadata:
+  name: all
+  namespace: stonekey-postgres
+  annotations: { argocd.argoproj.io/sync-wave: "2" }
+spec: {}

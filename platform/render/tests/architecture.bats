@@ -88,7 +88,8 @@ none() { [ -z "$1" ] || { printf 'FOUND\n%s\n' "$1"; return 1; }; }
 
   images="$(yq -N '(.. | select(tag == "!!map" and has("image")) | .image | (select(tag == "!!str"), (select(has("tag")) | .repository + ":" + .tag))),
     (select(.kind == "Provider" or .kind == "Function") | .spec.package)' $all | sort -u)"; some "$images"
-  none "$(grep -vE '@sha256:[0-9a-f]{64}$|:v?[0-9]+\.[0-9]+\.[0-9]+([-+.][0-9A-Za-z.-]+)?$' <<<"$images" || true)"
+  # The one of KIND's storage comes with the node and is never pulled (postgres.bats).
+  none "$(grep -vE '@sha256:[0-9a-f]{64}$|:v?[0-9]+\.[0-9]+\.[0-9]+([-+.][0-9A-Za-z.-]+)?$|^docker.io/kindest/local-path-provisioner:v[0-9]{8}-[0-9a-f]{8}$' <<<"$images" || true)"
 
   # Argo CD must never remove itself.
   [ "$(yq -N 'select(.kind == "Application" and .metadata.name == "argocd") | .spec.syncPolicy.automated.prune' $all | sort -u)" = false ]

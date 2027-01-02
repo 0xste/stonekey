@@ -1,0 +1,32 @@
+# LOCAL ONLY: disks for the clusters that the hub makes on this machine. KIND gives its own clusters the same thing.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: local-storage
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - clusters:
+        selector:
+          matchLabels: { stonekey.xyz/role: workload, stonekey.xyz/provider: kind }
+          # Crossplane puts this on the clusters it registers, which are those the hub makes.
+          matchExpressions: [{ key: crossplane.io/composite, operator: Exists }]
+  template:
+    metadata:
+      name: '{{ .name }}--local-storage'
+      labels:
+        stonekey.xyz/cluster: '{{ .name }}'
+        stonekey.xyz/component: local-storage
+    spec:
+      project: platform
+      source:
+        repoURL: ${GITOPS_URL}
+        targetRevision: main
+        path: platform/workload/local-storage
+      destination: { server: '{{ .server }}', namespace: local-path-storage }
+      syncPolicy:
+        automated: { prune: true, selfHeal: true }
+        syncOptions: [ServerSideApply=true]
+        retry: { limit: 10, refresh: true, backoff: { duration: 15s, factor: 2, maxDuration: 3m } }

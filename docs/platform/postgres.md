@@ -1,6 +1,6 @@
 # Spec: a Postgres database as a claim
 
-Status: **draft.** Nothing here is built. The sign-in without a password comes first, as the rest depends on it.
+Status: **draft.** Nothing here is built. The sign-in without a password was tried by itself, and works.
 
 ## Goal
 A team adds one file and its service has a database: reachable only by that service, with no password anywhere, and with data that outlives the service.
@@ -8,7 +8,30 @@ A team adds one file and its service has a database: reachable only by that serv
 ```yaml
 # .stonekey/<service>/claims/database.yaml
 kind: Postgres
+spec:
+  majorVersion: "18"
 ```
+
+## What a team can ask for
+The shape is that of [Nais](https://doc.nais.io/persistence/postgres/reference/spec), the Norwegian public sector's platform, which also runs on CloudNativePG ([source](https://github.com/nais/pgrator), MIT).
+
+| Field | Default | On RDS and Cloud SQL |
+| --- | --- | --- |
+| `majorVersion` | Required. Only `"18"` for now | The same |
+| `highAvailability` | `false` | A standby in another zone |
+| `resources.cpu`, `resources.memory` | `100m`, `512Mi` | The smallest size they sell that has at least this |
+| `resources.diskSize` | `10Gi`. It can grow, never shrink | At least this, and their own minimum |
+
+**Later, as Nais has them:** `pitr.windowDays` with the backups, and `extensions` from a list. A field is added when it does something, as one that changes nothing is refused ([the fast check](claims.md#the-fast-check)).
+
+**A field has to pass three questions,** for every kind of claim. Otherwise the platform decides:
+1. Can a team answer it without knowing which cloud it is on?
+2. Does it mean the same everywhere?
+3. Would two teams answer it differently?
+
+So no network, region, machine type, password or deletion setting. Service, environment and region are known from the folder.
+
+**What comes back:** whether it is ready, and if not why; the version and size it really has; and one file for the service to connect with.
 
 ## What runs it
 Crossplane picks by where the service runs, as for [buckets](claims-next.md):
@@ -37,8 +60,8 @@ The pod proves who it is with the identity it already has:
 - **CloudNativePG keeps keys of its own,** for encryption and for its copies, as Kubernetes Secrets. No service uses them.
 
 ## Versions
-- **One main version everywhere, set by the platform: 18.** It is the newest that [RDS](https://docs.aws.amazon.com/AmazonRDS/latest/PostgreSQLReleaseNotes/postgresql-release-calendar.html),
-  [Cloud SQL](https://docs.cloud.google.com/sql/docs/postgres/db-versions) and [CloudNativePG](https://cloudnative-pg.io/docs/devel/supported_releases/) all fully support. CloudNativePG's own default is newer, so it is pinned.
+- **The platform allows a main version once all three fully support it.** Today that is 18. It is the newest that [RDS](https://docs.aws.amazon.com/AmazonRDS/latest/PostgreSQLReleaseNotes/postgresql-release-calendar.html),
+  [Cloud SQL](https://docs.cloud.google.com/sql/docs/postgres/db-versions) and [CloudNativePG](https://cloudnative-pg.io/docs/devel/supported_releases/) all fully support. CloudNativePG's own default is newer.
 - **Small updates may differ.** Each is a fix, and waiting for the slowest would hold back security fixes.
 - **No extensions** at first. Later, only those that all three have.
 - **The service's login is no administrator,** as on the clouds.
@@ -51,12 +74,12 @@ The pod proves who it is with the identity it already has:
 | Recovery | **Not yet:** no backups. A machine that is replaced takes the data with it |
 | Geo | One cluster, one region |
 | Removal | The access ends at once, and [the data stays](unclaimed.md). Claiming it again gives the same data back |
-| Cost | One size, and a limit for each tenant |
+| Cost | A limit for each claim and for each tenant |
 
 Without backups it stays **experimental**, and production refuses it.
 
 ## Order
-1. **The sign-in, by itself:** Postgres and OpenBao in two containers, without a cluster. If it doesn't work, look for another way before anything else.
+1. **The sign-in, by itself:** Postgres and OpenBao in two containers, without a cluster. **Works,** tried on 2 January 2027. A password, another team's certificate and an expired one are refused. A renewed one works without a restart, and an open connection outlives its certificate.
 2. **The same through CloudNativePG,** and which Secrets it makes.
 3. **The claim,** its composition and its rights on the cluster, with a service that uses it.
 

@@ -1,0 +1,97 @@
+# What the Postgres operator may do here (docs/platform/postgres.md#hardening-cloudnativepg). Instead of the chart's own rights, with which it
+# may change every Secret. The program is in platform/hub/addons/postgres-operator.yaml.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cnpg-system
+  labels: { pod-security.kubernetes.io/enforce: restricted }
+---
+# On the whole cluster: to look at nodes, and to put its key in its own two admission checks.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: { name: postgres-operator }
+rules:
+  - { apiGroups: [""], resources: [nodes], verbs: [get, list, watch] }
+  - { apiGroups: [postgresql.cnpg.io], resources: [clusterimagecatalogs], verbs: [get, list, watch] }
+  - { apiGroups: [admissionregistration.k8s.io], resources: [mutatingwebhookconfigurations], resourceNames: [cnpg-mutating-webhook-configuration], verbs: [get, patch] }
+  - { apiGroups: [admissionregistration.k8s.io], resources: [validatingwebhookconfigurations], resourceNames: [cnpg-validating-webhook-configuration], verbs: [get, patch] }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: { name: postgres-operator }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: postgres-operator }
+subjects: [{ kind: ServiceAccount, name: cnpg-manager, namespace: cnpg-system }]
+---
+# In its own namespace.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: postgres-operator, namespace: cnpg-system }
+rules:
+  - { apiGroups: [""], resources: [configmaps, secrets, services], verbs: [get, list, watch, create, patch, update] }
+  - { apiGroups: [""], resources: [pods], verbs: [get, list, watch] }
+  - { apiGroups: [""], resources: [events], verbs: [create, patch] }
+  - { apiGroups: [apps], resources: [deployments], verbs: [get, list, watch] }
+  - { apiGroups: [coordination.k8s.io], resources: [leases], verbs: [get, list, watch, create, update] }
+  - { apiGroups: [discovery.k8s.io], resources: [endpointslices], verbs: [get, list, watch] }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: postgres-operator, namespace: cnpg-system }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: postgres-operator }
+subjects: [{ kind: ServiceAccount, name: cnpg-manager, namespace: cnpg-system }]
+---
+# In a namespace for databases, by a RoleBinding there. Never for the whole cluster. The chart's rules for CloudNativePG 1.31.0, without
+# commands in pods, volume snapshots, Prometheus' objects, and changing Deployments (its connection pooler).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: { name: postgres-operator-databases }
+rules:
+  - { apiGroups: [""], resources: [configmaps, secrets, services], verbs: [get, list, watch, create, patch, update, delete] }
+  - { apiGroups: [""], resources: [configmaps/status, secrets/status], verbs: [get, patch, update] }
+  - { apiGroups: [""], resources: [events], verbs: [create, patch] }
+  - { apiGroups: [""], resources: [persistentvolumeclaims, pods], verbs: [get, list, watch, create, patch, delete] }
+  - { apiGroups: [""], resources: [pods/resize], verbs: [patch] }
+  - { apiGroups: [""], resources: [pods/status], verbs: [get] }
+  - { apiGroups: [""], resources: [serviceaccounts], verbs: [get, list, watch, create, patch, update] }
+  - { apiGroups: [apps], resources: [deployments], verbs: [get, list, watch] }
+  - { apiGroups: [batch], resources: [jobs], verbs: [get, list, watch, create, patch, delete] }
+  - { apiGroups: [coordination.k8s.io], resources: [leases], verbs: [get, list, watch, create, update, delete] }
+  - { apiGroups: [discovery.k8s.io], resources: [endpointslices], verbs: [get, list, watch] }
+  - { apiGroups: [policy], resources: [poddisruptionbudgets], verbs: [get, list, watch, create, patch, update, delete] }
+  - { apiGroups: [postgresql.cnpg.io], resources: [backups, clusters, databaseroles, databases, poolers, publications, scheduledbackups, subscriptions], verbs: [get, list, watch, create, patch, update, delete] }
+  - { apiGroups: [postgresql.cnpg.io], resources: [backups/status, databases/status, publications/status, scheduledbackups/status, subscriptions/status], verbs: [get, patch, update] }
+  - { apiGroups: [postgresql.cnpg.io], resources: [clusters/status, databaseroles/status, failoverquorums/status, poolers/status], verbs: [get, watch, patch, update] }
+  - { apiGroups: [postgresql.cnpg.io], resources: [clusters/finalizers, databaseroles/finalizers, poolers/finalizers], verbs: [update] }
+  - { apiGroups: [postgresql.cnpg.io], resources: [failoverquorums], verbs: [get, list, watch, create, delete] }
+  - { apiGroups: [postgresql.cnpg.io], resources: [imagecatalogs], verbs: [get, list, watch] }
+  # It can't give a database's pod more than it has itself.
+  - { apiGroups: [rbac.authorization.k8s.io], resources: [rolebindings, roles], verbs: [get, list, watch, create, patch, update] }
+---
+# In: Kubernetes, for the admission checks. Out: Kubernetes, and the databases.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata: { name: postgres-operator, namespace: cnpg-system }
+spec:
+  endpointSelector: {}
+  ingress:
+    - fromEntities: [kube-apiserver, remote-node, host]
+      toPorts: [{ ports: [{ port: "9443", protocol: TCP }] }]
+  egress:
+    - toEntities: [kube-apiserver]
+    - toEndpoints:
+        - matchLabels: { k8s:cnpg.io/podRole: instance }
+          matchExpressions: [{ key: k8s:io.kubernetes.pod.namespace, operator: Exists }] # in any namespace
+      toPorts: [{ ports: [{ port: "8000", protocol: TCP }, { port: "5432", protocol: TCP }] }]
+---
+# Crossplane on the hub turns the operator on and off, and tells it its namespaces (platform/hub/crossplane/postgres). Only this Deployment.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: stonekey-crossplane, namespace: cnpg-system }
+rules:
+  - { apiGroups: [apps], resources: [deployments], resourceNames: [cnpg-controller-manager], verbs: [get, patch] }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: stonekey-crossplane, namespace: cnpg-system }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: stonekey-crossplane }
+subjects: [{ kind: ServiceAccount, name: crossplane, namespace: crossplane-system }]

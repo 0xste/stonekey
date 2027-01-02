@@ -1,0 +1,60 @@
+# CloudNativePG, which runs Postgres databases, on every workload cluster (docs/platform/postgres.md). Off until a cluster has a database:
+# Crossplane then starts it, with the list of namespaces it works in (platform/hub/crossplane/postgres).
+# Its rights and network rules are ours: platform/workload/postgres.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: postgres-operator
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - clusters:
+        selector:
+          matchLabels: { stonekey.xyz/role: workload }
+  template:
+    metadata:
+      name: '{{ .name }}--postgres-operator'
+      labels:
+        stonekey.xyz/cluster: '{{ .name }}'
+        stonekey.xyz/component: postgres-operator
+      # Without it, two of its definitions never count as synced: Kubernetes writes their defaults in another way.
+      annotations: { argocd.argoproj.io/compare-options: ServerSideDiff=true }
+    spec:
+      project: platform
+      source:
+        repoURL: https://cloudnative-pg.github.io/charts
+        chart: cloudnative-pg
+        targetRevision: 0.30.0 # CloudNativePG 1.31.0
+        helm:
+          releaseName: postgres-operator
+          valuesObject:
+            fullnameOverride: cnpg-controller-manager
+            # Databases' pods start with this image too.
+            image: { tag: "1.31.0@sha256:6ed63fb1eabc68487e1abdc5ca70973ccb8caced885f887a8953f0260ca9293e" }
+            rbac: { create: false } # the chart's own may change every Secret
+            serviceAccount: { name: cnpg-manager }
+            # These two are Crossplane's, see ignoreDifferences. Never an empty list: that is every namespace.
+            # As a variable, because the operator reads its ConfigMap too late for this one.
+            replicaCount: 0
+            additionalEnv: [{ name: WATCH_NAMESPACE, value: cnpg-system }]
+            config: { create: false }
+            additionalArgs: ["--log-level=warning"]
+            resources: { requests: { cpu: 20m, memory: 64Mi }, limits: { memory: 200Mi } }
+            nodeSelector: { stonekey.xyz/node-pool: platform }
+            tolerations: [{ key: stonekey.xyz/platform, operator: Equal, value: "true", effect: NoSchedule }]
+      destination:
+        server: '{{ .server }}'
+        namespace: cnpg-system
+      ignoreDifferences:
+        - group: apps
+          kind: Deployment
+          name: cnpg-controller-manager
+          jqPathExpressions:
+            - .spec.replicas
+            - .spec.template.spec.containers[] | select(.name == "manager") | .env[] | select(.name == "WATCH_NAMESPACE") | .value
+      syncPolicy:
+        automated: { prune: true, selfHeal: true }
+        syncOptions: [CreateNamespace=true, ServerSideApply=true, RespectIgnoreDifferences=true]
+        retry: { limit: 10, backoff: { duration: 15s, factor: 2, maxDuration: 3m } }

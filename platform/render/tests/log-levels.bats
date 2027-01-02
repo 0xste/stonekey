@@ -10,10 +10,12 @@ platform/hub/addons/cluster-metrics.yaml      extraArgs: ["--log.level=error"]
 platform/hub/addons/crossplane.yaml           -
 platform/hub/addons/envoy-gateway.yaml        logging: { level: { default: warn } }
 platform/hub/addons/kyverno.yaml              logging: { verbosity: 0 }
+platform/hub/addons/postgres-operator.yaml    additionalArgs: ["--log-level=warning"]
 platform/hub/addons/secrets-store.yaml        -
 platform/hub/addons/telemetry-collector.yaml  telemetry: { logs: { level: error } }
 platform/hub/addons/tetragon.yaml            -
 platform/workload/gateway/gateway.yaml        logging: { level: { default: warn } }
+platform/workload/local-storage/local-path.yaml -
 platform/workload/traffic-map/proxy.yaml      --request-logging=false
 platform/telemetry/agents.yaml                error_log /dev/stderr error;
 platform/telemetry/audit.yaml                 telemetry: { logs: { level: error }

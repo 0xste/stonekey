@@ -44,6 +44,7 @@ spec:
     - https://argoproj.github.io/argo-helm
     - https://charts.crossplane.io/stable
     - https://charts.jetstack.io
+    - https://cloudnative-pg.github.io/charts
     - https://helm.cilium.io
     - https://kubernetes-sigs.github.io/cluster-api-operator
     - https://kubernetes-sigs.github.io/secrets-store-csi-driver/charts
@@ -190,7 +191,7 @@ spec:
         repoURL: ${GITOPS_URL}
         targetRevision: main
         path: platform/workload
-        directory: { recurse: true }
+        directory: { recurse: true, exclude: 'local-storage/*' } # platform/hub/addons/local-storage.yaml
       destination: { server: '{{ .server }}', namespace: default }
       syncPolicy:
         automated: { prune: true, selfHeal: true }

@@ -24,7 +24,7 @@ Stonekey is a platform pattern for declarative services, in one monorepo split b
 | `platform/policy-tests/` | Good and bad objects for the Kyverno policies (`make test-policies`). |
 | `docs/decisions/` | Decision records: why the platform works the way it does. |
 | `platform/hub/` | What the hub (management cluster) runs: Crossplane packages, provider configs, compositions and their tests (`crossplane/tests/`), add-on ApplicationSets. |
-| `platform/workload/` | What every workload cluster runs (gateway, Kyverno policies, the traffic map's sign-in), on the tainted platform node pool. |
+| `platform/workload/` | What every workload cluster runs (gateway, Kyverno policies, the traffic map's sign-in, the Postgres operator's rights), on the tainted platform node pool. |
 | `local/kind/` | KIND configs: `mgmt.yaml` (hub), `workload.yaml` (control plane + platform node + tenant node). |
 | `local/values/`, `local/manifests/` | Argo CD and Crossplane values, and the git-server manifest, for the local hub. |
 | `local/emulators/` | Dex and OpenBao on the local hub. |

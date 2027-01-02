@@ -90,7 +90,7 @@ The repo is split by who it's for:
 | `platform/render/` | `stonekey.sh`, which runs the CLI version in `cli-version`, and its tests |
 | `platform/bootstrap/` | The root Applications and ApplicationSets on the hub |
 | `platform/hub/` | What the hub runs: Crossplane packages, provider configs, compositions and their tests, add-on ApplicationSets |
-| `platform/workload/` | What every workload cluster runs on its platform nodes (gateway, Kyverno policies, the traffic map's sign-in) |
+| `platform/workload/` | What every workload cluster runs on its platform nodes (gateway, Kyverno policies, the traffic map's sign-in, the Postgres operator's rights) |
 | `local/kind/` | KIND configs for the hub and the workload clusters |
 | `local/values/` | Argo CD and Crossplane Helm values for the local hub |
 | `local/manifests/` | The local git-server that serves `build/gitops/` to the hub |

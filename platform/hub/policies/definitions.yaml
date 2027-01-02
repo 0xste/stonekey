@@ -14,8 +14,8 @@ spec:
       - { apiGroups: [apiextensions.k8s.io], apiVersions: ["*"], operations: [DELETE], resources: [customresourcedefinitions] }
       - { apiGroups: [apiextensions.crossplane.io], apiVersions: ["*"], operations: [DELETE], resources: [compositeresourcedefinitions, managedresourcedefinitions] }
       - { apiGroups: [pkg.crossplane.io], apiVersions: ["*"], operations: [DELETE], resources: [providers] }
-      # The same for the namespaces that hold every bucket and every cluster.
-      - { apiGroups: [""], apiVersions: [v1], operations: [DELETE], resources: [namespaces], resourceNames: [stonekey-buckets, clusters] }
+      # The same for the namespaces that hold every bucket, database and cluster.
+      - { apiGroups: [""], apiVersions: [v1], operations: [DELETE], resources: [namespaces], resourceNames: [stonekey-buckets, stonekey-postgres, clusters] }
   validations:
     - expression: oldObject.metadata.?annotations[?"stonekey.xyz/allow-delete"].orValue("") != ""
       messageExpression: >-

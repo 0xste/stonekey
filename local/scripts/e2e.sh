@@ -172,53 +172,59 @@ if [ "$(page -n tenant-deployers)" = yes ] && [ "$(page -A)$(page -n argocd)$(pa
 else bad "Argo CD's page may act as others"; fi
 
 echo "== hub: network rules"
-# <namespace> <label>: what a pod there can reach. It is never ready, so Grafana's Service sends nobody to it.
+# <namespace> <label: value>: what a pod there can connect to. It is never ready, so no Service sends anybody to it.
 reaches() {
-  local pod="e2e-network-$RANDOM"
+  local pod="e2e-network-$RANDOM" list="internet 1.1.1.1 443" name ns svc port ip
+  while read -r name ns svc port; do
+    ip="$(h -n "$ns" get svc "$svc" --ignore-not-found -o jsonpath='{.spec.clusterIP}' 2>/dev/null)"
+    [ -z "$ip" ] || list="$list,$name $ip $port"
+  done <<LIST
+loki telemetry loki 3100
+mimir telemetry mimir 8080
+tempo telemetry tempo 3200
+dex dex dex 5556
+openbao openbao openbao 8200
+argocd argocd argocd-server 80
+crossplane crossplane-system crossplane-webhooks 9443
+control-plane default kubernetes 443
+git-server stonekey-system git-server 80
+LIST
   h apply -f - >/dev/null <<YAML
 apiVersion: v1
 kind: Pod
-metadata: { name: $pod, namespace: $1, labels: { app.kubernetes.io/name: $2 } }
+metadata: { name: $pod, namespace: $1, labels: { $2 } }
 spec:
   restartPolicy: Never
   automountServiceAccountToken: false
-  securityContext: { runAsNonRoot: true, runAsUser: 472, seccompProfile: { type: RuntimeDefault } }
+  securityContext: { runAsNonRoot: true, runAsUser: 1000, seccompProfile: { type: RuntimeDefault } }
   containers:
     - name: ask
-      image: $(h -n telemetry get deploy grafana -o jsonpath='{.spec.template.spec.containers[0].image}')
-      # The rules take a moment to count for a new pod. Any answer will do, a refusal too.
-      command:
-        - sh
-        - -c
-        - |
-          sleep 5
-          while read -r name url; do ! curl -sk -o /dev/null -m 5 "\$url" || echo "\$name"; done <<LIST
-          loki http://loki.telemetry.svc:3100/ready
-          mimir http://mimir.telemetry.svc:8080/ready
-          tempo http://tempo.telemetry.svc:3200/ready
-          dex http://dex.dex.svc:5556/healthz
-          openbao http://openbao.openbao.svc:8200/v1/sys/health
-          argocd http://argocd-server.argocd.svc/healthz
-          control-plane https://kubernetes.default.svc/healthz
-          git-server http://git-server.stonekey-system.svc/healthz
-          internet https://github.com
-          LIST
+      image: $(h -n stonekey-system get deploy git-server -o jsonpath='{.spec.template.spec.containers[0].image}')
+      # The rules take a moment to count for a new pod.
+      command: [sh, -c, 'sleep 5; echo "\$LIST" | tr , "\n" | { while read -r name ip port; do { ! nc -z -w 3 "\$ip" "\$port" 2>/dev/null || echo "\$name"; } & done; wait; } | sort; echo asked']
+      env: [{ name: LIST, value: "$list" }]
       readinessProbe: { exec: { command: ["false"] } }
-      resources: { limits: { memory: 64Mi } }
+      resources: { limits: { memory: 32Mi } }
       securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
 YAML
   h -n "$1" wait pod "$pod" --for=jsonpath='{.status.phase}'=Succeeded --timeout=120s >/dev/null || true
   h -n "$1" logs "$pod" | xargs || true
   h -n "$1" delete pod "$pod" >/dev/null   # and wait: while it is there, "exec deploy/grafana" could pick it
 }
-if [ -z "$(h -n telemetry get deploy grafana --ignore-not-found -o name 2>/dev/null)" ]; then echo "  skip  telemetry is off"
-else
-  got="$(reaches telemetry grafana)"; want="loki mimir tempo dex"
-  if [ "$got" = "$want" ]; then ok "from Grafana's place: only $got"; else bad "from Grafana's place: '$got', want '$want'"; fi
-  # From a namespace without rules the others do answer, so above it was the rules. The internet isn't there on every machine.
-  got="$(reaches default e2e | sed 's/ internet$//')"; want="dex argocd control-plane git-server"
-  if [ "$got" = "$want" ]; then ok "from elsewhere: not the secrets or the telemetry"; else bad "from elsewhere: '$got', want '$want'"; fi
-fi
+# <who> <namespace> <label: value> <what it may reach>. "asked" says the pod got to the end, so that silence isn't taken for a closed door.
+# "internet?" is for those that may reach it, as it isn't there on every machine.
+only() {
+  local got want="$4"; got="$(reaches "$2" "$3")"
+  case "$want" in *'internet?'*) want="${want/ internet\?/}"; got="${got/ internet/}" ;; esac
+  if [ "$got" = "${want:+$want }asked" ]; then ok "from $1: ${want:+only }${want:-nothing}"; else bad "from $1: '$got', want '$want'"; fi
+}
+if [ -z "$(h -n telemetry get deploy grafana --ignore-not-found -o name 2>/dev/null)" ]; then echo "  skip  Grafana's place: telemetry is off"
+else only "Grafana's place" telemetry "app.kubernetes.io/name: grafana" "dex loki mimir tempo"; fi
+only "the git server's place" stonekey-system "app.kubernetes.io/name: git-server" ""
+only "Crossplane's place" crossplane-system "app: crossplane" "control-plane internet?"
+only "the place of Crossplane's part for OpenBao" crossplane-system "pkg.crossplane.io/provider: provider-vault" "control-plane openbao"
+# A namespace without rules. Argo CD and the control plane do answer, so above it was the rules.
+only "elsewhere" default "app.kubernetes.io/name: e2e" "argocd control-plane internet?"
 
 echo "== workload: tenant workloads on $cluster"
 namespaces="$(h -n argocd get applications -l "stonekey.xyz/cluster=$cluster,stonekey.xyz/component=service" \

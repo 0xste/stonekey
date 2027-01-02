@@ -4,7 +4,8 @@
 
 setup_file() {
   local infra="$BATS_TEST_DIRNAME/../../.."; export ALL="$BATS_FILE_TMPDIR/all.json" JUDGE="$BATS_FILE_TMPDIR/judge.py"
-  yq -o json -I0 'select(.kind)' "$infra"/platform/telemetry/*.yaml "$infra"/local/emulators/openbao/*.yaml >"$ALL"
+  yq -o json -I0 'select(.kind)' "$infra"/platform/telemetry/*.yaml "$infra"/local/emulators/{openbao,dex,git-server}/*.yaml \
+    "$infra"/local/manifests/git-server.yaml "$infra"/platform/hub/crossplane/{core,packages}/*.yaml >"$ALL"
   cat >"$JUDGE" <<'PY'
 import ipaddress, json, os, sys
 objects = [json.loads(line) for line in open(os.environ["ALL"])]
@@ -14,17 +15,20 @@ for o in objects:
     if o["kind"] in ("Deployment", "DaemonSet", "CronJob"):
         spec = o["spec"]["jobTemplate"]["spec"] if o["kind"] == "CronJob" else o["spec"]
         pods[o["metadata"]["namespace"] + "/" + o["metadata"]["name"]] = spec["template"].get("metadata", {}).get("labels", {})
+    elif o["kind"] in ("Provider", "Function"):  # Crossplane makes these pods, with this label
+        pods["crossplane-system/" + o["metadata"]["name"]] = {"pkg.crossplane.io/" + o["kind"].lower(): o["metadata"]["name"]}
+pods["crossplane-system/crossplane"] = {"app": "crossplane"}  # from its chart
 ours = list(pods)
 name = lambda n: {"app.kubernetes.io/name": n}
 pods.update({
-    "dex/dex": name("dex"), "kube-system/dns": {"k8s-app": "kube-dns"}, "stonekey-system/git-server": name("git-server"), "cert-manager/cert-manager": name("cert-manager"),
+    "kube-system/dns": {"k8s-app": "kube-dns"}, "cert-manager/cert-manager": name("cert-manager"),
     "argocd/controller": name("argocd-application-controller"), "argocd/server": name("argocd-server"), "argocd/applicationsets": name("argocd-applicationset-controller"),
-    "crossplane-system/provider-vault": {"pkg.crossplane.io/provider": "provider-vault"}, "crossplane-system/provider-aws": {"pkg.crossplane.io/provider": "provider-aws-s3"},
+    "argocd/repo-server": name("argocd-repo-server"),
     "default/other": {}, "telemetry/other": {}, "openbao/other": {}})
 def matches(selector, labels):
     for e in selector.get("matchExpressions", []):
-        assert e["operator"] == "Exists", e
-        if e["key"] not in labels: return False
+        assert e["operator"] in ("Exists", "In"), e
+        if e["key"] not in labels or labels[e["key"]] not in e.get("values", [labels[e["key"]]]): return False
     return all(labels.get(k) == v for k, v in selector.get("matchLabels", {}).items())
 def peer_is(peer, own, other):  # <the rule's namespace> <pod or address>
     if other not in pods:
@@ -45,9 +49,9 @@ def allows(way, pod, other, port, proto):
         (not r.get("ports") or any(p["port"] == port and p.get("protocol", "TCP") == proto for p in r["ports"])) and
         (not r.get(side) or any(peer_is(p, ns, other) for p in r[side])) for m in mine for r in m["spec"].get(key) or [])
 def judge(a, b, port, proto="TCP"): return allows("Egress", a, b, port, proto) and allows("Ingress", b, a, port, proto)
-if sys.argv[1] == "unlisted":  # programs that only the rule that closes everything is about
+if sys.argv[1] == "unlisted":  # programs that only the rule that closes everything is about, or the one for every plugin
     for pod in ours:
-        if not any(r["spec"]["podSelector"] and r["metadata"]["namespace"] == pod.split("/")[0] and matches(r["spec"]["podSelector"], pods[pod]) for r in rules): print(pod)
+        if not any(r["spec"]["podSelector"] and r["metadata"]["name"] != "plugins" and r["metadata"]["namespace"] == pod.split("/")[0] and matches(r["spec"]["podSelector"], pods[pod]) for r in rules): print(pod)
 elif sys.argv[1] == "open":  # namespaces with a program and no rule that closes both ways for all
     closed = {r["metadata"]["namespace"] for r in rules if r["spec"]["podSelector"] == {} and set(r["spec"]["policyTypes"]) == {"Ingress", "Egress"} and not r["spec"].get("ingress") and not r["spec"].get("egress")}
     print(*sorted({p.split("/")[0] for p in ours} - closed))
@@ -90,7 +94,7 @@ telemetry/hub-metrics telemetry/tempo 3200
 telemetry/hub-metrics argocd/controller 8082
 telemetry/hub-metrics argocd/server 8083
 telemetry/hub-metrics argocd/applicationsets 8080
-telemetry/hub-metrics crossplane-system/provider-aws 8080
+telemetry/hub-metrics crossplane-system/provider-aws-s3 8080
 telemetry/hub-metrics cert-manager/cert-manager 9402
 LIST
   for pod in openbao/openbao openbao/openbao-backup audit/audit telemetry/{gateway,grafana,grafana-workspaces,hub-metrics}; do echo "$pod kube-system/dns 53/UDP"; echo "$pod kube-system/dns 53"; done | all_are yes
@@ -111,7 +115,7 @@ default/other telemetry/loki 3100
 default/other telemetry/grafana 3000
 default/other telemetry/gateway 8080
 default/other openbao/openbao 8200
-crossplane-system/provider-aws openbao/openbao 8200
+crossplane-system/provider-aws-s3 openbao/openbao 8200
 10.244.0.9 openbao/openbao 8200                          another pod, by the node's port
 10.244.0.9 telemetry/gateway 8080
 172.18.0.5 telemetry/loki 3100
@@ -131,6 +135,59 @@ openbao/openbao-backup 172.18.0.5 6443
 openbao/openbao 140.82.121.4 6443
 telemetry/other telemetry/loki 3100
 openbao/other openbao/openbao 8200
+LIST
+}
+
+@test "network: everything Dex, the git server and Crossplane need is open" {
+  all_are yes <<'LIST'
+argocd/server dex/dex 5556
+172.18.0.5 dex/dex 5556                                  the clusters' traffic maps
+dex/dex 140.82.121.4 443                                 GitHub
+argocd/repo-server stonekey-system/git-server 8080
+172.18.0.5 crossplane-system/crossplane 9443             the control plane's checks and conversions
+172.18.0.5 crossplane-system/provider-aws-s3 9443
+crossplane-system/crossplane 172.18.0.5 6443
+crossplane-system/crossplane 140.82.121.4 443            its packages
+crossplane-system/crossplane crossplane-system/function-go-templating 9443
+crossplane-system/provider-aws-s3 172.18.0.5 6443
+crossplane-system/provider-aws-s3 140.82.121.4 443       the cloud
+crossplane-system/provider-gcp-storage 140.82.121.4 443
+crossplane-system/provider-aws-s3 172.18.0.9 4566        its stand-in
+crossplane-system/provider-kubernetes 172.18.0.5 6443
+crossplane-system/provider-kubernetes 172.18.0.9 7443    a local cluster's control plane
+crossplane-system/provider-vault openbao/openbao 8200
+LIST
+  for pod in dex/dex crossplane-system/{crossplane,provider-aws-s3,provider-kubernetes,provider-vault}; do echo "$pod kube-system/dns 53/UDP"; done | all_are yes
+}
+
+@test "network: and nothing else is, for them" {
+  all_are no <<'LIST'
+default/other dex/dex 5556
+default/other stonekey-system/git-server 8080
+default/other crossplane-system/crossplane 9443
+default/other crossplane-system/function-go-templating 9443
+10.244.0.9 dex/dex 5556
+argocd/repo-server dex/dex 5556
+argocd/server stonekey-system/git-server 8080
+172.18.0.5 stonekey-system/git-server 8080
+172.18.0.5 crossplane-system/function-go-templating 9443
+dex/dex 172.18.0.5 6443
+dex/dex openbao/openbao 8200
+dex/dex argocd/server 8080
+dex/dex 169.254.169.254 443                              a cloud's metadata address
+stonekey-system/git-server 140.82.121.4 443
+stonekey-system/git-server 172.18.0.5 6443
+crossplane-system/crossplane openbao/openbao 8200
+crossplane-system/crossplane argocd/server 8080
+crossplane-system/crossplane 169.254.169.254 443
+crossplane-system/function-go-templating 172.18.0.5 6443
+crossplane-system/function-go-templating 140.82.121.4 443
+crossplane-system/function-go-templating kube-system/dns 53/UDP
+crossplane-system/provider-kubernetes 140.82.121.4 443
+crossplane-system/provider-kubernetes openbao/openbao 8200
+crossplane-system/provider-vault 140.82.121.4 443
+crossplane-system/provider-aws-s3 172.18.0.9 7443
+crossplane-system/provider-aws-s3 169.254.169.254 443
 LIST
 }
 

@@ -1,6 +1,6 @@
 # Spec: network rules on the hub
 
-Status: **agreed.** Step 1 is built, and runs on the local hub. The rest is not built.
+Status: **agreed.** Built, and runs on the local hub: step 1, and from step 2 Dex, the git server and Crossplane. The rest is not built.
 
 ## Goal
 On the hub, nothing can connect to anything that isn't listed. Whoever breaks into one program there, such as Grafana, gets no further over the network.
@@ -26,14 +26,15 @@ so there is nothing to install.
 | **Argo CD** | People's sign-in, the collectors | Dex, the git server, the clusters' control planes, places it fetches charts from |
 | **Crossplane** | The hub's control plane, the collectors | The clouds, OpenBao, the clusters' control planes |
 | **Cluster API** | The hub's control plane | The clouds or the local machines, the clusters' control planes |
-| **Dex** | The three tools, people's sign-in | GitHub |
+| **Dex** | The three tools, the clusters' traffic maps, people's sign-in | GitHub |
 | **Git server** | Argo CD | Nothing |
 
 The hub's own control plane and DNS are open only to those that use them. Rules count for a whole pod, so Grafana's helper, which makes the tenants' workspaces, has a pod of its own.
 
 People reach Grafana and OpenBao with a port-forward. On KIND that starts inside the pod, so it needs no rule. A real hub's way in will need one.
 
-The rules are in `platform/telemetry/network.yaml` and `local/emulators/openbao/network.yaml`.
+The rules are in a `network.yaml` next to each program: `platform/telemetry/`, `platform/hub/crossplane/core/`, and `openbao/`, `dex/` and `git-server/` in `local/emulators/`.
+Crossplane's plugins each have their own list. A new one reaches only the control plane until it gets one, and a test fails.
 
 - **The internet is open to four:** Dex, Argo CD, Crossplane and Cluster API. Only over HTTPS, and never to private addresses or the clouds' metadata address, except those listed.
 - **Plain rules know addresses, not names.** So "GitHub only" is really "any public address over HTTPS". Rules by name need Cilium on the hub, a later step.
@@ -48,7 +49,7 @@ The rules are in `platform/telemetry/network.yaml` and `local/emulators/openbao/
 
 ## In steps
 1. **OpenBao and telemetry,** with Grafana's helper in its own pod. This closes the way from Grafana to the secrets.
-2. **Dex, the git server, cert-manager, Crossplane and Cluster API.**
+2. **Dex, the git server, cert-manager, Crossplane and Cluster API.** cert-manager and Cluster API are still open.
 3. **Argo CD,** then the test for forgotten namespaces.
 4. **Later: names instead of addresses,** with Cilium on the hub too.
 

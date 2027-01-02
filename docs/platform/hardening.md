@@ -38,7 +38,7 @@ Status: **agreed.** The review was done on 30 December 2026, on the local hub an
 | **A5** | `main` isn't protected: GitHub's free plan doesn't offer it for private repositories. What is on `main` decides the policies, whose signatures count, and what runs | One stolen token is all of production. Every other check can be changed by the same push | Protected `main`, and a second person for policies, trust and rights. Clusters only accept what the bot signed |
 | **A6** | Platform admins are listed by GitHub user name. A name can be given up, and taken by somebody else | A stranger could become admin | Admins from a team in the organisation, which requires two-factor sign-in, or by GitHub's number for a person |
 | **A7** | The made-up people, with their published password, stay next to GitHub sign-in. One of them is an admin. Argo CD's first password still exists too | Harmless on a laptop, and fatal on a real hub | Refuse to publish either to a hub that isn't local |
-| **B1** | Dex, Crossplane, Cluster API, cert-manager and the git server have no network rules. From Dex, the control plane, Argo CD and any internet address answer | Whoever gets into one can look around, and send data out | The next steps of the [hub's network rules](hub-network.md), and a list of allowed addresses on the way out |
+| **B1** | Cluster API and cert-manager have no network rules, and Argo CD's own only cover the way in. Built, with [rules](hub-network.md): OpenBao, telemetry, audit, Dex, the git server and Crossplane | Whoever gets into one can look around, and send data out | The next steps of the [hub's network rules](hub-network.md), and a list of allowed addresses on the way out |
 
 ### Defence in depth
 

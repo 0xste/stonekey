@@ -1,0 +1,19 @@
+# Only the part of Argo CD that reads git may connect to the git server (local/manifests/git-server.yaml), and it connects to nothing
+# (docs/platform/hub-network.md). How to read it, and what needs no rule: platform/telemetry/network.yaml. LOCAL ONLY.
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: closed, namespace: stonekey-system }
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: git-server, namespace: stonekey-system }
+spec:
+  podSelector: { matchLabels: { app.kubernetes.io/name: git-server } }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: argocd } }, podSelector: { matchLabels: { app.kubernetes.io/name: argocd-repo-server } } }]
+      ports: [{ port: 8080 }]

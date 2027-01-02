@@ -60,3 +60,30 @@ func TestServiceOf(t *testing.T) {
 		}
 	}
 }
+
+func TestBetweenHeaders(t *testing.T) {
+	route := func(filters string) map[string]string {
+		return map[string]string{prod + deploy: "apiVersion: gateway.networking.k8s.io/v1\nkind: HTTPRoute\nmetadata: { name: api }\nspec: { rules: [{ filters: [" + filters + "] }] }\n"}
+	}
+	region := "{ type: ResponseHeaderModifier, responseHeaderModifier: { set: [{ name: x-region, value: eu }] } }"
+	caller := "{ type: RequestHeaderModifier, requestHeaderModifier: { set: [{ name: X-Forwarded-For, value: caller }] } }, "
+	for name, tt := range map[string]struct {
+		a, b, want string
+		high       bool
+	}{
+		"added, before another": {region, caller + region, "header of a request X-Forwarded-For: nothing → caller", false},
+		"gone":                  {caller + region, region, "header of a request X-Forwarded-For: caller → nothing", true},
+		"another value":         {region, strings.Replace(region, "eu", "us", 1), "header of an answer x-region: eu → us", true},
+		"a redirect":            {region, "{ type: RequestRedirect, requestRedirect: { hostname: example.com } }, " + region, "HTTPRoute: rules changes", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := Between(folder(t, route(tt.a)), folder(t, route(tt.b)))
+			if err != nil || len(got) != 1 {
+				t.Fatalf("found %v, %v", got, err)
+			}
+			if what := strings.Join(got[0].What, "; "); what != tt.want || got[0].High != tt.high {
+				t.Errorf("says %q, high %t", what, got[0].High)
+			}
+		})
+	}
+}

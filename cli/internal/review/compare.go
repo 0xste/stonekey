@@ -107,7 +107,8 @@ func objects(dir string, wanted func(path []string) bool) (map[place]map[key]obj
 	return all, err
 }
 
-// flat puts every leaf in out, by its path. Named list entries go by name, so one more variable isn't a change of all after it.
+// flat puts every leaf in out, by its path. List entries go by their name, or their type, as a route's filters have, so one more variable isn't
+// a change of all after it.
 func flat(value any, path string, out map[string]any) {
 	switch v := value.(type) {
 	case map[string]any:
@@ -118,16 +119,22 @@ func flat(value any, path string, out map[string]any) {
 			return
 		}
 	case []any:
-		names := map[string]bool{}
-		for _, in := range v {
-			if o, ok := in.(map[string]any); ok && o["name"] != nil {
-				names[fmt.Sprint(o["name"])] = true
+		by := ""
+		for _, field := range []string{"type", "name"} {
+			values := map[string]bool{}
+			for _, in := range v {
+				if o, ok := in.(map[string]any); ok && o[field] != nil {
+					values[fmt.Sprint(o[field])] = true
+				}
+			}
+			if len(values) == len(v) {
+				by = field
 			}
 		}
 		for i, in := range v {
 			at := fmt.Sprint(i)
-			if len(names) == len(v) {
-				at = fmt.Sprint(in.(map[string]any)["name"])
+			if by != "" {
+				at = fmt.Sprint(in.(map[string]any)[by])
 			}
 			flat(in, path+"["+at+"]", out)
 		}

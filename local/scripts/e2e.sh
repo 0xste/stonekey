@@ -460,7 +460,8 @@ YAML
   } | k apply -f - >/dev/null
 }
 # As the service, with the variables from its ConfigMap. <pod> <sql> [<variable=value>...]
-as() { k -n "$team" exec "$1" -- env "${@:3}" psql -qtAc "$2" 2>&1 || true; }
+# At most 10 seconds: a query the network is taken away from would hang for 15 minutes.
+as() { k -n "$team" exec "$1" -- env "${@:3}" timeout 10 psql -qtAc "$2" 2>&1 || true; }
 reads() { [ "$(as api "select * from mine")" = 1 ]; }
 # As an admin.
 sql() { k -n "$1" exec main-1 -c postgres -- psql -qtA app -c "$2" 2>&1; }

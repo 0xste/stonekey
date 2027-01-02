@@ -46,6 +46,7 @@ This helps with SOC 2, but doesn't give it: that takes an auditor, and rules for
 | Field | What it says |
 | --- | --- |
 | `stage`, `owners` | `experimental` or `stable`, and who helps when it breaks |
+| `notInProduction` | Why production refuses it, as a sentence that teams read. Every experimental kind needs it |
 | `platforms` | Each provider it works on, what it builds on there, and why if the platform didn't have it already |
 | `differences` | What a tenant gets on one platform and not on another |
 | `makes`, `rights` | Every kind of object it may make, and every right it may give |
@@ -60,7 +61,7 @@ An answer is one of three:
 - **A form that isn't complete,** and an example that isn't valid or doesn't set every field.
 - **A platform it names but can't be rendered for.** The examples go through the same renderer as a tenant's claims, for one cluster of each provider, storage and environment.
 - **A kind of object, or a right, that the form doesn't declare,** and one it declares but never makes. Rights are compared by who gets them, what they may do, and on what.
-- **Anything written outside the tenant's namespace** on a cluster.
+- **Anything written outside the tenant's namespace** on a cluster, and its namespace for this kind.
 - **A setting that changes nothing on one of its platforms.**
 - **What it can't read:** another kind that gives rights, a condition, or a composition that isn't one Go template. The maintainers then extend the check first.
 
@@ -68,7 +69,7 @@ What it can't see:
 - **What a template does for special cases,** beyond the kinds it names. Only an [identity per kind of claim](#what-keeps-it-safe) stops that.
 - **A feature that nobody asked for,** which only one platform gives, such as old versions of a bucket's files. Those go in `differences`.
 - **Whether a required setting does something,** as it can't be left out to compare.
-- **Whether Crossplane accepts it.** `make test-crossplane` does that for Bucket and Secret, in containers. A new kind of claim has to be added there by hand.
+- **Whether Crossplane accepts it.** `make test-crossplane` does that for Bucket, Secret and Postgres, in containers. A new kind of claim has to be added there by hand.
 
 ## Conventions
 The same for every kind of claim, so that a team that knows one knows them all.
@@ -96,7 +97,7 @@ The same for every kind of claim, so that a team that knows one knows them all.
 2. Does it mean the same everywhere?
 3. Would two teams answer it differently?
 
-**Not true yet:** buckets have no limit, nothing refuses an experimental kind in production, and a new team's name may still be longer than that.
+**Not true yet:** buckets have no limit, and production takes them although they are experimental.
 
 ## Where platforms may differ in safety
 Some platforms can't do what others can: self-hosted storage has no setting for encryption. That is allowed, with two limits:

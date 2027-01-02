@@ -10,6 +10,7 @@
 #   clusters/<provider>/<env>/<region>/<cluster>/_cluster/tenants/<org>--<repo>/ -> ApplicationSet tenants (that cluster)
 #   clusters/<provider>/<env>/<region>/<cluster>/<org>/<repo>/<svc>/  -> ApplicationSet services          (that cluster)
 #   clusters/<provider>/<env>/<region>/_buckets/                -> ApplicationSet buckets         (hub: the buckets themselves)
+#   clusters/<provider>/<env>/<region>/<cluster>/_databases/    -> ApplicationSet databases       (hub: the databases themselves)
 #   clusters/<provider>/<env>/<region>/<cluster>/<org>/<repo>/<svc>/claims/ -> ApplicationSet claims      (hub: Crossplane)
 #
 # Workload clusters are Argo CD cluster Secrets, written by platform/hub/crossplane/registration or local/scripts/register-cluster.sh, labelled
@@ -66,6 +67,7 @@ spec:
   sourceRepos: ["${GITOPS_URL}"]
   destinations:
     - { server: "*", namespace: "*--*" }
+    - { server: "*", namespace: "!*--*--*" } # a team's databases (docs/platform/postgres.md)
     - { server: "*", namespace: default }
     - { server: https://kubernetes.default.svc, namespace: argocd }
   clusterResourceWhitelist: [{ group: "", kind: Namespace }]
@@ -340,6 +342,58 @@ spec:
         syncOptions: [ServerSideApply=true, SkipDryRunOnMissingResource=true]
         # On a new hub it has to outlast Crossplane, which brings this kind. That took 8 minutes on a busy laptop, and 10 tries gave up just before.
         retry: { limit: 20, refresh: true, backoff: { duration: 15s, factor: 2, maxDuration: 30s } }
+---
+# The databases, as the buckets above, and for one cluster (docs/platform/postgres.md).
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata: { name: databases, namespace: argocd, annotations: { argocd.argoproj.io/sync-wave: "-3", argocd.argoproj.io/sync-options: "Prune=false,Delete=false" } }
+spec:
+  description: The databases of every tenant, and nothing else
+  sourceRepos: ["${GITOPS_URL}"]
+  destinations: [{ server: https://kubernetes.default.svc, namespace: stonekey-postgres }]
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist: [{ group: platform.stonekey.xyz, kind: StoredPostgres }]
+  destinationServiceAccounts: [{ server: https://kubernetes.default.svc, namespace: stonekey-postgres, defaultServiceAccount: "tenant-deployers:stonekey-postgres" }]
+---
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: databases
+  namespace: argocd
+  annotations: { argocd.argoproj.io/sync-options: "Prune=false,Delete=false" }
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - matrix:
+        generators:
+          - clusters:
+              selector:
+                matchLabels: { stonekey.xyz/role: workload }
+          - git:
+              repoURL: ${GITOPS_URL}
+              revision: main
+              requeueAfterSeconds: 30
+              directories:
+                - path: 'clusters/{{ index .metadata.labels "stonekey.xyz/provider" }}/{{ index .metadata.labels "stonekey.xyz/env" }}/{{ index .metadata.labels "stonekey.xyz/region" }}/{{ .name }}/_databases'
+  template:
+    metadata:
+      name: '${HUB}--databases--{{ .name }}'
+      labels:
+        stonekey.xyz/cluster: ${HUB}
+        stonekey.xyz/component: databases
+      # No finalizer: when a cluster's registration is gone for a moment, so is this, and its databases must not go with it.
+    spec:
+      project: databases
+      source:
+        repoURL: ${GITOPS_URL}
+        targetRevision: main
+        path: '{{ .path.path }}'
+      destination: { server: https://kubernetes.default.svc, namespace: stonekey-postgres }
+      syncPolicy:
+        automated: { prune: true, selfHeal: true }
+        syncOptions: [ServerSideApply=true, SkipDryRunOnMissingResource=true]
+        retry: { limit: 20, refresh: true, backoff: { duration: 15s, factor: 2, maxDuration: 30s } } # as the buckets
 ---
 # Claims (Bucket XRs, ...) for one service on one cluster, applied on the hub where Crossplane runs.
 # The composition picks the target cluster's EnvironmentConfig and delivers outputs (the

@@ -54,6 +54,7 @@ It is laid out like `build/gitops`:
 clusters/<provider>/<env>/<region>/<cluster>/<org>/<repo>/<service>/   workload, RENDER_INFO, and claims/ for the hub
 clusters/<provider>/<env>/<region>/<cluster>/_cluster/                 each tenant's setup on that cluster
 clusters/<provider>/<env>/<region>/_buckets/                           buckets, for the hub
+clusters/<provider>/<env>/<region>/<cluster>/_databases/               databases, for the hub
 clusters/_hub/<hub>/                                                   each tenant's setup on the hub
 ```
 

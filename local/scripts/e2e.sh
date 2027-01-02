@@ -409,7 +409,7 @@ else
 fi
 
 echo "== workload: Postgres"
-pg=e2e--postgres--postgres pg2=e2e--other--postgres
+team=e2e--postgres pg=$team--postgres pg2=e2e--other--postgres
 stored() { h -n stonekey-postgres "$@"; }
 # <how many run> <namespaces it works in>
 operator() { k -n cnpg-system get deploy cnpg-controller-manager -o json 2>/dev/null |
@@ -420,19 +420,60 @@ database() { # <its name on the hub> <tenant>
   h apply -f - >/dev/null <<YAML
 apiVersion: platform.stonekey.xyz/v1alpha1
 kind: StoredPostgres
-metadata: { name: $1, namespace: stonekey-postgres }
+metadata: { name: $1, namespace: stonekey-postgres, labels: { stonekey.xyz/tenant: $2, stonekey.xyz/logical-name: main, stonekey.xyz/cluster: $cluster } }
 spec: { cluster: $cluster, tenant: $2, name: main, majorVersion: "18", cpu: 50m, memory: 256Mi, diskSize: 1Gi }
 YAML
 }
 is_ready() { stored wait storedpostgreses.platform.stonekey.xyz "$1" --for=condition=Ready --timeout="${2:-300}s" >/dev/null; }
-# As an admin: nobody may sign in yet.
+claim() { # apply, or delete: as the renderer writes it for the service api
+  h "$@" -f - >/dev/null <<YAML
+apiVersion: platform.stonekey.xyz/v1alpha1
+kind: Postgres
+metadata: { name: $cluster--main, namespace: $team, labels: { stonekey.xyz/tenant: $team, stonekey.xyz/service: api, stonekey.xyz/logical-name: main, stonekey.xyz/cluster: $cluster } }
+spec: { majorVersion: "18" }
+YAML
+}
+service() { # <name>: a service of the team, as the chart makes one. The second certificate lasts only minutes, to see a new one come
+  { echo "{ apiVersion: v1, kind: ServiceAccount, metadata: { name: $1, namespace: $team } }"; echo ---
+    cat <<YAML
+apiVersion: v1
+kind: Pod
+metadata: { name: $1, namespace: $team, labels: { app.kubernetes.io/instance: $1 } }
+spec:
+  serviceAccountName: $1
+  automountServiceAccountToken: false
+  terminationGracePeriodSeconds: 1
+  nodeSelector: { stonekey.xyz/node-pool: tenant }
+  securityContext: { runAsNonRoot: true, runAsUser: 2000, runAsGroup: 2000, supplementalGroups: [0], seccompProfile: { type: RuntimeDefault } }
+  containers:
+    - name: $1
+      image: $(k -n "$pg" get clusters.postgresql.cnpg.io main -o jsonpath='{.spec.imageName}')
+      command: [sleep, infinity]
+      env: [{ name: PGCONNECT_TIMEOUT, value: "5" }]
+      envFrom: [{ configMapRef: { name: main-postgres } }]
+      securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+      volumeMounts: [{ name: login, mountPath: /secrets/main-postgres, readOnly: true }, { name: short, mountPath: /secrets/short, readOnly: true }]
+  volumes:
+    - { name: login, csi: { driver: secrets-store.csi.k8s.io, readOnly: true, volumeAttributes: { secretProviderClass: main-postgres-secret } } }
+    - { name: short, csi: { driver: secrets-store.csi.k8s.io, readOnly: true, volumeAttributes: { secretProviderClass: short } } }
+YAML
+  } | k apply -f - >/dev/null
+}
+# As the service, with the variables from its ConfigMap. <pod> <sql> [<variable=value>...]
+as() { k -n "$team" exec "$1" -- env "${@:3}" psql -qtAc "$2" 2>&1 || true; }
+reads() { [ "$(as api "select * from mine")" = 1 ]; }
+# As an admin.
 sql() { k -n "$1" exec main-1 -c postgres -- psql -qtA app -c "$2" 2>&1; }
 kept() { [ "$(sql "$pg" "select * from e2e")" = kept ]; }
 forget() { # as somebody who means it
+  claim delete --ignore-not-found --timeout=120s || true
+  h delete ns "$team" --ignore-not-found "$@" >/dev/null; k delete ns "$team" --ignore-not-found "$@" >/dev/null
   stored delete storedpostgreses.platform.stonekey.xyz e2e e2e-other --ignore-not-found >/dev/null
   for n in "$pg" "$pg2"; do k get ns "$n" >/dev/null 2>&1 || continue; k annotate ns "$n" --overwrite stonekey.xyz/allow-delete="end-to-end check" >/dev/null
     # The database's pod first: for that one alone, the namespace would take 15 minutes.
     k -n "$n" delete clusters.postgresql.cnpg.io --all >/dev/null 2>&1; k -n "$n" wait pod --all --for=delete --timeout=60s >/dev/null 2>&1 || true
+    # Only the operator can finish removing a login, and it is off after the last database.
+    for role in $(k -n "$n" get databaseroles.postgresql.cnpg.io -o name); do k -n "$n" delete "$role" --wait=false >/dev/null; k -n "$n" patch "$role" --type=merge -p '{"metadata":{"finalizers":null}}' >/dev/null 2>&1 || true; done
     k delete ns "$n" "$@" >/dev/null; done
 }
 others="$(stored get storedpostgreses.platform.stonekey.xyz -o json | C="$cluster" yq -p json '.items[] | select(.spec.cluster == strenv(C) and .metadata.name != "e2e*") | .metadata.name' | xargs)"
@@ -474,7 +515,47 @@ else
   said="$(k -n "$pg" exec main-1 -c postgres -- env PGCONNECT_TIMEOUT=5 psql "host=$other user=streaming_replica dbname=postgres sslmode=require" -c "select 1" 2>&1 || true)"
   if grep -q "timeout expired" <<<"$said"; then ok "a database can't reach another team's"; else bad "a database got an answer from another team's: $said"; fi
   its() { k auth can-i "$@" -n "$pg2" --as="system:serviceaccount:$pg:main" 2>/dev/null; }
-  if [ "$(its get secrets) $(its get secrets/main-clients) $(its get clusters.postgresql.cnpg.io) $(its patch clusters.postgresql.cnpg.io) $(its create pods)" = "no no no no no" ]; then ok "nor read or change anything of it in Kubernetes"; else bad "a database's pod has rights in another team's namespace"; fi
+  if [ "$(its get secrets) $(its get secrets/main-certificates) $(its get clusters.postgresql.cnpg.io) $(its patch clusters.postgresql.cnpg.io) $(its create pods)" = "no no no no no" ]; then ok "nor read or change anything of it in Kubernetes"; else bad "a database's pod has rights in another team's namespace"; fi
+
+  # A service with a claim, as far as it goes without the renderer.
+  for c in h k; do $c create ns "$team" >/dev/null; done
+  claim apply
+  if h -n "$team" wait postgreses.platform.stonekey.xyz "$cluster--main" --for=condition=Ready --timeout=180s >/dev/null; then ok "a claim on it is ready"; else bad "the claim isn't ready"; fi
+  k -n "$team" get secretproviderclass main-postgres-secret -o yaml | yq 'del(.metadata) | .metadata = {"name": "short", "namespace": "'"$team"'"} | .spec.parameters.objects |= sub("ttl: 1h", "ttl: 4m")' | k apply -f - >/dev/null
+  service api; service web
+  k -n "$team" wait pod api --for=condition=Ready --timeout=120s >/dev/null || bad "the service doesn't start: $(k -n "$team" get events --field-selector type=Warning,involvedObject.name=api -o jsonpath='{.items[-1:].message}')"
+  serial() { k -n "$team" exec api -- cat /secrets/short/login.pem | openssl x509 -noout -serial; }
+  first="$(serial)"
+  as api "create table mine as select 1" >/dev/null
+  if wait_for 30 reads >/dev/null; then ok "the service signs in without a password, writes a row and reads it back"; else bad "the service can't use its database: $(as api "select * from mine")"; fi
+  if [ "$(as api "select count(*) from pg_roles where rolname = current_user and (rolsuper or rolcreaterole or rolcreatedb or rolreplication or rolbypassrls)")" = 0 ]; then ok "and is no administrator"; else bad "the service's login may do too much"; fi
+  turned="$(as api "select 1" PGPASSWORD=x PGSSLCERT=/none PGSSLKEY=/none; as api "select 1" PGSSLMODE=disable; for u in postgres app streaming_replica; do as api "select 1" PGUSER=$u; done)"
+  if [ "$(grep -c "requires a valid client certificate\|no encryption\|certificate authentication failed" <<<"$turned")" = 5 ]; then ok "refused: a password, no encryption, and any other login"; else bad "one of these got in: $turned"; fi
+  # Another service of the team: OpenBao refuses it the certificate, and the network the way in.
+  denied() { grep -q "invalid subject" <<<"$(k -n "$team" get events --field-selector type=Warning,involvedObject.name=web -o jsonpath='{.items[*].message}')"; }
+  if wait_for 60 denied >/dev/null; then ok "another service of the team gets no certificate"; else bad "OpenBao didn't refuse the other service"; fi
+  # The same connection from two pods. Only the one that is this service gets an answer.
+  knocks() { k -n "$2" run knocks --rm -i --quiet --restart=Never --labels="app.kubernetes.io/instance=$1" --image="$(k -n "$pg" get clusters.postgresql.cnpg.io main -o jsonpath='{.spec.imageName}')" \
+    --override-type=strategic --overrides="$(restricted knocks)" --env=PGCONNECT_TIMEOUT=5 --command -- psql "host=main-rw.$pg.svc user=$team--api dbname=app sslmode=require" -c "select 1" 2>&1 || true; }
+  # It can take a moment until the network knows a new pod, so the service may try again. The others get one try, after that.
+  let_in() { grep -q "valid client certificate" <<<"$(knocks api "$team")"; }
+  if ! wait_for 60 let_in >/dev/null; then bad "the network doesn't let the service in: $(knocks api "$team")"
+  else
+    web="$(knocks web "$team")" elsewhere="$(knocks api default)"
+    if grep -q "timeout expired" <<<"$web" && grep -q "timeout expired" <<<"$elsewhere"; then ok "and only the service itself gets to the database over the network"
+    else bad "the network lets in another service ($web), or the same name in another namespace ($elsewhere)"; fi
+  fi
+  if [ -z "$(k get secrets -n "$team" -o name)" ]; then ok "no Secret in the team's namespace"; else bad "there is a Secret in the team's namespace"; fi
+  renewed() { local now; now="$(serial)" && [ "$now" != "$first" ]; }
+  if s="$(wait_for 300 renewed)" && [ "$(as api "select 2" PGSSLCERT=/secrets/short/login.pem PGSSLKEY=/secrets/short/login.pem)" = 2 ]; then ok "a new certificate is there after ${s}s, without a restart, and works"; else bad "no new certificate, or it doesn't work"; fi
+  claim delete --timeout=120s
+  cut_off() { grep -q "timeout expired" <<<"$(as api "select 1")"; }
+  # Seconds on a healthy hub. Kubernetes' controller manager there passes the removal on, so it waits for that one.
+  if s="$(wait_for 300 cut_off)"; then ok "without its claim the service can't connect, ${s}s later"; else bad "five minutes after its claim went, the service still connects: $(as api "select 1")"; fi
+  if [ "$(sql "$pg" "select * from mine")" = 1 ]; then ok "and its row is still there"; else bad "its row went with the claim"; fi
+  claim apply
+  if wait_for 180 reads >/dev/null; then ok "claimed again, the service reads its row"; else bad "claimed again, the service can't read its row: $(as api "select * from mine")"; fi
+  claim delete --timeout=120s
 
   for what in "ns $pg" "-n $pg clusters.postgresql.cnpg.io main" "crd clusters.postgresql.cnpg.io"; do
     # shellcheck disable=SC2086 # a kind and a name

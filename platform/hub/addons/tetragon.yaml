@@ -41,7 +41,7 @@ spec:
                 exportFileMaxSizeMB: 10
                 exportFileMaxBackups: 2
                 prometheus: { enabled: false }
-                # Only tenants' namespaces have "--" in their name. The chart's root folder can't be written to, so a program that was
+                # Only tenants' namespaces, and those for their databases, have "--" in their name. The chart's root folder can't be written to, so a program that was
                 # not in the image can only be in one of these folders.
                 exportAllowList: |-
                   {"event_set":["PROCESS_EXEC"],"namespace_regex":["--"],"binary_regex":["(^|/)(ba|da|a|z|k|c|tc|fi)?sh$","(^|/)(apk|apt|apt-get|dpkg|yum|dnf|microdnf|rpm|pip3?|npm|gem)$"]}

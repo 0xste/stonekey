@@ -1,0 +1,87 @@
+# The Postgres claim API (docs/platform/postgres.md; for tenants: docs/tenant/claims.md). Works like the Bucket API (claims/bucket/definition.yaml).
+# The claim only gives the access. The database itself is a StoredPostgres (platform/hub/crossplane/postgres/), so its data outlives the claim.
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: postgreses.platform.stonekey.xyz
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  scope: Namespaced
+  group: platform.stonekey.xyz
+  names:
+    kind: Postgres
+    plural: postgreses
+    categories: [stonekey]
+  defaultCompositionRef:
+    name: postgres
+  versions:
+    - name: v1alpha1
+      served: true
+      referenceable: true
+      additionalPrinterColumns:
+        - name: VERSION
+          type: string
+          jsonPath: .status.majorVersion
+        - name: DISK
+          type: string
+          jsonPath: .status.diskSize
+        - name: SYNCED
+          type: string
+          jsonPath: .status.conditions[?(@.type=='Synced')].status
+        - name: READY
+          type: string
+          jsonPath: .status.conditions[?(@.type=='Ready')].status
+        - name: AGE
+          type: date
+          jsonPath: .metadata.creationTimestamp
+      schema:
+        openAPIV3Schema:
+          type: object
+          description: >-
+            A Postgres database for one service. The service signs in with its own identity, and there is no password. How to connect is in
+            ConfigMap <logical name>-postgres.
+          x-kubernetes-validations:
+            - rule: size(self.metadata.name) <= 63
+              message: Postgres names (<cluster>--<logical name> on the hub) must be at most 63 characters.
+          required: [spec]
+          properties:
+            spec:
+              type: object
+              required: [majorVersion]
+              properties:
+                majorVersion:
+                  type: string
+                  description: Postgres' main version. Small updates come by themselves.
+                  enum: ["18"]
+                # The renderer reads these defaults too (cli/internal/render/platform.go): it counts them, and writes them in the StoredPostgres.
+                resources:
+                  type: object
+                  properties:
+                    cpu:
+                      type: string
+                      description: What it always has. It may use more when there is some left.
+                      default: 100m
+                      pattern: ^[1-9][0-9]*m?$
+                    memory:
+                      type: string
+                      description: What it has, and never more.
+                      default: 512Mi
+                      pattern: ^[1-9][0-9]*[MG]i$
+                    diskSize:
+                      type: string
+                      description: It can grow, and never shrink.
+                      default: 10Gi
+                      pattern: ^[1-9][0-9]*[MGT]i$
+            status:
+              type: object
+              properties:
+                majorVersion:
+                  type: string
+                  description: The version it really runs.
+                diskSize:
+                  type: string
+                  description: The disk it was given.
+                configMapName:
+                  type: string
+                  description: ConfigMap on the workload cluster, in the same namespace, with PGHOST and the other variables that Postgres' own tools read.

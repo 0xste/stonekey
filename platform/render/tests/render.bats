@@ -491,7 +491,7 @@ EOF
   # keeps it apart from every tenant's own project: a namespace can't contain one.
   yq 'select(.kind=="AppProject" and .metadata.name=="team--a.claims")' "$h" >"$ap"
   [ "$(yq -o=json -I=0 '.spec.destinations' "$ap")" = '[{"server":"https://kubernetes.default.svc","namespace":"team--a"}]' ]
-  [ "$(yq -o=json -I=0 '.spec.namespaceResourceWhitelist' "$ap")" = '[{"group":"platform.stonekey.xyz","kind":"Bucket"},{"group":"platform.stonekey.xyz","kind":"Secret"}]' ]
+  [ "$(yq -o=json -I=0 '.spec.namespaceResourceWhitelist' "$ap")" = '[{"group":"platform.stonekey.xyz","kind":"Bucket"},{"group":"platform.stonekey.xyz","kind":"Postgres"},{"group":"platform.stonekey.xyz","kind":"Secret"}]' ]
   [ "$(yq '.spec.clusterResourceWhitelist | length' "$ap")" = 0 ]
   # The other hub: workload clusters by registered name.
   yq 'select(.kind=="AppProject" and .metadata.name=="team--a")' "$GITOPS_DIR/clusters/_hub/hub/tenants/team--a/_tenant.yaml" >"$ap"
@@ -509,7 +509,7 @@ EOF
   done
   # Groups it may change things in, with how many kinds: the same as its project's list. Reading more is fine, but never Secrets.
   changes() { yq -N 'select(.kind == "Role") | .rules[] | select(.verbs | contains(["create"])) | (.apiGroups[0]) as $g | .resources[] | $g + " " + .' "$1" | grep . | sort; }
-  listed() { P="$1" yq -N 'select(.kind == "AppProject" and .metadata.name == strenv(P)) | .spec.namespaceResourceWhitelist[] | .group + " " + (.kind | downcase | sub("y$", "ie")) + "s"' "$hub" | grep . | sort; }
+  listed() { P="$1" yq -N 'select(.kind == "AppProject" and .metadata.name == strenv(P)) | .spec.namespaceResourceWhitelist[] | .group + " " + (.kind | downcase | sub("y$", "ie") | sub("s$", "se")) + "s"' "$hub" | grep . | sort; }
   some="$(changes "$cluster")"; [ -n "$some" ]; [ "$some" = "$(listed team--a)" ]; [ "$(changes "$hub")" = "$(listed team--a.claims)" ]
   [ -z "$(yq -N 'select(.kind == "Role") | .rules[] | select((.apiGroups[] == "") and (.resources[] | test("^(secrets|[*]|configmaps|pods/exec)$"))) | .resources[]' "$hub" "$cluster" | grep . )" ]
   [ -z "$(yq -N 'select(.kind == "Role") | .rules[].verbs[] | select(test("[*]|escalate|bind|impersonate"))' "$hub" "$cluster" | grep .)" ]

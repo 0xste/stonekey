@@ -95,7 +95,7 @@ configs:
         end
       end
       return hs
-    resource.customizations.health.platform.stonekey.xyz_Secret: |
+    resource.customizations.health.platform.stonekey.xyz_Secret: &claim |
       hs = { status = "Progressing", message = "Waiting for Crossplane to reconcile" }
       if obj.status ~= nil and obj.status.conditions ~= nil then
         for _, c in ipairs(obj.status.conditions) do
@@ -103,8 +103,10 @@ configs:
             hs.status = "Degraded"; hs.message = c.message; return hs
           end
           if c.type == "Ready" and c.status == "True" then
-            hs.status = "Healthy"; hs.message = "Secret ready"; return hs
+            hs.status = "Healthy"; hs.message = "Ready"; return hs
           end
         end
       end
       return hs
+    resource.customizations.health.platform.stonekey.xyz_Postgres: *claim
+    resource.customizations.health.platform.stonekey.xyz_StoredPostgres: *claim

@@ -1,0 +1,10 @@
+apiVersion: platform.stonekey.xyz/v1alpha1
+kind: Postgres
+metadata:
+  name: everything
+spec:
+  majorVersion: "18"
+  resources:
+    cpu: 500m
+    memory: 1Gi
+    diskSize: 20Gi

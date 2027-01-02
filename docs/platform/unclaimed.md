@@ -1,6 +1,6 @@
 # Spec: what nobody claims any more
 
-Status: **agreed.** Built for buckets: the mark, and claims that come back (step 1). The job isn't built, so until then [a person removes them](data-deletion.md#removing-a-bucket-nobody-claims).
+Status: **agreed.** Built for buckets and databases: the mark, and claims that come back (step 1). The job isn't built, so until then [a person removes them](data-deletion.md#removing-a-bucket-nobody-claims).
 
 ## The rule
 **For everything that holds data: take away the reference and the access at once, and clean up later, on one schedule.**
@@ -11,7 +11,7 @@ A claim points at data and never owns it. So removing a claim, a service or a te
 | --- | --- | --- |
 | **Bucket** | The service's right to use it | Its files expire, then the bucket goes |
 | **Secret** | The right to read it, and the copy in the cluster | **Nothing,** unless its owner [asks for it](#secrets-stay) |
-| **Database,** once there is one | Its user and its way in over the network | A last backup, then the database |
+| **Database** | Its user and its way in over the network | A last backup, then the database |
 | **Queue or stream,** once there is one | The right to send and receive | What is still in it, then the queue |
 | **Backups** of any of these | Nobody but the platform team can read them | They go last, one round after what they are a copy of |
 

@@ -1,0 +1,234 @@
+# Who may use a database (docs/platform/postgres.md). The database itself is a StoredPostgres (platform/hub/crossplane/postgres/stored-postgres.yaml).
+#   in OpenBao                            a rule for what the database's own authority signs, and a role that only the claiming service on this cluster can use
+#   in the team's namespace               a SecretProviderClass: the certificate, which the driver puts in the pod's memory and renews, and a ConfigMap: how to connect
+#   in the team's namespace for databases the way in over the network for this service, and its login
+# Removing the claim removes all of it, apart from the login: what the service made in the database belongs to that.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: postgres
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  compositeTypeRef:
+    apiVersion: platform.stonekey.xyz/v1alpha1
+    kind: Postgres
+  mode: Pipeline
+  pipeline:
+    - step: render
+      functionRef:
+        name: function-go-templating
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- $xr := .observed.composite.resource }}
+            {{- $xrName := $xr.metadata.name }}
+            {{- $ns := $xr.metadata.namespace }}
+            {{- $labels := $xr.metadata.labels | default dict }}
+            {{- $name := index $labels "stonekey.xyz/logical-name" | default "" }}
+            {{- $service := index $labels "stonekey.xyz/service" | default "" }}
+            {{- $cluster := index $labels "stonekey.xyz/cluster" | default "" }}
+            {{- if or (not $name) (not $service) (not $cluster) }}
+            {{- fail "Postgres XR must carry the labels stonekey.xyz/logical-name, service and cluster (set by stonekey-render.sh)" }}
+            {{- end }}
+            ---
+            apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
+            kind: ExtraResources
+            requirements:
+              stored:
+                apiVersion: platform.stonekey.xyz/v1alpha1
+                kind: StoredPostgres
+                namespace: stonekey-postgres
+                matchLabels:
+                  stonekey.xyz/tenant: {{ $ns | quote }}
+                  stonekey.xyz/logical-name: {{ $name | quote }}
+                  stonekey.xyz/cluster: {{ $cluster | quote }}
+            {{- /* Crossplane asks twice: the second time with what was found. */}}
+            {{- if hasKey (.extraResources | default dict) "stored" }}
+            {{- $stored := dig "stored" "items" list .extraResources }}
+            {{- if ne (len $stored) 1 }}
+            {{- fail (printf "found %d databases for claim %s of %s on %s, want 1 (stonekey-render.sh writes it)" (len $stored) $name $ns $cluster) }}
+            {{- end }}
+            {{- $database := (first $stored).resource }}
+            {{- $db := $database.spec }}
+            {{- if or (ne $db.cluster $cluster) (ne $db.tenant $ns) (ne $db.name $name) }}
+            {{- fail (printf "database %s is not the one of claim %s of %s on %s" $database.metadata.name $name $ns $cluster) }}
+            {{- end }}
+            {{- $ready := false }}
+            {{- range dig "status" "conditions" list $database }}
+            {{- if and (eq .type "Ready") (eq .status "True") }}{{ $ready = true }}{{ end }}
+            {{- end }}
+            {{- /* Postgres cuts a longer name off, and then two services could have the same. */}}
+            {{- $login := printf "%s--%s" $ns $service }}
+            {{- if gt (len $login) 63 }}{{ $login = printf "%s-%s" ($login | trunc 54 | trimSuffix "-") ($login | sha256sum | trunc 8) }}{{ end }}
+            {{- $authority := printf "postgres/%s/%s/%s" $cluster $ns $name }}
+            {{- $role := printf "%s--%s-postgres" $ns $name }}
+            {{- $files := printf "/secrets/%s-postgres" $name }}
+            ---
+            apiVersion: pki.vault.m.upbound.io/v1alpha1
+            kind: SecretBackendRole
+            metadata:
+              name: {{ $xrName }}-postgres
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: signs
+            spec:
+              forProvider:
+                backend: {{ $authority }}
+                name: {{ $login }}
+                allowedDomains: [{{ $login }}]
+                allowBareDomains: true
+                allowLocalhost: false
+                allowIpSans: false
+                enforceHostnames: false
+                clientFlag: true
+                serverFlag: false
+                keyType: ec
+                keyBits: 256
+                maxTtl: "3600"
+                noStore: true # the driver asks for one every minute
+              providerConfigRef: { kind: ClusterProviderConfig, name: openbao }
+            ---
+            apiVersion: vault.vault.m.upbound.io/v1alpha1
+            kind: Policy
+            metadata:
+              name: {{ $xrName }}-postgres
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: policy
+            spec:
+              forProvider:
+                name: {{ $cluster }}--{{ $role }}
+                policy: |
+                  path "{{ $authority }}/issue/{{ $login }}" { capabilities = ["update"] }
+              providerConfigRef: { kind: ClusterProviderConfig, name: openbao }
+            ---
+            apiVersion: jwt.vault.m.upbound.io/v1alpha1
+            kind: AuthBackendRole
+            metadata:
+              name: {{ $xrName }}-postgres
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: role
+            spec:
+              forProvider:
+                backend: {{ $cluster }}
+                roleName: {{ $role }}
+                roleType: jwt
+                boundAudiences: [openbao]
+                boundSubject: system:serviceaccount:{{ $ns }}:{{ $service }}
+                userClaim: sub
+                tokenPolicies: [{{ $cluster }}--{{ $role }}]
+                tokenTtl: 600
+              providerConfigRef: { kind: ClusterProviderConfig, name: openbao }
+            ---
+            apiVersion: kubernetes.m.crossplane.io/v1alpha1
+            kind: Object
+            metadata:
+              name: {{ $xrName }}-postgres-mount
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: mount
+            spec:
+              forProvider:
+                manifest:
+                  apiVersion: secrets-store.csi.x-k8s.io/v1
+                  kind: SecretProviderClass
+                  metadata:
+                    name: {{ $name }}-postgres-secret
+                    namespace: {{ $ns }}
+                    labels:
+                      stonekey.xyz/logical-name: {{ $name | quote }}
+                      stonekey.xyz/managed-by: crossplane
+                  spec:
+                    provider: openbao
+                    parameters:
+                      # shortcut: the local address. Real hubs need their own, with TLS, from the EnvironmentConfig.
+                      baoAddress: http://openbao.openbao.svc.cluster.local:8200
+                      baoAuthMountPath: {{ $cluster }}
+                      roleName: {{ $role }}
+                      # The key and its certificate are in one file, so they change together.
+                      objects: |
+                        {{- $ask := printf "secretPath: %s/issue/%s, method: PUT, secretArgs: { common_name: %s, format: pem_bundle, ttl: 1h }" $authority $login $login }}
+                        - { objectName: login.pem, secretKey: certificate, filePermission: 0440, {{ $ask }} }
+                        - { objectName: ca.crt, secretKey: issuing_ca, {{ $ask }} }
+              providerConfigRef: { kind: ClusterProviderConfig, name: {{ $cluster }} }
+            ---
+            apiVersion: kubernetes.m.crossplane.io/v1alpha1
+            kind: Object
+            metadata:
+              name: {{ $xrName }}-postgres-network
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: network
+            spec:
+              forProvider:
+                manifest:
+                  apiVersion: cilium.io/v2
+                  kind: CiliumNetworkPolicy
+                  metadata: { name: {{ $name }}-service, namespace: {{ $ns }}--postgres }
+                  spec:
+                    endpointSelector: { matchLabels: { cnpg.io/cluster: {{ $name }} } }
+                    ingress:
+                      - fromEndpoints: [{ matchLabels: { k8s:io.kubernetes.pod.namespace: {{ $ns }}, app.kubernetes.io/instance: {{ $service }} } }]
+                        toPorts: [{ ports: [{ port: "5432", protocol: TCP }] }]
+              providerConfigRef: { kind: ClusterProviderConfig, name: {{ $cluster }} }
+            ---
+            apiVersion: kubernetes.m.crossplane.io/v1alpha1
+            kind: Object
+            metadata:
+              name: {{ $xrName }}-postgres-login
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: login
+            spec:
+              managementPolicies: [Observe, Create, Update]
+              forProvider:
+                manifest:
+                  apiVersion: postgresql.cnpg.io/v1
+                  kind: DatabaseRole
+                  metadata: { name: {{ $name }}--{{ $login }}, namespace: {{ $ns }}--postgres }
+                  spec: { cluster: { name: {{ $name }} }, name: {{ $login }}, login: true, inRoles: [app], disablePassword: true }
+              providerConfigRef: { kind: ClusterProviderConfig, name: {{ $cluster }} }
+            ---
+            # Contract with the workload chart (envFrom), delivered to the workload cluster.
+            apiVersion: kubernetes.m.crossplane.io/v1alpha1
+            kind: Object
+            metadata:
+              name: {{ $xrName }}-postgres
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: connection
+                {{- if not $ready }}
+                gotemplating.fn.crossplane.io/ready: "False"
+                {{- end }}
+            spec:
+              forProvider:
+                manifest:
+                  apiVersion: v1
+                  kind: ConfigMap
+                  metadata:
+                    name: {{ $name }}-postgres
+                    namespace: {{ $ns }}
+                    labels:
+                      stonekey.xyz/logical-name: {{ $name | quote }}
+                      stonekey.xyz/managed-by: crossplane
+                  data:
+                    PGHOST: {{ $name }}-rw.{{ $ns }}--postgres.svc
+                    PGPORT: "5432"
+                    PGDATABASE: app
+                    PGUSER: {{ $login }}
+                    PGSSLMODE: verify-full
+                    PGSSLCERT: {{ $files }}/login.pem
+                    PGSSLKEY: {{ $files }}/login.pem
+                    PGSSLROOTCERT: {{ $files }}/ca.crt
+              providerConfigRef: { kind: ClusterProviderConfig, name: {{ $cluster }} }
+            ---
+            apiVersion: platform.stonekey.xyz/v1alpha1
+            kind: Postgres
+            status:
+              {{- with dig "status" "majorVersion" "" $database }}
+              majorVersion: {{ . | quote }}
+              {{- end }}
+              diskSize: {{ $db.diskSize }}
+              configMapName: {{ $name }}-postgres
+            {{- end }}
+    - step: ready
+      functionRef:
+        name: function-auto-ready

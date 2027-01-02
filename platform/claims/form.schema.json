@@ -12,6 +12,7 @@
       "properties": { "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" } }
     },
     "stage": { "enum": ["experimental", "stable"] },
+    "notInProduction": { "description": "Why production refuses it. Every experimental kind needs it, and teams read it.", "$ref": "#/definitions/text" },
     "owners": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/text" } },
     "platforms": {
       "description": "Every provider in the inventory it works on, and what it builds on there. Anything but what the platform has already needs the reason.",

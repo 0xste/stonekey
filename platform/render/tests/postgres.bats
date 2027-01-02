@@ -65,12 +65,12 @@ LIST
   [[ "$(values .image.tag)" =~ ^"$version"@sha256:[0-9a-f]{64}$ ]] || false
 }
 
-@test "stored postgres: Crossplane deletes nothing on a cluster, and can't bind other roles than the two" {
+@test "stored postgres: Crossplane only deletes a service's way in on a cluster, and can't bind other roles than the two" {
   ours="$databases"
   diff <(rights ClusterRole stonekey-crossplane-postgres) - <<'LIST'
 core secrets - get,create,update,patch
-cilium.io ciliumnetworkpolicies - get,create,update,patch
-postgresql.cnpg.io clusters - get,create,update,patch
+cilium.io ciliumnetworkpolicies - get,create,update,patch,delete
+postgresql.cnpg.io clusters,databaseroles - get,create,update,patch
 LIST
   yq '.spec.pipeline[].input.inline.template' platform/hub/crossplane/registration/composition.yaml >"$BATS_TEST_TMPDIR/registration"
   diff <(grep -E 'resources: \[(namespaces|rolebindings|clusterroles)\]' "$BATS_TEST_TMPDIR/registration" | sed 's/^ *//') - <<'LIST'

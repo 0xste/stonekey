@@ -6,7 +6,7 @@ metadata:
   labels: { pod-security.kubernetes.io/enforce: restricted }
   annotations: { argocd.argoproj.io/sync-wave: "-1" }
 ---
-# A database itself, apart from who uses it (docs/platform/postgres.md). Not for tenants. Nothing makes one yet. What comes of it: stored-postgres.yaml,
+# A database itself, apart from who uses it (docs/platform/postgres.md). Not for tenants: the renderer writes one for each claim (claims/postgres/). What comes of it: stored-postgres.yaml,
 # and a place in the operator's list (composition.yaml).
 apiVersion: apiextensions.crossplane.io/v2
 kind: CompositeResourceDefinition
@@ -47,6 +47,7 @@ spec:
                 namespaceReady:
                   type: boolean
                   description: Its namespace is there, with the operator's rights. Without them the operator stops, for every team. Once true, it stays true.
+                majorVersion: { type: string, description: The version it really runs. }
 ---
 apiVersion: apiextensions.crossplane.io/v2
 kind: CompositeResourceDefinition

@@ -77,7 +77,7 @@ kind: ValidatingAdmissionPolicyBinding
 metadata: { name: tenant-setups-rights, annotations: { argocd.argoproj.io/sync-wave: "-2" } }
 spec: { policyName: tenant-setups-rights, validationActions: [Deny] }
 ---
-# The same limits as the renderer's (cli/internal/render/network.go): other tenants, public addresses and names, and the cluster's storage.
+# The same limits as the renderer's (cli/internal/render/network.go): other tenants, public addresses and names, the team's databases, and the cluster's storage.
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata: { name: tenant-setups-network, annotations: { argocd.argoproj.io/sync-wave: "-2" } }
@@ -112,7 +112,7 @@ spec:
         object.kind != "NetworkPolicy" || object.metadata.name == "tenant" || [variables.inwards.map(r, r.?from.orValue([])), variables.outwards.map(r, r.?to.orValue([]))]
         .all(rules, rules.all(peers, size(peers) > 0 && peers.all(p, has(p.ipBlock)
         || p.all(k, k == "namespaceSelector") && has(p.namespaceSelector.matchLabels) && p.namespaceSelector.all(k, k == "matchLabels") && size(p.namespaceSelector.matchLabels) == 1
-        && p.namespaceSelector.matchLabels[?"kubernetes.io/metadata.name"].orValue("").contains("--"))))
+        && p.namespaceSelector.matchLabels[?"kubernetes.io/metadata.name"].orValue("").split("--").size() == 2)))
       message: A service only opens to another tenant, by name.
     - expression: >-
         variables.inwards.all(r, r.?from.orValue([]).all(p, !has(p.ipBlock))) && variables.outwards.all(r, r.?to.orValue([]).all(p, !has(p.ipBlock)
@@ -124,10 +124,13 @@ spec:
         object.kind != "CiliumNetworkPolicy" || !has(object.specs) && object.spec.all(k, k in ["endpointSelector", "egress", "egressDeny"])
         && object.spec.endpointSelector == variables.service && variables.cilium.all(r, has(r.toPorts) && size(r.toPorts) > 0 && (r.all(k, k in ["toEndpoints", "toPorts"])
         ? r.toEndpoints == [{"matchLabels": {"k8s:io.kubernetes.pod.namespace": "kube-system", "k8s-app": "kube-dns"}}]
+        || size(r.toEndpoints) > 0 && r.toEndpoints.all(e, e.all(k, k == "matchLabels") && size(e.?matchLabels.orValue({})) == 2
+        && e.matchLabels[?"k8s:io.kubernetes.pod.namespace"].orValue("") == object.metadata.namespace + "--postgres" && e.matchLabels[?"cnpg.io/cluster"].orValue("") != "")
+        && r.toPorts == [{"ports": [{"port": "5432", "protocol": "TCP"}]}]
         : r.all(k, k in ["toServices", "toPorts"])
         ? r.toServices.all(t, t in ["aws-emulator", "s3-compatible"].map(n, {"k8sService": {"serviceName": n, "namespace": n}}))
         : r.all(k, k in ["toFQDNs", "toPorts"]) && size(r.toFQDNs) > 0 && r.toPorts.all(q, q.ports.all(n, n.port == "443" && n.?protocol.orValue("") == "TCP"))))
-      message: A service only reaches DNS, the cluster's storage and public names over HTTPS.
+      message: A service only reaches DNS, a database of its own team, the cluster's storage and public names over HTTPS.
     - expression: >-
         variables.names.all(n, n.all(k, k in ["matchName", "matchPattern"])
         && (!has(n.matchPattern) || n.matchPattern.matches("^[*][.](s3[.][a-z0-9-]+[.]amazonaws[.]com|storage[.]googleapis[.]com)$"))

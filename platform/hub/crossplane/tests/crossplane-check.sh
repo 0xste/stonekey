@@ -183,7 +183,7 @@ echo "== platform manifests"
 manifests="$platform/packages/packages.yaml,$platform/config/provider-configs.yaml"
 for d in "$infra"/claims/*/definition.yaml; do manifests+=",$d"; done
 manifests+=",$stored_xrd,$platform/registration/definition.yaml,$platform/registration/composition.yaml"
-for f in "$bucket_dir"/{,stored-bucket/}composition*.yaml "$infra/claims/secret/composition.yaml"; do manifests+=",$f"; done
+for f in "$bucket_dir"/{,stored-bucket/}composition*.yaml "$infra"/claims/{secret,postgres}/composition.yaml "$platform/postgres/stored-postgres.yaml"; do manifests+=",$f"; done
 for e in "$out"/envs-full/*.yaml; do manifests+=",$e"; done
 if ! "$XP" resource validate "${validate_flags[@]}" "$out/extensions.yaml" "$manifests" >"$out/platform.validate" 2>&1; then
   err "crossplane resource validate failed"
@@ -200,7 +200,7 @@ finish_case "validate packages, provider configs, XRDs, compositions (one per st
 # it must carry the XRD, every composition and the emulators, and none of these test fixtures.
 pub="$out/published"
 NO_COMMIT=1 GITOPS_DIR="$pub" "$infra/platform/render/publish-platform.sh" >"$out/publish.log" 2>&1 || err "publish-platform.sh failed"
-for f in crossplane/xrds/{bucket,secret,stored-bucket}/definition.yaml crossplane/xrds/{bucket,secret}/composition.yaml emulators/openbao/openbao.yaml; do
+for f in crossplane/xrds/{bucket,postgres,secret,stored-bucket}/definition.yaml crossplane/xrds/{bucket,postgres,secret}/composition.yaml emulators/openbao/openbao.yaml; do
   [ -f "$pub/platform/hub/$f" ] || err "published hub tree has no $f"
 done
 for f in "$bucket_dir"/stored-bucket/composition-*.yaml; do
@@ -524,8 +524,59 @@ N=second C=local-dev-1 T=acme--shop READY=true database stonekey-postgres >"$op/
 "$XP" render "${engine_flags[@]}" --timeout=5m --observed-resources="$op/before" --xrd="$op/StoredPostgres.yaml" "$op/second.yaml" "$pg/stored-postgres.yaml" "$out/functions.yaml" >"$r.second" 2>"$r.err" || err "crossplane render failed"
 yq -N 'select(.kind == "Object") | .spec.forProvider.manifest | select(.metadata.name != "second*")' "$r.second" >"$op/shared-2"
 diff "$op/shared-1" "$op/shared-2" >"$r.diff" || err "two databases of a team don't agree on their namespace: $(cat "$r.diff")"
-eq "what only one of them has" "$(yq -N 'select(.kind == "Object") | .spec.forProvider.manifest | select(.metadata.name == "second*") | .kind + "/" + .metadata.name' "$r.second" | xargs)" "Secret/second-clients Cluster/second"
+eq "what only one of them has" "$(yq -N 'select(.kind == "Object") | .spec.forProvider.manifest | select(.metadata.name == "second*") | .kind + "/" + .metadata.name' "$r.second" | xargs)" "Secret/second-certificates Cluster/second"
 finish_case "stored postgres, two databases of a team"
+
+# The claim: who may use a database. The second service's login is too long for Postgres.
+long="a-very-long-name-of-a-service-that-somebody-chose-for-it"
+pg_claim() { # <service> <tenant of the database> <cluster of the database> <database's status, as JSON>
+  r="$out/renders/postgres-claim-$1.yaml"
+  S="$1" G="$GROUP_VERSION" yq -n '{"apiVersion": strenv(G), "kind": "Postgres", "metadata": {"name": "local-dev-1--orders", "namespace": "acme--shop", "labels": {"stonekey.xyz/logical-name": "orders",
+    "stonekey.xyz/service": strenv(S), "stonekey.xyz/cluster": "local-dev-1"}}, "spec": {"majorVersion": "18"}}' >"$r.claim"
+  N=orders C="$3" T="$2" READY=true database stonekey-postgres | T="$2" C="$3" STATUS="$4" yq '.metadata.labels = {"stonekey.xyz/tenant": strenv(T), "stonekey.xyz/logical-name": "orders", "stonekey.xyz/cluster": strenv(C)} | .status = (strenv(STATUS) | from_json)' >"$r.stored"
+  "$XP" render "${engine_flags[@]}" --timeout=5m -x ${OBSERVED:+--observed-resources="$OBSERVED"} --required-resources="$r.stored" --xrd="$infra/claims/postgres/definition.yaml" \
+    "$r.claim" "$infra/claims/postgres/composition.yaml" "$out/functions.yaml" >"$r" 2>"$r.err"
+}
+made() { yq -N "select(.kind == \"$1\") | .spec.forProvider | $2" "$r" | grep .; }
+there() { K="$1" yq -N "select(.kind == \"Object\") | .spec.forProvider.manifest | select(.kind == strenv(K)) | $2" "$r" | grep .; }
+logins=()
+for s in api "$long-1" "$long-2"; do
+  pg_claim "$s" acme--shop local-dev-1 '{"majorVersion": "18", "conditions": [{"type": "Ready", "status": "True"}]}' || err "crossplane render failed: $(cat "$r.err")"
+  login="$(there ConfigMap .data.PGUSER)"; logins+=("$login"); at=postgres/local-dev-1/acme--shop/orders
+  [ "${#login}" -le 63 ] || err "the login $login is longer than Postgres takes"
+  eq "who may ask" "$(made AuthBackendRole '.backend + " " + .boundSubject + " " + (.boundAudiences + .tokenPolicies | join(" "))')" "local-dev-1 system:serviceaccount:acme--shop:$s openbao local-dev-1--acme--shop--orders-postgres"
+  eq "what for" "$(made Policy '.name + ": " + (.policy | trim)')" "local-dev-1--acme--shop--orders-postgres: path \"$at/issue/$login\" { capabilities = [\"update\"] }"
+  eq "what is signed" "$(made SecretBackendRole '[.backend, .name, (.allowedDomains | join(",")), .clientFlag, .serverFlag, .allowLocalhost, .allowIpSans, .maxTtl] | join(" ")')" "$at $login $login true false false false 3600"
+  eq "what is mounted" "$(there SecretProviderClass '.metadata.namespace + "/" + .metadata.name + " " + (.spec.parameters | .baoAuthMountPath + " " + .roleName + (.objects | from_yaml
+    | [.[] | " " + .objectName + "=" + .secretPath + ":" + .secretKey + ":" + .secretArgs.common_name] | join("")))')" \
+    "acme--shop/orders-postgres-secret local-dev-1 acme--shop--orders-postgres login.pem=$at/issue/$login:certificate:$login ca.crt=$at/issue/$login:issuing_ca:$login"
+  eq "who may read the key" "$(there SecretProviderClass '.spec.parameters.objects | from_yaml | .[0].filePermission')" 0440
+  eq "who gets in" "$(there CiliumNetworkPolicy '.metadata.namespace + " " + .spec.endpointSelector.matchLabels."cnpg.io/cluster" + " " + (.spec.ingress | length) + " " + (.spec.ingress[0].fromEndpoints[0].matchLabels | to_entries | map(.value) | join("/"))')" \
+    "acme--shop--postgres orders 1 $s/acme--shop"
+  eq "what it is in the database" "$(there DatabaseRole '[.metadata.namespace, .spec.cluster.name, .spec.name, .spec.login, (.spec.inRoles | join(",")), .spec.disablePassword, .spec.superuser // "-"] | join(" ")')" "acme--shop--postgres orders $login true app true -"
+  eq "what stays without the claim" "$(yq -N 'select(.kind == "Object") | .spec.forProvider.manifest.kind + " " + (.spec.managementPolicies // ["*"] | join(","))' "$r" | grep -vE '[ ,](\*|Delete)(,|$)')" "DatabaseRole Observe,Create,Update"
+  eq "the variables" "$(there ConfigMap '.metadata.name + " " + (.data | to_entries | map(.key + "=" + .value) | join(" "))')" \
+    "orders-postgres PGDATABASE=app PGHOST=orders-rw.acme--shop--postgres.svc PGPORT=5432 PGSSLCERT=/secrets/orders-postgres/login.pem PGSSLKEY=/secrets/orders-postgres/login.pem PGSSLMODE=verify-full PGSSLROOTCERT=/secrets/orders-postgres/ca.crt PGUSER=$login"
+  eq "what the team sees" "$(yq -N 'select(.kind == "Postgres") | .status | [.majorVersion, .diskSize, .configMapName] | join(" ")' "$r")" "18 $(yq .spec.diskSize "$r.stored") orders-postgres"
+  "$XP" resource validate "${validate_flags[@]}" "$out/extensions.yaml" "$r" >"$r.validate" 2>&1 || err "crossplane resource validate failed"
+  finish_case "postgres claim of service $s" "$r.validate"
+done
+yq -N 'select(.kind != "Postgres") | .apiVersion + "/" + .kind + "\tacme--shop/" + .metadata.name + "\tpostgres-claim"' "$r" >>"$out/hub-objects.tsv"
+eq "the logins" "${logins[*]}" "acme--shop--api acme--shop--a-very-long-name-of-a-service-that-somebod-93ff3288 acme--shop--a-very-long-name-of-a-service-that-somebod-df14881f"
+finish_case "postgres claim, a long login is shortened and stays unique"
+# All that the claim makes is there and ready. Then it is the database that counts.
+pg_claim api acme--shop local-dev-1 '{}' || err "crossplane render failed: $(cat "$r.err")"
+yq 'select(.kind != "Postgres") | .status.conditions = [{"type": "Ready", "status": "True", "reason": "Test", "lastTransitionTime": "2026-01-01T00:00:00Z"}]' "$r" >"$out/renders/postgres-claim.observed"
+for is in True False; do
+  OBSERVED="$out/renders/postgres-claim.observed" pg_claim api acme--shop local-dev-1 '{"conditions": [{"type": "Ready", "status": "'$is'"}]}' || err "crossplane render failed: $(cat "$r.err")"
+  eq "with a database that is ready: $is" "$(yq -N 'select(.kind == "Postgres") | .status.conditions[] | select(.type == "Ready") | .status' "$r")" "$is"
+done
+finish_case "postgres claim, not ready before its database"
+for other in "beta--web local-dev-1" "acme--shop local-acceptance-1"; do
+  pg_claim api ${other% *} ${other#* } '{}' && err "it takes a database of $other"
+  grep -q "found 0 databases" "$r.err" || err "another error: $(cat "$r.err")"
+  finish_case "postgres claim, not with a database of ${other% *} on ${other#* }"
+done
 
 # --- 3. cross-checks -----------------------------------------------------------------------------
 echo "== naming"

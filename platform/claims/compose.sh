@@ -37,6 +37,8 @@ while IFS= read -r f; do
   yq '[.spec.compositeTypeRef.apiVersion + "/" + .spec.compositeTypeRef.kind, "'"$n $env"'", "," + (.metadata.labels // {} | to_entries | map(.key + "=" + .value) | join(",")) + ","] | join("	")' "$f" >>"$W/compositions.tsv"
 done < <(find "$src" -name 'composition*.yaml' | sort)
 
+find "$src" -name definition.yaml -exec yq -N '.spec.group + "/" + .spec.versions[].name + "/" + .spec.names.kind' {} + >"$W/defined"
+
 xrs=("$W"/xrs/*/*/*.yaml)
 [ "${#xrs[@]}" -gt 0 ] || die "no objects in $W/xrs"
 id() { sed "s#^$W/xrs/##; s#/#__#g; s#\.yaml\$##"; }
@@ -48,8 +50,11 @@ while IFS=$'\t' read -r f kind labels; do
     for l in $labels; do [[ "$clabels" == *",$l,"* ]] || continue 2; done
     found+=("$number")
   done <"$W/compositions.tsv"
+  # What the platform makes for more than this claim has its composition, and its tests, elsewhere. Here it counts as it is: what the claim asked it for.
+  i="$(id <<<"$f")"
+  [ "${#found[@]}" != 0 ] || grep -qxF "$kind" "$W/defined" || { mkdir -p "$W/made/$(dirname "${i//__//}")"; yq 'del(.metadata.labels, .metadata.annotations)' "$f" >"$W/made/${i//__//}.yaml"; continue; }
   [ "${#found[@]}" = 1 ] || die "$(id <<<"$f"): ${#found[@]} compositions for $kind with $labels, want 1"
-  i="$(id <<<"$f")"; values="index .Values \"$i\""; [ "${found[0]#* }" != 0 ] || values="omit ($values) \"context\""
+  values="index .Values \"$i\""; [ "${found[0]#* }" != 0 ] || values="omit ($values) \"context\""
   { echo "{{- with $values }}"; cat "$W/templates/${found[0]% *}"; echo "{{- end }}"; } >"$chart/templates/$i.yaml"
 done < <(yq -N '[filename, .apiVersion + "/" + .kind, (.spec.crossplane.compositionSelector.matchLabels // {} | to_entries | map(.key + "=" + .value) | join(" "))] | join("	")' "${xrs[@]}")
 

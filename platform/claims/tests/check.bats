@@ -21,6 +21,10 @@ refuses() { # <texts in the message>
 change() { # <file> <text> <new text>: every place it is in
   grep -qF -- "$2" "$1"; FROM="$2" TO="$3" perl -0pi -e 's/\Q$ENV{FROM}\E/$ENV{TO}/g' "$1"
 }
+postgres() { # the clusters a database can be on, as production refuses it
+  form="$R/claims/postgres/form.yaml"; cp "$INFRA"/platform/inventory/{clusters,regions}.yaml "$R/platform/inventory/"
+  cp -R "$INFRA/tenant/example-service/.stonekey" "$R/tenant/example-service/"
+}
 form() { cp "$INFRA/claims/bucket/form.yaml" "$form"; yq -i "$1" "$form"; }
 
 @test "every kind of claim in the repository passes its check" {
@@ -51,6 +55,12 @@ form() { cp "$INFRA/claims/bucket/form.yaml" "$form"; yq -i "$1" "$form"; }
   check; [ "$status" -eq 0 ]; [[ "$output" == *"can't be stable: isolation"* ]] || false
   form '.stage = "stable"'; refuses "it can't be stable, as this isn't proven yet: isolation"
   form '.stage = "stable" | .answers[] = {"notApplicable": "Only for this test."}'; check; [ "$status" -eq 0 ]
+  form '.stage = "stable" | .answers[] = {"notApplicable": "Only for this test."} | .notInProduction = "Because."'; refuses "notInProduction has to go"
+}
+
+@test "form: what isn't stable says why production refuses it" {
+  postgres; yq -i 'del(.notInProduction)' "$form"
+  run "$R/platform/claims/check.sh" postgres; [ "$status" -ne 0 ]; [[ "$output" == *"needs notInProduction"* ]] || false
 }
 
 @test "form: only its own name, and platforms we have" {
@@ -92,7 +102,30 @@ form() { cp "$INFRA/claims/bucket/form.yaml" "$form"; yq -i "$1" "$form"; }
   change "$bucket/composition.yaml" '                    namespace: {{ $ns }}
 ' ''
   form '.makes += "rbac.authorization.k8s.io/v1 ClusterRole"'
-  refuses "can't read what these give" "ClusterRole,RolePolicy with Allow Condition" "outside the tenant's namespace: ClusterRole"
+  refuses "can't read what these give" "ClusterRole,RolePolicy with Allow Condition" "outside the tenant's namespaces: ClusterRole"
+}
+
+@test "rights: a wider way in to a database is refused, and so is a field that the check doesn't know" {
+  postgres; f="$R/claims/postgres/composition.yaml"
+  wider() { # <what it is> <text> <new text> <what the check says>
+    cp "$INFRA/claims/postgres/composition.yaml" "$f"; change "$f" "$2" "$3"
+    run "$R/platform/claims/check.sh" postgres; [ "$status" -ne 0 ] && [[ "$output" == *"$4"* ]] || { echo "$1: $output"; return 1; }
+  }
+  wider "every service of the team" ', app.kubernetes.io/instance: {{ $service }} } }]' ' } }]' "/: 5432/TCP on"
+  wider "a second way in" "                        toPorts: [{" "                        toPorts: []
+                      - fromEntities: [cluster]
+                        toPorts: [{" "CiliumNetworkPolicy with fromEntities"
+  wider "another service's sign-in" 'boundSubject: system:serviceaccount:{{ $ns }}:{{ $service }}' 'boundSubject: system:serviceaccount:{{ $ns }}:web' "system:serviceaccount:<tenant>:web"
+  wider "a sign-in by pattern" 'userClaim: sub' 'userClaim: sub
+                boundClaims: { sub: "*" }' "AuthBackendRole with boundClaims"
+  wider "every certificate" '/issue/{{ $login }}" {' '/issue/*" {' "Policy with path"
+  wider "a second rule" 'capabilities = ["update"] }' 'capabilities = ["update"] }
+                  path "sys/*" { capabilities = ["sudo"] }' "Policy with path"
+  wider "a certificate for any name" 'enforceHostnames: false' 'enforceHostnames: false
+                allowAnyName: true' "SecretBackendRole with allowAnyName"
+  wider "a certificate for a server" 'serverFlag: false' 'serverFlag: true' ": server on"
+  wider "an administrator" 'inRoles: [app],' 'inRoles: [app, pg_read_all_data],' ": pg_read_all_data on"
+  wider "another sort of administrator" 'inRoles: [app],' 'inRoles: [app], superuser: true,' "DatabaseRole with superuser"
 }
 
 @test "settings: one that only some platforms have, or no example uses, is refused" {

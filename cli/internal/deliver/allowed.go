@@ -116,8 +116,8 @@ func (d *Delivery) ownBucket(ctx context.Context, c change) error {
 			return d.refuse("%s is another tenant's", c.path)
 		}
 	}
-	if c.deleted {
-		return nil
+	if c.deleted { // no render does: without a claim it stays, with a mark
+		return d.refuse("%s can't be deleted", c.path)
 	}
 	text, err := d.git(ctx, "show", ":"+c.path)
 	if err != nil {

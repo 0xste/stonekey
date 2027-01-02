@@ -140,13 +140,24 @@ Without backups it stays **experimental**, and production refuses it.
 3. **Built in four pull requests:** the operator with its rights and disk storage for a local cluster; `StoredPostgres`; the claim, its checks and limits; and the example service, with the list below as a test.
 
 ## Done when
-On a local cluster:
+Each line is a test that runs by itself, and was seen to fail when what it guards is broken.
+
+**Without a cluster, on every pull request:**
+- The operator's rights: no Secrets outside the namespaces for databases, no commands in a pod, no other admission checks. Its network rules are all there, and its image is the pinned one.
+- Its list of namespaces: for no database, one, two of one team, two teams, and a database of another cluster.
+- A field that isn't known, a wrong version, a smaller disk, and a claim over the limit are refused. So is any database in production.
+- A new team's name that is too long for a kind on the list, or that could be a team's second namespace, is refused. A team that is already there can still deploy.
+- A login that is too long is shortened, and two such logins never become the same.
+
+**On a local cluster:**
 - The example service writes a row and reads it back.
 - A second database for the same service, and one for another service of the team, work next to it. The other service can't sign in to the first.
 - A password is refused, also for administrators, and no Secret has one.
 - Another tenant can't connect, and its certificate is refused.
+- From a database's pod, nothing of another team's databases can be read or changed.
 - A connection still works after the certificate was renewed.
 - The database is killed, and the row is still there.
+- A team gets its first database while another team's is in use, which goes on without an error.
 - The claim is removed: the service can't connect any more, and the data is still there. Claimed again, the row is back.
 
 ## Later

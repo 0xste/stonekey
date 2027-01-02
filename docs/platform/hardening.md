@@ -87,8 +87,9 @@ Each refusal above is only useful if somebody hears of it. Alerts for: a refused
 ## In steps
 1. **On the laptop, now:** A2, A3, A7, B2, B5, B6, and the first step of A1. No cloud needed.
 2. **With GitHub:** A5 and A6. Protection needs a paid plan or a public repository.
-3. **Together with the AWS layout:** the rest of A1, A4, A8 to A11, B3, B4, B7 to B11.
-4. **After that:** C1 to C4, and somebody from outside tries to break in.
+3. **Before the first real hub:** A4 and B3.
+4. **Together with the AWS layout:** the rest of A1, A8 to A11, B4, B7 to B11.
+5. **After that:** C1 to C4, and somebody from outside tries to break in.
 
 **Each finding gets a test that fails today,** so it can't come back quietly.
 

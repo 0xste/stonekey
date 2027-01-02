@@ -10,11 +10,22 @@ export KIND_EXPERIMENTAL_PROVIDER=docker   # not for Podman
 make up                                    # a hub and one cluster
 PROVIDERS=kind make render                 # deploy the example service
 make test                                  # test it end to end
-make ui                                    # Argo CD on http://localhost:8080
 make down-all                              # delete all of it
 ```
 
 More: [local setup](docs/platform/local.md)
+
+### Local pages
+Each command keeps its page open until you stop it, and prints who to sign in as.
+
+| Page | Shows | Open it with |
+| --- | --- | --- |
+| [Argo CD](http://localhost:8080) | What is deployed, and if it is healthy | `make ui` |
+| [OpenBao](http://localhost:8200/ui/) | Teams' secrets | `make secrets-ui` |
+| [Traffic map](http://localhost:12000) | Which service talks to which | `make traffic-map` |
+| [Grafana](http://localhost:3000) | Logs, metrics and traces. Not there if published with `TELEMETRY=off` | `make telemetry-ui` |
+
+Services answer on `http://<service>.<org>--<repo>.<region>.<env>.stonekey.localhost:8088`, after `make edge-up`.
 
 ## Principles
 1. Simplicity over everything else.

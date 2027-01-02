@@ -41,3 +41,164 @@ apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding
 metadata: { name: tenant-setups-place, annotations: { argocd.argoproj.io/sync-wave: "-2" } }
 spec: { policyName: tenant-setups-place, validationActions: [Deny] }
+---
+# A project decides what Argo CD deploys, where, and as whom.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata: { name: tenant-setups-projects, annotations: { argocd.argoproj.io/sync-wave: "-2" } }
+spec:
+  failurePolicy: Fail
+  # The setups' own project, for the repositories a tenant may be deployed from: those its setup comes from.
+  paramKind: { apiVersion: argoproj.io/v1alpha1, kind: AppProject }
+  matchConstraints:
+    resourceRules: [{ apiGroups: [argoproj.io], apiVersions: ["*"], operations: [CREATE, UPDATE], resources: [appprojects] }]
+  matchConditions:
+    - { name: setups, expression: 'request.userInfo.username == "system:serviceaccount:argocd:tenant-setups"' }
+  variables:
+    - { name: name, expression: object.metadata.name }
+    - { name: claims, expression: 'object.metadata.name.endsWith(".claims")' }
+    - { name: tenant, expression: 'object.metadata.name.replace(".claims", "", 1)' }
+    - { name: hub, expression: '"https://kubernetes.default.svc"' }
+  validations:
+    - expression: >-
+        object.spec.all(k, k in ["description", "sourceRepos", "destinations", "clusterResourceWhitelist", "namespaceResourceWhitelist", "destinationServiceAccounts", "roles"])
+      message: A tenant's project has a setting that the renderer doesn't make.
+    - expression: >-
+        size(object.spec.?sourceRepos.orValue([])) > 0 && object.spec.sourceRepos.all(r, r in params.spec.sourceRepos)
+      message: A tenant is only deployed from the platform's own repository of what runs.
+    - expression: >-
+        size(object.spec.?destinations.orValue([])) > 0 && object.spec.destinations.all(d, d.?namespace.orValue("") == variables.tenant && (variables.claims
+        ? d.?server.orValue("") == variables.hub && d.?name.orValue("") == ""
+        : d.?server.orValue("") == "" && !(d.?name.orValue("") in ["", "in-cluster"]) && !d.name.contains("*")))
+      message: A tenant's project only leads to its own namespace, on a cluster by name, or on the hub for its claims.
+    - expression: >-
+        size(object.spec.?clusterResourceWhitelist.orValue([])) == 0
+        && size(object.spec.?namespaceResourceWhitelist.orValue([])) > 0 && object.spec.namespaceResourceWhitelist.all(k, variables.claims
+        ? k.group == "platform.stonekey.xyz" && !(k.kind in ["*", "StoredBucket"])
+        : k.group + "/" + k.kind in ["/Service", "/ServiceAccount", "apps/Deployment", "autoscaling/HorizontalPodAutoscaler", "externaldns.k8s.io/DNSEndpoint",
+        "gateway.envoyproxy.io/BackendTrafficPolicy", "gateway.networking.k8s.io/HTTPRoute", "policy/PodDisruptionBudget"])
+      message: A tenant's project allows a kind that isn't for tenants.
+    - expression: >-
+        size(object.spec.?destinationServiceAccounts.orValue([])) == 1 && object.spec.destinationServiceAccounts.all(a,
+        a.server == (variables.claims ? variables.hub : "*") && a.namespace == variables.tenant && a.defaultServiceAccount == "tenant-deployers:" + variables.tenant)
+      message: A tenant is deployed as its own identity.
+    - expression: >-
+        size(object.spec.?roles.orValue([])) <= 1 && object.spec.?roles.orValue([]).all(r, r.all(k, k in ["name", "description", "groups", "policies"]) && r.name == "owners"
+        && r.groups.all(g, g.matches("^([A-Za-z0-9_-]+|[A-Za-z0-9-]+:[A-Za-z0-9._-]+)$"))
+        && r.policies.all(p, p in ["applications, get", "applications, sync", "applications, action/apps/Deployment/restart", "logs, get"]
+        .map(a, "p, proj:" + variables.name + ":owners, " + a + ", " + variables.name + "/*, allow")))
+      message: A tenant's owners are people and teams by name, and only look, deploy again and restart.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata: { name: tenant-setups-projects, annotations: { argocd.argoproj.io/sync-wave: "-2" } }
+spec:
+  policyName: tenant-setups-projects
+  paramRef: { name: tenant-setups, namespace: argocd, parameterNotFoundAction: Deny }
+  validationActions: [Deny]
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata: { name: tenant-setups-rights, annotations: { argocd.argoproj.io/sync-wave: "-2" } }
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules: [{ apiGroups: [rbac.authorization.k8s.io], apiVersions: ["*"], operations: [CREATE, UPDATE], resources: [roles, rolebindings] }]
+  matchConditions:
+    - { name: setups, expression: 'request.userInfo.username == "system:serviceaccount:argocd:tenant-setups"' }
+  validations:
+    - expression: object.metadata.name == "deployer"
+      message: A tenant has one role and one binding, called deployer.
+    # Its claims, and what the owners' page shows.
+    - expression: >-
+        object.kind != "Role" || object.?rules.orValue([]).all(r, !has(r.nonResourceURLs)
+        && (r.apiGroups == ["platform.stonekey.xyz"] && !r.resources.exists(k, k.contains("*") || k.contains("/") || k == "storedbuckets")
+        && r.verbs.all(v, v in ["get", "create", "update", "patch", "delete"])
+        || r.apiGroups == [""] && r.resources.all(k, k in ["pods", "pods/log"]) && r.verbs == ["get"]
+        || r.apiGroups == [""] && r.resources == ["events"] && r.verbs == ["list"]
+        || r.apiGroups == ["apps"] && r.resources == ["replicasets"] && r.verbs == ["get"]))
+      message: A tenant's identity only gets its claims on the hub, and a look at its programs.
+    - expression: >-
+        object.kind != "RoleBinding" || object.roleRef.kind == "Role" && object.roleRef.name == "deployer" && size(object.?subjects.orValue([])) == 1
+        && object.subjects.all(s, s.kind == "ServiceAccount" && s.name == object.metadata.namespace && s.?namespace.orValue("") == "tenant-deployers")
+      message: A tenant's rights are for its own identity only.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata: { name: tenant-setups-rights, annotations: { argocd.argoproj.io/sync-wave: "-2" } }
+spec: { policyName: tenant-setups-rights, validationActions: [Deny] }
+---
+# What Crossplane makes outside the hub for a tenant. Crossplane adds to the spec by itself, so what was there before may stay.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata: { name: tenant-setups-access, annotations: { argocd.argoproj.io/sync-wave: "-2" } }
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - { apiGroups: [vault.vault.m.upbound.io], apiVersions: ["*"], operations: [CREATE, UPDATE], resources: [policies] }
+      - { apiGroups: [jwt.vault.m.upbound.io], apiVersions: ["*"], operations: [CREATE, UPDATE], resources: [authbackendroles] }
+      - { apiGroups: [iam.aws.m.upbound.io], apiVersions: ["*"], operations: [CREATE, UPDATE], resources: [roles] }
+      - { apiGroups: [eks.aws.m.upbound.io], apiVersions: ["*"], operations: [CREATE, UPDATE], resources: [podidentityassociations] }
+  matchConditions:
+    - { name: setups, expression: 'request.userInfo.username == "system:serviceaccount:argocd:tenant-setups"' }
+  variables:
+    - { name: to, expression: object.spec.forProvider }
+    - { name: before, expression: "oldObject == null ? dyn({}) : dyn(oldObject.spec.forProvider)" }
+    - { name: tenant, expression: object.metadata.namespace }
+    - { name: vault, expression: 'object.kind in ["Policy", "AuthBackendRole"]' }
+    # owners and owner-teams, or for one service: owners--<service> and owner-teams--<service>
+    - { name: service, expression: 'variables.vault && object.metadata.name.contains("--") ? object.metadata.name.split("--", 2)[1] : ""' }
+    - { name: role, expression: 'variables.tenant + (variables.service == "" ? "" : "--" + variables.service)' }
+    - { name: path, expression: 'variables.tenant + (variables.service == "" ? "" : "/" + variables.service)' }
+    - { name: external, expression: 'object.metadata.?annotations[?"crossplane.io/external-name"].orValue("")' }
+    - { name: named, expression: 'variables.tenant + "-" + object.metadata.name.split("--", 2)[1]' }
+    - name: fields
+      expression: >-
+        {"Policy": ["name", "policy"],
+        "AuthBackendRole": ["backend", "roleName", "roleType", "userClaim", "boundClaims", "oidcScopes", "allowedRedirectUris", "tokenPolicies", "tokenTtl", "tokenMaxTtl"],
+        "Role": ["description", "assumeRolePolicy"],
+        "PodIdentityAssociation": ["region", "clusterName", "namespace", "serviceAccount", "roleArnRef"]}[object.kind]
+  validations:
+    - expression: >-
+        object.spec.all(k, k in ["forProvider", "providerConfigRef", "managementPolicies"]
+        || oldObject != null && k in oldObject.spec && oldObject.spec[k] == object.spec[k]) && object.spec.?managementPolicies.orValue(["*"]) == ["*"]
+        && object.spec.providerConfigRef.kind == "ClusterProviderConfig" && object.spec.providerConfigRef.name == (variables.vault ? "openbao" : "default")
+        && variables.to.all(k, k in variables.fields || k in variables.before && variables.before[k] == variables.to[k])
+      message: A tenant's access has a setting that the renderer doesn't make.
+    # The name of what it is about, outside the hub. For a cloud role that is <namespace>-<service>, cut at 55, and a hash, which a rule can't make again.
+    - expression: >-
+        object.kind == "Role"
+        ? variables.external.matches("^.+-[0-9a-f]{8}$") && variables.external.substring(0, size(variables.external) - 9)
+        == variables.named.substring(0, size(variables.named) < 55 ? size(variables.named) : 55)
+        : variables.external == (oldObject == null ? "" : oldObject.metadata.?annotations[?"crossplane.io/external-name"].orValue(""))
+      message: A tenant's access is to something of its own.
+    - expression: >-
+        object.kind != "Policy" || object.metadata.name.startsWith("owners") && variables.to.name == "owners--" + variables.role
+        && variables.to.policy == 'path "secret/data/' + variables.path + '/*" { capabilities = ["create", "update", "patch"] }' + "\n"
+        + 'path "secret/metadata/' + variables.path + '/*" { capabilities = ["read", "list"] }' + "\n"
+      message: A tenant's owners write their own secrets and see the names, and nothing else.
+    - expression: >-
+        object.kind != "AuthBackendRole" || object.metadata.name.matches("^owner(s|-teams)(--.+)?$")
+        && variables.to.backend == "oidc" && variables.to.roleType == "oidc" && variables.to.userClaim == "preferred_username"
+        && variables.to.roleName == variables.role + (object.metadata.name.startsWith("owner-teams") ? ".team" : "")
+        && variables.to.tokenPolicies == ["owners--" + variables.role] && variables.to.tokenTtl <= 3600 && variables.to.tokenMaxTtl <= 3600
+        && variables.to.allowedRedirectUris == ["http://localhost:8200/ui/vault/auth/oidc/oidc/callback"]
+        && size(variables.to.boundClaims) == 1 && (object.metadata.name.startsWith("owner-teams")
+        ? variables.to.boundClaims[?"groups"].orValue("").matches("^[A-Za-z0-9-]+:[A-Za-z0-9._-]+(,[A-Za-z0-9-]+:[A-Za-z0-9._-]+)*$")
+        : variables.to.boundClaims[?"preferred_username"].orValue("").matches("^[A-Za-z0-9_-]+(,[A-Za-z0-9_-]+)*$"))
+      message: Only a tenant's owners, by name, sign in to its secrets, and only for an hour.
+    - expression: >-
+        object.kind != "Role" || variables.to.assumeRolePolicy
+        == '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"pods.eks.amazonaws.com"},"Action":["sts:AssumeRole","sts:TagSession"]}]}'
+      message: A tenant's cloud role is for its pods only.
+    - expression: >-
+        object.kind != "PodIdentityAssociation" || variables.to.namespace == variables.tenant
+        && object.metadata.name == variables.to.clusterName + "--" + variables.to.serviceAccount
+        && variables.to.roleArnRef.name == object.metadata.name && variables.to.roleArnRef.?namespace.orValue(variables.tenant) == variables.tenant
+      message: A tenant's service only gets its own cloud role.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata: { name: tenant-setups-access, annotations: { argocd.argoproj.io/sync-wave: "-2" } }
+spec: { policyName: tenant-setups-access, validationActions: [Deny] }

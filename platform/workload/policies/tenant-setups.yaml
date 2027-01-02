@@ -44,3 +44,151 @@ apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding
 metadata: { name: tenant-setups-place, annotations: { argocd.argoproj.io/sync-wave: "-2" } }
 spec: { policyName: tenant-setups-place, validationActions: [Deny] }
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata: { name: tenant-setups-rights, annotations: { argocd.argoproj.io/sync-wave: "-2" } }
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules: [{ apiGroups: [rbac.authorization.k8s.io], apiVersions: ["*"], operations: [CREATE, UPDATE], resources: [roles, rolebindings] }]
+  matchConditions:
+    - { name: setups, expression: 'request.userInfo.username == "system:serviceaccount:argocd:tenant-setups"' }
+  validations:
+    - expression: object.metadata.name == "deployer"
+      message: A tenant has one role and one binding, called deployer.
+    # What the chart makes, and what the owners' page shows.
+    - expression: >-
+        object.kind != "Role" || object.?rules.orValue([]).all(r, !has(r.nonResourceURLs) && size(r.?apiGroups.orValue([])) == 1
+        && (r.verbs.all(v, v in ["get", "create", "update", "patch", "delete"]) && r.resources.all(k, r.apiGroups[0] + "/" + k in ["/services", "/serviceaccounts",
+        "apps/deployments", "autoscaling/horizontalpodautoscalers", "externaldns.k8s.io/dnsendpoints", "gateway.envoyproxy.io/backendtrafficpolicies",
+        "gateway.networking.k8s.io/httproutes", "policy/poddisruptionbudgets"])
+        || r.apiGroups == [""] && r.resources.all(k, k in ["pods", "pods/log"]) && r.verbs == ["get"]
+        || r.apiGroups == [""] && r.resources == ["events"] && r.verbs == ["list"]
+        || r.apiGroups == ["apps"] && r.resources == ["replicasets"] && r.verbs == ["get"]))
+      message: A tenant's identity only gets what the chart makes, and a look at its programs.
+    - expression: >-
+        object.kind != "RoleBinding" || object.roleRef.kind == "Role" && object.roleRef.name == "deployer" && size(object.?subjects.orValue([])) == 1
+        && object.subjects.all(s, s.kind == "ServiceAccount" && s.name == object.metadata.namespace && s.?namespace.orValue("") == "tenant-deployers")
+      message: A tenant's rights are for its own identity only.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata: { name: tenant-setups-rights, annotations: { argocd.argoproj.io/sync-wave: "-2" } }
+spec: { policyName: tenant-setups-rights, validationActions: [Deny] }
+---
+# The same limits as the renderer's (cli/internal/render/network.go): other tenants, public addresses and names, and the cluster's storage.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata: { name: tenant-setups-network, annotations: { argocd.argoproj.io/sync-wave: "-2" } }
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - { apiGroups: [networking.k8s.io], apiVersions: ["*"], operations: [CREATE, UPDATE], resources: [networkpolicies] }
+      - { apiGroups: [cilium.io], apiVersions: ["*"], operations: [CREATE, UPDATE], resources: [ciliumnetworkpolicies] }
+  matchConditions:
+    - { name: setups, expression: 'request.userInfo.username == "system:serviceaccount:argocd:tenant-setups"' }
+  variables:
+    - { name: private, expression: '["0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.168.0.0/16", "224.0.0.0/3"]' }
+    - { name: service, expression: '{"matchLabels": {"app.kubernetes.io/instance": object.metadata.name}}' }
+    - { name: inwards, expression: 'object.kind == "NetworkPolicy" ? object.spec.?ingress.orValue([]) : []' }
+    - { name: outwards, expression: 'object.kind == "NetworkPolicy" ? object.spec.?egress.orValue([]) : []' }
+    - { name: cilium, expression: 'object.kind == "CiliumNetworkPolicy" ? object.spec.?egress.orValue([]) : []' }
+    - { name: names, expression: 'variables.cilium.filter(r, has(r.toFQDNs)).map(r, r.toFQDNs).flatten()' }
+  validations:
+    # "tenant" is for all pods: each other, the gateway and DNS. Any other is for one service, by name.
+    - expression: >-
+        object.kind != "NetworkPolicy" || object.spec.policyTypes == ["Ingress", "Egress"] && (object.metadata.name == "tenant"
+        ? object.spec.podSelector == {}
+        && variables.inwards.all(r, has(r.from) && size(r.from) > 0 && r.from.all(p, p == {"podSelector": {}}
+        || p == {"namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "envoy-gateway-system"}}}))
+        && variables.outwards.all(r, has(r.to) && size(r.to) > 0 && r.to.all(p, p == {"podSelector": {}}
+        || p == {"namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "kube-system"}}, "podSelector": {"matchLabels": {"k8s-app": "kube-dns"}}}
+        && has(r.ports) && size(r.ports) > 0 && r.ports.all(q, has(q.port) && q.port == 53 && !has(q.endPort))))
+        : object.spec.podSelector == variables.service)
+      message: A tenant's network rules are for one service, or for all with only the gateway and DNS.
+    - expression: >-
+        object.kind != "NetworkPolicy" || object.metadata.name == "tenant" || [variables.inwards.map(r, r.?from.orValue([])), variables.outwards.map(r, r.?to.orValue([]))]
+        .all(rules, rules.all(peers, size(peers) > 0 && peers.all(p, has(p.ipBlock)
+        || p.all(k, k == "namespaceSelector") && has(p.namespaceSelector.matchLabels) && p.namespaceSelector.all(k, k == "matchLabels") && size(p.namespaceSelector.matchLabels) == 1
+        && p.namespaceSelector.matchLabels[?"kubernetes.io/metadata.name"].orValue("").contains("--"))))
+      message: A service only opens to another tenant, by name.
+    - expression: >-
+        variables.inwards.all(r, r.?from.orValue([]).all(p, !has(p.ipBlock))) && variables.outwards.all(r, r.?to.orValue([]).all(p, !has(p.ipBlock)
+        || p.ipBlock.all(k, k in ["cidr", "except"]) && ip.isCanonical(p.ipBlock.cidr.split("/")[0]) && ip(p.ipBlock.cidr.split("/")[0]).family() == 4
+        && has(r.ports) && size(r.ports) > 0 && r.ports.all(q, has(q.port) && !has(q.endPort))
+        && variables.private.all(c, !cidr(c).containsCIDR(p.ipBlock.cidr) && !cidr(p.ipBlock.cidr).containsCIDR(c))))
+      message: A service only reaches public IPv4 addresses, by port.
+    - expression: >-
+        object.kind != "CiliumNetworkPolicy" || !has(object.specs) && object.spec.all(k, k in ["endpointSelector", "egress", "egressDeny"])
+        && object.spec.endpointSelector == variables.service && variables.cilium.all(r, has(r.toPorts) && size(r.toPorts) > 0 && (r.all(k, k in ["toEndpoints", "toPorts"])
+        ? r.toEndpoints == [{"matchLabels": {"k8s:io.kubernetes.pod.namespace": "kube-system", "k8s-app": "kube-dns"}}]
+        : r.all(k, k in ["toServices", "toPorts"])
+        ? r.toServices.all(t, t in ["aws-emulator", "s3-compatible"].map(n, {"k8sService": {"serviceName": n, "namespace": n}}))
+        : r.all(k, k in ["toFQDNs", "toPorts"]) && size(r.toFQDNs) > 0 && r.toPorts.all(q, q.ports.all(n, n.port == "443" && n.?protocol.orValue("") == "TCP"))))
+      message: A service only reaches DNS, the cluster's storage and public names over HTTPS.
+    - expression: >-
+        variables.names.all(n, n.all(k, k in ["matchName", "matchPattern"])
+        && (!has(n.matchPattern) || n.matchPattern.matches("^[*][.](s3[.][a-z0-9-]+[.]amazonaws[.]com|storage[.]googleapis[.]com)$"))
+        && (!has(n.matchName) || n.matchName.matches("^([a-z0-9]([-a-z0-9]*[a-z0-9])?[.])+[a-z]([-a-z0-9]*[a-z0-9])$") && !n.matchName.matches("[.](local|internal|localhost)$")))
+        && (variables.names.all(n, !has(n.matchName) || n.matchName.matches("^(s3[.][a-z0-9-]+[.]amazonaws[.]com|storage[.]googleapis[.]com)$"))
+        || variables.private.all(c, object.spec.?egressDeny.orValue([]).exists(d, c in d.?toCIDR.orValue([]))))
+      message: A service only reaches exact public names, and never a private address behind one.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata: { name: tenant-setups-network, annotations: { argocd.argoproj.io/sync-wave: "-2" } }
+spec: { policyName: tenant-setups-network, validationActions: [Deny] }
+---
+# Whose images run. Nobody that the platform's own check (image-build.yaml) doesn't trust: the same build, and on a laptop the same key.
+# shortcut: the tenant's repository is taken from the setup, as a renamed one keeps its first namespace (docs/platform/tenant-setups.md).
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata: { name: tenant-setups-images, annotations: { argocd.argoproj.io/sync-wave: "-2" } }
+spec:
+  failurePolicy: Fail
+  paramKind: { apiVersion: policies.kyverno.io/v1, kind: ImageValidatingPolicy }
+  matchConstraints:
+    resourceRules: [{ apiGroups: [policies.kyverno.io], apiVersions: ["*"], operations: [CREATE, UPDATE], resources: [namespacedimagevalidatingpolicies] }]
+  matchConditions:
+    - { name: setups, expression: 'request.userInfo.username == "system:serviceaccount:argocd:tenant-setups"' }
+  variables:
+    - { name: trusted, expression: 'params.spec.attestors.filter(t, has(t.cosign.keyless)).map(t, t.cosign.keyless.identities).flatten()' }
+    - { name: keys, expression: 'params.spec.attestors.filter(t, has(t.cosign.key)).map(t, t.cosign.key.data.trim())' }
+    - { name: strict, expression: 'object.spec.validationActions == ["Deny"] && object.spec.failurePolicy == "Fail"' }
+  validations:
+    - expression: >-
+        object.metadata.name == "image-signature" && object.spec.all(k, k in ["validationActions", "failurePolicy", "webhookConfiguration", "credentials", "matchConstraints",
+        "validationConfigurations", "matchImageReferences", "attestors", "validations", "evaluation"])
+        && object.spec.?evaluation.?admission.?enabled.orValue(true)
+        && object.spec.matchImageReferences == [{"glob": "*"}]
+        && object.spec.matchConstraints.all(k, k == "resourceRules" || k in ["namespaceSelector", "objectSelector"] && object.spec.matchConstraints[k] == {} || k == "matchPolicy")
+        && object.spec.matchConstraints.resourceRules.exists(r, r.apiGroups == [""] && r.resources == ["pods"] && r.operations == ["CREATE", "UPDATE"] && !has(r.resourceNames))
+      message: A tenant's image check looks at every image of every pod.
+    - expression: >-
+        variables.strict || object.spec.validationActions == ["Audit"] && object.spec.failurePolicy == "Ignore" && (oldObject == null || oldObject.spec.validationActions == ["Audit"])
+      message: Where unsigned images are refused, they stay refused.
+    - expression: >-
+        size(object.spec.validations) == 1 && object.spec.validations[0].expression in ["", "attestors.laptop, "].map(l,
+        "(images.containers + images.initContainers + images.ephemeralContainers) .all(i, verifyImageSignatures(i, [" + l + "attestors.tenant, attestors.platform]) > 0)")
+      message: A tenant's image check asks for a signature on every image.
+    - expression: >-
+        object.spec.attestors.all(a, a.all(k, k in ["name", "cosign"]) && (a.name == "laptop"
+        ? a.cosign.all(k, k in ["key", "ctlog"]) && a.cosign.key.all(k, k == "data") && a.cosign.key.data.trim() in variables.keys
+        : a.name in ["tenant", "platform"] && a.cosign.all(k, k == "keyless") && a.cosign.keyless.all(k, k in ["identities", "additionalExtensions"])
+        && size(a.cosign.keyless.identities) > 0 && a.cosign.keyless.identities.all(i, i in variables.trusted)
+        && a.cosign.keyless.?additionalExtensions.orValue({}).all(k, k == "githubWorkflowRepository")
+        && a.cosign.keyless.?additionalExtensions[?"githubWorkflowRepository"].orValue("").matches("^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$")
+        && (a.name == "tenant" || a.cosign.keyless.identities.all(i, i.subject.startsWith("https://github.com/" + a.cosign.keyless.additionalExtensions.githubWorkflowRepository + "/")))))
+        && (!object.spec.?credentials.?allowInsecureRegistry.orValue(false) || params.spec.?credentials.?allowInsecureRegistry.orValue(false))
+        && object.spec.?credentials.orValue({}).all(k, k == "allowInsecureRegistry")
+      message: A tenant's images come from the platform's build, as its own check has it.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata: { name: tenant-setups-images, annotations: { argocd.argoproj.io/sync-wave: "-2" } }
+spec:
+  policyName: tenant-setups-images
+  paramRef: { name: image-build, parameterNotFoundAction: Deny }
+  validationActions: [Deny]

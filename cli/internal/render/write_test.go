@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -51,14 +52,42 @@ func TestRun(t *testing.T) {
 		t.Fatalf("Run() wrote\n%s\nwant\n%s", strings.Join(first.paths(), "\n"), strings.Join(want, "\n"))
 	}
 
-	// The claim goes, and with it the bucket and the rule that opened the way to it. What is left stays.
+	// The claim goes, and with it the rule that opened the way to the bucket. The bucket itself stays, marked once.
 	if err := os.Remove(filepath.Join(r.ServiceDir, "claims", "b.yaml")); err != nil {
 		t.Fatal(err)
 	}
 	_, err = run(t, r, dir)
 	fails(t, err, "")
-	if got := files(t, dir); len(got) != 4 || exists(filepath.Join(dir, acceptance, "team/shop/api/claims")) {
-		t.Errorf("after removing the claim: %v", got.paths())
+	marked := files(t, dir)
+	if len(marked) != 5 || exists(filepath.Join(dir, acceptance, "team/shop/api/claims")) {
+		t.Errorf("after removing the claim: %v", marked.paths())
+	}
+	stored := marked.match("clusters/kind/acceptance/eu-central/_buckets/*.yaml")[0]
+	claimed, err := decodeAll[claim](first[stored])
+	fails(t, err, "")
+	left, err := decodeAll[claim](marked[stored])
+	fails(t, err, "")
+	if left[0].Metadata.Annotations["stonekey.xyz/unclaimed"] != "true" {
+		t.Errorf("no mark:\n%s", marked[stored])
+	}
+	left[0].Metadata.Annotations = nil
+	if !reflect.DeepEqual(left, claimed) {
+		t.Errorf("more than the mark changed:\n%s", marked[stored])
+	}
+	_, err = run(t, r, dir)
+	fails(t, err, "")
+	if got := files(t, dir); got[stored] != marked[stored] {
+		t.Errorf("rendered again:\n%s", got[stored])
+	}
+
+	// It comes back: the same file as at first.
+	if err := writeFile(filepath.Join(r.ServiceDir, "claims", "b.yaml"), bucket); err != nil {
+		t.Fatal(err)
+	}
+	_, err = run(t, r, dir)
+	fails(t, err, "")
+	if got := files(t, dir); got[stored] != first[stored] {
+		t.Errorf("claimed again:\n%s\nwant\n%s", got[stored], first[stored])
 	}
 
 	// A mistake changes nothing.

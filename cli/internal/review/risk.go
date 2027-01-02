@@ -40,6 +40,7 @@ var rules = []rule{
 	{"HTTPRoute", whole(fmt.Sprintf(header, "Request")), added, "header of a request"},
 	{"HTTPRoute", whole(fmt.Sprintf(header, "Response")), added, "header of an answer"},
 	{"HTTPRoute", whole(`\.spec\.rules\[[0-9]+\]\.filters\[(?:Request|Response)HeaderModifier\]\.(?:type|[a-z]+HeaderModifier\.set\[[^]]+\]\.name)`), always(none), ""}, // goes with the value
+	{"StoredBucket", whole(`\.metadata\.annotations\.stonekey\.xyz/unclaimed`), always(high), "bucket without a claim"},
 	// Only what nothing acts on. Others can matter: a namespace's security level is a label too.
 	{"", whole(`(?:\.spec\.template)?\.metadata\.labels\.(?:helm\.sh/chart|app\.kubernetes\.io/version)`), always(none), "version label"},
 }

@@ -76,6 +76,7 @@ func TestCompare(t *testing.T) {
 		"what no rule knows":         {prod + deploy, "      containers:", "      hostNetwork: true\n      containers:", "**High**", "Deployment: `hostNetwork` changes"},
 		"a namespace's security":     {prod + "_cluster/tenants/org--repo/_tenant.yaml", "restricted", "privileged", "**High**", "pod-security.kubernetes.io/enforce` changes"},
 		"a stored bucket goes":       {"clusters/eks/production/us-east/_buckets/a.yaml", "", "", "**High**", "| eks in us-east | StoredBucket `assets` is removed, **but only if it is empty** |"},
+		"a bucket nobody claims":     {"clusters/eks/production/us-east/_buckets/a.yaml", "--assets }", "--assets, annotations: { stonekey.xyz/unclaimed: \"true\" } }", "**High**", "| bucket without a claim: nothing → `true` |"},
 		"a claim goes":               {prod + "org/repo/api/claims/bucket.yaml", "", "", "**High**", "| Bucket `assets` is removed |"},
 		"a new object":               {prod + deploy, "---\n", "---\napiVersion: v1\nkind: ConfigMap\nmetadata: { name: c }\n", "Low", "new ConfigMap `c`"},
 	}

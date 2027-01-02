@@ -16,7 +16,9 @@ import (
 // write replaces the service's files with the new ones, and drops setup that nobody uses any more.
 func (r *renderer) write(ctx context.Context, where *placement) error {
 	next := maps.Clone(r.old)
-	r.removeOld(next, where)
+	if err := r.removeOld(next, where); err != nil {
+		return err
+	}
 	maps.Copy(next, r.out)
 	dropUnusedOnClusters(next)
 	locks := r.hold(next)
@@ -34,8 +36,8 @@ func (r *renderer) write(ctx context.Context, where *placement) error {
 const NotRemoved = "not removed: "
 
 // removeOld removes what the service had where it is rendered now. Where it doesn't ask to run any more it keeps running as it is, until the
-// platform removes it (docs/platform/where-a-service-runs.md).
-func (r *renderer) removeOld(next tree, where *placement) {
+// platform removes it (docs/platform/where-a-service-runs.md). Its buckets stay too, without a claim (docs/platform/unclaimed.md).
+func (r *renderer) removeOld(next tree, where *placement) error {
 	s := r.service
 	rendered := func(provider, env string) bool {
 		return slices.Contains(where.providers, provider) && where.mayRun(provider, env)
@@ -69,13 +71,22 @@ func (r *renderer) removeOld(next tree, where *placement) {
 				left[fmt.Sprintf(NotRemoved+"%s, %s on %s. The service doesn't ask for it any more: ask the platform to remove it", s.name, env, provider)] = true
 			}
 		}
-		if mine && rendered(provider, env) {
+		if !mine || !rendered(provider, env) {
+			continue
+		}
+		if part[4] != "_buckets" {
 			delete(next, p)
+			continue
+		}
+		var err error
+		if next[p], err = unclaimed(next[p]); err != nil {
+			return fmt.Errorf("%s: %w", p, err)
 		}
 	}
 	for _, line := range slices.Sorted(maps.Keys(left)) {
 		fmt.Fprintln(r.Stderr, line)
 	}
+	return nil
 }
 
 // staysOnHub says whether a service's file on a hub belongs to clusters that aren't rendered now.

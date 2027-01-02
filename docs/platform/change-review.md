@@ -2,7 +2,7 @@
 
 Status: **agreed.** Built:
 - Step 1 of [the steps](#in-steps), `make review-change`. It also checks the Kubernetes version of each cluster, and the next one. The new policies aren't checked yet.
-- A first version of steps 3 and 4: [an issue in the tenant's repository](#built-the-first-version) for a change of the platform. Not tried on GitHub yet.
+- A first version of steps 3 and 4: [an issue in the tenant's repository](#built-the-first-version) for a change of the platform. [Tried on GitHub](#tried-on-github) with one tenant.
 
 ## Goal
 An engineer sees what will really change in Kubernetes, and how risky it is, before it happens. They are only asked about what they can judge and what matters.
@@ -118,6 +118,19 @@ A hidden first line in it says which change and repository it is for, and counts
 - **Done means delivered, not healthy.** GitHub can't reach the hub, and the issue says so.
 - **Taken back** is a commit on `main` that says `reverts commit <its commit>` or `reverts #<its number>`, as git and GitHub write it.
 - **What is delivered** is read from the deploy repository. A service, or an environment of one, that wasn't in the newest delivery and isn't locked doesn't count: the tenant doesn't ask for it any more. So between removing a lock and the next delivery, an issue can say Done too early.
+
+#### Tried on GitHub
+With the example tenant, on 1 and 2 January 2027:
+
+| Tried | Issue |
+| --- | --- |
+| A pull request that gives a service one more copy | **Planned**, low |
+| A push to it that breaks the tenant's check | **Needs you**, with the error and one comment |
+| Closing the issue by hand | Opened again |
+| Closing the pull request | **Withdrawn**, closed |
+| A merge ([#58](https://github.com/0xste/stonekey/pull/58)) | **Rolling out** after about 1:30, **Done** and closed after about 2:30, with the delivery in between and nothing pressed |
+
+Not tried: **Stopped**, needing the team after a merge, taking a change back, a pull request from a fork, and more than one tenant.
 
 Not built: `/sign-off` and the 7 days, dates, forecasts, new policies, Kubernetes upgrades, numbers from telemetry, closing only after a day, and production's regions.
 

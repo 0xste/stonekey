@@ -24,14 +24,10 @@ The shape is that of [Nais](https://doc.nais.io/persistence/postgres/reference/s
 
 **Later, as Nais has them:** `pitr.windowDays` with the backups, and `extensions` from a list. A field is added when it does something, as one that changes nothing is refused ([the fast check](claims.md#the-fast-check)).
 
-**A field has to pass three questions,** for every kind of claim. Otherwise the platform decides:
-1. Can a team answer it without knowing which cloud it is on?
-2. Does it mean the same everywhere?
-3. Would two teams answer it differently?
-
+**A field has to pass [three questions](claims.md#conventions),** as for every kind of claim.
 So no network, region, machine type, password or deletion setting. Service, environment and region are known from the folder.
 
-**What comes back:** whether it is ready, and if not why; the version and size it really has; and one file for the service to connect with.
+**What comes back:** whether it is ready, and if not why; the version and size it really has; and the ConfigMap the service connects with.
 
 ## What runs it
 Crossplane picks by where the service runs, as for [buckets](claims-next.md):
@@ -55,9 +51,21 @@ The pod proves who it is with the identity it already has:
 
 - **OpenBao only signs.** It has no login to the database and no way to it over the network. Crossplane sets up who may ask, and never sees a certificate.
 - **The certificate and its key are only in the pod's memory,** put there by the add-on that already does it for [secrets](secrets.md).
-- **A service reads how to connect from one file** each time it connects, so a renewed sign-in needs no restart.
+- **The certificate is a file, read again for each new connection,** so a renewed one needs no restart.
 - **A password is a limited exception,** and not for the clouds or production. It needs its own decision.
 - **CloudNativePG keeps keys of its own,** for encryption and for its copies, as Kubernetes Secrets. They stay in the database's namespace, and no service uses them.
+
+## Names
+For a claim `main` of the service `api` in `acme/shop`, on top of [what every kind of claim does](claims.md#conventions):
+
+| | |
+| --- | --- |
+| Server | One for each claim, never shared |
+| Namespace | `acme--shop--postgres`, made with the team's first database |
+| Database | Always `app` |
+| Login | `acme--shop--api`. Over Postgres' 63 characters it is shortened, with a code that keeps it unique. With only `api`, another team's `api` would have a certificate for the same name |
+| ConfigMap | `main-postgres`, with the variables Postgres' own tools read: `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGSSLMODE`, and where the certificate is: `PGSSLCERT`, `PGSSLKEY`, `PGSSLROOTCERT` |
+| Certificates | An authority for each cluster, so one from development opens nothing in production |
 
 ## Hardening CloudNativePG
 As it is shipped, it may read and change every Secret on the cluster, and it makes a password for each database. What we change, all tried on 2 January 2027 unless it says so:
@@ -74,7 +82,7 @@ As it is shipped, it may read and change every Secret on the cluster, and it mak
 
 **Databases aren't in the team's own namespace,** so the team can't see their keys or change them.
 
-**Each team gets one of its own for them.** A database's pod has an identity that may change every `DatabaseRole` in its namespace, and that is how one makes an administrator. In a namespace
+**Each team gets a second one for them,** `acme--shop--postgres`. A database's pod has an identity that may change every `DatabaseRole` in its namespace, and that is how one makes an administrator. In a namespace
 for all teams, a break-in at one database would reach the others. Not tried yet.
 
 **Still to do:**

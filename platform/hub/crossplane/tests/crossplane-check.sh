@@ -381,7 +381,7 @@ for c in "${fixture_clusters[@]}"; do
   finish_case "$c/secret -> $path" "$r.validate"
 done
 
-# A cluster the hub registers by itself, in the three states it goes through. The logins' tokens reach a composition in a way `crossplane render` can't
+# A cluster the hub registers by itself, in the states it goes through. The logins' tokens reach a composition in a way `crossplane render` can't
 # imitate, so the test writes them into the one line that reads them.
 reg="$platform/registration"; { cat "$tests/registration/hub.yaml"; echo "---"; cat "$all_envs"; } >"$out/registration-hub.yaml"
 register() { # <name> <what is there already, as JSON by composition name>
@@ -416,10 +416,21 @@ yq -N 'select(.metadata.namespace) | .apiVersion + "/" + .kind + "\t" + .metadat
 "$XP" resource validate "${validate_flags[@]}" "$out/extensions.yaml" "$r" >"$r.validate" 2>&1 || err "crossplane resource validate failed"
 finish_case "registration, then the hub's side" "$r.validate"
 
+# After a restart Crossplane no longer knows what this asks for, so it asks without it first.
+all="{ $logins, \"argocd-cluster\": { $ready }, \"kubeconfig\": { $ready }, \"openbao\": { $ready } }"
+register again "$all" || err "crossplane render failed: $(cat "$r.err")"
+eq "the hub's side" "$(yq -N 'select(.kind == "Secret" or .kind == "AuthBackend") | .kind + "/" + .metadata.name' "$r" | sort | paste -sd' ' -)" \
+  "AuthBackend/local-acceptance-1 Secret/cluster-local-acceptance-1 Secret/kubeconfig-local-acceptance-1"
+finish_case "registration, all there already" "$r.err"
+
 # What a composition leaves out is deleted, and with Argo CD's Secret all that runs on the cluster.
 register lost "{ \"argocd-cluster\": { $ready }, \"kubeconfig\": { $ready }, \"openbao\": { $ready } }" && err "a login that is gone for a moment removes the cluster"
 grep -q "everything stays as it is" "$r.err" || err "another error: $(cat "$r.err")"
 finish_case "registration, kept when a login is missing for a moment"
+yq -i 'select(.kind != "ClusterProviderConfig")' "$out/registration-hub.yaml"
+register unconfigured "$all" && err "a ClusterProviderConfig that is gone for a moment removes the cluster"
+grep -q "everything stays as it is" "$r.err" || err "another error: $(cat "$r.err")"
+finish_case "registration, kept when its config is missing for a moment"
 
 # --- 3. cross-checks -----------------------------------------------------------------------------
 echo "== naming"

@@ -157,7 +157,9 @@ spec:
             {{- $argocd := (index $made "argocd-login" | default dict).connectionDetails | default dict }}
             {{- $crossplane := (index $made "crossplane-login" | default dict).connectionDetails | default dict }}
             {{- $complete := and $argocd.token $argocd.ca $crossplane.token $crossplane.ca $config }}
-            {{- if and (not $complete) (or (index $made "argocd-cluster") $made.kubeconfig) }}
+            {{- /* Crossplane asks twice: the second time with what was found. Failing the first time, it would never find anything. */}}
+            {{- $asked := hasKey (.extraResources | default dict) "config" }}
+            {{- if and $asked (not $complete) (or (index $made "argocd-cluster") $made.kubeconfig) }}
             {{- /* What a composition leaves out is deleted, and without Argo CD's Secret so is every application of the cluster. */}}
             {{- fail "a login or the ClusterProviderConfig is missing, so everything stays as it is" }}
             {{- end }}

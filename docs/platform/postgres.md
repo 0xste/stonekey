@@ -67,6 +67,17 @@ For a claim `main` of the service `api` in `acme/shop`, on top of [what every ki
 | ConfigMap | `main-postgres`, with the variables Postgres' own tools read: `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGSSLMODE`, and where the certificate is: `PGSSLCERT`, `PGSSLKEY`, `PGSSLROOTCERT` |
 | Certificates | An authority for each cluster, so one from development opens nothing in production |
 
+## How it is put together
+As for buckets, [the thing itself is apart from who uses it](moving-buckets.md), so the data outlives the claim.
+
+| Part | Made by | What it makes |
+| --- | --- | --- |
+| The operator | Crossplane, once for each cluster that has a database | Its program, and the list of namespaces it works in. The list comes from the databases there are, as a team's deploy may only write its own files |
+| `StoredPostgres`, not for teams | The renderer writes it, next to the stored buckets | The team's namespace for databases, the operator's rights in it, the network rules, and the database |
+| `Postgres`, the claim | The team | The access: who may sign in, the certificate in the pod's memory, and the ConfigMap |
+
+The operator restarts when a team gets its first database on a cluster. Databases keep running meanwhile.
+
 ## Hardening CloudNativePG
 As it is shipped, it may read and change every Secret on the cluster, and it makes a password for each database. What we change, all tried on 2 January 2027 unless it says so:
 
@@ -112,7 +123,7 @@ Without backups it stays **experimental**, and production refuses it.
 ## Order
 1. **The sign-in, by itself:** Postgres and OpenBao in two containers, without a cluster. **Works,** tried on 2 January 2027. A password, another team's certificate and an expired one are refused. A renewed one works without a restart, and an open connection outlives its certificate.
 2. **The same through CloudNativePG,** hardened as above. **Works,** tried on 2 January 2027. Another team's certificate, an administrator's login, a connection without a certificate or without encryption, and another service on the network are all refused.
-3. **The claim,** its composition and its rights on the cluster, with a service that uses it.
+3. **Built in four pull requests:** the operator with its rights and disk storage for a local cluster; `StoredPostgres`; the claim, its checks and limits; and the example service, with the list below as a test.
 
 ## Done when
 On a local cluster:

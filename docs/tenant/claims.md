@@ -57,7 +57,7 @@ The physical name is `<namespace>-<logical name>` plus a short hash of the provi
 
 - **On AWS and Google Cloud the permission is written, but your service can't use it yet:** the network still blocks the address where it gets its identity. No real cluster has been tried. On self-hosted sites the permission isn't built.
 - **Your data is not copied to another region.** If a region's storage is lost, so is what was in it. Production keeps old versions for 30 days, against mistakes. If you need a copy elsewhere, ask the platform team; there is no setting for it yet.
-- **Removing a claim ends your access at once, but never deletes files.** An empty bucket goes. A full one stays until the platform team empties it, so tell them whether you still need it. Renaming a claim is the same, and starts with a new, empty bucket.
+- **Removing a claim ends your access at once, but never deletes files.** The bucket stays, and claiming it again under the same name gives it back. If you don't need it, tell the platform team. Renaming a claim is the same, and starts with a new, empty bucket.
 - There's no replication or backup.
 
 ### Always on

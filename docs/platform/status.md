@@ -38,6 +38,7 @@ details are in the [spec](spec.md).
 | Tenants enter their own secrets | OpenBao's page, Dex, access from `CODEOWNERS` | ✅ [^github] | ⛔️ | ⛔️ | ⛔️ |
 | Postgres | Flyway for schema changes | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
 | Moving a service to another cluster keeps its bucket | Crossplane | ✅ | ⛔️ | ⛔️ | ⛔️ |
+| A bucket whose claim is removed stays with its files, and claiming it again gives it back ([how](data-deletion.md)) | The renderer, Crossplane | ✅ | ⛔️ | ⛔️ | ⛔️ |
 | Handing a bucket to another service or tenant | Agreed ([design](moving-buckets.md)), not built | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
 | **Safety** | | | | | |
 | Tenants kept apart in the cluster and on the hub; one's broken setup doesn't hold up another | Argo CD projects, namespaces | ✅ | 🟡 | 🟡 | 🟡 |

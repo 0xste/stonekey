@@ -1,6 +1,6 @@
 # Spec: what changes before any real provider
 
-Status: **agreed.** Nothing here is built. It follows from two designs, for [AWS](https://github.com/0xste/stonekey/pull/43) and [Google Cloud](https://github.com/0xste/stonekey/pull/44). They were made apart from each other, and then aligned.
+Status: **agreed.** Built: the mark of step 3, but Crossplane may still delete an empty bucket. Nothing else here is. It follows from two designs, for [AWS](https://github.com/0xste/stonekey/pull/43) and [Google Cloud](https://github.com/0xste/stonekey/pull/44). They were made apart from each other, and then aligned.
 
 ## Goal
 Adding a provider is data and a folder of its own files. Nothing in the renderer, the publisher or a tenant's files changes for it. This lists what has to be done once, before the first one. Where the two designs and this one differ, this one counts.
@@ -50,7 +50,7 @@ The render writes it into each stored claim once, and never changes it. A tenant
 ```yaml
 home: { kind: shared, name: data-development, id: "333333333333" }
 tenant: acme/shop
-unclaimed: { since: 2027-01-10, service: assets } # only after the last claim is gone
+# after the last claim is gone, the annotation stonekey.xyz/unclaimed. Since when is in git
 ```
 
 **This is the one thing that can't be undone:** a bucket can't move on either cloud. From `shared` to `own`, new claims go to the new home, and what exists stays. To move one: claim a second bucket, stop writing, copy, switch, drop the old claim.
@@ -170,7 +170,7 @@ Checked in the code on 1 January 2027.
 
 | | Today | Becomes |
 | --- | --- | --- |
-| **10. Removing** | `storedBuckets()` in `claims.go` drops the file, and Crossplane deletes the bucket if it is empty | The file stays, with a mark: since when, and whose it was. Crossplane loses the right to delete |
+| **10. Removing** | `storedBuckets()` in `claims.go` drops the file, and Crossplane deletes the bucket if it is empty | The file stays, with a mark (built). Crossplane loses the right to delete |
 | **11. Claiming again** | A new bucket of the same name | The mark goes, and it is the same bucket |
 | **12. Cleaning up** | Nothing | [The job](unclaimed.md), with a role of its own |
 | **13. Limits** | `platform/inventory/quotas.yaml` has processor, memory and pods | Also how many of each kind of claim |

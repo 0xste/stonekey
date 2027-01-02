@@ -1,6 +1,6 @@
 # Spec: what nobody claims any more
 
-Status: **agreed.** Nothing here is built.
+Status: **agreed.** Built for buckets: the mark, and claims that come back (step 1). The job isn't built, so until then [a person removes them](data-deletion.md#removing-a-bucket-nobody-claims).
 
 ## The rule
 **For everything that holds data: take away the reference and the access at once, and clean up later, on one schedule.**
@@ -31,7 +31,7 @@ the claim, such as `version: 4`, lets them choose one: a normal change with a re
 
 | Step | What happens |
 | --- | --- |
-| **1. The last claim goes** | The access ends at once. The bucket stays, with its safety settings. Its file in git gets a mark: unclaimed, since when, and whose it was |
+| **1. The last claim goes** | The access ends at once. The bucket stays, with its safety settings. Its file in git gets a mark: unclaimed. Whose it was is in it already, and since when is in git |
 | **2. A claim comes back** | The mark goes. Nothing has to be repaired, and every file is there |
 | **3. The job runs** | It lists what is unclaimed, how much is in it, and what is past its waiting time. Those get a rule that expires everything in them |
 | **4. The cloud** | Expires the files by itself, old versions too. That takes a day or more |
@@ -65,8 +65,7 @@ the claim, such as `version: 4`, lets them choose one: a normal change with a re
 - **Whatever must be kept for longer,** by law or in a dispute, gets a line in git that says so, and why. The job leaves it alone.
 
 ## What it replaces
-Until this is built, [removing a claim on a full bucket](data-deletion.md) makes the deletion fail, and a person empties it. No file is lost that way either, but the bucket hangs half deleted, and giving it
-back takes a command.
+Before, removing a claim on a full bucket made the deletion fail, and a person emptied it. No file was lost that way either, but the bucket hung half deleted, and giving it back took a command.
 
 ## Tests
 Each has to fail before the change, and each kind of claim with data has to pass them.
@@ -78,7 +77,7 @@ Each has to fail before the change, and each kind of claim with data has to pass
 - A secret without a claim is still there after every run. One marked for deletion goes on its date, and not when the mark is taken out before.
 
 ## In steps
-1. The mark, and claims that come back. On the laptop, with self-hosted storage and the AWS emulator.
+1. The mark, and claims that come back. **Built,** and tried on the AWS emulator.
 2. The job as a dry run: only the list.
 3. Outside production, for real, with its own role.
 4. Production, with the approval, once there is a real cloud.

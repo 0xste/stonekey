@@ -114,7 +114,7 @@ All on the local clusters. The pattern: **one part waits for another that comes 
 The design recovers *placement and wiring*, not *data*:
 - **Buckets:** in production, S3 and GCS keep old versions for 30 days. Nothing is copied to another region, so a bucket lost with its
   region is lost. A copy elsewhere is up to the tenant.
-- **Removing a claim never deletes files.** A bucket with something in it stays until a person empties it, and [can be given back](data-deletion.md).
+- **Removing a claim never deletes files.** Its bucket stays, and [claiming it again gives it back](data-deletion.md).
 - **Moving a service to another cluster in the same region keeps its bucket** ([how](moving-buckets.md)).
 - **Other capabilities:** no database or Kafka capability exists yet.
 

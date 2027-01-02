@@ -133,7 +133,8 @@ until the tenant repository matches.
   namespace per repository. GitHub organisations can't contain `--`, so two repositories never share one. A
   repository name with `--` is rejected. The Argo CD project has the same name as the namespace.
 - **Argo CD deploys a tenant as `tenant-deployers:<namespace>`,** an identity with rights to that tenant's kinds in that namespace.
-  A project set up wrongly then opens nothing. Only the platform's own project is deployed with Argo CD's admin rights.
+  A project set up wrongly then opens nothing. The setup itself, with those rights in it, comes from
+  [an identity of its own](tenant-setups.md). Only the platform's own project is deployed with Argo CD's admin rights.
 - There is no tenant list: onboarding is the App installation. The workflow passes the repository it
   fetched (`REPOSITORY`), and nothing in the repository can override it.
 - The workflow also passes GitHub's repository ID, which a rename doesn't change. The first render records

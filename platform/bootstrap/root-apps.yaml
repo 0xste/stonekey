@@ -32,7 +32,7 @@ stringData:
   url: ${GITOPS_URL}
 ---
 # The platform's own applications: any object on any cluster, but only from git and the charts we install. The only project
-# without destinationServiceAccounts, so the only one that is deployed with Argo CD's own rights (platform/hub/tenant-deployers.yaml).
+# without destinationServiceAccounts, so the only one that is deployed with Argo CD's own rights.
 # Before every application, which can't start without it.
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
@@ -54,6 +54,34 @@ spec:
     - registry-1.docker.io/envoyproxy
   destinations: [{ server: "*", namespace: "*" }]
   clusterResourceWhitelist: [{ group: "*", kind: "*" }]
+---
+# Every tenant's setup, on the hub and on the clusters: only the kinds in one, and with an identity of its own (platform/hub/tenant-setups.yaml,
+# platform/workload/tenant-setups.yaml). The destinations argocd and default are where its applications point; the objects name their own.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata: { name: tenant-setups, namespace: argocd, annotations: { argocd.argoproj.io/sync-wave: "-3", argocd.argoproj.io/sync-options: "Prune=false,Delete=false" } }
+spec:
+  description: The namespace, rights, owners and network rules of every tenant, and nothing else
+  sourceRepos: ["${GITOPS_URL}"]
+  destinations:
+    - { server: "*", namespace: "*--*" }
+    - { server: "*", namespace: default }
+    - { server: https://kubernetes.default.svc, namespace: argocd }
+  clusterResourceWhitelist: [{ group: "", kind: Namespace }]
+  namespaceResourceWhitelist:
+    - { group: "", kind: LimitRange }
+    - { group: "", kind: ResourceQuota }
+    - { group: argoproj.io, kind: AppProject }
+    - { group: cilium.io, kind: CiliumNetworkPolicy }
+    - { group: eks.aws.m.upbound.io, kind: PodIdentityAssociation }
+    - { group: iam.aws.m.upbound.io, kind: Role }
+    - { group: jwt.vault.m.upbound.io, kind: AuthBackendRole }
+    - { group: networking.k8s.io, kind: NetworkPolicy }
+    - { group: policies.kyverno.io, kind: NamespacedImageValidatingPolicy }
+    - { group: rbac.authorization.k8s.io, kind: Role }
+    - { group: rbac.authorization.k8s.io, kind: RoleBinding }
+    - { group: vault.vault.m.upbound.io, kind: Policy }
+  destinationServiceAccounts: [{ server: "*", namespace: "*", defaultServiceAccount: "argocd:tenant-setups" }]
 ---
 # Argo CD makes this one itself, open to everything. An application that names no project lands here, and gets nothing.
 # Last, so that a hub which still uses it has moved over first.
@@ -123,7 +151,7 @@ spec:
         stonekey.xyz/namespace: '{{ .path.basename }}'
       finalizers: [resources-finalizer.argocd.argoproj.io]
     spec:
-      project: platform
+      project: tenant-setups
       source:
         repoURL: ${GITOPS_URL}
         targetRevision: main
@@ -200,7 +228,7 @@ spec:
         stonekey.xyz/namespace: '{{ .path.basename }}'
       finalizers: [resources-finalizer.argocd.argoproj.io]
     spec:
-      project: platform
+      project: tenant-setups
       source:
         repoURL: ${GITOPS_URL}
         targetRevision: main

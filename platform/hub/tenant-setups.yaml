@@ -1,0 +1,24 @@
+# Argo CD makes each tenant's setup as argocd:tenant-setups, and not as admin (docs/platform/tenant-setups.md). These are its rights on the hub: the
+# kinds in a setup, in any namespace, as a tenant's doesn't exist yet. policies/tenant-setups.yaml keeps it to tenants' namespaces.
+# The account doesn't exist, so nobody can sign in as it. It isn't in tenant-deployers, where Argo CD's page may act as any account.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: { name: tenant-setups }
+rules:
+  - { apiGroups: [""], resources: [namespaces], verbs: [get, create, update, patch, delete] }
+  - { apiGroups: [argoproj.io], resources: [appprojects], verbs: [get, create, update, patch, delete] }
+  - { apiGroups: [vault.vault.m.upbound.io], resources: [policies], verbs: [get, create, update, patch, delete] }
+  - { apiGroups: [jwt.vault.m.upbound.io], resources: [authbackendroles], verbs: [get, create, update, patch, delete] }
+  - { apiGroups: [iam.aws.m.upbound.io], resources: [roles], verbs: [get, create, update, patch, delete] }
+  - { apiGroups: [eks.aws.m.upbound.io], resources: [podidentityassociations], verbs: [get, create, update, patch, delete] }
+  # It may hand out rights that it doesn't have: the tenant's own. Which, and to whom, is up to the rules.
+  - { apiGroups: [rbac.authorization.k8s.io], resources: [roles], verbs: [get, create, update, patch, delete, escalate] }
+  - { apiGroups: [rbac.authorization.k8s.io], resources: [roles], resourceNames: [deployer], verbs: [bind] }
+  - { apiGroups: [rbac.authorization.k8s.io], resources: [rolebindings], verbs: [get, create, update, patch, delete] }
+---
+# After the rules, which are a wave earlier.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: { name: tenant-setups, annotations: { argocd.argoproj.io/sync-wave: "-1" } }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: tenant-setups }
+subjects: [{ kind: ServiceAccount, name: tenant-setups, namespace: argocd }]

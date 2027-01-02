@@ -72,7 +72,7 @@ details are in the [spec](spec.md).
 
 [^geo]: Tested before Cilium became the network, and not since.
 [^gke]: The only GKE cluster in the inventory is a production one, so nothing is delivered there yet.
-[^access]: On AWS-like storage. On the self-hosted kind (Garage) it isn't built, and a bucket with files in it isn't deleted with its claim ([why](claims-next.md#2-bucket-safety)).
+[^access]: On AWS-like storage. On the self-hosted kind (Garage) it isn't built ([why](claims-next.md#2-bucket-safety)).
 [^bao]: The claim is the same everywhere, but OpenBao only runs on a local hub so far: one copy, no TLS, and unlocked by a key made on the machine. Its hourly backups go to storage next to the hub.
 [^github]: With made-up people, and on a laptop [real GitHub accounts](local.md#signing-in-with-the-real-github) too; tried with one person in Grafana. Someone removed from `CODEOWNERS` keeps access until the next deploy; the daily check is not built.
 [^tetragon]: Off by default, as it takes about 170 MB of memory on each node that runs tenants.

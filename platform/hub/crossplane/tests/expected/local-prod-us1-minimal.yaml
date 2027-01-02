@@ -40,6 +40,11 @@ spec:
       stonekey.xyz/logical-name: exports
       stonekey.xyz/managed-by: crossplane
       stonekey.xyz/namespace: transaction-tracing
+  managementPolicies:
+    - Observe
+    - Create
+    - Update
+    - LateInitialize
   providerConfigRef:
     kind: ClusterProviderConfig
     name: default

@@ -488,7 +488,7 @@ aws_cli() { # <aws arguments>, on the cluster's storage
 }
 bucket="$(k -n "$ns" get configmap assets-bucket -o jsonpath='{.data.BUCKET_NAME}')"; was="$(stored -o jsonpath='{.items[*].metadata.uid}')"
 aws_cli put-object --bucket "$bucket" --key kept --body /etc/hostname >/dev/null
-trap 'remove; aws_cli delete-object --bucket "$bucket" --key kept >/dev/null' EXIT   # a full bucket would stay
+trap 'remove; aws_cli delete-object --bucket "$bucket" --key kept >/dev/null' EXIT   # the bucket stays, and the next run finds it
 stored_file="$(ls "$GITOPS_DIR"/clusters/kind/*/*/_buckets/"$bucket.yaml")"; cp "$stored_file" "$side/stored"
 yq -i '.metadata.annotations."stonekey.xyz/unclaimed" = "true"' "$stored_file"
 mv "$svcdir/claims/bucket.yaml" "$side/claim"; commit_as_bot "$GITOPS_DIR" "e2e: $repo leaves $cluster" >/dev/null
@@ -532,11 +532,9 @@ if wait_for 300 no_apps; then ok "no applications left"; else bad "applications 
 if wait_for 300 gone k get ns "$ns"; then ok "namespace gone from $cluster"; else bad "$ns still on $cluster"; fi
 # Its claims and Crossplane's objects live in this namespace, so they are gone too.
 if wait_for 300 gone h get ns "$ns"; then ok "namespace gone from the hub"; else bad "$ns still on the hub"; fi
-refused() { [ -n "$(stored -o jsonpath='{.items[*].metadata.deletionTimestamp}')" ] &&
-  [[ "$(h -n stonekey-buckets get buckets.s3.aws.m.upbound.io "$bucket" -o jsonpath='{.status.conditions[?(@.type=="Synced")].message}')" == *"delete failed"* ]]; }
-if wait_for 120 refused && aws_cli head-object --bucket "$bucket" --key kept >/dev/null; then ok "its bucket has a file in it, so both stay"; else bad "its bucket or the file in it is gone"; fi
-aws_cli delete-object --bucket "$bucket" --key kept >/dev/null
-if wait_for 180 absent stored; then ok "once empty, the bucket goes by itself"; else bad "its bucket is still there"; fi
+if wait_for 180 absent stored && wait_for 60 absent h -n stonekey-buckets get buckets.s3.aws.m.upbound.io "$bucket" &&
+  aws_cli head-object --bucket "$bucket" --key kept >/dev/null; then ok "the hub let go of its bucket, which still has its file"; else bad "the hub still has its bucket, or the file in it is gone"; fi
+aws_cli delete-object --bucket "$bucket" --key kept >/dev/null; aws_cli delete-bucket --bucket "$bucket" >/dev/null || bad "its bucket is empty, and can't be deleted" # as a person would
 no_access() { ! bao policy read "$cluster--$ns--db" && ! bao read "auth/$cluster/role/$ns--db"; }
 if wait_for 60 no_access && bao kv get "secret/$at" >/dev/null; then ok "nobody can read its secret any more, and the value is kept"; else bad "its secret: access is left, or the value is gone"; fi
 bao kv metadata delete "secret/$at" >/dev/null

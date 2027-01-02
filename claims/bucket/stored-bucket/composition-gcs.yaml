@@ -47,10 +47,11 @@ spec:
                 gotemplating.fn.crossplane.io/composition-resource-name: bucket
                 crossplane.io/external-name: {{ $id }}
             spec:
+              # No Delete: whatever goes here, the bucket itself stays (docs/platform/data-deletion.md).
+              managementPolicies: [Observe, Create, Update, LateInitialize]
               forProvider:
                 # GCS reports locations in upper case; sending it that way avoids a perpetual diff.
                 location: {{ $providerRegion | upper }}
-                # Only an empty bucket goes with its claim. A full one stays until a person empties it (docs/platform/data-deletion.md).
                 forceDestroy: false
                 uniformBucketLevelAccess: true
                 publicAccessPrevention: enforced

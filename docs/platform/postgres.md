@@ -1,6 +1,6 @@
 # Spec: a Postgres database as a claim
 
-Status: **draft.** Nothing here is built. The sign-in without a password was tried by itself, and works.
+Status: **agreed.** The sign-in without a password was tried, and works. None of the rest is on `main` yet.
 
 ## Goal
 A team adds one file and its service has a database: reachable only by that service, with no password anywhere, and with data that outlives the service.
@@ -84,11 +84,13 @@ As for buckets, [the thing itself is apart from who uses it](moving-buckets.md),
 
 | Part | Made by | What it makes |
 | --- | --- | --- |
-| The operator | Crossplane, once for each cluster that has a database | Its program, and the list of namespaces it works in. The list comes from the databases there are, as a team's deploy may only write its own files |
+| The operator | Argo CD installs it on every cluster, switched off. Crossplane switches it on where there is a database | Its program, and the list of namespaces it works in. The list comes from the databases there are, as a team's deploy may only write its own files |
 | `StoredPostgres`, not for teams | The renderer writes it, next to the stored buckets | The team's namespace for databases, the operator's rights in it, the network rules, and the database |
 | `Postgres`, the claim | The team | The access: who may sign in, the certificate in the pod's memory, and the ConfigMap |
 
 The operator restarts when a team gets its first database on a cluster. Databases keep running meanwhile.
+
+**A namespace is on the list only once the operator has its rights there.** With one where it has none, it stops for every team. So a `StoredPostgres` says when its namespace is ready, and never takes that back.
 
 ## Hardening CloudNativePG
 As it is shipped, it may read and change every Secret on the cluster, and it makes a password for each database. What we change, all tried on 2 January 2027 unless it says so:
@@ -109,7 +111,8 @@ As it is shipped, it may read and change every Secret on the cluster, and it mak
 for all teams, a break-in at one database would reach the others. Not tried yet.
 
 **Still to do:**
-- Pin the operator's image by digest, and check its signature.
+- Check the signature of the operator's image. It is pinned by digest.
+- Keep CloudNativePG's definitions from being deleted on a cluster. Every database there would go with them.
 - Renew the certificate for standby copies. It needs one from our authority, even without any copies.
 - Tell the two kinds of namespace apart. Logs, runtime alerts and Argo CD's project for setups take any name with `--` for a team's own. A database's logs have to reach its team, and a setup must
   not reach its namespace (the cluster's rules refuse that already).

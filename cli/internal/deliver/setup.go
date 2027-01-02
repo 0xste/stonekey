@@ -136,7 +136,7 @@ func (s *setup) same(ctx context.Context, name string) error {
 			}
 		default: // the network rules
 			dir := filepath.Join(o.ServiceDir, part[2], part[3])
-			values, stores, err := readNetwork(text)
+			values, databases, stores, err := readNetwork(text)
 			if err != nil {
 				return s.refuse("can't read %s: %w", p, err)
 			}
@@ -145,6 +145,11 @@ func (s *setup) same(ctx context.Context, name string) error {
 			}
 			if stores {
 				if err := withBucket(dir); err != nil {
+					return err
+				}
+			}
+			for i, database := range databases {
+				if err := withDatabase(dir, i, database); err != nil {
 					return err
 				}
 			}
@@ -233,7 +238,10 @@ type policy struct {
 	Spec struct {
 		Ingress []struct{ From []peer }
 		Egress  []struct {
-			To         []peer
+			To          []peer
+			ToEndpoints []struct {
+				MatchLabels map[string]string `yaml:"matchLabels"`
+			} `yaml:"toEndpoints"`
 			Ports      []struct{ Port int }
 			ToServices []any `yaml:"toServices"`
 			ToFQDNs    []struct {
@@ -244,8 +252,8 @@ type policy struct {
 	}
 }
 
-// readNetwork reads a service's network values back from its rules, and whether it may reach the storage of buckets.
-func readNetwork(text string) (values string, stores bool, err error) {
+// readNetwork reads a service's network values back from its rules, which databases it may reach, and whether it may reach the storage of buckets.
+func readNetwork(text string) (values string, databases []string, stores bool, err error) {
 	type addressRange struct {
 		CIDR string `yaml:"cidr"`
 		Port int    `yaml:"port"`
@@ -261,7 +269,7 @@ func readNetwork(text string) (values string, stores bool, err error) {
 		if err := d.Decode(&p); errors.Is(err, io.EOF) {
 			break
 		} else if err != nil {
-			return "", false, err
+			return "", nil, false, err
 		}
 		for _, in := range p.Spec.Ingress {
 			for _, f := range in.From {
@@ -274,6 +282,11 @@ func readNetwork(text string) (values string, stores bool, err error) {
 					to = append(to, tenant(t))
 				} else if len(out.Ports) > 0 {
 					ranges = append(ranges, addressRange{t.IPBlock.CIDR, out.Ports[0].Port})
+				}
+			}
+			for _, e := range out.ToEndpoints {
+				if name, ok := e.MatchLabels["cnpg.io/cluster"]; ok { // whose it is isn't read: it is made again as this tenant's
+					databases = append(databases, name)
 				}
 			}
 			pattern := false
@@ -290,12 +303,22 @@ func readNetwork(text string) (values string, stores bool, err error) {
 	}
 	out, err := yaml.Marshal(map[string]any{"network": map[string]any{
 		"allowFrom": from, "allowTo": map[string]any{"tenants": to, "ranges": ranges, "hosts": hosts}}})
-	return string(out), stores, err
+	return string(out), databases, stores, err
 }
 
 // withBucket gives the service a bucket in a region of an environment. What is in it isn't compared.
 func withBucket(dir string) error {
 	return write(filepath.Join(dir, "claims", "any.yaml"), "apiVersion: platform.stonekey.xyz/v1alpha1\nkind: Bucket\nmetadata: { name: any }\n")
+}
+
+// withDatabase gives the service a database in a region of an environment. Only its name is compared, and the order.
+func withDatabase(dir string, i int, name string) error {
+	out, err := yaml.Marshal(map[string]any{"apiVersion": "platform.stonekey.xyz/v1alpha1", "kind": "Postgres", "metadata": map[string]any{"name": name},
+		"spec": map[string]any{"majorVersion": "18", "resources": map[string]any{"cpu": "50m", "memory": "256Mi", "diskSize": "1Gi"}}})
+	if err != nil {
+		return err
+	}
+	return write(filepath.Join(dir, "claims", fmt.Sprintf("database-%03d.yaml", i)), string(out))
 }
 
 func write(file, text string) error {

@@ -4,7 +4,7 @@
 
 setup() {
   cd "$BATS_TEST_DIRNAME/../../.." || return
-  app=platform/hub/addons/postgres-operator.yaml ours=platform/workload/postgres/operator.yaml
+  app=platform/hub/addons/postgres-operator.yaml ours=platform/workload/postgres/operator.yaml databases=platform/workload/postgres/databases.yaml
   values() { yq ".spec.template.spec.source.helm.valuesObject | $1" "$app"; }
 }
 # One line for each right of a role: <groups> <kinds> <names> <verbs>
@@ -63,6 +63,29 @@ LIST
   [ "$(values .image.repository)" = null ]
   version="$(sed -n 's/.*targetRevision: .* # CloudNativePG //p' "$app")"; [ -n "$version" ]
   [[ "$(values .image.tag)" =~ ^"$version"@sha256:[0-9a-f]{64}$ ]] || false
+}
+
+@test "stored postgres: Crossplane deletes nothing on a cluster, and can't bind other roles than the two" {
+  ours="$databases"
+  diff <(rights ClusterRole stonekey-crossplane-postgres) - <<'LIST'
+core secrets - get,create,update,patch
+cilium.io ciliumnetworkpolicies - get,create,update,patch
+postgresql.cnpg.io clusters - get,create,update,patch
+LIST
+  yq '.spec.pipeline[].input.inline.template' platform/hub/crossplane/registration/composition.yaml >"$BATS_TEST_TMPDIR/registration"
+  diff <(grep -E 'resources: \[(namespaces|rolebindings|clusterroles)\]' "$BATS_TEST_TMPDIR/registration" | sed 's/^ *//') - <<'LIST'
+- { apiGroups: [""], resources: [namespaces], verbs: [get, create, update, patch] }
+- { apiGroups: [rbac.authorization.k8s.io], resources: [rolebindings], verbs: [get, create, update, patch] }
+- { apiGroups: [rbac.authorization.k8s.io], resources: [clusterroles], resourceNames: [postgres-operator-databases, stonekey-crossplane-postgres], verbs: [bind] }
+LIST
+  # Its name on a cluster, as the registration gives it. With another one, the rule on namespaces and bindings is about nobody.
+  yq -N 'select(.metadata.name == "crossplane-postgres") | .spec.matchConditions[].expression' "$databases" | grep -qF '"system:serviceaccount:crossplane-system:crossplane"'
+}
+
+@test "stored postgres: every policy on a cluster refuses, and refuses if it can't tell" {
+  names="$(yq -N 'select(.kind == "ValidatingAdmissionPolicy") | .metadata.name + " " + .spec.failurePolicy' "$databases" | sort)"
+  [ "$names" = "$(printf '%s\n' "crossplane-postgres Fail" "keep-databases Fail")" ]
+  [ "$(yq -N 'select(.kind == "ValidatingAdmissionPolicyBinding") | .spec.policyName + " " + (.spec.validationActions | join(","))' "$databases" | sort | xargs)" = "crossplane-postgres Deny keep-databases Deny" ]
 }
 
 @test "local storage: only on clusters that a hub makes on this machine" {

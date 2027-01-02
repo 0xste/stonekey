@@ -205,14 +205,17 @@ metadata: { name: provider-kubernetes, annotations: { argocd.argoproj.io/sync-wa
 roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: provider-kubernetes }
 subjects: [{ kind: ServiceAccount, name: provider-kubernetes, namespace: crossplane-system }]
 ---
-# Who may read which secret in OpenBao.
+# Who may read which secret in OpenBao, and the authorities of databases.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata: { name: provider-vault, annotations: { argocd.argoproj.io/sync-wave: "-1" } }
 rules:
-  - { apiGroups: [vault.vault.m.upbound.io], resources: [policies], verbs: [get, list, watch, update, patch, create] }
-  - { apiGroups: [vault.vault.m.upbound.io], resources: [policies/status], verbs: [get, update, patch] }
-  - { apiGroups: [vault.vault.m.upbound.io], resources: [policies/finalizers], verbs: [update] }
+  - { apiGroups: [vault.vault.m.upbound.io], resources: [policies, mounts], verbs: [get, list, watch, update, patch, create] }
+  - { apiGroups: [vault.vault.m.upbound.io], resources: [policies/status, mounts/status], verbs: [get, update, patch] }
+  - { apiGroups: [vault.vault.m.upbound.io], resources: [policies/finalizers, mounts/finalizers], verbs: [update] }
+  - { apiGroups: [pki.vault.m.upbound.io], resources: [secretbackendcerts, secretbackendrootcerts, secretbackendroles], verbs: [get, list, watch, update, patch, create] }
+  - { apiGroups: [pki.vault.m.upbound.io], resources: [secretbackendcerts/status, secretbackendrootcerts/status, secretbackendroles/status], verbs: [get, update, patch] }
+  - { apiGroups: [pki.vault.m.upbound.io], resources: [secretbackendcerts/finalizers, secretbackendrootcerts/finalizers, secretbackendroles/finalizers], verbs: [update] }
   - { apiGroups: [jwt.vault.m.upbound.io], resources: [authbackendroles, authbackends], verbs: [get, list, watch, update, patch, create] }
   - { apiGroups: [jwt.vault.m.upbound.io], resources: [authbackendroles/status, authbackends/status], verbs: [get, update, patch] }
   - { apiGroups: [jwt.vault.m.upbound.io], resources: [authbackendroles/finalizers, authbackends/finalizers], verbs: [update] }
@@ -235,3 +238,38 @@ kind: RoleBinding
 metadata: { name: provider-vault, namespace: crossplane-system, annotations: { argocd.argoproj.io/sync-wave: "-1" } }
 roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: provider-vault }
 subjects: [{ kind: ServiceAccount, name: provider-vault, namespace: crossplane-system }]
+---
+# The keys for copies of databases (platform/hub/crossplane/postgres/stored-postgres.yaml): one plugin gets them from OpenBao, the other puts each next
+# to its database. By namespace, which has nothing else in it, as their names come with the databases. Crossplane itself looks at what a plugin writes.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: provider-vault, namespace: stonekey-postgres, annotations: { argocd.argoproj.io/sync-wave: "-1" } }
+rules: [{ apiGroups: [""], resources: [secrets], verbs: [get, create, update, patch] }]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: provider-vault, namespace: stonekey-postgres, annotations: { argocd.argoproj.io/sync-wave: "-1" } }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: provider-vault }
+subjects: [{ kind: ServiceAccount, name: provider-vault, namespace: crossplane-system }]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: provider-kubernetes, namespace: stonekey-postgres, annotations: { argocd.argoproj.io/sync-wave: "-1" } }
+rules: [{ apiGroups: [""], resources: [secrets], verbs: [get, update] }] # update: it marks a Secret that it reads, so that it isn't deleted first
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: provider-kubernetes, namespace: stonekey-postgres, annotations: { argocd.argoproj.io/sync-wave: "-1" } }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: provider-kubernetes }
+subjects: [{ kind: ServiceAccount, name: provider-kubernetes, namespace: crossplane-system }]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: crossplane, namespace: stonekey-postgres, annotations: { argocd.argoproj.io/sync-wave: "-1" } }
+rules: [{ apiGroups: [""], resources: [secrets], verbs: [get] }]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: crossplane, namespace: stonekey-postgres, annotations: { argocd.argoproj.io/sync-wave: "-1" } }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: crossplane }
+subjects: [{ kind: ServiceAccount, name: crossplane, namespace: crossplane-system }]

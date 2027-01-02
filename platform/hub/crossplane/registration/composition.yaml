@@ -63,6 +63,10 @@ spec:
               rules:
                 - { apiGroups: [""], resources: [configmaps], verbs: [get, create, update, patch, delete] }
                 - { apiGroups: [secrets-store.csi.x-k8s.io], resources: [secretproviderclasses], verbs: [get, create, update, patch, delete] }
+                # A team's namespace for databases. Which ones, and for whom: platform/workload/postgres/databases.yaml, with its rights in there.
+                - { apiGroups: [""], resources: [namespaces], verbs: [get, create, update, patch] }
+                - { apiGroups: [rbac.authorization.k8s.io], resources: [rolebindings], verbs: [get, create, update, patch] }
+                - { apiGroups: [rbac.authorization.k8s.io], resources: [clusterroles], resourceNames: [postgres-operator-databases, stonekey-crossplane-postgres], verbs: [bind] }
             crossplane-rights:
               apiVersion: rbac.authorization.k8s.io/v1
               kind: ClusterRoleBinding

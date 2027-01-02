@@ -1,0 +1,365 @@
+apiVersion: vault.vault.m.upbound.io/v1alpha1
+kind: Mount
+metadata:
+  annotations:
+    crossplane.io/composition-resource-name: authority
+    crossplane.io/external-name: postgres/local-dev-1/acme--shop/main
+  labels:
+    crossplane.io/composite: main
+  name: main
+  namespace: stonekey-postgres
+spec:
+  forProvider:
+    maxLeaseTtlSeconds: 315360000
+    path: postgres/local-dev-1/acme--shop/main
+    type: pki
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: openbao
+---
+apiVersion: pki.vault.m.upbound.io/v1alpha1
+kind: SecretBackendRole
+metadata:
+  annotations:
+    crossplane.io/composition-resource-name: authority-role
+  labels:
+    crossplane.io/composite: main
+  name: main
+  namespace: stonekey-postgres
+spec:
+  forProvider:
+    allowBareDomains: true
+    allowedDomains:
+      - streaming_replica
+    backend: postgres/local-dev-1/acme--shop/main
+    clientFlag: true
+    enforceHostnames: false
+    keyBits: 256
+    keyType: ec
+    maxTtl: "7776000"
+    name: copies
+    serverFlag: false
+  managementPolicies:
+    - Observe
+    - Create
+    - Update
+    - LateInitialize
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: openbao
+---
+apiVersion: pki.vault.m.upbound.io/v1alpha1
+kind: SecretBackendRootCert
+metadata:
+  annotations:
+    crossplane.io/composition-resource-name: authority-root
+  labels:
+    crossplane.io/composite: main
+  name: main-authority-root
+  namespace: stonekey-postgres
+spec:
+  forProvider:
+    backend: postgres/local-dev-1/acme--shop/main
+    commonName: postgres/local-dev-1/acme--shop/main
+    excludeCnFromSans: true
+    keyBits: 256
+    keyType: ec
+    ttl: "315360000"
+    type: internal
+  managementPolicies:
+    - Observe
+    - Create
+    - Update
+    - LateInitialize
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: openbao
+---
+apiVersion: kubernetes.m.crossplane.io/v1alpha1
+kind: Object
+metadata:
+  annotations:
+    crossplane.io/composition-resource-name: clients-PERIOD
+  labels:
+    crossplane.io/composite: main
+  name: main-clients-PERIOD
+  namespace: stonekey-postgres
+spec:
+  forProvider:
+    manifest:
+      apiVersion: v1
+      data:
+        ca.crt: UEVN
+        tls.crt: UEVN
+        tls.key: ""
+      kind: Secret
+      metadata:
+        labels:
+          cnpg.io/reload: "true"
+        name: main-clients
+        namespace: acme--shop--postgres
+      type: kubernetes.io/tls
+  managementPolicies:
+    - Observe
+    - Create
+    - Update
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: local-dev-1
+  references:
+    - patchesFrom:
+        apiVersion: v1
+        fieldPath: data[attribute.private_key]
+        kind: Secret
+        name: main-copies-PERIOD
+        namespace: stonekey-postgres
+      toFieldPath: data[tls.key]
+---
+apiVersion: pki.vault.m.upbound.io/v1alpha1
+kind: SecretBackendCert
+metadata:
+  annotations:
+    crossplane.io/composition-resource-name: copies-PERIOD
+  labels:
+    crossplane.io/composite: main
+  name: main-copies-PERIOD
+  namespace: stonekey-postgres
+spec:
+  forProvider:
+    backend: postgres/local-dev-1/acme--shop/main
+    commonName: streaming_replica
+    name: copies
+    ttl: "7776000"
+  managementPolicies:
+    - Observe
+    - Create
+    - Update
+    - LateInitialize
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: openbao
+  writeConnectionSecretToRef:
+    name: main-copies-PERIOD
+---
+apiVersion: kubernetes.m.crossplane.io/v1alpha1
+kind: Object
+metadata:
+  annotations:
+    crossplane.io/composition-resource-name: crossplane-rights
+  labels:
+    crossplane.io/composite: main
+  name: main-crossplane-rights
+  namespace: stonekey-postgres
+spec:
+  forProvider:
+    manifest:
+      apiVersion: rbac.authorization.k8s.io/v1
+      kind: RoleBinding
+      metadata:
+        name: stonekey-crossplane
+        namespace: acme--shop--postgres
+      roleRef:
+        apiGroup: rbac.authorization.k8s.io
+        kind: ClusterRole
+        name: stonekey-crossplane-postgres
+      subjects:
+        - kind: ServiceAccount
+          name: crossplane
+          namespace: crossplane-system
+  managementPolicies:
+    - Observe
+    - Create
+    - Update
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: local-dev-1
+---
+apiVersion: kubernetes.m.crossplane.io/v1alpha1
+kind: Object
+metadata:
+  annotations:
+    crossplane.io/composition-resource-name: database
+  labels:
+    crossplane.io/composite: main
+  name: main-database
+  namespace: stonekey-postgres
+spec:
+  forProvider:
+    manifest:
+      apiVersion: postgresql.cnpg.io/v1
+      kind: Cluster
+      metadata:
+        name: main
+        namespace: acme--shop--postgres
+      spec:
+        affinity:
+          nodeSelector:
+            stonekey.xyz/node-pool: tenant
+        bootstrap:
+          initdb:
+            database: app
+            owner: app
+            secret:
+              name: no-password
+        certificates:
+          clientCASecret: main-clients
+          replicationTLSSecret: main-clients
+        enablePDB: false
+        enableSuperuserAccess: false
+        imageName: ghcr.io/cloudnative-pg/postgresql:18-minimal-trixie@sha256:f438b123b736732a3632dd6475336f28f5ba6f0ae947f0a857d554b03d4d980d
+        instances: 1
+        postgresql:
+          pg_hba:
+            - hostssl all all all cert
+            - host all all all reject
+        resources:
+          limits:
+            memory: 512Mi
+          requests:
+            cpu: 100m
+            memory: 512Mi
+        storage:
+          size: 10Gi
+  managementPolicies:
+    - Observe
+    - Create
+    - Update
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: local-dev-1
+  readiness:
+    policy: DeriveFromObject
+---
+apiVersion: kubernetes.m.crossplane.io/v1alpha1
+kind: Object
+metadata:
+  annotations:
+    crossplane.io/composition-resource-name: namespace
+  labels:
+    crossplane.io/composite: main
+  name: main-namespace
+  namespace: stonekey-postgres
+spec:
+  forProvider:
+    manifest:
+      apiVersion: v1
+      kind: Namespace
+      metadata:
+        labels:
+          pod-security.kubernetes.io/enforce: restricted
+        name: acme--shop--postgres
+  managementPolicies:
+    - Observe
+    - Create
+    - Update
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: local-dev-1
+---
+apiVersion: kubernetes.m.crossplane.io/v1alpha1
+kind: Object
+metadata:
+  annotations:
+    crossplane.io/composition-resource-name: network
+  labels:
+    crossplane.io/composite: main
+  name: main-network
+  namespace: stonekey-postgres
+spec:
+  forProvider:
+    manifest:
+      apiVersion: cilium.io/v2
+      kind: CiliumNetworkPolicy
+      metadata:
+        name: databases
+        namespace: acme--shop--postgres
+      spec:
+        egress:
+          - toEntities:
+              - kube-apiserver
+        endpointSelector: {}
+        ingress:
+          - fromEndpoints:
+              - matchLabels:
+                  k8s:io.kubernetes.pod.namespace: cnpg-system
+            toPorts:
+              - ports:
+                  - port: "8000"
+                    protocol: TCP
+                  - port: "5432"
+                    protocol: TCP
+          - fromEntities:
+              - host
+            toPorts:
+              - ports:
+                  - port: "8000"
+                    protocol: TCP
+  managementPolicies:
+    - Observe
+    - Create
+    - Update
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: local-dev-1
+---
+apiVersion: kubernetes.m.crossplane.io/v1alpha1
+kind: Object
+metadata:
+  annotations:
+    crossplane.io/composition-resource-name: no-password
+  labels:
+    crossplane.io/composite: main
+  name: main-no-password
+  namespace: stonekey-postgres
+spec:
+  forProvider:
+    manifest:
+      apiVersion: v1
+      data:
+        password: ""
+        username: YXBw
+      kind: Secret
+      metadata:
+        name: no-password
+        namespace: acme--shop--postgres
+      type: kubernetes.io/basic-auth
+  managementPolicies:
+    - Observe
+    - Create
+    - Update
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: local-dev-1
+---
+apiVersion: kubernetes.m.crossplane.io/v1alpha1
+kind: Object
+metadata:
+  annotations:
+    crossplane.io/composition-resource-name: operator-rights
+  labels:
+    crossplane.io/composite: main
+  name: main-operator-rights
+  namespace: stonekey-postgres
+spec:
+  forProvider:
+    manifest:
+      apiVersion: rbac.authorization.k8s.io/v1
+      kind: RoleBinding
+      metadata:
+        name: postgres-operator
+        namespace: acme--shop--postgres
+      roleRef:
+        apiGroup: rbac.authorization.k8s.io
+        kind: ClusterRole
+        name: postgres-operator-databases
+      subjects:
+        - kind: ServiceAccount
+          name: cnpg-manager
+          namespace: cnpg-system
+  managementPolicies:
+    - Observe
+    - Create
+    - Update
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: local-dev-1

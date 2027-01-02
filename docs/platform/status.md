@@ -36,6 +36,7 @@ details are in the [spec](spec.md).
 | Encrypted, never public, old versions kept in production | Crossplane | ✅ [^access] | 🟡 | ⛔️ | 🟡 |
 | Secrets | OpenBao, Secrets Store CSI driver, Crossplane | ✅ | ⛔️ [^bao] | ⛔️ [^bao] | ⛔️ [^bao] |
 | Tenants enter their own secrets | OpenBao's page, Dex, access from `CODEOWNERS` | ✅ [^github] | ⛔️ | ⛔️ | ⛔️ |
+| A Postgres database that stays when its file on the hub goes, without a password | CloudNativePG, Crossplane, OpenBao | 🟡 [^postgres] | ➖ | 🟡 | ➖ |
 | Postgres: a team can claim a database | CloudNativePG here, Flyway for schema changes | ⛔️ | ⛔️ | ⛔️ | ⛔️ |
 | Moving a service to another cluster keeps its bucket | Crossplane | ✅ | ⛔️ | ⛔️ | ⛔️ |
 | A bucket whose claim is removed stays with its files, and claiming it again gives it back ([how](data-deletion.md)) | The renderer, Crossplane | ✅ | ⛔️ | ⛔️ | ⛔️ |
@@ -80,5 +81,5 @@ details are in the [spec](spec.md).
 [^rollout]: Tried on KIND with acceptance and two production regions. No workflow runs it yet: that needs a hub GitHub can ask.
 [^telemetry]: Real hubs need object storage, and a check of which cluster is sending.
 [^sign]: Tried on a local cluster with an image signed on GitHub: accepted for its own tenant, refused for another. On a laptop, images made there are signed with a key made there.
-[^postgres]: Tried through a deploy of the platform on a cluster the hub made: the operator goes on for a database, and off after the last. Not yet on a cluster KIND made.
+[^postgres]: The operator was tried through a deploy of the platform on a cluster the hub made: it goes on for a database, and off after the last. The database was tried by hand there: a row stays with a new pod and without the file on the hub, and another team's database can't reach it. Not yet on a cluster KIND made. Nobody can sign in yet, and there is no backup.
 [^alerts]: Those for OpenBao's backup, certificates, the platform's own deploys, running out of memory, slow services, objectives, refused calls and changes outside git haven't been tried on a hub. There is none yet for clusters that the hub makes.

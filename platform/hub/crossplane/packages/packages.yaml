@@ -38,6 +38,10 @@ spec:
     - bucketiammembers.storage.gcp.m.upbound.io
     - objects.kubernetes.m.crossplane.io
     - policies.vault.vault.m.upbound.io
+    - mounts.vault.vault.m.upbound.io
+    - secretbackendcerts.pki.vault.m.upbound.io
+    - secretbackendrootcerts.pki.vault.m.upbound.io
+    - secretbackendroles.pki.vault.m.upbound.io
     - authbackendroles.jwt.vault.m.upbound.io
     - authbackends.jwt.vault.m.upbound.io
 ---

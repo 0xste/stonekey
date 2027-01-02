@@ -36,5 +36,10 @@ To really remove one:
 2. `kubectl --context <hub> annotate crd <name> stonekey.xyz/allow-delete="<reason>"`, and the same for its other parts.
 3. Merge the removal.
 
+### Databases
+A Postgres database is on its cluster, so there the same holds ([rule](../../platform/workload/postgres/databases.yaml)): nobody can delete CloudNativePG's
+definitions, a database, or a team's namespace for databases, without that annotation. On the namespace it counts for its databases too. Crossplane has no
+right to delete them, so without its file on the hub a database goes on, and with the file back it is found again. Only its authority in OpenBao is a new one.
+
 ## Not covered yet
 - **Renaming a claim, or handing its bucket to another service or tenant, without losing the data:** [agreed, not built](moving-buckets.md).

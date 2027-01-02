@@ -6,8 +6,8 @@ metadata:
   labels: { pod-security.kubernetes.io/enforce: restricted }
   annotations: { argocd.argoproj.io/sync-wave: "-1" }
 ---
-# A database itself, apart from who uses it (docs/platform/postgres.md). Not for tenants. Nothing makes one yet, and nothing comes of it but a place
-# in the operator's list (composition.yaml).
+# A database itself, apart from who uses it (docs/platform/postgres.md). Not for tenants. Nothing makes one yet. What comes of it: stored-postgres.yaml,
+# and a place in the operator's list (composition.yaml).
 apiVersion: apiextensions.crossplane.io/v2
 kind: CompositeResourceDefinition
 metadata:
@@ -17,6 +17,7 @@ spec:
   scope: Namespaced
   group: platform.stonekey.xyz
   names: { kind: StoredPostgres, plural: storedpostgreses, categories: [stonekey] }
+  defaultCompositionRef: { name: stored-postgres }
   versions:
     - name: v1alpha1
       served: true
@@ -28,12 +29,18 @@ spec:
           properties:
             spec:
               type: object
-              required: [cluster, tenant]
+              required: [cluster, tenant, name, majorVersion, cpu, memory, diskSize]
               x-kubernetes-validations:
-                - { rule: self == oldSelf, message: "A database stays on its cluster, and with its tenant." }
+                - { rule: "self.cluster == oldSelf.cluster && self.tenant == oldSelf.tenant && self.name == oldSelf.name", message: "A database stays on its cluster, with its tenant and under its name." }
+                - { rule: quantity(self.diskSize).compareTo(quantity(oldSelf.diskSize)) >= 0, message: A disk can't shrink. }
               properties:
                 cluster: { type: string, description: The cluster it runs on., maxLength: 63, pattern: "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$" }
                 tenant: { type: string, description: "The team's namespace, <org>--<repo>. Its databases are in <org>--<repo>--postgres.", maxLength: 53, pattern: "^[a-z0-9]([a-z0-9-]*[a-z0-9])?--[a-z0-9]([a-z0-9-]*[a-z0-9])?$" }
+                name: { type: string, description: "The claim's name, and the database's in that namespace.", maxLength: 50, pattern: "^[a-z]([a-z0-9-]*[a-z0-9])?$" }
+                majorVersion: { type: string, enum: ["18"] }
+                cpu: { type: string, pattern: "^[1-9][0-9]*m?$" }
+                memory: { type: string, pattern: "^[1-9][0-9]*[MG]i$" }
+                diskSize: { type: string, pattern: "^[1-9][0-9]*[MGT]i$" }
             status:
               type: object
               properties:

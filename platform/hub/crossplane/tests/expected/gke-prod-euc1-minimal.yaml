@@ -50,6 +50,11 @@ spec:
     uniformBucketLevelAccess: true
     versioning:
       enabled: true
+  managementPolicies:
+    - Observe
+    - Create
+    - Update
+    - LateInitialize
   providerConfigRef:
     kind: ClusterProviderConfig
     name: gcp

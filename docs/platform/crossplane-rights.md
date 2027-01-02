@@ -50,7 +50,7 @@ platform/access/
 - **Machines only.** What people may do is kept apart, except for one: an emergency admin for each hub, off by default, that raises an alert and ends after an hour.
 
 ### Removing a claim with data in it
-**The access ends and the data stays.** None of these three roles can delete it. [What nobody claims any more](unclaimed.md) is cleaned up later by a job with a role of its own, `cleanup`.
+**The access ends and the data stays.** None of these three roles can delete it. On the hub that is built: Crossplane has no right to delete a bucket there. In the cloud it comes with the roles. [What nobody claims any more](unclaimed.md) is cleaned up later by a job with a role of its own, `cleanup`.
 
 **One hole to close:** a role that can set expiry rules can delete by setting them to a day. So `apply` can't change those on a bucket that exists. Lowering `retentionDays` then needs the platform team.
 
@@ -75,7 +75,7 @@ Each has to fail before the change.
 - A composition that names another kind of claim's identity is refused.
 - As `apply`, reading or deleting a file, or shortening how long files are kept, is refused.
 - Removing a claim with files in it leaves every file.
-- Every claim that works today still works, and an empty one is removed cleanly.
+- Every claim that works today still works, and removing it ends the access.
 
 ## Decided
 - **Rights follow purpose and tenancy:** an identity per kind of claim, which works only for tenants with a claim. On a cluster one identity serves all of those. In the cloud each tenant's account has its own.

@@ -35,7 +35,7 @@ the claim, such as `version: 4`, lets them choose one: a normal change with a re
 | **2. A claim comes back** | The mark goes. Nothing has to be repaired, and every file is there |
 | **3. The job runs** | It lists what is unclaimed, how much is in it, and what is past its waiting time. Those get a rule that expires everything in them |
 | **4. The cloud** | Expires the files by itself, old versions too. That takes a day or more |
-| **5. A later run** | Finds the bucket empty and takes its file out of git. The hub then deletes the bucket, which storage only allows for an empty one |
+| **5. A later run** | Finds the bucket empty and takes its file out of git, so the hub forgets it. The job then deletes the bucket itself, which storage only allows for an empty one. The hub can't |
 
 ## When
 

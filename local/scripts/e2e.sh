@@ -151,11 +151,12 @@ said="$(h label ns --all --overwrite --dry-run=server pod-security.kubernetes.io
 if [ -z "$said" ]; then ok "and every pod in them meets it"; else bad "a pod doesn't meet it: $said"; fi
 
 echo "== hub: what Crossplane may do"
-# As Crossplane, with dry runs: each of these is a way to the whole hub.
+# As Crossplane, with dry runs: each of these is a way to the whole hub, or to a tenant's files.
 xp() { h --as=system:serviceaccount:crossplane-system:crossplane "$@"; }
 open=""
 for ask in "impersonate serviceaccounts -n argocd" "create deployments.apps -n openbao" "patch secrets -n openbao" \
-  "create serviceaccounts --subresource=token -n argocd" "create mutatingwebhookconfigurations" "patch validatingwebhookconfigurations/cert-manager-webhook"; do
+  "create serviceaccounts --subresource=token -n argocd" "create mutatingwebhookconfigurations" "patch validatingwebhookconfigurations/cert-manager-webhook" \
+  "delete buckets.s3.aws.m.upbound.io -n stonekey-buckets" "deletecollection buckets.s3.aws.m.upbound.io -n stonekey-buckets"; do
   # shellcheck disable=SC2086 # one word each
   [ "$(xp auth can-i $ask 2>/dev/null)" = no ] || open+="$ask; "
 done

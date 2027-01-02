@@ -1,6 +1,6 @@
 # Spec: what changes before any real provider
 
-Status: **agreed.** Built: the mark of step 3, but Crossplane may still delete an empty bucket. Nothing else here is. It follows from two designs, for [AWS](https://github.com/0xste/stonekey/pull/43) and [Google Cloud](https://github.com/0xste/stonekey/pull/44). They were made apart from each other, and then aligned.
+Status: **agreed.** Built: step 3. Nothing else here is. It follows from two designs, for [AWS](https://github.com/0xste/stonekey/pull/43) and [Google Cloud](https://github.com/0xste/stonekey/pull/44). They were made apart from each other, and then aligned.
 
 ## Goal
 Adding a provider is data and a folder of its own files. Nothing in the renderer, the publisher or a tenant's files changes for it. This lists what has to be done once, before the first one. Where the two designs and this one differ, this one counts.
@@ -170,7 +170,7 @@ Checked in the code on 1 January 2027.
 
 | | Today | Becomes |
 | --- | --- | --- |
-| **10. Removing** | `storedBuckets()` in `claims.go` drops the file, and Crossplane deletes the bucket if it is empty | The file stays, with a mark (built). Crossplane loses the right to delete |
+| **10. Removing** | `storedBuckets()` in `claims.go` drops the file, and Crossplane deletes the bucket if it is empty | The file stays, with a mark, and Crossplane can't delete a bucket (built) |
 | **11. Claiming again** | A new bucket of the same name | The mark goes, and it is the same bucket |
 | **12. Cleaning up** | Nothing | [The job](unclaimed.md), with a role of its own |
 | **13. Limits** | `platform/inventory/quotas.yaml` has processor, memory and pods | Also how many of each kind of claim |

@@ -432,7 +432,7 @@ finish_case "$(sort -u "$out/names.tsv" | wc -l | tr -d ' ') distinct (provider,
 s3_template() {
   yq '.spec.pipeline[] | select(.step == "render") | .input.inline.template' "$bucket_dir/stored-bucket/$1.yaml" |
     sed -e '/# Safety/,/# End of safety/d' -e '/storageKind := /d' -e '/storagePC := /d' -e '/^ *tags:$/,/managed-by/d' -e '/# No tags of our own/d' \
-      -e '/^ *managementPolicies: \[Observe, Create, LateInitialize, Delete\]$/d'
+      -e '/^ *managementPolicies: \[Observe, Create, \(Update, \)\{0,1\}LateInitialize\]$/d'
 }
 [ -n "$(s3_template composition-s3)" ] || err "no template in composition-s3.yaml"
 diffs="$(diff <(s3_template composition-s3) <(s3_template composition-s3-compatible))" || err "composition-s3 and composition-s3-compatible differ: $diffs"

@@ -67,7 +67,7 @@ answers:
       a service that moves over finds the other region's bucket. Not tried with buckets.
   removal:
     notProven: >-
-      Removing the claim deletes an empty bucket. A full one stays, with its safety settings, until the platform team empties it. Tried on a laptop
-      with self-hosted storage. Removing the whole kind of claim hasn't been tried: the hub refuses to delete its definition.
+      Removing the claim ends the access. The bucket stays, with its safety settings, until the platform team removes it. Leaving and
+      coming back was tried on a laptop with the AWS emulator. Removing the whole kind of claim hasn't been tried: the hub refuses to delete its definition.
   cost:
     notProven: What is stored, and what is read from outside the region. There is no limit, and no claim is refused for it.

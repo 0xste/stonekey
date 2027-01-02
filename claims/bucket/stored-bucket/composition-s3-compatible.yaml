@@ -45,10 +45,10 @@ spec:
                 gotemplating.fn.crossplane.io/composition-resource-name: bucket
                 crossplane.io/external-name: {{ $id }}
             spec:
-              managementPolicies: [Observe, Create, LateInitialize, Delete]
+              # No Delete: whatever goes here, the bucket itself stays (docs/platform/data-deletion.md).
+              managementPolicies: [Observe, Create, LateInitialize]
               forProvider:
                 region: {{ $providerRegion }}
-                # Only an empty bucket goes with its claim. A full one stays until a person empties it (docs/platform/data-deletion.md).
                 forceDestroy: false
                 # No tags of our own; upjet's crossplane-* tags are dropped by the proxy (see the header).
               providerConfigRef:

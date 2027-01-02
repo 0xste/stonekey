@@ -41,9 +41,10 @@ spec:
                 gotemplating.fn.crossplane.io/composition-resource-name: bucket
                 crossplane.io/external-name: {{ $id }}
             spec:
+              # No Delete: whatever goes here, the bucket itself stays (docs/platform/data-deletion.md).
+              managementPolicies: [Observe, Create, Update, LateInitialize]
               forProvider:
                 region: {{ $providerRegion }}
-                # Only an empty bucket goes with its claim. A full one stays until a person empties it (docs/platform/data-deletion.md).
                 forceDestroy: false
                 tags:
                   stonekey.xyz/environment: {{ $env }}

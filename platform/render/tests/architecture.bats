@@ -181,6 +181,17 @@ none() { [ -z "$1" ] || { printf 'FOUND\n%s\n' "$1"; return 1; }; }
   [ "$(rules ClusterRole | awk '$1 != "crossplane-claims" && $2 ~ /iam[.]aws/ && $5 ~ /create|update|[*]/ { print $1 }' | sort -u)" = provider-aws-iam ]
 }
 
+@test "architecture: Crossplane can't delete a bucket" {
+  rule "Nothing on the hub deletes a bucket" "A wrong merge or a broken plugin would take a tenant's files with it" \
+    "Keep Delete out of managementPolicies, and delete out of the roles (docs/platform/data-deletion.md)"
+  for f in "$INFRA"/claims/bucket/stored-bucket/composition-*.yaml; do
+    policy="$(yq '.spec.pipeline[0].input.inline.template' "$f" | awk '/^---/ { bucket = 0 } /^kind: Bucket$/ { bucket = 1 } bucket && /managementPolicies:/')"; some "$policy"
+    none "$(grep -E 'Delete|\*' <<<"$policy" || true)"
+  done
+  roles="$(yq -N 'select(.kind == "ClusterRole" or .kind == "Role") | .metadata.name as $n | .rules[] | select((.apiGroups | join(",")) | test("(^|,)([*]|s3[.]aws[.]m|storage[.]gcp[.]m)")) | select((.resources | join(",")) | test("(^|,)([*]|buckets)(,|$)")) | $n + " " + (.verbs | join(","))' "$INFRA"/platform/hub/crossplane/rights/*.yaml "$INFRA"/platform/hub/crossplane/core/*.yaml)"
+  some "$roles"; none "$(grep -E ' .*(delete|\*)' <<<"$roles" || true)"
+}
+
 @test "architecture: Crossplane itself changes only its own namespace, and its rights fit its version" {
   rule "Crossplane's role is ours, and replaces the one in its chart" \
     "With the chart's role it may start programs anywhere, change every Secret and act as Argo CD" \

@@ -41,7 +41,6 @@ spec:
     - Observe
     - Create
     - LateInitialize
-    - Delete
   providerConfigRef:
     kind: ClusterProviderConfig
     name: s3-compatible

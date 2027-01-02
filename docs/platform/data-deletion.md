@@ -19,21 +19,10 @@ To see them, in a checkout of the deploy repository: `grep -rl stonekey.xyz/uncl
 
 1. **Ask its owners.** If it was a mistake, they put the claim back, and nothing else has to be done.
 2. **Let everything in it expire** with a lifecycle rule in the cloud, old versions too.
-3. **Remove its file** from the deploy repository. The hub then deletes the bucket, which storage only allows for an empty one.
+3. **Remove its file** from the deploy repository. The hub then forgets the bucket. It can't delete one, full or empty.
+4. **Delete the bucket in the cloud,** which storage only allows for an empty one. Not before step 3, or the hub makes it again.
 
-### If its file went while it was full
-The hub tries to delete it, storage refuses, and after 15 minutes the platform team gets the alert "Cloud resources aren't ready". Other
-tenants aren't held up. To see them:
-```sh
-kubectl --context <hub> -n stonekey-buckets get storedbuckets -o custom-columns=NAME:.metadata.name,DELETING:.metadata.deletionTimestamp
-```
-- **Nobody needs it:** empty it as above, and it goes by itself.
-- **It was a mistake:** put the file or the claim back first. Argo CD then says it is in sync, but the bucket is still marked for deletion. So let go of
-  it, without deleting it, and the claim finds it again with everything in it. That took 79 seconds on a laptop:
-  ```sh
-  kubectl --context <hub> -n stonekey-buckets patch buckets.s3.aws.m.upbound.io <name> --type merge -p '{"spec":{"managementPolicies":["Observe"]}}'
-  ```
-  On Google Cloud the kind is `buckets.storage.gcp.m.upbound.io`. That hasn't been tried.
+**If its file went by mistake,** put the file or the claim back. The hub finds the bucket by its name, with everything in it.
 
 ## A definition is not a claim
 Kubernetes deletes every object of a kind together with its definition. One renamed file or removed chart would take every tenant's buckets

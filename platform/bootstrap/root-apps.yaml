@@ -12,7 +12,7 @@
 #   clusters/<provider>/<env>/<region>/_buckets/                -> ApplicationSet buckets         (hub: the buckets themselves)
 #   clusters/<provider>/<env>/<region>/<cluster>/<org>/<repo>/<svc>/claims/ -> ApplicationSet claims      (hub: Crossplane)
 #
-# Workload clusters are Argo CD cluster Secrets written by local/scripts/register-cluster.sh, labelled
+# Workload clusters are Argo CD cluster Secrets, written by platform/hub/crossplane/registration or local/scripts/register-cluster.sh, labelled
 # stonekey.xyz/{role=workload,env,region,provider,cluster}. The ApplicationSets select
 # them with a cluster generator, so a new cluster is picked up as soon as it's registered.
 # Every generated Application carries stonekey.xyz/cluster, so `make wait CLUSTER=...`

@@ -60,7 +60,7 @@ details are in the [spec](spec.md).
 | Watching what runs: reports only | Tetragon ([design](runtime-security.md)) | ✅ [^tetragon] | ⛔️ | ⛔️ | ⛔️ |
 | Audit trail | OpenBao, Dex, Kubernetes ([design](audit.md)) | 🟡 | ⛔️ | ⛔️ | ⛔️ |
 | **Operating it** | | | | | |
-| Creating clusters | Scripts on KIND; Cluster API for one local cluster so far ([design](clusters.md)) | ✅ | ⛔️ | ⛔️ | ⛔️ |
+| Creating clusters | Scripts on KIND; Cluster API for one local cluster so far, which the hub also registers ([design](clusters.md)) | ✅ | ⛔️ | ⛔️ | ⛔️ |
 | Metrics, logs and traces | OpenTelemetry, Grafana | ✅ [^telemetry] | ⛔️ | ⛔️ | ⛔️ |
 | Hourly backups of secrets, and putting one back | OpenBao | 🟡 [^bao] | ⛔️ | ⛔️ | ⛔️ |
 | Recovery drill: losing the hub | `make drill-hub` | ✅ | ⛔️ | ⛔️ | ⛔️ |

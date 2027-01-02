@@ -79,7 +79,7 @@ flowchart LR
 | If it goes down | No deploys, no reconciliation, no new cloud resources. Running workloads keep serving. | Its region's traffic fails over (global hostname) or fails (regional hostname). |
 | Planned additions | Creating workload clusters with Crossplane | KEDA |
 
-Clusters join the hub gitops-bridge style: `local/scripts/register-cluster.sh` writes an Argo CD cluster Secret labelled `stonekey.xyz/{role,env,region,provider,cluster}` plus a kubeconfig Secret for provider-kubernetes. Everything else a cluster gets comes from ApplicationSets matching those labels.
+Clusters join the hub gitops-bridge style: the hub ([how](clusters.md#registering-a-cluster)), or `local/scripts/register-cluster.sh` for a cluster KIND made, writes an Argo CD cluster Secret labelled `stonekey.xyz/{role,env,region,provider,cluster}` plus a kubeconfig Secret for provider-kubernetes. Everything else a cluster gets comes from ApplicationSets matching those labels.
 
 ## Who owns what
 

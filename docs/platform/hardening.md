@@ -79,6 +79,11 @@ What anyone on the internet could reach on a real cluster: the gateway, and noth
 ## Who watches
 Each refusal above is only useful if somebody hears of it. Alerts for: a refused call by a platform identity, a change to policies or trust, an admin signing in, and a hub program connecting to a new address (**C4**).
 
+**The first two are built** ([alerts](alerts.md)), for what Kubernetes records. Still missing:
+- **Refusals of Argo CD and Crossplane,** apart from Secrets. Their calls aren't recorded, and Kubernetes can't record only the refused ones.
+- **An admin signing in.** Argo CD and Grafana write that to logs nobody collects, and no list says who is an admin.
+- **A new address.** Nothing on the hub records connections. That needs Cilium or Tetragon there.
+
 ## In steps
 1. **On the laptop, now:** A2, A3, A7, B2, B5, B6, and the first step of A1. No cloud needed.
 2. **With GitHub:** A5 and A6. Protection needs a paid plan or a public repository.

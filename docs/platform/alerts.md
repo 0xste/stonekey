@@ -35,6 +35,8 @@ Every alert says what broke, for whom, and what to do next. If there is nothing 
 | Platform | OpenBao's hourly backup is late or failed | 70 minutes after the last one |
 | Platform | One of the platform's own deploys is stuck | 30 minutes |
 | Platform | A certificate on the hub has less than 14 days left, or was never made | 15 minutes |
+| Platform | One of the platform's own programs was refused something | 1 minute |
+| Platform | Policies or rights were changed on a cluster or the hub, not through git | 1 minute |
 
 They are short files in [`platform/telemetry/alerts/`](../../platform/telemetry/alerts): a name, a question that only answers for
 what is wrong, what to say, and what to do.
@@ -45,6 +47,8 @@ collector on the hub is down. Most others stay quiet then.
 **How the hub knows:**
 - **OpenBao** is asked every minute whether it is well. It says yes only when it is unlocked.
 - **Its backup** writes a line once the file is in the bucket. That line is kept with the [audit trail](audit.md).
+- **Refusals and changes outside git** are in the [audit trail](audit.md). Argo CD's and Crossplane's calls are recorded for Secrets only, so other refusals of
+  theirs aren't seen. On a laptop everything done by hand with `kubectl` counts as outside git, such as a test that makes a role.
 - **Certificates:** cert-manager says when each one ends. It renews them 30 days before, so at 14 days that has failed for two weeks.
 
 ## What a service should reach

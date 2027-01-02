@@ -1,0 +1,46 @@
+# What a tenant's setup on a cluster may contain (docs/platform/tenant-setups.md): its namespace, quota, network rules, rights and image check.
+# The renderer makes it, and this is the second look, by Kubernetes itself, so it holds on a cluster without Kyverno too. Another shape in
+# cli/internal/render/templates needs a change here first, or the cluster refuses it.
+# Only for Argo CD's identity for setups. On the hub: platform/hub/policies/tenant-setups.yaml.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata: { name: tenant-setups-place, annotations: { argocd.argoproj.io/sync-wave: "-2" } }
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - { apiGroups: [""], apiVersions: ["*"], operations: [CREATE, UPDATE, DELETE], resources: [namespaces, resourcequotas, limitranges] }
+      - { apiGroups: [networking.k8s.io], apiVersions: ["*"], operations: [CREATE, UPDATE, DELETE], resources: [networkpolicies] }
+      - { apiGroups: [cilium.io], apiVersions: ["*"], operations: [CREATE, UPDATE, DELETE], resources: [ciliumnetworkpolicies] }
+      - { apiGroups: [rbac.authorization.k8s.io], apiVersions: ["*"], operations: [CREATE, UPDATE, DELETE], resources: [roles, rolebindings] }
+      - { apiGroups: [policies.kyverno.io], apiVersions: ["*"], operations: [CREATE, UPDATE, DELETE], resources: [namespacedimagevalidatingpolicies] }
+  matchConditions:
+    - { name: setups, expression: 'request.userInfo.username == "system:serviceaccount:argocd:tenant-setups"' }
+  variables:
+    - { name: it, expression: "object != null ? object : oldObject" }
+    # Every tenant's namespace is <org>--<repo>, and no other has "--" in its name.
+    - { name: tenant, expression: 'variables.it.kind == "Namespace" ? variables.it.metadata.name : variables.it.metadata.namespace' }
+    - { name: images, expression: 'object.metadata.?labels[?"stonekey.xyz/unsigned-images"].orValue("")' }
+  validations:
+    - expression: variables.tenant.matches("^[a-z0-9]+(-[a-z0-9]+)*--[a-z0-9]+(-[a-z0-9]+)*$")
+      message: A tenant's setup stays in the tenant's own namespace.
+    - expression: >-
+        object == null || object.kind != "Namespace"
+        || object.metadata.?labels[?"stonekey.xyz/tenant"].orValue("") == object.metadata.name
+        && object.metadata.?labels[?"pod-security.kubernetes.io/enforce"].orValue("") == "restricted"
+        && object.metadata.labels.all(k, !k.startsWith("pod-security.kubernetes.io/") || object.metadata.labels[k] == "restricted")
+      message: A tenant's namespace carries its own name and the restricted Pod Security level.
+    # shortcut: a cluster doesn't know its environment, so a new namespace may still say "reported" anywhere. Goes with the label (tenancy.go).
+    - expression: >-
+        object == null || object.kind != "Namespace"
+        || variables.images == "refused" || variables.images == "reported" && (oldObject == null || oldObject.metadata.?labels[?"stonekey.xyz/unsigned-images"].orValue("") == "reported")
+      message: Where unsigned images are refused, they stay refused.
+    - expression: >-
+        object == null || object.kind != "ResourceQuota" || object.metadata.name == "tenant"
+        && ["requests.cpu", "requests.memory", "pods"].all(k, k in object.spec.?hard.orValue({})) && !has(object.spec.scopes) && !has(object.spec.scopeSelector)
+      message: A tenant's quota covers all its pods.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata: { name: tenant-setups-place, annotations: { argocd.argoproj.io/sync-wave: "-2" } }
+spec: { policyName: tenant-setups-place, validationActions: [Deny] }

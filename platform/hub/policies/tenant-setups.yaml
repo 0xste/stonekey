@@ -1,0 +1,43 @@
+# What a tenant's setup on the hub may contain (docs/platform/tenant-setups.md): its namespace, Argo CD projects, rights, and access to secrets and
+# the cloud, all in the tenant's own name. The renderer makes it, and this is the second look, by Kubernetes itself. Another shape in
+# cli/internal/render/templates needs a change here first, or the hub refuses it.
+# Only for Argo CD's identity for setups. Nobody else is held to it. On the clusters: platform/workload/policies/tenant-setups.yaml.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata: { name: tenant-setups-place, annotations: { argocd.argoproj.io/sync-wave: "-2" } }
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - { apiGroups: [""], apiVersions: ["*"], operations: [CREATE, UPDATE, DELETE], resources: [namespaces] }
+      - { apiGroups: [argoproj.io], apiVersions: ["*"], operations: [CREATE, UPDATE, DELETE], resources: [appprojects] }
+      - { apiGroups: [rbac.authorization.k8s.io], apiVersions: ["*"], operations: [CREATE, UPDATE, DELETE], resources: [roles, rolebindings] }
+      - { apiGroups: [vault.vault.m.upbound.io], apiVersions: ["*"], operations: [CREATE, UPDATE, DELETE], resources: [policies] }
+      - { apiGroups: [jwt.vault.m.upbound.io], apiVersions: ["*"], operations: [CREATE, UPDATE, DELETE], resources: [authbackendroles] }
+      - { apiGroups: [iam.aws.m.upbound.io], apiVersions: ["*"], operations: [CREATE, UPDATE, DELETE], resources: [roles] }
+      - { apiGroups: [eks.aws.m.upbound.io], apiVersions: ["*"], operations: [CREATE, UPDATE, DELETE], resources: [podidentityassociations] }
+  matchConditions:
+    - { name: setups, expression: 'request.userInfo.username == "system:serviceaccount:argocd:tenant-setups"' }
+  variables:
+    - { name: it, expression: "object != null ? object : oldObject" }
+    # Every tenant's namespace is <org>--<repo>, and no other has "--" in its name.
+    - name: tenant
+      expression: >-
+        variables.it.kind == "Namespace" ? variables.it.metadata.name
+        : variables.it.kind == "AppProject" && variables.it.metadata.namespace == "argocd" ? variables.it.metadata.name.replace(".claims", "", 1)
+        : variables.it.metadata.namespace
+  validations:
+    - expression: variables.tenant.matches("^[a-z0-9]+(-[a-z0-9]+)*--[a-z0-9]+(-[a-z0-9]+)*$")
+      message: A tenant's setup stays in the tenant's own namespace.
+    - expression: >-
+        object == null || object.kind != "Namespace"
+        || object.metadata.?labels[?"stonekey.xyz/tenant"].orValue("") == object.metadata.name
+        && object.metadata.?labels[?"pod-security.kubernetes.io/enforce"].orValue("") == "restricted"
+        && object.metadata.labels.all(k, !k.startsWith("pod-security.kubernetes.io/") || object.metadata.labels[k] == "restricted")
+        && object.metadata.?annotations[?"stonekey.xyz/viewers"].orValue("").matches("^([A-Za-z0-9_-]+(:[A-Za-z0-9._-]+)?(,[A-Za-z0-9_-]+(:[A-Za-z0-9._-]+)?)*)?$")
+      message: A tenant's namespace carries its own name and the restricted Pod Security level, and lists who may look by name.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata: { name: tenant-setups-place, annotations: { argocd.argoproj.io/sync-wave: "-2" } }
+spec: { policyName: tenant-setups-place, validationActions: [Deny] }

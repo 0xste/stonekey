@@ -494,25 +494,28 @@ back() { marked "" && [ "$(k -n "$ns" get configmap assets-bucket -o jsonpath='{
 if wait_for 180 back && aws_cli head-object --bucket "$bucket" --key kept >/dev/null; then ok "back, with the same bucket and the file in it"; else bad "its bucket or the file in it is lost"; fi
 
 echo "== when its setup is broken"
-# On the cluster and on the hub: an object that can't be applied, and after it a change for the other tenant.
+# On the cluster and on the hub: a kind that a setup may not have, and after it a change for the other tenant.
 setups="$GITOPS_DIR/clusters/_hub/${hub#kind-}/tenants $(echo "$GITOPS_DIR"/clusters/kind/*/*/"$cluster"/_cluster/tenants)"
 setup_apps() { # <namespace>: what Argo CD says about its setup, on the hub and on this cluster
   h -n argocd get applications -l "stonekey.xyz/component in (tenant, hub-tenant),stonekey.xyz/namespace=$1" -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.status.operationState.message}{"\n"}{end}' | grep -E "^($cluster|${hub#kind-})--"
 }
-for d in $setups; do echo "{ apiVersion: v1, kind: ConfigMap, metadata: { name: $bad, namespace: $bad-missing } }" >"$d/$ns/$bad.yaml"; done
-commit_as_bot "$GITOPS_DIR" "e2e: the setup of $repo can't be applied" >/dev/null
-both_broken() { [ "$(setup_apps "$ns" | grep -c "$bad-missing")" = 2 ]; }
-if wait_for 120 both_broken; then ok "Argo CD can't apply it, on the hub and on $cluster"; else bad "not broken: $(setup_apps "$ns")"; fi
-for d in $setups; do echo "{ apiVersion: v1, kind: ConfigMap, metadata: { name: $bad, namespace: $other } }" >"$d/$other/$bad.yaml"; done
+for d in $setups; do echo "{ apiVersion: v1, kind: ConfigMap, metadata: { name: $bad, namespace: $ns } }" >"$d/$ns/$bad.yaml"; done
+commit_as_bot "$GITOPS_DIR" "e2e: the setup of $repo has a kind it may not have" >/dev/null
+both_broken() { [ "$(setup_apps "$ns" | grep -c "ConfigMap is not permitted")" = 2 ]; }
+if wait_for 120 both_broken; then ok "Argo CD refuses it, on the hub and on $cluster"; else bad "not broken: $(setup_apps "$ns")"; fi
+change() { for d in $setups; do yq -i "$1" "$d/$other/_tenant.yaml"; done; } # the other tenant's namespace, on both
+change '(select(.kind == "Namespace") | .metadata.annotations.e2e) = "changed"'
 commit_as_bot "$GITOPS_DIR" "e2e: a change to the setup of $other" >/dev/null
-arrived() { k -n "$other" get configmap "$bad" && h -n "$other" get configmap "$bad"; }
+marks() { echo "$(k get ns "$other" -o jsonpath='{.metadata.annotations.e2e}'),$(h get ns "$other" -o jsonpath='{.metadata.annotations.e2e}')"; }
+arrived() { [ "$(marks)" = changed,changed ]; }
 # Each retry hides the error for a moment, so wait for that too.
 if wait_for 120 arrived && wait_for 60 both_broken; then ok "another tenant's setup still changes, on both"; else bad "it holds up another tenant"; fi
-for d in $setups; do rm "$d/$ns/$bad.yaml" "$d/$other/$bad.yaml"; done
+for d in $setups; do rm "$d/$ns/$bad.yaml"; done
+change 'del(select(.kind == "Namespace") | .metadata.annotations.e2e)'
 commit_as_bot "$GITOPS_DIR" "e2e: the setup of $repo is fixed" >/dev/null
 # Argo CD deletes an application only after its retries, so removing the tenant below has to wait for the hub's part too.
 hub_synced() { [ "$(h -n argocd get application "${hub#kind-}--$ns" -o jsonpath='{.status.operationState.phase}')" = Succeeded ]; }
-undone() { absent k -n "$other" get configmap "$bad" && absent h -n "$other" get configmap "$bad" && healthy && hub_synced; }
+undone() { [ "$(marks)" = , ] && healthy && hub_synced; }
 if wait_for 300 undone; then ok "fixed, and nothing is left of it"; else bad "not fixed: $(apps --no-headers)"; fi
 
 echo "== removing it"

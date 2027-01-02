@@ -1,0 +1,22 @@
+# Argo CD makes each tenant's setup as argocd:tenant-setups, and not as admin (docs/platform/tenant-setups.md). These are its rights on a cluster:
+# the kinds in a setup, in any namespace, as a tenant's doesn't exist yet. policies/tenant-setups.yaml keeps it to tenants' namespaces.
+# The account doesn't exist, so nobody can sign in as it.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: { name: tenant-setups }
+rules:
+  - { apiGroups: [""], resources: [namespaces, resourcequotas, limitranges], verbs: [get, create, update, patch, delete] }
+  - { apiGroups: [networking.k8s.io], resources: [networkpolicies], verbs: [get, create, update, patch, delete] }
+  - { apiGroups: [cilium.io], resources: [ciliumnetworkpolicies], verbs: [get, create, update, patch, delete] }
+  - { apiGroups: [policies.kyverno.io], resources: [namespacedimagevalidatingpolicies], verbs: [get, create, update, patch, delete] }
+  # It may hand out rights that it doesn't have: the tenant's own. Which, and to whom, is up to the rules.
+  - { apiGroups: [rbac.authorization.k8s.io], resources: [roles], verbs: [get, create, update, patch, delete, escalate] }
+  - { apiGroups: [rbac.authorization.k8s.io], resources: [roles], resourceNames: [deployer], verbs: [bind] }
+  - { apiGroups: [rbac.authorization.k8s.io], resources: [rolebindings], verbs: [get, create, update, patch, delete] }
+---
+# After the rules, which are a wave earlier.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: { name: tenant-setups, annotations: { argocd.argoproj.io/sync-wave: "-1" } }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: tenant-setups }
+subjects: [{ kind: ServiceAccount, name: tenant-setups, namespace: argocd }]

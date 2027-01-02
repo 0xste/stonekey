@@ -16,6 +16,7 @@ The platform team's scripts, one by one, as a Go program. It is for the platform
 - The copies of an autoscaled service count once towards the quota. The shell version counts them about twice.
 - Some generated files are laid out differently, such as `RENDER_INFO` and the claims. They mean the same.
 - A delivered bucket must have the name that its file has. The shell version only compared the file's name and the labels.
+- A delivered database must also say the cluster, team and claim that its place and name say, as the hub goes by those.
 - Every hub's Argo CD has to be happy with a tenant's setup before production goes on. The shell version looked at the first one it got.
 - What is delivered but not asked for any more is called "not removed". It was called "still running", also where no cluster runs it.
 - A review renders both sides with this program. The shell version used the renderer of each side, so it also showed a change of the renderer.

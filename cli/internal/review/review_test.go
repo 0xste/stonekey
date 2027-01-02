@@ -50,12 +50,14 @@ func TestCompare(t *testing.T) {
 	namespace := "apiVersion: v1\nkind: Namespace\nmetadata: { name: org--repo, labels: { pod-security.kubernetes.io/enforce: restricted } }\n"
 	bucket := "apiVersion: platform.stonekey.xyz/v1alpha1\nkind: StoredBucket\nmetadata: { name: eks--org--repo--assets }\n"
 	claim := "apiVersion: platform.stonekey.xyz/v1alpha1\nkind: Bucket\nmetadata: { name: assets, namespace: org--repo }\n"
+	database := "apiVersion: platform.stonekey.xyz/v1alpha1\nkind: StoredPostgres\nmetadata: { name: org-repo-orders }\n"
 	before := map[string]string{
 		prod + deploy: workload, other + deploy: workload,
 		prod + "_cluster/tenants/org--repo/_tenant.yaml":   namespace,
 		prod + "org/repo/api/claims/bucket.yaml":           claim,
 		"clusters/eks/production/us-east/_buckets/a.yaml":  bucket,
 		"clusters/_hub/hub/tenants/org--repo/_tenant.yaml": namespace,
+		prod + "_databases/a.yaml":                         database,
 	}
 	tests := map[string]struct {
 		file, old, new string // new is empty: the file goes
@@ -77,6 +79,7 @@ func TestCompare(t *testing.T) {
 		"a namespace's security":     {prod + "_cluster/tenants/org--repo/_tenant.yaml", "restricted", "privileged", "**High**", "pod-security.kubernetes.io/enforce` changes"},
 		"a stored bucket goes":       {"clusters/eks/production/us-east/_buckets/a.yaml", "", "", "**High**", "| eks in us-east | StoredBucket `assets` is removed, **but only if it is empty** |"},
 		"a bucket nobody claims":     {"clusters/eks/production/us-east/_buckets/a.yaml", "--assets }", "--assets, annotations: { stonekey.xyz/unclaimed: \"true\" } }", "**High**", "| bucket without a claim: nothing → `true` |"},
+		"a database nobody claims":   {prod + "_databases/a.yaml", "-orders }", "-orders, annotations: { stonekey.xyz/unclaimed: \"true\" } }", "**High**", "| database without a claim: nothing → `true` |"},
 		"a claim goes":               {prod + "org/repo/api/claims/bucket.yaml", "", "", "**High**", "| Bucket `assets` is removed |"},
 		"a new object":               {prod + deploy, "---\n", "---\napiVersion: v1\nkind: ConfigMap\nmetadata: { name: c }\n", "Low", "new ConfigMap `c`"},
 	}

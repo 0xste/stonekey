@@ -87,6 +87,13 @@ func bucketFile(name, tenant, claim string) string {
 		tenant + ", stonekey.xyz/logical-name: " + claim + " } }\nspec: {}\n"
 }
 
+const databases = "clusters/eks/development/eu-west/dev/_databases/"
+
+func databaseFile(name, tenant, cluster, claim string) string {
+	return "apiVersion: platform.stonekey.xyz/v1alpha1\nkind: StoredPostgres\nmetadata: { name: " + name + ", namespace: stonekey-postgres, labels: { stonekey.xyz/tenant: " +
+		tenant + ", stonekey.xyz/logical-name: " + claim + " } }\nspec: { cluster: " + cluster + ", tenant: " + tenant + ", name: " + claim + " }\n"
+}
+
 func fails(t *testing.T, err error, want string) {
 	t.Helper()
 	if want == "" && err != nil || want != "" && (err == nil || !strings.Contains(err.Error(), want)) {
@@ -95,6 +102,8 @@ func fails(t *testing.T, err error, want string) {
 }
 
 func TestCopy(t *testing.T) {
+	orders, others := render.DatabaseID("dev", "org--repo", "orders"), render.DatabaseID("dev", "other--repo", "orders")
+	database := databaseFile(orders, "org--repo", "dev", "orders")
 	dev, us, eu := "clusters/eks/development/eu-west/dev/", "clusters/eks/production/us-east/us/", "clusters/eks/production/eu-west/eu/"
 	tests := map[string]struct {
 		file, text, region, err string
@@ -118,6 +127,14 @@ func TestCopy(t *testing.T) {
 		"two tenants in one label":        {buckets + mine + ".yaml", strings.Replace(bucketFile(mine, "org--repo", "assets"), "labels: {", "labels: { stonekey.xyz/tenant: other--repo,", 1), "", "is not its bucket"},
 		"take a bucket over":              {buckets + theirs + ".yaml", bucketFile(theirs, "org--repo", "assets"), "", "is another tenant's"},
 		"no bucket":                       {buckets + mine + ".yaml", strings.Replace(bucketFile(mine, "org--repo", "assets"), "StoredBucket", "ClusterRole", 1), "", "is not its bucket"},
+		"its database":                    {databases + orders + ".yaml", database, "", ""},
+		"a database that says production": {databases + orders + ".yaml", databaseFile(orders, "org--repo", "us", "orders"), "", "is not its database"},
+		"a database in another's space":   {databases + orders + ".yaml", strings.Replace(database, "cluster: dev, tenant: org--repo", "cluster: dev, tenant: other--repo", 1), "", "is not its database"},
+		"another database than it says":   {databases + orders + ".yaml", strings.Replace(database, "org--repo, name: orders", "org--repo, name: other", 1), "", "is not its database"},
+		"a database by another's name":    {databases + others + ".yaml", databaseFile(others, "org--repo", "dev", "orders"), "", "is not its database"},
+		"a bucket among the databases":    {databases + orders + ".yaml", bucketFile(orders, "org--repo", "orders"), "", "is not its database"},
+		"a database among the buckets":    {buckets + mine + ".yaml", databaseFile(mine, "org--repo", "dev", "assets"), "", "is not its bucket"},
+		"a folder in the databases":       {databases + "x/" + orders + ".yaml", database, "", "not allowed for org/repo"},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -152,6 +169,18 @@ func TestCopyOthers(t *testing.T) {
 			t.Fatal(err)
 		}
 		fails(t, d.Copy(t.Context(), d.patch(t)), mine+".yaml can't be deleted")
+	})
+	t.Run("delete its own database", func(t *testing.T) {
+		d := scratch(t)
+		file := databases + render.DatabaseID("dev", "org--repo", "orders") + ".yaml"
+		d.put(t, file, databaseFile(render.DatabaseID("dev", "org--repo", "orders"), "org--repo", "dev", "orders"))
+		d.run(t, "add", "-A")
+		d.run(t, "-c", "user.name=x", "-c", "user.email=x", "commit", "-qm", "x")
+		d.run(t, "push", "-q", "origin", "HEAD:refs/heads/main")
+		if err := os.Remove(filepath.Join(d.GitOpsDir, file)); err != nil {
+			t.Fatal(err)
+		}
+		fails(t, d.Copy(t.Context(), d.patch(t)), "can't be deleted")
 	})
 	t.Run("delete its own setup", func(t *testing.T) {
 		d := scratch(t)

@@ -94,7 +94,7 @@ func (p *publisher) sources() error {
 		if err != nil {
 			return err
 		}
-		p.stage["hub/from-github.yaml"] = strings.NewReplacer("${GITOPS_URL}", url, "--buckets--", "--github-buckets--").Replace(text)
+		p.stage["hub/from-github.yaml"] = strings.NewReplacer("${GITOPS_URL}", url, "--buckets--", "--github-buckets--", "--databases--", "--github-databases--").Replace(text)
 		// Every project that reads the one repository reads the other too.
 		err = p.edit(rootApps, "", []string{"AppProject"}, func(d *yaml.Node) error {
 			if !slices.ContainsFunc(items(d, "spec", "sourceRepos"), func(r *yaml.Node) bool { return r.Value == "${GITOPS_URL}" }) {

@@ -26,7 +26,7 @@ spec:
 {{- end}}
 {{- end}}
 {{- end}}
-{{- if or .Hosts .Storage}}
+{{- if or .Hosts .Storage .Databases}}
 ---
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
@@ -43,6 +43,10 @@ spec:
     - toServices: [{ k8sService: { serviceName: {{.Service}}, namespace: {{.Service}} } }]
 {{- end}}
       toPorts: [{ ports: [{ port: "{{.Port}}", protocol: TCP }] }]
+{{- end}}
+{{- range .Databases}}
+    - toEndpoints: [{ matchLabels: { k8s:io.kubernetes.pod.namespace: {{$.Namespace}}--postgres, cnpg.io/cluster: {{.}} } }]
+      toPorts: [{ ports: [{ port: "5432", protocol: TCP }] }]
 {{- end}}
 {{- if .Hosts}}
     - toFQDNs:

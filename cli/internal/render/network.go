@@ -28,6 +28,7 @@ type rules struct {
 	Ranges                         []addressRange
 	Hosts                          []string // these need Cilium, which learns their addresses from the DNS answers it passes on
 	Storage                        *storage
+	Databases                      []string
 	Private                        []netip.Prefix // stay closed: whoever runs a listed name can point it there
 }
 
@@ -68,10 +69,11 @@ func (r *renderer) networkRules(t target, layers []string, claims []claimFile) e
 		}
 		n.Hosts = append(n.Hosts, name)
 	}
-	if hasBucket(claims) {
+	n.Databases = claimed(claims, "Postgres")
+	if len(claimed(claims, "Bucket")) > 0 {
 		n.Storage = r.storage(t)
 	}
-	if len(n.From)+len(n.To)+len(n.Ranges)+len(n.Hosts) == 0 && n.Storage == nil {
+	if len(n.From)+len(n.To)+len(n.Ranges)+len(n.Hosts)+len(n.Databases) == 0 && n.Storage == nil {
 		return nil
 	}
 	text, err := fill("network.yaml.tmpl", n)

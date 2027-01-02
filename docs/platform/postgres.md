@@ -57,7 +57,30 @@ The pod proves who it is with the identity it already has:
 - **The certificate and its key are only in the pod's memory,** put there by the add-on that already does it for [secrets](secrets.md).
 - **A service reads how to connect from one file** each time it connects, so a renewed sign-in needs no restart.
 - **A password is a limited exception,** and not for the clouds or production. It needs its own decision.
-- **CloudNativePG keeps keys of its own,** for encryption and for its copies, as Kubernetes Secrets. No service uses them.
+- **CloudNativePG keeps keys of its own,** for encryption and for its copies, as Kubernetes Secrets. They stay in the database's namespace, and no service uses them.
+
+## Hardening CloudNativePG
+As it is shipped, it may read and change every Secret on the cluster, and it makes a password for each database. What we change, all tried on 2 January 2027 unless it says so:
+
+| | As shipped | Here |
+| --- | --- | --- |
+| Where it works | Everywhere | Only in the namespaces for databases. `WATCH_NAMESPACE` has to be an environment variable: in its ConfigMap it is read too late |
+| Secrets | All, on the whole cluster | Only in those namespaces. None in a team's |
+| Commands in a database's pod | Allowed | Refused |
+| Kubernetes' admission checks | May change any | Only its own two |
+| Passwords | One for each database, in a Secret | None. Its owner gets an empty one, which Postgres stores as no password, and every sign-in with a password is refused |
+| Network | Open | Into a database: its own service, and the operator. Out of it: only Kubernetes' API |
+| Pods | | The strictest Pod Security level, for the operator and the databases |
+
+**Databases aren't in the team's own namespace,** so the team can't see their keys or change them.
+
+**Each team gets one of its own for them.** A database's pod has an identity that may change every `DatabaseRole` in its namespace, and that is how one makes an administrator. In a namespace
+for all teams, a break-in at one database would reach the others. Not tried yet.
+
+**Still to do:**
+- Pin the operator's image by digest, and check its signature.
+- Renew the certificate for standby copies. It needs one from our authority, even without any copies.
+- Keep the data when a claim goes. CloudNativePG deletes the disk together with the database's object, so removing a claim must leave that object and only end the access.
 
 ## Versions
 - **The platform allows a main version once all three fully support it.** Today that is 18. It is the newest that [RDS](https://docs.aws.amazon.com/AmazonRDS/latest/PostgreSQLReleaseNotes/postgresql-release-calendar.html),
@@ -80,7 +103,7 @@ Without backups it stays **experimental**, and production refuses it.
 
 ## Order
 1. **The sign-in, by itself:** Postgres and OpenBao in two containers, without a cluster. **Works,** tried on 2 January 2027. A password, another team's certificate and an expired one are refused. A renewed one works without a restart, and an open connection outlives its certificate.
-2. **The same inside a cluster.** Works with plain Postgres, tried on 2 January 2027: no Secret at all, a renewed certificate is picked up without a restart on either side, and a replaced pod was back after 4 seconds with its data. Not tried through CloudNativePG.
+2. **The same through CloudNativePG,** hardened as above. **Works,** tried on 2 January 2027. Another team's certificate, an administrator's login, a connection without a certificate or without encryption, and another service on the network are all refused.
 3. **The claim,** its composition and its rights on the cluster, with a service that uses it.
 
 ## Done when

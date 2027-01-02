@@ -145,6 +145,9 @@ none() { [ -z "$1" ] || { printf 'FOUND\n%s\n' "$1"; return 1; }; }
   apps="$(step '.kind == "Application" or .kind == "ApplicationSet"')"; some "$apps"
   [ "$(project_step platform)" -lt "$(head -1 <<<"$apps")" ]
   [ "$(project_step default)" -gt "$(tail -1 <<<"$apps")" ]
+  # Argo CD waits for cert-manager before it installs what needs a certificate from it.
+  app_step() { step ".kind == \"Application\" and .metadata.name == \"$1\""; }
+  [ "$(app_step cert-manager)" -lt "$(app_step cluster-api-operator)" ]
   # The platform's list is what it installs: no more, no less.
   [ "$(project platform '.sourceRepos[]' | sort -u)" = "$(yq -N 'select(.kind == "Application" or .kind == "ApplicationSet") | .. | select(has("repoURL")) | .repoURL' $all | sort -u)" ]
 }

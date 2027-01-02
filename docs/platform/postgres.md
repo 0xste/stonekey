@@ -67,6 +67,18 @@ For a claim `main` of the service `api` in `acme/shop`, on top of [what every ki
 | ConfigMap | `main-postgres`, with the variables Postgres' own tools read: `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGSSLMODE`, and where the certificate is: `PGSSLCERT`, `PGSSLKEY`, `PGSSLROOTCERT` |
 | Certificates | An authority for each cluster, so one from development opens nothing in production |
 
+**A team can have several databases,** for one service or for more, up to its limit. Each is a claim of its own with a server of its own, all in the team's one namespace for databases:
+
+| Service | Claim | Database's name there | ConfigMap |
+| --- | --- | --- | --- |
+| `api` | `orders` | `orders` | `orders-postgres` |
+| `api` | `history` | `history` | `history-postgres` |
+| `web` | `sessions` | `sessions` | `sessions-postgres` |
+
+- **Claim names are unique in a repository.** The renderer already refuses a second one, for every kind of claim.
+- **A service with two databases gives the variables a prefix,** which the chart's `envFrom` has: `HISTORY_PGHOST`. Tools don't read those by themselves, so the service passes them on.
+- **A login opens only its own service's databases.** `web` can't sign in to `orders`.
+
 ## How it is put together
 As for buckets, [the thing itself is apart from who uses it](moving-buckets.md), so the data outlives the claim.
 
@@ -130,6 +142,7 @@ Without backups it stays **experimental**, and production refuses it.
 ## Done when
 On a local cluster:
 - The example service writes a row and reads it back.
+- A second database for the same service, and one for another service of the team, work next to it. The other service can't sign in to the first.
 - A password is refused, also for administrators, and no Secret has one.
 - Another tenant can't connect, and its certificate is refused.
 - A connection still works after the certificate was renewed.

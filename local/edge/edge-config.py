@@ -81,6 +81,9 @@ def route(cluster, name, match_headers=None):
         "route": {"cluster": cluster, "timeout": "15s",
                   "retry_policy": {"retry_on": "connect-failure,refused-stream,unavailable",
                                    "num_retries": 1}},
+        # The address that connected, over whatever the caller wrote there (without DIRECT, Envoy believes its X-Forwarded-For). The cluster's gateway counts requests by it (platform/workload/gateway).
+        "request_headers_to_add": [{"header": {"key": "x-caller-address", "value": "%DOWNSTREAM_DIRECT_REMOTE_ADDRESS_WITHOUT_PORT%"},
+                                    "append_action": "OVERWRITE_IF_EXISTS_OR_ADD"}],
         "response_headers_to_add": [{"header": {"key": "x-stonekey-edge-route", "value": name},
                                      "append_action": "OVERWRITE_IF_EXISTS_OR_ADD"}],
     }

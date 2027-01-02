@@ -76,6 +76,8 @@ When `httpRoute.enabled` is set and the platform provides `global.domain`, the H
 
 Every rule sets the response header `x-stonekey-region: <region>`, so clients and tests can see which region answered.
 
+The service gets the caller's address in `X-Forwarded-For`: one address, set by the platform's gateway. What a caller writes there is dropped.
+
 With `dns.enabled` (on in the eks and gke targets), the chart renders an external-dns `DNSEndpoint`. It contains a plain record for the regional hostname and, for the global hostname, one Route 53 geolocation record per continent the region owns (`aws/geolocation-continent-code`, `setIdentifier: <region>-<continent>`). The default region also gets a default record (`aws/geolocation-country-code: "*"`). `dns.healthCheckId` is attached to the global records. The health check must already exist, because external-dns doesn't create health checks. With `dns.geoProvider: none` (the gke target) only the regional record is rendered: Cloud DNS geolocation routing policies can't be expressed through a `DNSEndpoint`, so the platform owns the global hostname's records there.
 
 > **Limitation:** Route 53 geolocation alone doesn't fail over to the *next region*. When a geolocation record's health check fails, Route 53 tries the larger enclosing geography and then the Default record ([AWS docs](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resource-record-sets-values-geo.html#rrsets-values-geo-associate-with-health-check)). Unhealthy EU traffic therefore goes to the default region, not to `global.geo.failover[0]`. True per-geography failover needs nested records (a geolocation alias pointing at a failover pair) or a Route 53 traffic policy, which the platform owns.

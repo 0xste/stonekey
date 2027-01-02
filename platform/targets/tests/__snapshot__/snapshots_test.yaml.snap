@@ -425,6 +425,11 @@ eks production eu-central exposed service with platform identity:
             - name: example-api-workload
               port: 8080
           filters:
+            - requestHeaderModifier:
+                set:
+                  - name: X-Forwarded-For
+                    value: '%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%'
+              type: RequestHeaderModifier
             - responseHeaderModifier:
                 set:
                   - name: x-stonekey-region

@@ -84,7 +84,7 @@ Each target publishes DNS differently. The regional record needs the cluster's i
 
 **Locally (implemented).** `make edge-up` runs one Envoy container on the `kind` network at `localhost:8088`, generated from the inventory and registry by `local/edge/edge-config.py`:
 - Regional hostnames go to that region's workload cluster only.
-- The global hostname matches on an `x-client-geo` header that stands in for GeoIP, and routes to a priority list: the owning region first, then its failover order. The edge reads that header before the cluster's gateway removes it, so a service never sees it.
+- The global hostname matches on an `x-client-geo` header that stands in for GeoIP, and routes to a priority list: the owning region first, then its failover order. The edge reads that header before the cluster's gateway removes it, so a service never sees it. It also tells the gateway who calls (`x-caller-address`), which [counts requests](hardening.md#public-networking) by it.
 - Active health checks hit each cluster's `health.stonekey.localhost/healthz` route on NodePort 30080 every 2 s, on every node of the cluster.
 - The port is stripped from `Host` before matching (`strip_any_host_port`).
 

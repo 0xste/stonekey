@@ -25,6 +25,9 @@ var (
 	repositoryID   = regexp.MustCompile(`(?m)^    stonekey\.xyz/repository-id: "([0-9]+)"$`)
 )
 
+// kindNamespaces are the endings of a tenant's own namespaces for one kind of thing: team--shop--postgres. Claims of these kinds go in there.
+var kindNamespaces = []string{"--postgres"}
+
 // NamespaceOf is the namespace of a repository's services.
 func NamespaceOf(repository string) string { return strings.Replace(repository, "/", "--", 1) }
 
@@ -55,11 +58,19 @@ func (r *renderer) readService(ctx context.Context) (*service, error) {
 	if !repositoryName.MatchString(s.repository) || len(s.namespace) > 63 {
 		return nil, fmt.Errorf("repository '%s' must be <org>/<repo>, only letters, digits and single dashes, at most 62 characters", s.repository)
 	}
+	known := false
 	for _, p := range r.old.paths() {
 		if ns, ok := hubTenant(p); ok && ns == s.namespace {
+			known = true
 			if m := repositoryID.FindStringSubmatch(r.old[p]); m != nil && m[1] != s.id {
 				return nil, fmt.Errorf("%s belongs to repository ID %s, not '%s'", s.repository, m[1], s.id)
 			}
+		}
+	}
+	// Its namespaces can't be renamed later, so a new one has to fit with every ending. Those already there keep theirs.
+	for _, ending := range kindNamespaces {
+		if !known && len(s.namespace+ending) > 63 {
+			return nil, fmt.Errorf("repository '%s' is too long for a new tenant, at most %d characters: it may get a namespace %s%s, and 63 is the limit", s.repository, 62-len(ending), s.namespace, ending)
 		}
 	}
 	return s, nil

@@ -124,12 +124,15 @@ func TestReadService(t *testing.T) {
 		old                    tree
 		want, err              string
 	}{
-		"in lower case":            {"api", "Team/Shop", "7", nil, "team/shop team--shop", ""},
-		"renamed, keeps its name":  {"api", "team/new", "7", tree{"clusters/_hub/h/tenants/team--shop/_tenant.yaml": setup("7")}, "team/shop team--shop", ""},
-		"a name somebody else has": {"api", "team/shop", "8", tree{"clusters/_hub/h/tenants/team--shop/_tenant.yaml": setup("7")}, "", "belongs to repository ID 7"},
-		"two dashes":               {"api", "team/a--b", "7", nil, "", "single dashes"},
-		"a service with a dot":     {"a.b", "team/shop", "7", nil, "", "service name 'a.b'"},
-		"no number":                {"api", "team/shop", "7; x", nil, "", "must be a number"},
+		"in lower case":             {"api", "Team/Shop", "7", nil, "team/shop team--shop", ""},
+		"renamed, keeps its name":   {"api", "team/new", "7", tree{"clusters/_hub/h/tenants/team--shop/_tenant.yaml": setup("7")}, "team/shop team--shop", ""},
+		"a name somebody else has":  {"api", "team/shop", "8", tree{"clusters/_hub/h/tenants/team--shop/_tenant.yaml": setup("7")}, "", "belongs to repository ID 7"},
+		"as long as a new one goes": {"api", "team/" + strings.Repeat("a", 47), "7", nil, "team/" + strings.Repeat("a", 47) + " team--" + strings.Repeat("a", 47), ""},
+		"too long for a database":   {"api", "team/" + strings.Repeat("a", 48), "7", nil, "", "at most 52 characters"},
+		"long, and here already":    {"api", "team/" + strings.Repeat("a", 57), "7", tree{"clusters/_hub/h/tenants/team--" + strings.Repeat("a", 57) + "/_tenant.yaml": setup("7")}, "team/" + strings.Repeat("a", 57) + " team--" + strings.Repeat("a", 57), ""},
+		"two dashes":                {"api", "team/a--b", "7", nil, "", "single dashes"},
+		"a service with a dot":      {"a.b", "team/shop", "7", nil, "", "service name 'a.b'"},
+		"no number":                 {"api", "team/shop", "7; x", nil, "", "must be a number"},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {

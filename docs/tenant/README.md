@@ -9,14 +9,14 @@ Everything you build against lives under `tenant/` in the Stonekey repo:
 | Path | What it is |
 | --- | --- |
 | [`charts/workload/`](../../charts/workload/README.md) | The workload chart and its values reference |
-| [`claims/`](../../claims/) | The claim APIs: [Bucket](../../claims/bucket/definition.yaml) and [Secret](../../claims/secret/definition.yaml) |
+| [`claims/`](../../claims/) | The claim APIs: [Bucket](../../claims/bucket/definition.yaml), [Postgres](../../claims/postgres/definition.yaml) and [Secret](../../claims/secret/definition.yaml) |
 | [`tenant/example-service/`](../../tenant/example-service/README.md) | A complete service repo to copy from |
 
 A change under `tenant/` changes what service teams see. Everything else in the repo is platform-internal and can change without touching your repo.
 
 More on specific topics:
 
-- [Claims](claims.md): buckets and secrets, what your service gets from them, and planned claims.
+- [Claims](claims.md): buckets, databases and secrets, what your service gets from them, and planned claims.
 - [Regions and hostnames](placement.md): global by default, regional unlock, hostnames and failover.
 
 ## The service repo

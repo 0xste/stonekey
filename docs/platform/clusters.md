@@ -1,7 +1,7 @@
 # Spec: the hub makes the clusters
 
 Status: **steps 1 to 3 are built.** A row that names a Kubernetes version (`kubernetes: 1.35.8`) is made and registered by the hub. Locally that is `local-acceptance-1`. KIND makes the others,
-and a script registers them. Registering was tried with a test cluster; `local-acceptance-1`, which the script registered before, hasn't been taken over yet.
+and a script registers them.
 
 **This is about clusters that we run ourselves.** Managed ones are made by Crossplane, from the same row ([decision 25](../decisions/0025-the-provider-decides-how-clusters-are-made.md)).
 
@@ -111,6 +111,7 @@ API, and a hub that isn't overloaded.
 | Registering it | 0:33 after Cluster API had its kubeconfig. Argo CD had its login after 0:05 |
 | A pod there signing in at OpenBao | Works, and still does after the cluster got a new signing key, without a command |
 | A claim for it | Its object arrived on the cluster with Crossplane's small login |
+| Taking over `local-acceptance-1`, which the script had registered, on 2 January | 17 seconds once the hub had the new kind, and 0 of 420 requests failed. Its sign-in at OpenBao kept the old fixed key too, and had to be made again by hand: `bao auth disable <cluster>`, then delete its `AuthBackend` |
 | Removing its row | Everything of it went, but after half an hour: Cluster API's parts kept restarting on the overloaded hub, so for 24 minutes Argo CD couldn't sync, and two of its machines were stopped by hand to help. Once it could, 5 minutes. The other cluster and its services weren't touched |
 
 KIND's commands find such a cluster by its labels. Its address changes when the control plane is replaced: run `local/scripts/kubeconfig.sh <cluster>` again.

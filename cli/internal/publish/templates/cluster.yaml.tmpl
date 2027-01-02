@@ -22,3 +22,51 @@ spec:
   selector: { matchLabels: { cluster.x-k8s.io/cluster-name: {{ .Name }} } }
   checks: { nodeStartupTimeoutSeconds: 600, unhealthyNodeConditions: [{ type: Ready, status: Unknown, timeoutSeconds: 60 }, { type: Ready, status: "False", timeoutSeconds: 300 }] }
   remediation: { triggerIf: { unhealthyLessThanOrEqualTo: 40% } }
+---
+# The hub registers it by itself (platform/hub/crossplane/registration). Its way in for that, and nothing else, is Cluster API's own login.
+# In this namespace, so no claim can use it.
+apiVersion: kubernetes.m.crossplane.io/v1alpha1
+kind: ProviderConfig
+metadata: { name: {{ .Name }}, namespace: clusters }
+spec: { credentials: { source: Secret, secretRef: { namespace: clusters, name: {{ .Name }}-kubeconfig, key: value } } }
+---
+# Crossplane's plugin reads that login, and keeps the two it makes.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: {{ .Name }}-registration, namespace: clusters }
+rules:
+  - { apiGroups: [""], resources: [secrets], resourceNames: [{{ .Name }}-kubeconfig], verbs: [get] }
+  - { apiGroups: [""], resources: [secrets], resourceNames: [{{ .Name }}-argocd-login, {{ .Name }}-crossplane-login], verbs: [get, update, patch] }
+  - { apiGroups: [""], resources: [secrets], verbs: [create] } # a name can't limit this one
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: {{ .Name }}-registration, namespace: clusters }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: {{ .Name }}-registration }
+subjects: [{ kind: ServiceAccount, name: provider-kubernetes, namespace: crossplane-system }]
+---
+# Crossplane itself passes those two on to the rest of the hub.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: {{ .Name }}-logins, namespace: clusters }
+rules: [{ apiGroups: [""], resources: [secrets], resourceNames: [{{ .Name }}-argocd-login, {{ .Name }}-crossplane-login], verbs: [get] }]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: {{ .Name }}-logins, namespace: clusters }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: {{ .Name }}-logins }
+subjects: [{ kind: ServiceAccount, name: crossplane, namespace: crossplane-system }]
+---
+apiVersion: platform.stonekey.xyz/v1alpha1
+kind: RegisteredCluster
+metadata: { name: {{ .Name }} }
+spec:
+  server: https://{{ .Name }}-lb:7443 # its load balancer (class.yaml)
+  without: [{{ join .Without ", " }}]
+  # On the hub's node, and the storage next to the clusters. Same name and port as on the hub.
+  services:
+    - { name: openbao, port: 8200, targetPort: 30820, at: &hub { namespace: default, name: kubernetes } }
+    - { name: telemetry, port: 4318, targetPort: 30318, at: *hub }
+    - { name: dex, port: 5556, targetPort: 30556, at: *hub }
+    - { name: aws-emulator, port: 4566, targetPort: 4566, at: { namespace: aws-emulator, name: aws-emulator-local } }
+    - { name: s3-compatible, port: 3900, targetPort: 3900, at: { namespace: s3-compatible, name: s3-compatible-local } }

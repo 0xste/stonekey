@@ -16,7 +16,7 @@ import (
 //go:embed templates
 var files embed.FS
 
-var templates = template.Must(template.New("").ParseFS(files, "templates/cluster.yaml.tmpl", "templates/environment.yaml.tmpl"))
+var templates = template.Must(template.New("").Funcs(template.FuncMap{"join": strings.Join}).ParseFS(files, "templates/cluster.yaml.tmpl", "templates/environment.yaml.tmpl"))
 
 func fill(name string, data any) (string, error) {
 	var b strings.Builder
